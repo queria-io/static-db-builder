@@ -1,0 +1,32 @@
+import { exact, parquet } from "static-db-builder/parquet";
+import { integer, list, nullable, table, text } from "static-db-builder";
+import { createClient, type Transport } from "static-db-builder/client";
+
+// town.index_town_name の町名索引。numbers は町名ごとの番号の配列。
+const towns = table({
+  name_key: nullable(text()),
+  name_bucket: nullable(integer()),
+  name: nullable(text()),
+  local_government_code: nullable(text()),
+  chome: nullable(integer()),
+  small_administrative_unit: nullable(text()),
+  numbers: nullable(list(nullable(integer()))),
+});
+
+export const indexes = { towns: parquet(towns, { byName: exact(towns.name_key) }) };
+export const destination = {
+  host: "workers-assets",
+  path: "data",
+  manifest: "manifest.json",
+  pin: { bundled: true },
+} as const;
+
+export async function candidates(io: Transport, normalizedName: string) {
+  const db = await createClient({ indexes, destination }, io);
+  const rows = await db.towns.byName(normalizedName);
+  return rows.map((row) => ({
+    name: row.name,
+    city: row.local_government_code,
+    numbers: row.numbers?.filter((n) => n !== null) ?? [],
+  }));
+}

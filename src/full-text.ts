@@ -1,0 +1,273 @@
+import { regionReader } from "./planner/reader.js";
+import type { PrepareContext } from "./prepare.js";
+import {
+  text,
+  bigint,
+  real,
+  columnName,
+  type LogicalSchema,
+  type Column,
+  type Row,
+  type Value,
+} from "./logical.js";
+import type { Access, Match } from "./access.js";
+import type { Read, open } from "./planner/reader.js";
+type Entry = { g: string; df: number | bigint; idf: number };
+/** One logical row. Terms are unique, in first-match order. */
+export type TextMatch<R> = { row: R; score: number; matchedTerms: string[] };
+export type TextQuery<Q, R> = {
+  (q: Q, options: { includeUnfiltered: true }): Promise<TextCandidates<R>>;
+  (q: Q, options?: { includeUnfiltered?: false }): Promise<TextMatch<R>[]>;
+};
+export type TextResult<R, Both extends boolean> = Both extends true
+  ? TextCandidates<R>
+  : TextMatch<R>[];
+export type TextCandidates<R> = {
+  unfiltered: TextMatch<R>[];
+  filtered: TextMatch<R>[];
+  /** Score for matching every selected term. Null if the dictionary recognized none. */
+  queryScore: number | null;
+};
+export type TextOperations<Q, R> = {
+  prepare(q: Q): Promise<{
+    execute<Both extends boolean>(includeUnfiltered: Both): Promise<TextResult<R, Both>>;
+  }>;
+};
+type Choice = {
+  g: string;
+  df: number;
+  idf: number;
+  national: boolean;
+};
+
+export function bigram(value: string) {
+  const chars = Array.from(value);
+  return chars.length < 2 ? chars : [...new Set(chars.slice(1).map((c, i) => chars[i] + c))];
+}
+type Options<Q, R> = Match<Q, R> & {
+  rows?: number;
+  document: string;
+  filterBy: string;
+  regions: (q: Q) => ReadonlySet<string>;
+  /** Required. Higher values consider more bigrams and may fetch more files. */
+  maxTerms: number;
+  /** Required cumulative document frequency. Above it, search only the requested regions. */
+  nationalDfLimit: number;
+  tokenize: "bigram";
+  projection?: readonly string[];
+};
+type TextOptions<S extends LogicalSchema, F extends keyof S & string> = {
+  document: Column<S> & { kind: "integer" | "bigint" | "text" };
+  filterBy: Column<S, F> & { kind: "text" };
+};
+export function fullText<
+  S extends LogicalSchema,
+  F extends keyof S & string,
+  C extends Column<S> & { kind: "text" },
+>(column: C & Column<S>, opts: TextOptions<NoInfer<S>, F>): ReturnType<typeof typedText<S, F>>;
+export function fullText<Q, R>(
+  key: string,
+  opts: Options<Q, R>,
+): ReturnType<typeof termsIndex<Q, R>>;
+export function fullText<Q, R>(
+  key: string | Column<LogicalSchema>,
+  opts: Options<Q, R> | TextOptions<LogicalSchema, string>,
+) {
+  if (typeof key === "string") return termsIndex(key, opts as Options<Q, R>);
+  return typedText(key, opts as TextOptions<LogicalSchema, string>);
+}
+
+// A single rare bigram gives a candidate superset. Verify the full substring and filter.
+function typedText<S extends LogicalSchema, F extends keyof S & string>(
+  column: Column<S>,
+  opts: TextOptions<S, F>,
+) {
+  type Query = { text: string; where?: Record<F, NonNullable<Value<S[F]>>> };
+  const { logical, name } = column;
+  if (Object.keys(logical).some((k) => k.toLowerCase() === "g"))
+    throw Error('Column "g" is reserved by the bigram index');
+  const field = opts.filterBy.name;
+  const index = termsIndex<Query, Row<S>>(
+    name,
+    {
+      document: columnName(logical, opts.document),
+      filterBy: columnName(logical, opts.filterBy),
+      projection: Object.keys(logical),
+      order: [],
+      tokenize: "bigram",
+      nationalDfLimit: Number.MAX_SAFE_INTEGER,
+      maxTerms: Number.MAX_SAFE_INTEGER,
+      key: (q) => {
+        if (Array.from(q.text).length < 2) throw Error("fullText requires at least two characters");
+        return q.text;
+      },
+      regions: (q) => new Set(q.where ? [String(q.where[field])] : []),
+      accept: (q, row) => row[name] != null && String(row[name]).includes(q.text),
+    },
+    true,
+  );
+  return {
+    ...index,
+    logical,
+    tables(name: string) {
+      const tables = index.tables(name);
+      for (const access of Object.values(tables)) {
+        if (access.by === "key")
+          access.logical = access.distinct
+            ? { g: text(), df: bigint(), idf: real() }
+            : { g: text(), ...logical };
+      }
+      return tables;
+    },
+  };
+}
+
+function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
+  if (
+    opts.tokenize !== "bigram" ||
+    !opts.filterBy?.trim() ||
+    ![opts.nationalDfLimit, opts.maxTerms].every((n) => Number.isSafeInteger(n) && n >= 1)
+  )
+    throw Error("invalid term options");
+  const { filterBy } = opts;
+  const namesOf = (name: string) => ({
+    dictionary: name + "_terms",
+    postings: name + "_rare",
+  });
+  return {
+    features: { regional: regionReader },
+    tables(name: string): Record<string, Access> {
+      const n = namesOf(name);
+      return {
+        [n.dictionary]: {
+          by: "key",
+          key: "g",
+          rows: opts.rows,
+          distinct: true,
+          keysPerQuery: substring ? 1 : opts.maxTerms,
+          order: [],
+        },
+        [n.postings]: {
+          by: "key",
+          key: "g",
+          rows: opts.rows,
+          filterBy,
+          unfiltered: { table: n.dictionary, column: "df", max: opts.nationalDfLimit },
+          order: opts.order,
+        },
+      };
+    },
+    async prepare(name: string, { db, rows, documents }: PrepareContext) {
+      const { prepareText } = await import("#sdb-text-build");
+      const options = { key, id: opts.document, filterBy, projection: opts.projection, documents };
+      return prepareText(db, rows, options, namesOf(name));
+    },
+    bind(
+      db: ReturnType<typeof open>,
+      name: string,
+      read: Read,
+      stream: Read = read,
+    ): TextQuery<Q, R> {
+      const { prepare } = this.operations(db, name, read, stream);
+      return (async (q: Q, options?: { includeUnfiltered?: boolean }) =>
+        (await prepare(q)).execute(!!options?.includeUnfiltered)) as TextQuery<Q, R>;
+    },
+    operations(
+      db: ReturnType<typeof open>,
+      name: string,
+      read: Read,
+      stream: Read = read,
+    ): TextOperations<Q, R> {
+      const names = namesOf(name);
+      async function terms(q: Q) {
+        const entries = await db.getMany<Entry>(read, names.dictionary, bigram(opts.key(q)));
+        let total = 0;
+        return entries
+          .map((r) => ({ g: r.g, df: Number(r.df), idf: r.idf }))
+          .sort((a, b) => a.df - b.df || (a.g < b.g ? -1 : a.g > b.g ? 1 : 0))
+          .slice(0, opts.maxTerms)
+          .map((e) => ({
+            ...e,
+            national: (total += e.df) <= opts.nationalDfLimit,
+          }));
+      }
+      async function postings(
+        q: Q,
+        chosen: readonly Choice[],
+        codes: ReadonlySet<string>,
+        both: boolean,
+      ) {
+        type Posting = R & { g: string };
+        const reads = chosen.flatMap(({ g, national }) => {
+          if (!national && !codes.size) return [];
+          return [
+            db
+              .get<Posting>(
+                stream,
+                names.postings,
+                g,
+                (national && both) || !codes.size ? undefined : codes,
+              )
+              .then((rows) => rows.filter((r) => opts.accept(q, r))),
+          ];
+        });
+        return (await Promise.all(reads)).flat();
+      }
+
+      async function score(q: Q, chosen: readonly Choice[], both: boolean) {
+        const codes = opts.regions(q);
+        const queryScore = chosen.length ? chosen.reduce((n, t) => n + t.idf, 0) : null;
+
+        const inScope = (row: R) =>
+          !codes.size || codes.has((row as Record<string, string>)[filterBy]);
+        // A substring check proves every selected bigram matched. Read only the
+        // rarest posting and keep repeated source rows in their original order.
+        if (substring) {
+          const filtered: TextMatch<R>[] = [];
+          const unfiltered: TextMatch<R>[] = [];
+          for (const { g, ...payload } of await postings(q, chosen.slice(0, 1), codes, both)) {
+            const hit = {
+              row: payload as R,
+              score: queryScore!,
+              matchedTerms: chosen.map((t) => t.g),
+            };
+            if (inScope(hit.row)) filtered.push(hit);
+            if (both) unfiltered.push(hit);
+          }
+          return { filtered, unfiltered, queryScore };
+        }
+        const entries = new Map(chosen.map((t) => [t.g, t]));
+        const local = new Map<string, TextMatch<R>>();
+        const global = new Map<string, TextMatch<R>>();
+        function add(map: typeof local, id: string, row: R, term: Choice) {
+          const hit = map.get(id);
+          if (!hit) map.set(id, { row, score: term.idf, matchedTerms: [term.g] });
+          else if (!hit.matchedTerms.includes(term.g)) {
+            hit.score += term.idf;
+            hit.matchedTerms.push(term.g);
+          }
+        }
+        for (const { g, ...payload } of await postings(q, chosen, codes, both)) {
+          const row = payload as R;
+          const term = entries.get(g)!;
+          // Same projected columns across postings. Keep distinct source variants.
+          const id = JSON.stringify(row, (_, v) => (typeof v === "bigint" ? String(v) : v));
+          if (inScope(row)) add(local, id, row, term);
+          if (both && term.national) add(global, id, row, term);
+        }
+        return { filtered: [...local.values()], unfiltered: [...global.values()], queryScore };
+      }
+      return {
+        async prepare(q) {
+          const chosen = await terms(q);
+          return {
+            async execute<Both extends boolean>(both: Both) {
+              const result = await score(q, chosen, both);
+              return (both ? result : result.filtered) as TextResult<R, Both>;
+            },
+          };
+        },
+      };
+    },
+  };
+}

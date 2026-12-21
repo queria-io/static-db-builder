@@ -1,0 +1,98 @@
+{
+  "name": "static-db-builder",
+  "version": "0.5.0-alpha.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/queria-io/static-db-builder.git"
+  },
+  "homepage": "https://github.com/queria-io/static-db-builder#readme",
+  "bugs": "https://github.com/queria-io/static-db-builder/issues",
+  "type": "module",
+  "description": "Build and verify partitioned Parquet lookup indexes",
+  "files": [
+    "dist"
+  ],
+  "imports": {
+    "#sdb-text-build": {
+      "types": "./dist/full-text-build.d.ts",
+      "workerd": "./dist/no-text-build.js",
+      "browser": "./dist/no-text-build.js",
+      "node": "./dist/full-text-build.js",
+      "default": "./dist/no-text-build.js"
+    },
+    "#sdb-parquet": {
+      "sdb-json": "./dist/planner/json-only.js",
+      "default": "./dist/planner/parquet.js"
+    },
+    "#sdb-json-build": {
+      "types": "./dist/json-build.d.ts",
+      "workerd": "./dist/no-json-build.js",
+      "browser": "./dist/no-json-build.js",
+      "node": "./dist/json-build.js",
+      "default": "./dist/no-json-build.js"
+    },
+    "#sdb-pagefind-build": {
+      "types": "./dist/pagefind-build.d.ts",
+      "workerd": "./dist/no-pagefind-build.js",
+      "browser": "./dist/no-pagefind-build.js",
+      "node": "./dist/pagefind-build.js",
+      "default": "./dist/no-pagefind-build.js"
+    }
+  },
+  "exports": {
+    ".": "./dist/search.js",
+    "./client": "./dist/client.js",
+    "./reader": "./dist/planner/reader.js",
+    "./build": "./dist/build.js",
+    "./check": "./dist/check.js",
+    "./audit": "./dist/audit.js",
+    "./full-text-build": "./dist/full-text-build.js",
+    "./parquet": "./dist/parquet.js",
+    "./json": "./dist/json.js",
+    "./pagefind": "./dist/pagefind.js",
+    "./benchmark": "./dist/benchmark.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext test/client-types.mts test/articles-inference.mts && node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm test"
+  },
+  "peerDependencies": {
+    "@duckdb/node-api": "2.0.0-r.1",
+    "pagefind": "^1.6.0",
+    "esbuild": "^0.27.2",
+    "playwright-core": "^1.57.0"
+  },
+  "peerDependenciesMeta": {
+    "@duckdb/node-api": {
+      "optional": true
+    },
+    "pagefind": {
+      "optional": true
+    },
+    "esbuild": {
+      "optional": true
+    },
+    "playwright-core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@duckdb/node-api": "2.0.0-r.1",
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3",
+    "pagefind": "1.6.0",
+    "esbuild": "0.27.2",
+    "playwright-core": "1.57.0"
+  },
+  "dependencies": {
+    "fzstd": "^0.1.1",
+    "hyparquet": "^1.32.0"
+  },
+  "bin": {
+    "sdb": "dist/cli.js"
+  }
+}

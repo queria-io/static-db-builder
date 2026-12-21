@@ -1,0 +1,376 @@
+import { prepareIndexes } from "../dist/prepare.js";
+import { zstdDecompressSync } from "node:zlib";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parquetReadObjects } from "hyparquet";
+import { plan, open, exact, fullText, layoutOf, verifyLayout } from "static-db-builder";
+import { build } from "static-db-builder/build";
+import { prepareText } from "static-db-builder/full-text-build";
+import { checkReads, waves } from "static-db-builder/check";
+import { bigram } from "../dist/full-text.js";
+const match = {
+  document: "id",
+  filterBy: "zone",
+  order: ["id"],
+  key: (q) => q,
+  rows: 10,
+  accept: () => true,
+  regions: () => new Set(["west"]),
+  tokenize: "bigram",
+  maxTerms: 8,
+  nationalDfLimit: 1,
+};
+const destination = {
+  host: "r2",
+  path: "objects/r1",
+  manifest: "meta.json",
+  pin: { version: "r1" },
+};
+test("compile and read a non-numeric regional index and two exact indexes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-plugin-"));
+  const instance = await DuckDBInstance.create(":memory:");
+  const con = await instance.connect();
+  t.after(async () => {
+    con.closeSync();
+    instance.closeSync();
+    await rm(root, { recursive: true, force: true });
+  });
+  const indexes = {
+    first: exact("label", match),
+    second: exact("label", match),
+    words: fullText("label", match),
+  };
+  const tables = plan(indexes);
+  await con.run(
+    "attach ':memory:' as c;create table items as select * from (values ('1','ABAB','west'),('2','ABC','east'),('1','𠮷','west')) x(id,label,zone)",
+  );
+  await build(con, tables, "main", root, "r1", null, {
+    destination,
+    prepare: () => prepareIndexes(con, indexes, "items"),
+  });
+  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  for (const table of Object.values(manifest.tables)) {
+    if (table.kind === "hash" || table.kind === "region")
+      assert.equal(table.hash, `bucket[${table.buckets}]`);
+  }
+  assert.equal(verifyLayout(tables, manifest, destination), "r1");
+  const db = open(manifest, destination);
+  const read = async (p) => {
+    try {
+      return await parquetReadObjects({
+        file: new Uint8Array(await readFile(join(root, p))).buffer,
+        compressors: { ZSTD: (data) => zstdDecompressSync(data) },
+      });
+    } catch (e) {
+      if (e.code === "ENOENT") return [];
+      throw e;
+    }
+  };
+  const text = indexes.words.bind(db, "words", read);
+  const [ab] = await db.get(read, "words_terms", "AB");
+  assert.equal(Number(ab.df), 2);
+  const both = await text("AB", { includeUnfiltered: true });
+  assert.deepEqual(both.unfiltered, []);
+  assert.deepEqual(
+    both.filtered.map((r) => r.row.id),
+    ["1"],
+  );
+  assert.equal(Number((await db.get(read, "words_terms", "𠮷"))[0].df), 1);
+  assert.equal((await indexes.second.bind(db, "second", read)("ABAB"))[0].id, "1");
+  assert.throws(() => db.bucket("words_hot", "  "));
+  assert.throws(() => db.bucket("words_hot", ""));
+  assert.throws(() => db.bucket("words_hot", null));
+  assert.throws(() => open(manifest, { ...destination, path: "../bad" }));
+  assert.throws(() => open(manifest, { ...destination, manifest: "../bad.json" }));
+  assert.throws(() => open(manifest, { ...destination, pin: { bundled: true } }));
+});
+test("unrestricted hot term fan-out trips the individual budget", async () => {
+  assert.deepEqual(bigram("ABAB"), ["AB", "BA"]);
+  assert.deepEqual(bigram(""), []);
+  const query = async (nationalDfLimit) => {
+    const words = fullText("label", { ...match, nationalDfLimit });
+    const db = open(
+      { ...layoutOf(plan({ words }), "r1", destination, () => 64), filtered: { words_rare: { AB: 1 } } },
+      destination,
+    );
+    const result = await waves(
+      async (read) => {
+        const client = words.bind(db, "words", read);
+        await client("AB", { includeUnfiltered: true });
+        return "same";
+      },
+      async (p) => (p.includes("words_terms") ? [{ g: "AB", idf: 1, df: 2 }] : []),
+    );
+    return { ...result, bytes: 1 };
+  };
+  const a = await query(1),
+    b = await query(2);
+  assert.equal(a.reads, 2);
+  assert.equal(b.reads, 66);
+  assert.throws(() => checkReads(Array(641).fill(a), [b, ...Array(640).fill(a)], [0]), /sentinel/);
+});
+
+test("missing region uses a dedicated bucket when enabled, blank text always fails", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  async function write(value, nullBucket = false) {
+    const d = await DuckDBInstance.create(":memory:");
+    const con = await d.connect();
+    try {
+      await con.run(
+        "attach ':memory:' as c;create table c.main.segments as select 1 as tag, " +
+          value +
+          "::varchar as zone",
+      );
+      return await build(
+        con,
+        {
+          segments: {
+            kind: "region",
+            group: "tag",
+            region: "zone",
+            nullBucket,
+            buckets: 3,
+            order: [],
+          },
+        },
+        "main",
+        root,
+        "r1",
+        null,
+        { destination },
+      );
+    } finally {
+      con.closeSync();
+      d.closeSync();
+    }
+  }
+  await assert.rejects(write("NULL"), /missing region/);
+  await assert.rejects(write("''", true), /empty region/);
+  assert.equal(
+    (await write("NULL", true)).checked.segments,
+    process.env.CI === "true" && process.env.SDB_CI_REPRODUCE === "1" ? 1 : undefined,
+  );
+  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  assert.equal(manifest.tables.segments.hash, "bucket[3]");
+  assert.ok((await readFile(join(root, "objects/r1/segments/1/3.parquet"))).length);
+});
+
+test("reuse token lists only within one pass and preserve projected column names", async (t) => {
+  const instance = await DuckDBInstance.create(":memory:", { threads: "1" });
+  const db = await instance.connect();
+  t.after(() => {
+    db.closeSync();
+    instance.closeSync();
+  });
+  const names = { dictionary: "words", postings: "cold" };
+  const options = {
+    key: "source_row",
+    id: "payload",
+    filterBy: "tokens",
+    projection: ["tokens", "source_row", "payload"],
+  };
+  await db.run(
+    "create temp table rows_in as select 'X' tokens, 'AAAA' source_row, 1 payload, 'hidden' extra",
+  );
+  for (const [key, token] of [
+    ["AAAA", "AA"],
+    ["𠮷", "𠮷"],
+  ]) {
+    await db.run(`update rows_in set source_row='${key}'`);
+    await prepareText(db, "rows_in", options, names);
+    const result = await db.runAndReadAll("select * from cold");
+    assert.deepEqual(result.columnNames(), ["g", "tokens", "source_row", "payload"]);
+    assert.deepEqual(result.getRowObjects(), [
+      { g: token, tokens: "X", source_row: key, payload: 1 },
+    ]);
+  }
+});
+
+test("automatic text preserves selection order and regional scope on hash collisions", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-terms-"));
+  const instance = await DuckDBInstance.create(":memory:", { threads: "1" });
+  const db = await instance.connect();
+  t.after(async () => {
+    db.closeSync();
+    instance.closeSync();
+    await rm(root, { recursive: true, force: true });
+  });
+  const source = join(root, "input.parquet");
+  await db.run(
+    `copy (select * from (values ('2','AB','west'),('1','AB','east'),('3','BC','west')) x(id,label,zone)) to '${source.replaceAll("'", "''")}' (format parquet)`,
+  );
+  const words = fullText("label", { ...match, rows: undefined, nationalDfLimit: 1 });
+  const indexes = { words };
+  const { build: generate } = await import("static-db-builder/build");
+  await generate({
+    source: { version: "r1", files: [source] },
+    indexes,
+    destination,
+    outDir: root,
+  });
+  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  assert.equal(verifyLayout(plan(indexes), manifest, destination), "r1");
+  assert.equal(manifest.tables.words_rare.buckets, 1);
+  assert.equal(manifest.tables.words_rare.batchSize, undefined);
+
+  const text = words.bind(open(manifest, destination), "words", async (path) => {
+    return parquetReadObjects({
+      file: new Uint8Array(await readFile(join(root, path))).buffer,
+      compressors: { ZSTD: (data) => zstdDecompressSync(data) },
+    });
+  });
+  const both = await text("ABC", { includeUnfiltered: true });
+  assert.deepEqual(
+    both.filtered.map((hit) => [hit.row.id, hit.matchedTerms]),
+    [
+      ["3", ["BC"]],
+      ["2", ["AB"]],
+    ],
+  );
+  assert.deepEqual(
+    both.unfiltered.map((hit) => hit.row.id),
+    ["3"],
+  );
+});
+
+test("exact and postings share a large-key map without confusing row count with DF", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-skew-"));
+  const instance = await DuckDBInstance.create(":memory:", { threads: "1" });
+  const db = await instance.connect();
+  t.after(async () => {
+    db.closeSync();
+    instance.closeSync();
+    await rm(root, { recursive: true, force: true });
+  });
+  const source = join(root, "input.parquet");
+  await db.run(
+    `copy (select 'one' as id, 'AB' as label, 'west' as zone,md5(i::varchar) as payload from range(6000) r(i)) to '${source.replaceAll("'", "''")}' (format parquet)`,
+  );
+  const words = fullText("label", { ...match, rows: undefined });
+  const { build: generate } = await import("static-db-builder/build");
+  await generate({
+    source: { version: "r1", files: [source] },
+    indexes: { labels: exact("label", { ...match, rows: undefined }), words },
+    destination,
+    outDir: root,
+  });
+  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  assert.equal(manifest.sdb, 3);
+  assert.ok(manifest.large.labels.AB >= manifest.tables.labels.buckets);
+  assert.equal(manifest.large.words_terms, undefined);
+  const part = manifest.large.words_rare.AB;
+  assert.equal(part, manifest.tables.words_rare.buckets);
+  assert.throws(() => open({ ...manifest, large: undefined }, destination));
+  assert.throws(
+    () => open({ ...manifest, large: { words_rare: { AB: 0 } } }, destination),
+    /invalid dedicated/,
+  );
+  const paths = [];
+  const dbIndex = open(manifest, destination);
+  const read = async (path) => {
+    paths.push(path);
+    return parquetReadObjects({
+      file: new Uint8Array(await readFile(join(root, path))).buffer,
+      compressors: { ZSTD: (data) => zstdDecompressSync(data) },
+    });
+  };
+  const text = words.bind(dbIndex, "words", read);
+  assert.equal((await text("AB", { includeUnfiltered: true })).unfiltered.length, 6000);
+  assert.ok(paths[1].endsWith("/words_rare/" + part + ".parquet"));
+  assert.equal((await dbIndex.get(read, "labels", "AB")).length, 6000);
+  assert.ok(paths[2].endsWith("/labels/" + manifest.large.labels.AB + ".parquet"));
+});
+
+test("only over-budget terms use filter buckets, independent of document count", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-filter-"));
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  t.after(async () => {
+    db.closeSync();
+    instance.closeSync();
+    await rm(root, { recursive: true, force: true });
+  });
+  const source = join(root, "input.parquet");
+  await db.run(`copy (select i as id, label, case i%3 when 0 then null when 1 then 'west' else 'east' end as zone,
+    if(label='AB',md5(i::varchar),'') as payload from range(5000) r(i) cross join (values ('AB'),('CD')) x(label))
+    to '${source}' (format parquet)`);
+  const words = fullText("label", { ...match, rows: undefined });
+  const indexes = { words };
+  await build({ source: { files: [source], version: "r1" }, indexes, destination, outDir: root });
+  const files = async (p) => {
+    try {
+      return new Uint8Array(await readFile(join(root, p))).buffer;
+    } catch (err) {
+      if (err.code === "ENOENT") return null;
+      throw err;
+    }
+  };
+  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  assert.deepEqual(Object.keys(manifest.filtered.words_rare), ["AB"]);
+  assert.equal(manifest.tables.words_hot.hash, "bucket[2]");
+  const dbIndex = open(manifest, destination);
+  const { decompress } = await import("fzstd");
+  const read = async (path) => {
+    const file = await files(path);
+    return file ? parquetReadObjects({ file, compressors: { ZSTD: (b) => decompress(b) } }) : [];
+  };
+  const all = await dbIndex.getMany(read, "words_rare", ["AB", "CD", "AB"]);
+  assert.equal(all.length, 10000);
+  assert.equal(all.filter((row) => row.zone === null).length, 3334);
+  assert.equal(
+    Object.values(manifest.allocation).reduce((a, b) => a + b, 1),
+    manifest.files,
+  );
+  assert.throws(() => open({ ...manifest, filtered: undefined }, destination), /filter layout/);
+  const { createTableClient: createClient } = await import("static-db-builder/client");
+  const paths = [];
+  const client = await createClient(
+    { indexes, destination },
+    { files, onRead: (p) => paths.push(p) },
+  );
+  for (const term of ["AB", "CD"]) {
+    const hits = await client.words(term);
+    assert.equal(hits.length, 1667);
+    assert.ok(hits.every((r) => r.row.zone === "west"));
+    assert.ok(paths.at(-1).includes(term === "AB" ? "words_hot/" : "words_rare/"));
+  }
+});
+
+test("a custom index prepares its own relation and reads it through the client", async (t) => {
+  const { createTableClient: createClient } = await import("static-db-builder/client");
+  const outDir = await mkdtemp(join(tmpdir(), "sdb-custom-"));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  const catalog = join(outDir, "input.db");
+  const instance = await DuckDBInstance.create(catalog);
+  const db = await instance.connect();
+  try {
+    await db.run("create table items as select 'Mixed' as label");
+  } finally {
+    db.closeSync();
+    instance.closeSync();
+  }
+  const folded = {
+    tables: (name) => ({ [name]: { by: "key", key: "folded", order: [] } }),
+    async prepare(name, { db, rows }) {
+      await db.run(`create or replace temp view folded_rows as select label, lower(label) as folded from ${rows}`);
+      return { [name]: "folded_rows" };
+    },
+    bind(reader, name, read) {
+      return (q) => reader.get(read, name, q.toLowerCase());
+    },
+  };
+  const config = {
+    source: { catalog, version: "r1" }, schema: "main", table: "items",
+    indexes: { folded }, outDir, destination,
+  };
+  await build(config);
+  const client = await createClient(config, {
+    files: async (path) => new Uint8Array(await readFile(join(outDir, path))).buffer,
+  });
+  assert.deepEqual(await client.folded("MIXED"), [{ label: "Mixed", folded: "mixed" }]);
+});

@@ -1,0 +1,115 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { prefix } from "static-db-builder";
+import { build } from "static-db-builder/build";
+
+test("compare each query to the same data with the file limit removed", async (t) => {
+  const outDir = await mkdtemp(join(tmpdir(), "sdb-cap-"));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  const source = join(outDir, "input.parquet"),
+    work = join(outDir, "queries.jsonl");
+  const instance = await DuckDBInstance.create(":memory:"),
+    connection = await instance.connect();
+  try {
+    await connection.run(
+      `copy (select md5(i::varchar) as label, i::int as id from range(256) t(i)) to '${source}' (format parquet)`,
+    );
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+  const destination = {
+    host: "workers-assets",
+    path: "data",
+    manifest: "meta.json",
+    pin: { bundled: true },
+    limits: { maxFiles: 3, maxReadBytes: 4096 },
+  };
+  const config = {
+    outDir,
+    destination,
+    source: { version: "1", files: [source] },
+    indexes: { suggest: prefix("labels", "label", { order: ["id"] }) },
+  };
+  const { fileBudget } = await build(config);
+  assert.equal(fileBudget.increasedQueries, null);
+  assert.equal(fileBudget.limit, 3);
+  assert.equal(fileBudget.used, 3);
+  assert.equal(fileBudget.directories, 0);
+  assert.equal(fileBudget.constrained.labels.planned, 2);
+  assert.ok(fileBudget.constrained.labels.requested > 1);
+  assert.equal(fileBudget.allocation.labels, 2);
+  await writeFile(work, '"f0"\n"z"\n');
+  const result = await build({
+    ...config,
+    check: { inputs: [work], reference: null, answer: (db, q) => db.suggest(q) },
+  });
+  assert.equal(result.fileBudget.queries, 2);
+  assert.equal(result.fileBudget.increasedQueries, 1);
+});
+
+test("bundled prefix replay rejects an extra directory stage even with byte savings", async (t) => {
+  const outDir = await mkdtemp(join(tmpdir(), "sdb-replay-"));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  const { mkdir, readFile, cp } = await import("node:fs/promises");
+  const { checkSearch } = await import("../dist/queries.js");
+  const { plan } = await import("static-db-builder");
+  const source = join(outDir, "input.parquet"),
+    work = join(outDir, "q.jsonl");
+  const instance = await DuckDBInstance.create(":memory:"),
+    conn = await instance.connect();
+  try {
+    await conn.run(
+      `copy (select md5(i::varchar) as label, i::int as id from range(256) t(i)) to '${source}' (format parquet)`,
+    );
+  } finally {
+    conn.closeSync();
+    instance.closeSync();
+  }
+  const destination = {
+    host: "workers-assets",
+    path: "data",
+    manifest: "meta.json",
+    pin: { bundled: true },
+    limits: { maxReadBytes: 256 },
+  };
+  const indexes = { suggest: prefix("labels", "label", { order: ["id"] }) };
+  const built = await build({
+    outDir,
+    destination,
+    indexes,
+    source: { version: "v", files: [source] },
+  });
+  assert.equal(built.fileBudget.directories, 1);
+  const dir = join(outDir, "data"),
+    reference = join(outDir, "old");
+  await mkdir(reference);
+  await cp(join(dir, "labels"), join(reference, "labels"), { recursive: true });
+  const file = join(dir, "meta.json");
+  const raw = await readFile(file, "utf8");
+  const manifest = JSON.parse(raw);
+  const [, , pairs] = JSON.parse(
+    await readFile(join(dir, "meta.json.bundled.labels.0.json"), "utf8"),
+  );
+  delete manifest.directories;
+  manifest.bounds = { labels: pairs.map(([min, max]) => ({ min, max })) };
+  await writeFile(join(reference, "meta.json"), JSON.stringify(manifest));
+  await writeFile(work, '"f0"\n"f0"\n');
+  const replay = (reference) =>
+    checkSearch(
+      { reference, inputs: [work], answer: (db, q) => db.suggest(q) },
+      dir,
+      plan(indexes),
+      { indexes },
+      destination,
+    );
+  const [cold, warm] = await replay(null);
+  assert.deepEqual(cold.byStage, [1, 2]);
+  assert.equal(cold.stages, 2);
+  assert.equal(warm.stages, 1);
+  await assert.rejects(replay(reference), /stages 0/);
+});

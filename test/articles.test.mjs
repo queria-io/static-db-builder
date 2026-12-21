@@ -1,0 +1,372 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, realpath, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { tmpdir } from "node:os";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { table, text } from "../dist/logical.js";
+import { json } from "static-db-builder/json";
+import { pagefind } from "static-db-builder/pagefind";
+
+const t = table({ id: text(), title: text(), kind: text(), hidden: text() });
+const opts = { fields: [t.title], filterBy: [t.kind], select: [t.id], language: "en" };
+async function setup(t, engine) {
+  const out = await mkdtemp(join(tmpdir(), "sdb-article-"));
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  t.after(async () => {
+    db.closeSync();
+    instance.closeSync();
+    await rm(out, { recursive: true, force: true });
+  });
+  await db.run(`create table articles as select * from (values
+  ('first','Map','a','secret'),
+  ('second','Map','b','hidden')) as t(id,title,kind,hidden)`);
+  const layout = await engine.write({
+    db,
+    rows: "articles",
+    out,
+    limits: { maxFile: 1000000, maxReadBytes: 65536 },
+  });
+  const files = async (path) => Uint8Array.from(await readFile(join(out, path))).buffer;
+  return {
+    out,
+    layout,
+    client: engine.bindAssets({
+      layout,
+      files,
+      baseURL: pathToFileURL((await realpath(out)) + "/").href,
+    }),
+  };
+}
+
+test("JSON applies filters before limit and searches only declared columns", async (context) => {
+  const { client } = await setup(context, json(t, opts));
+  assert.deepEqual(await client.search("ＭＡＰ", { limit: 1, where: { kind: "b" } }), [
+    { row: { id: "second" } },
+  ]);
+  assert.deepEqual(await client.search("second"), []);
+  assert.deepEqual(await client.search("secret"), []);
+  await assert.rejects(client.search("map", { where: { id: "first" } }), /Invalid filter/);
+  await assert.rejects(client.search("map", { limit: -1 }), /Invalid limit/);
+});
+
+test("Pagefind emits a real bundle and keeps projected data out of the index", async (context) => {
+  const engine = pagefind(t, { ...opts, projection: "grouped" });
+  assert.deepEqual(Object.keys(engine.settings), ["required", "automatic", "tunable"]);
+  const { out, client } = await setup(context, engine);
+  assert.ok((await readFile(join(out, "pagefind.js"))).length > 0);
+  await assert.rejects(readFile(join(out, "rows.json")), { code: "ENOENT" });
+  assert.deepEqual(JSON.parse(await readFile(join(out, "rows-1.json"), "utf8")), [
+    { id: "second" },
+  ]);
+  // A non-selected projection is not required, even during warmup.
+  await rm(join(out, "rows-0.json"));
+  // Stand in for the browser at the Pagefind API boundary only.
+  await writeFile(
+    join(out, "pagefind.js"),
+    `export const createInstance = ({basePath}) => ({
+    init(){},preload(){},
+    async search(q,{filters}){
+      if(basePath+"pagefind.js"!==import.meta.url||filters.kind!=="b") throw Error("incorrect version or filter");
+      return {results:[{data:async()=>({raw_url:"/1"})},{data(){throw Error("past limit")}}]};
+    }
+  })`,
+  );
+  await client.search.warmup();
+  await client.search.preload("ma");
+  assert.deepEqual(await client.search("map", { limit: 1, where: { kind: "b" } }), [
+    { row: { id: "second" } },
+  ]);
+});
+
+test("Article adapters reject columns from other tables", () => {
+  const foreign = table({ title: text() });
+  for (const create of [json, pagefind])
+    assert.throws(() => create(t, { ...opts, fields: [foreign.title] }), /different table/);
+});
+
+import { build, csv } from "static-db-builder/build";
+import { createClient } from "static-db-builder/client";
+import { parquet, exact } from "static-db-builder/parquet";
+
+test("one snapshot supports Parquet + JSON + Pagefind and rejects stale selectors", async (context) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-article-bundle-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const sourceFile = join(root, "articles.csv");
+  await writeFile(sourceFile, "id,title,kind,hidden\nfirst,Map,a,secret\nsecond,Map,b,hidden\n");
+  const outDir = join(root, "public");
+  const config = {
+    indexes: {
+      metadata: parquet(t, { byId: exact(t.id) }),
+      articles: json(t, opts),
+      pages: pagefind(t, opts),
+    },
+    destination: {
+      host: "workers-assets",
+      path: "data",
+      manifest: "manifest.json",
+      pin: { bundled: true },
+    },
+    outDir,
+    source: csv(sourceFile, { snapshotDir: join(root, "cache") }),
+  };
+  await build(config);
+  const io = { files: async (path) => Uint8Array.from(await readFile(join(outDir, path))).buffer };
+  const db = await createClient(config, io);
+  assert.deepEqual(await db.articles.search("Map", { limit: 1, where: { kind: "b" } }), [
+    { row: { id: "second" } },
+  ]);
+  assert.equal((await db.metadata.byId("second"))[0].kind, "b");
+  assert.deepEqual(
+    JSON.parse(await readFile(join(outDir, "data/assets/pages/rows.json"), "utf8")),
+    [{ id: "first" }, { id: "second" }],
+  );
+  await assert.rejects(
+    createClient(
+      { ...config, indexes: { articles: json(t, { ...opts, fields: [t.hidden] }) } },
+      io,
+    ),
+    /incompatible engine/,
+  );
+});
+
+test("native output participates in query replay, budgets and immutable publication", async (context) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-native-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, "articles.csv");
+  const input = join(root, "queries.jsonl");
+  const outDir = join(root, "public");
+  await writeFile(path, "id,title,kind,hidden\nfirst,Map,a,secret\nsecond,Map,b,hidden\n");
+  await writeFile(input, JSON.stringify("map"));
+  const destination = {
+    host: "r2",
+    path: "data",
+    manifest: "manifest.json",
+    pin: { version: "v1" },
+  };
+  const config = {
+    indexes: { articles: json(t, opts) },
+    source: {
+      async snapshot(ctx) {
+        return {
+          ...(await csv(path, { snapshotDir: join(root, "cache") }).snapshot(ctx)),
+          version: "v1",
+        };
+      },
+    },
+    destination,
+    outDir,
+    check: {
+      reference: null,
+      inputs: [input],
+      async answer(db, q) {
+        const hits = await db.articles.search(q, { limit: 1, where: { kind: "b" } });
+        assert.deepEqual(hits, [{ row: { id: "second" } }]);
+        return hits;
+      },
+    },
+  };
+  const built = await build(config);
+  const store = new Map();
+  await built.publish(async (k, v) => store.set(k, Uint8Array.from(v).buffer));
+  assert.equal([...store.keys()].at(-1), "current.json");
+  const client = await createClient(
+    { ...config, destination: { ...destination, pin: { current: true } } },
+    { files: async (k) => store.get(k) },
+  );
+  await config.check.answer(client, "map");
+  const previous = await readFile(join(outDir, "data", "manifest.json"));
+  await assert.rejects(
+    build({ ...config, destination: { ...destination, limits: { maxFiles: 1 } } }),
+    /file count|budget|limit/,
+  );
+  await assert.rejects(
+    build({
+      ...config,
+      check: {
+        ...config.check,
+        answer() {
+          throw Error("rejected candidate");
+        },
+      },
+    }),
+    /rejected candidate/,
+  );
+  assert.deepEqual(await readFile(join(outDir, "data", "manifest.json")), previous);
+});
+
+test("focus warmup is scoped, removable and shared with the first query", async (context) => {
+  const engine = pagefind(t, opts);
+  assert.equal(engine.settings.automatic.init, "focus");
+  const { out, client } = await setup(context, engine);
+  await writeFile(
+    join(out, "pagefind.js"),
+    `
+    export const createInstance = () => ({
+      calls: 0,
+      async init(){ this.calls++; await new Promise(resolve => setTimeout(resolve, 5)); this.ready=true; },
+      async search(){ if(!this.ready) throw Error("query raced init"); return {results:[]}; }
+    });
+  `,
+  );
+  const field = new EventTarget();
+  const detach = client.attach(field);
+  detach();
+  field.dispatchEvent(new Event("focus"));
+  assert.equal((await client.native()).calls, 0);
+  client.attach(field);
+  field.dispatchEvent(new Event("focus"));
+  field.dispatchEvent(new Event("focus"));
+  assert.deepEqual(await client.search("map"), []);
+  await client.search.warmup();
+  assert.equal((await client.native()).calls, 1);
+});
+
+test("a failed focus warmup does not prevent normal search", async (context) => {
+  const { out, client } = await setup(context, pagefind(t, opts));
+  await writeFile(
+    join(out, "pagefind.js"),
+    `
+    export const createInstance = () => ({
+      async init(){ throw Error("speculative init"); },
+      async search(){ return {results:[{data:async()=>({raw_url:"/0"})}]}; }
+    });
+  `,
+  );
+  client.attach(Object.assign(new EventTarget(), { matches: () => true }));
+  await assert.rejects(client.search.warmup(), /speculative init/);
+  assert.deepEqual(await client.search("map"), [{ row: { id: "first" } }]);
+});
+
+test("Pagefind caches selected rows per client and retries failed reads", async (context) => {
+  const engine = pagefind(t, opts);
+  const { out, layout } = await setup(context, engine);
+  await writeFile(
+    join(out, "pagefind.js"),
+    `export const createInstance=()=>({async search(){return {results:[0,1].map(id=>({data:async()=>({raw_url:"/"+id})}))}}})`,
+  );
+  const paths = [];
+  const client = engine.bindAssets({
+    layout,
+    baseURL: pathToFileURL((await realpath(out)) + "/").href,
+    files: async (path) => {
+      paths.push(path);
+      if (paths.length === 1) return null;
+      return Uint8Array.from(await readFile(join(out, path))).buffer;
+    },
+  });
+  const query = () => client.search("map", { limit: 1 });
+  assert.deepEqual(await client.search("map", { limit: 0 }), []);
+  await assert.rejects(query(), /Missing Pagefind row/);
+  const expected = [{ row: { id: "first" } }];
+  assert.deepEqual(await Promise.all([query(), query()]), [expected, expected]);
+  assert.deepEqual(await query(), expected);
+  assert.deepEqual(paths, ["rows.json", "rows.json"]);
+});
+
+test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous ranges", async (context) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-projections-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, "input.csv");
+  const ids = ["甲", "乙", "丙", "丁", "戊"];
+  await writeFile(
+    path,
+    ["id,title,kind,hidden", ...ids.map((id) => id + ",Map,a,hidden")].join("\n"),
+  );
+  const bytes = (n) => Buffer.byteLength(JSON.stringify(ids.slice(0, n).map((id) => ({ id }))));
+  const pages = pagefind(t, opts);
+  const run = (maxReadBytes) =>
+    build({
+      indexes: { pages },
+      source: csv(path, { snapshotDir: join(root, "cache") }),
+      outDir: join(root, "public"),
+      destination: {
+        host: "workers-assets",
+        path: "data",
+        manifest: "manifest.json",
+        pin: { bundled: true },
+        limits: { maxReadBytes },
+      },
+    });
+  assert.equal((await run(bytes(5))).assetLayouts.pages.mode, "single");
+  assert.equal((await run(bytes(5) - 1)).assetLayouts.pages.mode, "grouped");
+  const {
+    assetLayouts: { pages: layout },
+  } = await run(bytes(2));
+  assert.deepEqual(layout, {
+    mode: "grouped",
+    files: 3,
+    starts: [0, 2, 4],
+    limit: bytes(2),
+    bytes: bytes(5),
+  });
+  const dir = join(root, "public/data/assets/pages");
+  await writeFile(
+    join(dir, "pagefind.js"),
+    `export const createInstance=()=>({init(){},async search(){return {results:[3,2,0,4].map(id=>({data:async()=>({raw_url:"/"+id})}))}}})`,
+  );
+  const reads = [];
+  const client = pages.bindAssets({
+    layout,
+    baseURL: pathToFileURL((await realpath(dir)) + "/").href,
+    files: async (path) => {
+      reads.push(path);
+      const data = await readFile(join(dir, path));
+      assert.ok(data.length <= bytes(2));
+      return Uint8Array.from(data).buffer;
+    },
+  });
+  await client.search.warmup();
+  assert.deepEqual(reads, []);
+  assert.deepEqual(
+    (await client.search("map", { limit: 2 })).map((x) => x.row.id),
+    ["丁", "丙"],
+  );
+  assert.deepEqual(reads, ["rows-2.json"]);
+  assert.deepEqual(
+    (await client.search("map")).map((x) => x.row.id),
+    ["丁", "丙", "甲", "戊"],
+  );
+  assert.deepEqual(reads.sort(), ["rows-0.json", "rows-2.json", "rows-4.json"]);
+});
+
+test("single projection and native initialization overlap and feed the same query", async (context) => {
+  const engine = pagefind(t, opts);
+  const { out, layout } = await setup(context, engine);
+  const baseURL = pathToFileURL((await realpath(out)) + "/").href;
+  await writeFile(
+    join(out, "pagefind.js"),
+    `
+ export const started=Promise.withResolvers(), finish=Promise.withResolvers()
+ export const createInstance=()=>({
+  init(){started.resolve();return finish.promise},
+  async search(){return {results:[{data:async()=>({raw_url:"/1"})}]}}
+ })`,
+  );
+  const init = await import(baseURL + "pagefind.js");
+  const rows = Promise.withResolvers();
+  let calls = 0;
+  const client = engine.bindAssets({
+    layout,
+    baseURL,
+    files: async (path) => {
+      assert.equal(path, "rows.json");
+      calls++;
+      return rows.promise;
+    },
+  });
+  const ready = client.search.warmup();
+  const hits = client.search("Map");
+  try {
+    await init.started.promise;
+    assert.equal(calls, 1);
+  } finally {
+    init.finish.resolve();
+    rows.resolve(Uint8Array.from(await readFile(join(out, "rows.json"))).buffer);
+  }
+  await ready;
+  assert.deepEqual(await hits, [{ row: { id: "second" } }]);
+  assert.equal(calls, 1);
+});

@@ -1,0 +1,617 @@
+import { encodeDirectory, type DirectoryOptions } from "./directory-build.js";
+import { directoryName } from "./directory.js";
+import { splitFiltered } from "./filter.js";
+import { prefix, type Target } from "../target.js";
+import { open, type Layout } from "./reader.js";
+import { enforce } from "../audit.js";
+import type { DuckDBConnection } from "@duckdb/node-api";
+import { statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
+import { limitsOf, lookupPlan, batchPlan, filterPlan } from "./optimizer.js";
+import { rangeIndex } from "./range-build.js";
+import { register } from "./udf.js";
+import { identifier, size } from "./layout.js";
+import { layoutOf, type Tables } from "./plan.js";
+
+function id(s: string) {
+  return '"' + identifier(s) + '"';
+}
+function quote(s: string) {
+  return s.replaceAll("'", "''");
+}
+
+export type Overrides = Record<
+  string,
+  { layout: { zstdLevel?: number; directory?: DirectoryOptions; buckets?: number } }
+>;
+export type WritePlanner = typeof defaultPlanner;
+
+// Connection-scoped setup. Reuse registered functions for CI reproduction,
+// but keep every mutable placement decision scoped to one pass.
+export function defaultPlanner({
+  db,
+  tables: selected,
+  schema,
+  destination,
+  version,
+  sourceBytes,
+  logical,
+  layouts = {},
+  limits: configured = limitsOf(destination),
+}: {
+  db: DuckDBConnection;
+  tables: Tables;
+  schema: string;
+  destination: Target;
+  version: string;
+  sourceBytes?: number;
+  logical?: Record<string, import("../logical.js").LogicalSchema>;
+  layouts?: Overrides;
+  limits?: ReturnType<typeof limitsOf>;
+}) {
+  const folder = prefix(destination);
+  const compression: NonNullable<Layout["zstd"]> = Object.create(null);
+  for (const name of Object.keys(layouts)) {
+    if (!Object.hasOwn(selected, name)) throw Error("unknown layout override " + name);
+    const layout = layouts[name]?.layout;
+    const buckets = layout?.buckets;
+    const table = selected[name];
+    if (buckets !== undefined) {
+      if (table.kind !== "hash" || table.buckets !== "auto")
+        throw Error(
+          `tables.${name}.layout.buckets requires an automatically partitioned hash table`,
+        );
+      if (!Number.isInteger(buckets) || buckets < 1 || buckets > 2147483647)
+        throw Error(`tables.${name}.layout.buckets must be an integer from 1 to 2147483647`);
+    }
+    for (const field of Object.keys(layout ?? {})) {
+      if (!["buckets", "directory", "zstdLevel"].includes(field))
+        throw Error(`unknown layout override tables.${name}.layout.${field}`);
+    }
+    const level = layout?.zstdLevel;
+    const opt = layouts[name]?.layout?.directory;
+    if (
+      opt !== undefined &&
+      (selected[name].kind !== "sorted" || !opt || typeof opt !== "object" || Array.isArray(opt))
+    )
+      throw Error("invalid directory override " + name);
+    if (
+      level === undefined
+        ? opt === undefined && buckets === undefined
+        : !Number.isInteger(level) || level < 1 || level > 22
+    )
+      throw Error("tables." + name + ".layout.zstdLevel must be 1..22");
+  }
+  for (const [name, t] of Object.entries(selected)) {
+    const defaultLevel = t.filterBy || t.kind === "region" ? 9 : 3;
+    const level = layouts[name]?.layout?.zstdLevel ?? defaultLevel;
+    if (layouts[name]?.layout.zstdLevel !== undefined)
+      console.warn("SDB layout override", name, { defaultLevel, level });
+    compression[name] = { defaultLevel, level };
+  }
+  const codec = (name: string) => "zstd, compression_level " + compression[name].level;
+
+  // Validate paths and the version before writing. Automatic counts are resolved below.
+  const preview = layoutOf(selected, version, destination, () => 1);
+  const sorted = Object.keys(selected).filter((name) => selected[name].kind === "sorted");
+  preview.bounds = Object.fromEntries(sorted.map((name) => [name, []]));
+  preview.allocation = Object.fromEntries(sorted.map((name) => [name, 0]));
+  if (Object.keys(selected).length) open(preview, destination);
+  const overrides = register(db);
+  const warned = new Set<string>();
+
+  return async function write({
+    out,
+    temp,
+    prepared,
+    verify: verifyRows,
+    unlimited,
+  }: {
+    out: string;
+    temp: string;
+    prepared: Record<string, string>;
+    verify: boolean;
+    unlimited?: boolean;
+  }) {
+    const limits = { ...configured };
+    if (unlimited) limits.maxFiles = Number.MAX_SAFE_INTEGER;
+    const directoryCosts: Record<string, ReturnType<typeof encodeDirectory>["cost"]> =
+      Object.create(null);
+    const bucketOverrides: Record<string, { defaultBuckets: number; buckets: number }> =
+      Object.create(null);
+    const constrained: Record<string, { requested: number; planned: number }> = Object.create(null);
+    let verifyMs = 0;
+    const bounds: NonNullable<Layout["bounds"]> = Object.create(null);
+    const codecs = { ...compression };
+    const filtered: NonNullable<Layout["filtered"]> = Object.create(null);
+    const directories: NonNullable<Layout["directories"]> = Object.create(null);
+    const inline: NonNullable<Layout["bounds"]> = Object.create(null);
+    const allocated: Record<string, number> = Object.create(null);
+    const whole = new Map<string, string[]>();
+    const filteredStats = new Map<string, { bytes: number; largest: number }>();
+    prepared = { ...prepared };
+    for (const [name, t] of Object.entries(selected)) {
+      if (!t.filterBy) continue;
+      const split = await splitFiltered(
+        db,
+        name,
+        t,
+        prepared,
+        temp,
+        limits.maxReadBytes,
+        codec(name),
+      );
+      filtered[name] = split.routes;
+      whole.set(name, split.whole);
+      filteredStats.set(split.sub, split.stats);
+    }
+    const large: NonNullable<Layout["large"]> = Object.create(null);
+    const dedicated = new Map<string, string>();
+    const partialTables = new Set<string>();
+    const resolved = { ...selected };
+    const automatic = (t: Tables[string]) => t.kind === "hash" && t.buckets === "auto";
+    const priority = (t: Tables[string]) => {
+      if (t.kind === "region" && t.buckets === "auto") return 1;
+      if (t.secondary || t.kind === "sorted") return 3;
+      return automatic(t) ? 2 : 0;
+    };
+    let filters = Object.values(selected).filter((t) => priority(t) === 1).length;
+    let remaining = Object.values(selected).filter((t) => priority(t) === 2).length;
+    let secondaryCount = Object.values(selected).filter((t) => priority(t) === 3).length;
+    const checked: Record<string, number> = {};
+    let count = 0;
+    function account(n: number) {
+      count++;
+      enforce({ files: count + 1, maxFile: n }, limits);
+    }
+    async function emit(table: string, t: Tables[string], stripe?: number) {
+      if (t.kind === "region" && t.buckets === "auto") throw Error("unresolved filter");
+      const hot = t.kind === "region" ? t : undefined;
+      const key = t.kind === "hash" || t.kind === "sorted" ? t.key : undefined;
+      const buckets = t.kind === "hash" && t.buckets !== "auto" ? t.buckets : undefined;
+      const from = "sdb_input";
+
+      const dest = out + "/" + table;
+      if (hot) {
+        const col = id(hot.region);
+        const [{ missing, bad }] = (
+          await db.runAndReadAll(`select countif(${col} is null) as missing,
+            countif(trim(cast(${col} as varchar))='') as bad from ${from}`)
+        ).getRowObjects();
+        if (Number(missing) && !hot.nullBucket) throw Error("missing region in " + table);
+        if (Number(bad)) throw Error("invalid or empty region");
+      }
+      if (
+        key &&
+        (
+          await db.runAndReadAll(`select 1 from ${from} where ${id(key)} is null limit 1`)
+        ).getRowObjects().length
+      )
+        throw Error(
+          (t.kind === "sorted" ? "null prefix key" : "null hash key") +
+            " " +
+            table +
+            "." +
+            key +
+            ". Filter out NULL keys or supply a non-null value.",
+        );
+      // Keep user columns even if they use DuckDB's filename or our partition name.
+      const fields = new Set(
+        (await db.runAndReadAll(`select * from ${from} limit 0`))
+          .columnNames()
+          .map((n) => n.toLowerCase()),
+      );
+      function unused(name: string) {
+        while (fields.has(name)) name += "_";
+        return name;
+      }
+      if (hot && fields.has("bucket")) throw Error("reserved filter column: bucket");
+      const shard = unused("shard");
+      const parts = hot ? [hot.group, "bucket"] : key ? [shard] : [];
+      const regionExpr = hot && `cast(${id(hot.region)} as varchar)`;
+      const expr = hot && `sdb_hash(${regionExpr},${size(hot.buckets)})`;
+      const sequence = [...(key ? [id(key)] : []), ...t.order].join(",");
+      const kind = key ? logical?.[table]?.[key]?.kind : undefined;
+      const udf =
+        kind === "integer" || kind === "bigint" ? "integer" : overrides.size ? "lookup" : "hash";
+      const extra = stripe
+        ? `*, ((row_number() over (order by ${sequence}) - 1) // ${stripe})::int as ${id(shard)}`
+        : hot
+          ? `columns(lambda c: c not in ('bucket','${identifier(hot.group)}')),${id(hot.group)},${hot.nullBucket ? `case when ${regionExpr} is null then ${hot.buckets} else ${expr} end` : expr} as bucket`
+          : key
+            ? `*,sdb_${udf}(${id(key)},${size(buckets!)}) as ${id(shard)}`
+            : "*";
+      const sort = [...parts.map(id), ...(key ? [id(key)] : []), ...t.order].join(",");
+      const partition = parts.length ? ", partition_by (" + parts.map(id).join(",") + ")" : "";
+      const written = await db.runAndReadAll(
+        `copy (select ${extra} from ${from} ${sort ? "order by " + sort : ""}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
+      );
+      async function verify() {
+        const t0 = performance.now();
+        const pattern = dest + (hot ? "/*/*.parquet" : key ? "/*.parquet" : ".parquet");
+        const filename = unused("filename");
+        const bucket = `regexp_extract(${filename},'/([0-9]+)[.]parquet$',1)::bigint`;
+        const restored = hot
+          ? `* exclude(${filename}),regexp_extract(${filename},'/([0-9]+)/[0-9]+[.]parquet$',1)::int as ${id(hot.group)},${bucket}::int as bucket`
+          : key
+            ? `* exclude(${filename}),(${bucket}${stripe || overrides.size ? "" : " % " + buckets})::int as ${id(shard)}`
+            : `* exclude(${filename})`;
+        const source = `select ${extra} from ${from}`;
+        // Compare complete rows including the partition and multiplicity in one aggregation.
+        const sql = `with expected as (${source}),
+              actual as (select ${restored} from read_parquet('${quote(pattern)}', filename='${filename}', hive_partitioning=false)),
+              combined as (
+                select e as item, true as original from expected e
+                union all select a as item, false as original from actual a
+              ), counts as (
+                select item, countif(original) as wanted, countif(not original) as found
+                from combined group by item
+              )
+              select coalesce(sum(wanted),0) n, countif(wanted <> found) errors from counts`;
+        const [r] = (await db.runAndReadAll(sql)).getRowObjects();
+        if (Number(r.errors)) throw Error("row or path mismatch: " + table);
+        checked[table] = Number(r.n);
+        verifyMs += performance.now() - t0;
+      }
+      // COPY already lists every file. The independent audit still scans the actual directory.
+      const columns = written.columnNames();
+      const pathColumn = columns.indexOf("filename");
+      const sizeColumn = columns.indexOf("file_size_bytes");
+      if (pathColumn < 0 || sizeColumn < 0) throw Error("missing COPY statistics");
+      const leaves = new Set<string>();
+      const groups = new Set<string>();
+      for (let i = 0; i < written.currentRowCount; i++) {
+        const bytes = Number(written.value(sizeColumn, i));
+        const oversized =
+          automatic(selected[table]) &&
+          !t.batchSize &&
+          !t.secondary &&
+          !partialTables.has(table) &&
+          bytes > limits.maxReadBytes;
+        if (!oversized) account(bytes);
+        if (!partition) continue;
+        const path = String(written.value(pathColumn, i));
+        if (!path.startsWith(dest + "/") || !path.endsWith(".parquet"))
+          throw Error("unexpected output path");
+        const dirs = path
+          .slice(dest.length + 1)
+          .split("/")
+          .slice(0, -1);
+        const ids = dirs.map((dir, j) => {
+          const [field, num, extra] = dir.split("=");
+          if (field !== parts[j] || extra !== undefined || !/^[0-9]+$/.test(num ?? ""))
+            throw Error("invalid partition " + dir);
+          return num;
+        });
+        if (ids.length !== parts.length) throw Error(path);
+        const file = dest + "/" + ids.join("/") + ".parquet";
+        const leaf = dest + "/" + dirs.join("/");
+        if (leaves.has(leaf)) throw Error("duplicate partition");
+        leaves.add(leaf);
+        if (hot && !groups.has(dirs[0])) {
+          mkdirSync(dest + "/" + ids[0]);
+          groups.add(dirs[0]);
+        }
+        if (oversized && key && buckets) {
+          // Measure each key using the same whole-file encoding as a regular bucket.
+          const input = `read_parquet('${quote(path)}', hive_partitioning=false)`;
+          // DuckDB may otherwise mark nullable columns REQUIRED based on a single
+          // bucket's statistics. This connection is private to the build.
+          await db.run("set disabled_optimizers='statistics_propagation'");
+          try {
+            await db.run(`create temp table sdb_split as select * from ${input}`);
+            const keys = (
+              await db.runAndReadAll(`select distinct ${id(key)} from sdb_split order by 1`)
+            )
+              .getRows()
+              .map((row) => String(row[0]));
+            const moved: string[] = [];
+            for (const value of keys) {
+              // Reuse the temporary COPY path. Only oversized keys survive this probe.
+              await db.run(
+                `copy (select * from sdb_split where ${id(key)} = ?) to '${quote(path)}' (format parquet, compression ${codec(table)})`,
+                [value],
+              );
+              const n = statSync(path).size;
+              if (n <= limits.maxReadBytes) continue;
+              account(n);
+              const number = Number(ids[0]) + (moved.length + 1) * buckets;
+              (large[table] ??= Object.create(null))[value] = number;
+              moved.push(value);
+              dedicated.set(table + "/" + number + ".parquet", value);
+              renameSync(path, dest + "/" + number + ".parquet");
+            }
+            await rm(path, { force: true });
+            if (moved.length < keys.length) {
+              // Keep every other key in the original bucket. Parquet V2 permits
+              // delta encoding without changing the row order or the read path.
+              const where = moved.length
+                ? `where ${id(key)} not in (${moved.map(() => "?").join(",")})`
+                : "";
+              await db.run(
+                `copy (select * from sdb_split ${where}) to '${quote(file)}' (format parquet, compression ${codec(table)}, parquet_version v2)`,
+                moved,
+              );
+              account(statSync(file).size);
+            }
+            continue;
+          } finally {
+            await db.run("reset disabled_optimizers");
+            await db.run("drop table if exists sdb_split");
+          }
+        }
+        renameSync(path, file);
+      }
+      // Remove only empty Hive directories after all files have moved.
+      for (const leaf of leaves) rmdirSync(leaf);
+      for (const group of groups) rmdirSync(dest + "/" + group);
+      if (
+        partition &&
+        !written.currentRowCount &&
+        !(await db.runAndReadAll("select 1 from " + from + " limit 1")).getRowObjects().length
+      ) {
+        if (verifyRows) checked[table] = 0;
+        return;
+      }
+      if (t.kind === "sorted") {
+        // Parquet writers can omit or truncate long string statistics. Read the
+        // key column from the finished files rather than trusting footer bounds.
+        const filename = unused("filename");
+        const stats =
+          await db.runAndReadAll(`select regexp_extract(${filename},'/([0-9]+)[.]parquet$',1)::int as part,
+          min(${id(t.key)}),max(${id(t.key)}) from read_parquet('${quote(dest)}/*.parquet',
+          filename='${filename}', hive_partitioning=false) group by 1 order by 1`);
+        for (const [part, min, max] of stats.getRows()) {
+          if (part !== bounds[table].length || typeof min !== "string" || typeof max !== "string")
+            throw Error("invalid prefix bounds " + table);
+          bounds[table].push({ min, max });
+        }
+      }
+      // Only the candidate can be published. The second build must reproduce
+      // its entire verified inventory (including paths and manifest) or fail.
+      if (verifyRows) await verify();
+    }
+
+    // Reserve the manifest and account for fixed outputs before dividing remaining slots.
+    for (const [name, t] of Object.entries(selected).sort(
+      ([, a], [, b]) => priority(a) - priority(b),
+    )) {
+      // Materialize one table so verification never scans remote data a second time.
+      await db.run(
+        `create temp table sdb_input as select * from ${Object.hasOwn(prepared, name) ? id(prepared[name]) : `c.${id(schema)}.${id(name)}`}`,
+      );
+      try {
+        if (t.kind === "region" && t.buckets === "auto") {
+          const stats = filteredStats.get(name);
+          if (!stats) throw Error("missing filter statistics " + name);
+          const col = id(t.region);
+          const group = id(t.group);
+          const [[values, groups, missing]] = (
+            await db.runAndReadAll(`select count(distinct ${col}),
+              count(distinct ${group}) filter (where ${col} is not null),
+              count(distinct ${group}) filter (where ${col} is null) from sdb_input`)
+          ).getRows();
+          // Reserve one share for the other automatic tables together.
+          const shares = filters + Number(remaining + secondaryCount > 0);
+          const slots = Math.floor((limits.maxFiles - count - 1) / shares);
+          filters--;
+          const { requested, buckets } = filterPlan(
+            { ...stats, values: Number(values), groups: Number(groups), nullGroups: Number(missing) },
+            slots,
+            limits,
+          );
+          resolved[name] = { ...t, buckets };
+          if (buckets < requested) constrained[name] = { requested, planned: buckets };
+        }
+        let sortedPlan: { stripe: number; slots: number; ideal: number; rows: number } | undefined;
+        if (t.kind === "sorted" || (t.kind === "hash" && t.buckets === "auto")) {
+          let totalRows = 0;
+          let bytes = t.kind === "sorted" || t.batchSize || t.secondary ? undefined : sourceBytes;
+          if (bytes === undefined) {
+            // A catalog relation need not expose Parquet metadata. Bound the probe.
+            const sample = temp + "/sample.parquet";
+            const stats = await db.runAndReadAll(
+              `copy (select * from sdb_input limit 65536) to '${quote(sample)}' (format parquet,compression ${codec(name)},return_stats)`,
+            );
+            const rows = await db.runAndReadAll("select count(*) from sdb_input");
+            totalRows = Number(rows.value(0, 0));
+            bytes = totalRows
+              ? Math.ceil(
+                  (Number(stats.getRowObjects()[0].file_size_bytes) * totalRows) /
+                    Math.min(totalRows, 65536),
+                )
+              : 0;
+            await rm(sample, { force: true });
+          }
+          const available = limits.maxFiles - count - 1;
+          const slots =
+            priority(t) === 3
+              ? Math.floor(available / secondaryCount)
+              : Math.floor((available - secondaryCount) / remaining);
+          const planned = t.batchSize
+            ? batchPlan(bytes, slots, limits, t.batchSize)
+            : lookupPlan(bytes, slots, limits.maxFile, limits.maxReadBytes, limits.range);
+          const requested = (
+            t.batchSize
+              ? batchPlan(bytes, Number.MAX_SAFE_INTEGER, limits, t.batchSize)
+              : lookupPlan(bytes, Number.MAX_SAFE_INTEGER, limits.maxFile, limits.maxReadBytes)
+          ).buckets;
+          if (t.kind === "sorted") {
+            const stripe = Math.max(1, Math.ceil(totalRows / Math.min(slots, requested)));
+            const ideal = totalRows ? Math.ceil(totalRows / Math.ceil(totalRows / requested)) : 0;
+            sortedPlan = { stripe, slots, ideal, rows: totalRows };
+            secondaryCount--;
+          } else {
+            const { buckets: defaultBuckets, partial } =
+              t.secondary && planned.partial
+                ? { buckets: 2 ** Math.floor(Math.log2(slots)), partial: false }
+                : planned;
+            const override = layouts[name]?.layout.buckets;
+            const buckets = override ?? defaultBuckets;
+            if (override !== undefined) {
+              if (buckets > slots)
+                throw Error(
+                  `tables.${name}.layout.buckets ${buckets} > ${slots} allocated files. Reduce or remove this override.`,
+                );
+              bucketOverrides[name] = { defaultBuckets, buckets };
+              if (!unlimited && !warned.has(name)) {
+                warned.add(name);
+                console.warn("SDB bucket override", name, bucketOverrides[name]);
+              }
+            }
+            if (defaultBuckets < requested && buckets < requested)
+              constrained[name] = { requested, planned: buckets };
+            if (t.batchSize === 1 && bytes && buckets < slots) {
+              // Estimate skew from actual posting counts (not document frequency).
+              const threshold = Math.max(
+                1,
+                Math.floor((totalRows * (limits.maxReadBytes / 4)) / bytes),
+              );
+              const column = id(t.key);
+              const keys = await db.runAndReadAll(
+                `select ${column} from sdb_input group by 1 having count(*)>${threshold} order by count(*) desc, 1 limit ${slots - buckets}`,
+              );
+              for (const [key] of keys.getRows())
+                overrides.set(String(key), buckets + overrides.size);
+              if (overrides.size) large[name] = Object.fromEntries(overrides);
+            }
+            if (partial) {
+              if (layouts[name]?.layout.zstdLevel !== undefined)
+                throw Error(name + " uses Snappy ranges; remove zstdLevel");
+              delete codecs[name];
+              partialTables.add(name);
+            }
+            resolved[name] = { ...t, buckets };
+            if (t.secondary) secondaryCount--;
+            else remaining--;
+          }
+        }
+        const table = resolved[name];
+        const own = whole.get(name);
+        if (own?.length && table.kind === "hash" && table.buckets !== "auto") {
+          for (const key of own)
+            if (!overrides.has(key)) overrides.set(key, table.buckets + overrides.size);
+          large[name] = Object.fromEntries(overrides);
+        }
+        const before = count;
+        if (sortedPlan) {
+          const { slots, ideal, rows } = sortedPlan;
+          let stripe = sortedPlan.stripe;
+          // Inline bounds consume no additional slots. Fit mandatory external pages too.
+          for (;;) {
+            bounds[name] = [];
+            await emit(name, table, stripe);
+            const { data, info, cost } = encodeDirectory(
+              bounds[name],
+              version,
+              limits.maxFile,
+              slots - bounds[name].length,
+              layouts[name]?.layout.directory,
+              name,
+              limits.latencyMs,
+            );
+            const capacity = slots - data.length;
+            if (info.files <= capacity) {
+              allocated[name] = info.files;
+              if (info.files < ideal) constrained[name] = { requested: ideal, planned: info.files };
+              for (const [i, page] of data.entries()) {
+                account(page.length);
+                await writeFile(out + "/" + directoryName(destination, name, i), page);
+              }
+              if (data.length) directories[name] = info;
+              else inline[name] = bounds[name];
+              directoryCosts[name] = cost;
+              if (cost.baseline) console.warn("SDB directory override", name, cost);
+
+              break;
+            }
+            if (info.files <= 1) throw Error("file count budget");
+            count = before;
+            await rm(out + "/" + name, { recursive: true, force: true });
+            stripe = Math.ceil(rows / Math.max(1, capacity));
+          }
+        } else {
+          await emit(name, table);
+          allocated[name] = count - before;
+        }
+      } finally {
+        overrides.clear();
+        await db.run("drop table sdb_input");
+      }
+    }
+    const manifest = layoutOf(resolved, version, destination);
+    if (Object.keys(directories).length) manifest.directories = directories;
+    if (Object.keys(inline).length) manifest.bounds = inline;
+    manifest.allocation = allocated;
+    manifest.zstd = codecs;
+    if (Object.keys(filtered).length) manifest.filtered = filtered;
+    if (Object.keys(large).length) {
+      // Older readers must reject this layout instead of silently missing keys.
+      manifest.sdb = 3;
+      manifest.large = large;
+    }
+    function checkFile(name: string, path: string, data: Uint8Array) {
+      if (!selected[name]) throw Error("unexpected table " + name);
+      if (!automatic(selected[name]) || selected[name].batchSize || selected[name].secondary)
+        return;
+      if (!partialTables.has(name)) {
+        const t = resolved[name];
+        if (t.kind !== "hash" || t.buckets === "auto") throw Error("unresolved table");
+        const own = dedicated.get(path);
+        if (own !== undefined) {
+          const { groups } = rangeIndex(data, t.key);
+          if (
+            data.length <= limits.maxReadBytes ||
+            !groups.length ||
+            groups.some((g) => g.min !== own || g.max !== own)
+          )
+            throw Error("dedicated key mismatch: " + path);
+        } else if (data.length > limits.maxReadBytes)
+          throw Error(
+            "lookup byte budget: " +
+              path +
+              " " +
+              data.length +
+              " > destination.limits.maxReadBytes=" +
+              limits.maxReadBytes +
+              ". Increase buckets or raise the read limit.",
+          );
+        return;
+      }
+      const t = resolved[name];
+      if (t.kind !== "hash") throw Error("expected hash table");
+      const index = rangeIndex(data, t.key);
+      // A key may span more than one adjacent group. Count its complete range.
+      let first = 0;
+      for (const [i, g] of index.groups.entries()) {
+        if (!i || index.groups[i - 1].max !== g.min) first = i;
+        const start = index.groups[first];
+        const length = g.offset + g.length - start.offset;
+        // Sorted min/max prove whether all bytes in the run belong to this key.
+        if (length > limits.maxReadBytes && start.min !== g.max)
+          throw Error(
+            "lookup byte budget: " +
+              path +
+              " " +
+              length +
+              " > destination.limits.maxReadBytes=" +
+              limits.maxReadBytes,
+          );
+        if (g.min !== g.max) first = i;
+      }
+      const ranges = (manifest.ranges ??= {});
+      const entries = (ranges[name] ??= {});
+      entries[folder + "/" + path] = index;
+    }
+    return {
+      manifest,
+      checkFile,
+      count,
+      checked,
+      verifyMs,
+      constrained,
+      directoryCosts,
+      bucketOverrides,
+    };
+  };
+}

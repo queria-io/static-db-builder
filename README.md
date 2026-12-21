@@ -1,0 +1,476 @@
+# SDB — Static Database Builder
+
+CSV、Parquet、DuckDB や FDL の表から検索用の索引を作り、同じ宣言からアプリの読み手を組み立てるライブラリです。CSV と Parquet だけなら FDL は不要です。ビルドと読み取りで分割規則を共有します。
+
+## 列を宣言して検索する
+
+`search-spec.ts` に列と検索を書き、ビルドとアプリで共有します。
+
+```ts
+import { all, integer, table, text } from "static-db-builder"
+import { parquet, exact, prefix } from "static-db-builder/parquet"
+
+const articles = table({ id: integer(), title: text() })
+export const spec = {
+  indexes: {
+    catalog: parquet(articles, {
+      byId: exact(articles.id),
+      suggest: prefix(articles.title),
+    }),
+  },
+  auxiliary: { articles: all(articles, { order: [articles.id] }) },
+  destination: {
+    host: "workers-assets", pin: { bundled: true },
+    path: "data", manifest: "manifest.json",
+  },
+} as const
+```
+
+```ts
+// sdb.config.ts
+import { parquet } from "static-db-builder/build"
+import { spec } from "./search-spec.ts"
+
+export default {
+  ...spec,
+  source: parquet("./articles.parquet"),
+  outDir: "./dist",
+}
+```
+
+`sdb build` で作った `dist/data` をサイトに置きます。ブラウザでは次のように呼びます。
+
+```ts
+import { createClient } from "static-db-builder/client"
+import { spec } from "./search-spec.ts"
+
+const db = await createClient(spec, {
+  async files(path) {
+    const res = await fetch("/" + path)
+    if (res.status === 404) return null
+    if (!res.ok) throw Error(String(res.status))
+    return res.arrayBuffer()
+  },
+})
+const hits = await db.catalog.suggest("地図") // { id: number, title: string }[]
+const rows = await db.catalog.byId(42)       // 文字列を渡すと型エラー
+const list = await db.articles.all()
+```
+
+最初に列を取り込みたい場合は、先に `sdb.config.ts` に `source` だけを書きます。カタログの場合は `schema` と `table` も指定します。`sdb pull` が作る `sdb.schema.ts` の `columns` を import し、上の例の `articles` として使えます。このファイルは利用者が管理します。再実行時は上書きを拒否し、ビルドからも変更しません。
+
+- `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。
+- `nullable(list(nullable(text())))` は `(string | null)[] | null` です。Parquet からの取り込みでは NULL を許す宣言になるので、必要に応じて `nullable` を外します。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
+- ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
+- 出力は既定で Parquet です。`format: "json"` では同じ区画を JSON に変換します。部分読みが必要な配置や論理型のない表には使えません。JSON 専用のクライアントはバンドラーの解決条件に `sdb-json` を加えると Parquet の依存を省けます。
+- 宣言付きの目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3], formats: ["parquet"] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
+- 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `fileBudget.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
+
+[3サービスの例](examples/README.md) では地域条件や配列も扱います。
+
+## 記事検索のエンジンを選ぶ
+
+```ts
+import { table, text } from "static-db-builder"
+import { json as engine } from "static-db-builder/json"
+// Pagefind を使う場合は上の import を次の行に替える
+// import { pagefind as engine } from "static-db-builder/pagefind"
+
+const articles = table({ id: text(), title: text(), body: text(), kind: text() })
+export const indexes = {
+  articles: engine(articles, {
+    fields: [articles.title, articles.body],
+    filterBy: [articles.kind],
+    select: [articles.id, articles.title],
+    language: "ja",
+  }),
+}
+```
+
+この indexes をビルドとブラウザに渡します。配布先と出力先は最初の例と同じです。
+
+```ts
+const baseURL = new URL("/", location.href).href
+const db = await createClient({ indexes, destination }, {
+  baseURL,
+  async files(path) {
+    const res = await fetch(new URL(path, baseURL))
+    if (!res.ok) throw Error(String(res.status))
+    return res.arrayBuffer()
+  },
+})
+const detach = db.articles.attach(document.querySelector('input[type="search"]')!)
+// 入力後
+const hits = await db.articles.search("地図", { limit: 10, where: { kind: "記事" } })
+const ids = hits.map(hit => hit.row.id)
+// 画面を破棄するときに detach()
+```
+
+- 記事に使える列は NULL を含まない文字列です。JSON は検索対象と絞り込み列も含めて取得し、NFKC 正規化と小文字化をして部分一致を入力順で返します。select は返却列の指定です。公開できないデータは入力から除いてください。
+- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。JSON は同じ呼び方で通信を行いません。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
+- 両者とも絞り込みを件数制限より先に行います。ヒットする記事と順番は異なります。Pagefind の検索はブラウザ専用です。Node の check.answer では使えません。[sdb benchmark](docs/benchmark.md) で両者を Chromium 上で比較できます。
+
+## 独自の検索条件を渡す場合
+
+以下の関数を使った低水準の表宣言は createTableClient で開きます。通常の検索は上のエンジン宣言と createClient を使います。Parquet の索引名は物理表の名前にも使うため、グループをまたいで一意にしてください。
+
+```ts
+import { exact, fullText, type Target } from "static-db-builder"
+
+type Item = { id: string, label: string, zone: string }
+type Query = { value: string, zones: Set<string> }
+const match = {
+  key: (q: Query) => q.value,
+  order: ["id"],
+  accept: (_q: Query, _row: Item) => true,
+}
+export const indexes = {
+  byLabel: exact<Query, Item>("label", match),
+  words: fullText<Query, Item>("label", {
+    ...match, document: "id", filterBy: "zone",
+    regions: q => q.zones, tokenize: "bigram",
+    nationalDfLimit: 800, maxTerms: 4,
+  }),
+}
+export const auxiliary = { zones: { kind: "plain", order: ["zone"] } } as const
+export const destination: Target = {
+  host: "workers-assets", path: "data", manifest: "meta.json", pin: {bundled: true},
+}
+```
+
+完全一致では `rows` を省くと、入力 Parquet の合計バイト数を使います。カタログから読む場合は先頭最大 65,536 行を Zstd 圧縮した標本から全体の容量を推定します。先頭の行幅が偏ると見積もりも偏ります。
+
+完全一致の自動配置では、1 キーの読取上限を `max(64 KiB, そのキーだけの行の大きさ)` とします。分割の平均サイズは 64 KiB の 1/4 と単体サイズ上限の半分の小さい方を目安にします。64 KiB と 1/4 は仮の値です。将来は配布先の「遅延 × 帯域」から決める予定です。
+
+必要な分割数を 2 のべき乗に切り上げ、目録と固定出力を除いたファイル枠を自動索引間で分けます。
+
+- 枠内ならファイル全体を読みます。読取上限を超えた区画で、1 キーだけを通常の Zstd Parquet に書いてもフッター込みで上限を超える場合、そのキーだけ専用ファイルに移します。残りは元の区画に Parquet V2 エンコードで書き直します。なお上限を超える場合はビルドを止めます。目録には `large[表名][キー]` に専用ファイルの番号だけを記録します。専用ファイルがある場合は `sdb: 3`、ない場合は `sdb: 1` です。旧形式 2 の索引は再生成し、Reader と一緒に切り替えてください。
+- 枠を超えた場合、範囲指定ができない配布先では枠内の分割数で丸読みし、読取上限を守れなければ停止します。範囲指定ができる場合は平均 1 MiB を目安にまとめ、キー順に並べた Parquet を 2,048 行単位の行グループに分けます。目録には各グループのキーの最小・最大、開始位置、長さ、復号に使うフッターを記録します。目録の取得後は該当グループの連続範囲を 1 回で読みます。その範囲が上限を超えても、全行が同じキーなら許容します。他のキーを含むときはビルドを止めます。
+
+`destination.limits` の `maxReadBytes` で 64 KiB を変更できます。分離後も配布先の `maxFiles` と `maxFile` は守ります。複数のキーを引く API 全体には、1 キーの上限を適用しません。
+
+検索比較を設定した自動配置では、全応答が一致し、読取量・回数・段数の合計と p95 がそれぞれ前回版以下の場合に切り替えます。p95 は小さい順に並べた上で、件数の 95% を切り上げた順位の値です。時間は記録だけに使います。
+
+部分取得には `createClient` の第 2 引数に `range` を渡します。読みたいキーに対応する範囲はプランナーが目録から引きます。
+
+### 文字列キーの分割
+
+完全一致、全文検索の語辞書と転置表、文字列で分ける地域の表では、[Iceberg の文字列の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。たとえば 17 分割なら目録の表に `"hash": "bucket[17]"` と記録します。数字を含む地域コードも文字列として扱い、先頭のゼロを保持します。
+
+以前の `poly131` とは分割先が変わります。旧目録は読み取りと参照版の検査で拒否します。移行時は同じ入力から索引を再生成し、旧 Reader で得た検索結果と照合してから、目録・索引・Reader を一緒に切り替えてください。目録だけを書き換えると正しいファイルを引けません。
+
+### 全文検索の自動配置
+
+`fullText` の `rows` を省くと、語辞書と転置表を別々に見積もります。どちらも語をキーにしたハッシュ表です。クライアントはビルドが生成した目録から分割先を引きます。
+
+- 各表の先頭最大 65,536 行を Zstd 圧縮して全体の容量を推計します。読取量の目安を B（既定 64 KiB）とすると、語辞書は平均 B / (2 × maxTerms)、転置表は平均 B / 8 が目安です。maxTerms が 1 の場合は両方とも B / 8 を使います。語の選択前に読む辞書のキー数は maxTerms を超えることがあります。
+- 転置表では、キーごとの実際の行数に平均行幅を掛けた値が B / 4 を超えると、ファイル枠の範囲で行数の多い順に単独のファイルに分けます。該当するキーとファイル番号を目録の `large` に記録します。この場合は目録の版が 3 になるため、先に Reader を更新します。
+- 複数語はファイル単位で読み、枠が足りなければ分割数を枠内の 2 のべき乗に抑えます。B は全文検索の配置の目安です。配布先のファイル数・単体サイズの上限は厳守します。前回版と比較するときは全応答、合計、p95 に加え、質問群の先頭の読取予算も検査します。
+- 1 語の転置表を単独の Zstd Parquet にしたサイズが B を超える語を大きな語として扱います。小さな語を除くため、試し書きの候補は行の JSON バイト数と列数から見積もります。この見積もりは厳密な上界ではありません。
+- `nationalDfLimit` は、文書数の少ない順に語を選ぶときの全国検索の累積上限です。大きな語でも全国検索の対象になり得るなら単独ファイルにまとめます。必ず絞り込みを伴う大きな語だけ、`filterBy` の値を `bucket[N]` で分けます。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても他地域の行を返しません。
+- 分割数は、対象の語を個別に試し書きした平均バイト数と読取予算から求めます。最大の語がファイル上限に収まるために必要な数も考慮します。列の値の種類と、NULL 用の枠を引いた後の語あたりのファイル枠を上限に、2 のべき乗で決めます。配置後に実際のファイル数とサイズも検査します。
+- 目録の `filtered` に地域別に読む語とグループ番号、`allocation` に各表が使用するファイル数を記録します。目録自身は含みません。旧版からの移行では辞書の列も変わるので、同じ入力を新旧の読み手で別々に検査してください。旧版と新しい読み手の混在はサポートしません。
+
+
+### ファイル枠を確認する
+
+`build(config)` の返り値と `SDB audit` の `fileBudget` を見ます。
+
+- `limit` は配布先と設定を合わせた上限です。`used` は各表の実ファイル数（`allocation`）と manifest、外部目録（`directories`）の合計です。
+- `constrained` は枠で分割を減らした表だけを示します。`requested` は枠がない場合の分割数、`planned` は採用した分割数です。空の区画や専用ファイルがあると実ファイル数とは異なります。
+- `queries` は検査で再生した件数、`increasedQueries` は枠の影響で読取量が増えた件数です。複数の表を読む検索も入力 1 件につき 1 回数えます。同じ順序で比較し、前方一致を含む場合は最初の検索に目録の取得も含めます。枠で減らした表があり、検査用の検索がない場合は `null` です。
+
+分割を減らした表と検査用の検索が両方あるときは、同じ入力からファイル数の制約だけを外した比較用の索引一式も一時ディレクトリに生成します。追加の時間と空き容量が必要です。応答が変われば切り替えを止めます。比較用の索引は配布しません。
+
+### 前方一致
+
+```ts
+import { prefix } from "static-db-builder";
+import { createTableClient as createClient } from "static-db-builder/client";
+import manifest from "./out/data/v.json" with { type: "json" };
+
+const indexes = { suggest: prefix("labels", "label", { order: ["id"] }) };
+// files(path) は同じ版からファイルを ArrayBuffer で取得する
+const db = await createClient({ indexes, destination }, { files, manifest });
+const rows = await db.suggest("東");
+```
+
+入力は 1 表です。カタログでは指定したスキーマの `labels`、Parquet 入力ではファイル群をその論理名で扱います。文字列列 `label` は NULL 不可です。プランナーは圧縮後の推定容量と残りのファイル枠から分割数を決めます。鍵の昇順、同じ鍵では `order` 順に並べ、連続する行をファイルに分けます。同順位も区別したい場合は一意になる列を最後に指定します。
+
+プランナーは目録を manifest の `bounds` に残す案、別ファイルに置く案、分割する案を比べます。外部化で初回の転送量が減らないときは、配布先の制約に収まる限り manifest に残します。
+
+静的アセットでは同じ配備の manifest の `directories` から先読みする表を決めます。上の例では manifest を同梱し、外部目録がある場合だけ先頭ページを取得します。`{ files }` だけを渡すと、最初に manifest を取得するため 1 段増えます。
+
+R2 では、検査済みのビルド結果の `publish` に保存関数を渡します。失敗時は必ず例外を投げる関数を使ってください。1 データベースにつき専用のルートと単一の公開者を使います。
+
+```ts
+// 公開側。config.destination は host: "r2" で入力版を固定しておく
+const built = await build(config);
+if (!built.publish) throw Error("R2 target required");
+await built.publish(put);
+
+// アプリ側。files は同じルートから読む
+const db = await createClient({
+  indexes, destination: { host: "r2", path: "data", manifest: "v.json", pin: { current: true } },
+}, { files });
+```
+
+`builds/<revision>/` に全ファイルを書いた後、`current.json` に版と先読み対象を記録します。クライアントは起動時に一度だけこれを読み、同じ版の manifest と先頭ページを並列取得します。先読みの一覧が manifest と違えば警告し、余分な先読みは無視し、不足分は検索時に読みます。必要な目録の破損や版の不一致はエラーです。既存の固定版を直接読む `pin: { version }` では current.json を使いません。
+
+各 Parquet の最小・最大は出力した鍵列から求めます。目録を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
+
+前方一致の比較では、検索ごとに段数が増えないことを検査します。取得が増えた場合は、その取得が既存の段に並列に加わり、その検索の総バイト数が前より小さいときだけ許可します。同じ量や別の検索での削減では通りません。
+
+manifest 同梱時の初回検索は、目録内蔵なら 1 段、外部目録なら通常 2 段です。R2 は current.json の解決から数えると通常 3 段です。次からはデータの取得だけで済みます。分割した目録に未取得の該当ページがあれば 1 段加わります。同じ鍵が境界をまたいでも順番を保ちます。空の接頭辞には空配列を返します。旧版の `bounds` も読めます。新しい配置を使う前に読み手を更新してください。
+
+外部化の比較では目録全体と、先頭ページに加えてもう 1 ページを読む案を比べます。分割案には追加ページの最大サイズと manifest の増加分も含めます。節約できるバイト数が `latencyMs × bytesPerSecond / 1000` を超え、ファイル枠に収まる場合に分割します。同点なら 1 ファイルにします。配布先の単体サイズ上限は優先します。広い接頭辞が複数ページにまたがる場合や同じクライアントを使い続ける場合の所要時間は、この見積もりだけでは判断できません。
+
+既定は仮定値の 50 ms、20,000,000 B/秒です。配布先に合わせて変更する場合だけビルド設定に加えてください。
+
+```ts
+tables: {
+  labels: { layout: { directory: { latencyMs: 20, bytesPerSecond: 5_000_000 } } },
+}
+```
+
+`fileBudget.directoryCosts.labels` で manifest 内の `inlineBytes`、外部目録と参照情報の `externalBytes`、外部目録単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
+
+短い入力で大量の候補がある場合、全行を取得してから上位だけを表示すると読取量が増えます。アプリで順位を前計算できる場合は、補助表を `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` と宣言し、`db.ranked.get(key)` で引けます。全行を使う補助表は `all("code")` で並び順を指定します。どちらもパッケージのルートから import します。
+
+### 表ごとの圧縮
+
+Zstd は絞り込み列を持つ転置表と地域別の表でレベル 9、その他は 3 が既定です。例として、保存容量を優先する場合はビルド設定に次の指定を加えます。
+
+```ts
+tables: { labels: { layout: { zstdLevel: 9 } } }
+```
+
+指定できるのは整数の 1〜22 です。目録の `zstd` に各表の既定値と採用値を残します。Snappy による一部読みの表への指定はエラーになります。
+
+## 配布先を選ぶ
+
+`destination.host` は従来の `"workers-assets"` と `"r2"` に加え、配布先の性質を表すオブジェクトを受け取ります。次は R2 で往復時間を 30 ms と仮定する例です。
+
+```ts
+import { r2, type TargetPlugin } from "static-db-builder";
+
+const host = { ...r2, latencyMs: 30 } satisfies TargetPlugin;
+const destination = {
+  host, path: "data", manifest: "v.json", pin: { version: "v1" },
+};
+```
+
+| 設定 | workersAssets | r2 |
+| --- | --- | --- |
+| delivery | bundled（配備単位で固定） | versioned（current.json で選択） |
+| maxFiles | 100,000（reserveFiles で 5,000 を他用途に確保） | null（個数制限なし） |
+| maxFile（バイト） | 25 MiB | 5 TiB − 5 GiB |
+| range | false | true |
+| latencyMs | null | null |
+
+既定値の根拠は [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)と[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロード方式によって上限が低い場合は `destination.limits` で下げてください。ファイル枠は生成する 1 版分です。旧版や切替用のファイルを含む総数は配布側で管理します。
+
+ビルド結果の `target` とプランナーの `limits` に適用値が入ります。往復時間が不明な場合は `null` にします。前方一致の目録を分割する判断には、個別の指定、配布先の往復時間、仮定の 50 ms の順で使います。配布先の性質は、その値によって判断が変わる規則と一緒に追加します。
+
+## 作る
+
+Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git 依存はアクセス権のあるコミットに固定し、prepare で dist を生成します。ビルドには @duckdb/node-api が必要です。
+
+ビルド用の設定は Node から読みます。Worker と共有する検索定義は上の例のように別ファイルに置きます。
+
+```ts
+// sdb.config.ts
+import * as client from "@queria-io/fdl"
+import { fdl } from "static-db-builder/build"
+import { indexes, destination, auxiliary } from "./search-spec.ts"
+
+export default {
+  source: fdl("https://example.org/items/", client),
+  schema: "main",
+  table: "items",
+  indexes,
+  destination,
+  outDir: "out",
+  auxiliary,
+}
+```
+
+### sdb build
+
+`sdb.config.ts` があるディレクトリで実行します。Node.js 24 で読める TypeScript を使います。拡張子を省略した import などを使う場合はプロジェクトに `tsx` を入れてください。インストールされていれば自動的に読み込みます。
+
+```sh
+pnpm exec sdb build
+```
+
+設定の default export をそのまま `build(config)` に渡します。成功するとファイル数とバイト数を表示します。検査に失敗すると前の出力を残して異常終了します。デプロイは行いません。
+
+既存のスクリプトからも同じ処理を呼べます。
+
+```ts
+import { build } from "static-db-builder/build"
+import config from "./sdb.config.ts"
+
+await build(config)
+```
+
+- `fdl(url, client)` は FDL.js で main の最新バージョンを一度解決します。`fdl(url, client, { version })` でバージョン ID を指定すると、main を参照せずにそのバージョンを検査します。期限切れや取り下げの場合は処理を止めます。ビルドと列の取り込みには期限切れ・取り下げを検査する readVersion が必要です。版固定先の指定があれば、その版と一致する必要があります。手元の入力は `{ catalog: "./items.db", version: "local" }` でも指定できます。
+- table は全索引に共有する入力表です。全文検索の文書数には文書 ID の異なり数を使います。別の表の行数を使う場合は documents に表名を指定します。既存の出力用の表は auxiliary に渡せます。
+- 毎回、配布先の上限と列の型を確認します。Workers 用は目録を含めて 95,000 ファイル、各 25 MiB までです。出力ファイルの型とハッシュを読み、目録に記録します。容量の増加率と分割の偏りで停止する処理はありません。
+- 全行の照合と再現性の確認は SDB のテスト用 CI（`CI=true SDB_CI_REPRODUCE=1`）で行います。通常は 1 回生成します。ファイル枠による影響を測る場合に限り、下記の比較用出力も作ります。
+
+### CSV と Parquet で同じ検索を使う
+
+ビルドには Node.js と `@duckdb/node-api` を使います。次の例はヘッダーが `id,title,category` の CSV 用です。ID の先頭ゼロを保持するため、CSV の列は既定ですべて文字列で読み、空欄は NULL として扱います。欠損を許す列は `nullable(text())` と宣言します。
+
+```ts
+// sdb.config.ts
+import { table, text } from "static-db-builder"
+import { parquet, exact, fullText, prefix } from "static-db-builder/parquet"
+import { csv } from "static-db-builder/build"
+
+const items = table({ id: text(), title: text(), category: text() })
+export default {
+  source: csv("./items.csv"),
+  indexes: { items: parquet(items, {
+    byId: exact(items.id),
+    suggest: prefix(items.title),
+    search: fullText(items.title, { document: items.id, filterBy: items.category }),
+  }) },
+  destination: {
+    host: "workers-assets", path: "data", manifest: "manifest.json", pin: { bundled: true },
+  },
+  outDir: "./dist",
+} as const
+```
+
+同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/build"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。最初に `sdb pull` で列を確認できます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と配布先の宣言だけを共有し、ビルド用のインポートを含めません。
+
+```ts
+await db.items.byId("001")
+await db.items.suggest("東京")
+await db.items.search({ text: "地図", where: { category: "関東" } })
+```
+
+- `csv("./items.csv", { types: { price: "BIGINT" } })` とすると、DuckDB が price だけを整数に変換します。検索の宣言には `price: bigint()` を使います。未指定の列は文字列のままです。指定は入力の全ファイルに適用され、列が見つからない場合や変換できない値がある場合は処理を止めます。
+- 複数ファイルは `csv(["a.csv", "b.csv"])` の順に読みます。列名・順番・型が違えば止まります。複数表は `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` と `table: "items"` を指定し、ほかの表を `auxiliary` や `documents` で使えます。
+- ローカルファイルは取り込み中に変更しないでください。取り込んだ Parquet とファイル順を含む一覧を `.sdb/sources/` に保存し、一覧の SHA-256 を入力版にします。CSV は変換後の内容を使います。同じ内容は再利用しますが、索引は毎回生成します。
+- 入力の写しには公開対象外の行も含まれます。`.sdb/` は Git と配布対象から除外してください。`csv(path, { snapshotDir: "../private-inputs" })` で保存先を変えられます。過去版を自動削除しません。
+- 拡張する場合は `static-db-builder/build` の `SourcePlugin` を実装します。`snapshot` はビルドごとに1回呼ばれ、同じ接続で参照できる版固定済みの論理表を返します。削除や列名変更の適用は入力側の責務です。SQL を返すため信頼できるプラグインだけを使ってください。
+
+### 版を自分で指定する既存の Parquet 入力
+
+```ts
+const source = { files: ["./part-b.parquet", "./part-a.parquet"], version: "v1" }
+const indexes = {
+  byLabel: exact<string, Item>("label", { key: q => q, accept: () => true }),
+}
+await build({ source, indexes, destination, outDir: "./dist" })
+```
+
+同じ列名・列順・型のファイルを配列順に読みます。パスは一つずつ指定します。空の配列と型の混在はエラーになります。`schema`、`table`、`documents`、`auxiliary` はカタログ入力用です。直接入力では `columns` を省略すると出力から型を記録します。想定する型との比較には `columns` を渡してください。
+
+完全一致のキーは文字列です。他の列は DuckDB が Parquet として読み書きできる型のまま渡します。LIST などの入れ子も展開しません。同じキーでは先に指定したファイルの行から、ファイル内の順に返します。`order` を指定するとその並びを優先し、同順位なら入力順を保ちます。カタログでは読み出し時の順序が基準で、データの更新をまたぐ順序は保証しません。
+
+### 検索を比較する場合
+
+設定に `check` を追加すると、指定した質問をビルド後の切り替え前に実行します。省略時と `false` のときは前回版に接続しません。既存の出力だけを再検査するには `pnpm exec sdb check` を実行します。検索入力が未設定の場合、このコマンドは失敗します。
+
+```ts
+import { httpPublished } from "static-db-builder/build"
+
+const check = {
+  reference: httpPublished(
+    new URL("https://example.org/_sdb/"), process.env.SDB_PUBLISHED_TOKEN ?? "", destination,
+  ),
+  inputs: ["checks/names.jsonl", "checks/branches.jsonl"],
+  prepare: async (db) => ({ cities: await db.cities.all() }),
+  answer: (db, q, { cities }) => resolve(db, cities, q),
+}
+```
+
+`inputs` は質問を 1 行に 1 つ書いた JSON Lines のファイルです。各ファイルの先頭の質問は、全体とは別に読取量と回数も確認します。`answer` は質問から答えを返す関数で、SDB が前回版と今回の版のそれぞれでクライアントを作って渡します。読取量、取得の回数、段数は SDB が数えます。クライアントは質問ごとに作り直すので、キャッシュは質問をまたぎません。`prepare` は任意で、版ごとに 1 回だけ呼ばれ、計測しません。市区町村の一覧のように、どの質問でも使う値を読んでおくときに使います。`prepare` の結果はモジュールの変数に覚えず、返り値として `answer` に渡してください。前回版と今回の版が同じ値を共有すると、版の違いを比べられません。
+
+複数の検索を組み合わせる `queries`（`exactThenText` など）を答えに使うときは、ビルドの設定にも `queries` を書きます。
+
+httpPublished は HTTPS で目録を一度読み、必要な区画だけ同じ ETag で取得します。配布側で Bearer 認証を行い、If-Match が異なれば 412、存在しない区画には同じ ETag を付けて 204 を返します。取得エラーでは停止します。初回だけ reference に null を渡すと候補を検索しますが、前回との比較はできません。
+
+## 読む
+
+`static-db-builder/build` はビルド時だけ使います。Worker は設定のうち検索宣言と配布先を共有し、`static-db-builder/client` からクライアントを作ります。
+
+```ts
+import { createTableClient as createClient } from "static-db-builder/client"
+import { indexes, auxiliary, destination } from "./search-spec.ts"
+
+const db = await createClient({ indexes, auxiliary, destination }, { files })
+const query = { value: "sample", zones: new Set(["west"]) }
+const matches = await db.byLabel(query)
+const hits = await db.words(query)
+const ranked = [...hits].sort((a, b) => b.score - a.score)
+const zones = await db.zones.all<{ zone: string }>()
+```
+
+全文検索の既定の戻り値は `{ row, score, matchedTerms }[]` です。地域を指定すると、その地域の行だけを返します。`matchedTerms` は選んだ語のうちその行に一致した語、`score` はそれぞれの IDF を 1 回ずつ加えた値です。結果の並び順は利用側で決めます。
+
+列宣言による部分一致検索では、最も珍しい語から候補を読み、対象の文字列全体が含まれるかを確かめるので、全ての一致語を加点できます。検索条件を関数で渡す形式では、転置索引の同じ出力行に対して一致した語を集計します。
+
+全域の候補も必要な検索だけ、次のように指定します。全域の候補は `nationalDfLimit` の範囲内で選んだ語で採点します。地域内でだけ検索する語は全域のスコアには加わりません。
+
+```ts
+const { filtered, unfiltered, queryScore } = await db.words(query, {
+  includeUnfiltered: true,
+})
+```
+
+`queryScore` は選んだ全語の IDF の合計です。辞書に該当語がなければ `null`、該当語の重みがすべてゼロなら `0` です。
+
+`files` は配布先の相対パスを受け、ファイルの ArrayBuffer を返す関数です。空の区画なら null、通信エラーなら例外を返します。丸読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
+
+クライアントは目録を一度開き、検索の間はその版を使います。Worker では要求ごとに作ります。固定した版の目録を使い回す場合は `loadManifest(destination, files)` の完了値を `manifest` として渡します。表の列情報はビルドで目録に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回版と列を比較するには検索比較を設定します。
+
+### プランナーを差し替える
+
+既定の設定で、プランナーがキーのハッシュ分割、グループの値をそのまま使う分割、キー順の行グループと範囲取得を扱います。変更する場合は同じ `planner` をビルドと読み手の両方に渡します。
+
+```ts
+import { readPlanner, type Planner } from "static-db-builder/client"
+
+export const planner: Planner = {
+  plan(indexes, auxiliary) {
+    const tables = readPlanner.plan(indexes, auxiliary)
+    const labels = tables.byLabel
+    if (labels.kind === "hash") labels.buckets = 16
+    return tables
+  },
+}
+```
+
+`planner.open` で読み先の決定、`planner.verify` で目録との照合も差し替えられます。書き出しを変える場合はビルド側だけで `planner: { ...planner, write }` を設定します。既定の書き出しは `static-db-builder/build` の `defaultPlanner.write` です。現在の差し替え範囲は同じ表・目録契約を使う Parquet の配置です。
+
+## 完全一致で決まらないときだけ全文検索する
+
+上の indexes を使い、読み方を Worker と共有するファイルに宣言します。
+
+```ts
+import { exactThenText } from "static-db-builder"
+
+const search = exactThenText(indexes, {
+  exact: "byLabel", text: "words", prefetch: true,
+})
+
+const db = await createClient(
+  { indexes, destination, queries: { search } },
+  { files },
+)
+const results = await db.search([query], {
+  resolveExact: (_, rows) => rows.length === 1 ? rows : null,
+  resolveText: (q, rows, hits) => rank(q, rows, hits),
+})
+```
+
+`resolveText` の第 3 引数は直接検索と同じ配列です。`db.search` の第 2 引数に `includeUnfiltered: true` を追加すると、直接検索と同じく `{ filtered, unfiltered, queryScore }` が渡ります。完全一致の行を候補に加えるか、どれだけ加点するかは利用側で決めます。
+
+何を確定とするか、候補をどう並べるかは利用側が決めます。resolveExact が null を返した問い合わせだけ転置索引の候補を読み、入力順で返します。追加の調査が必要なら context(q, rows, lookup) を渡すと、候補取得と並列に実行し、結果を resolveText の第 4 引数に渡します。lookup は別のキーで同じ完全一致表を引きます。
+
+既定では完全一致と同時に語辞書を読みます。先読みの失敗は、該当する入力で全文検索が必要になった場合だけ伝えます。完全一致で答えが確定した入力の先読みが失敗しても、ほかの入力の処理を続けます。全文検索が必要な入力で取得に失敗した場合は一括検索全体が失敗します。`prefetch` は `false` または問い合わせごとの判定関数にできます。プランナーはメモリ使用量を抑えるため、未確定分を既定で 1 件ずつ処理します。並列化する場合だけ第 2 引数に `overrides: { concurrency: 2 }` を加えます。実際の並列数は未確定件数までです。先読みの件数には影響しません。転置表の候補と追加調査の行はクライアントが読み終えた後に保持しません。

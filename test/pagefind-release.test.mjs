@@ -1,0 +1,146 @@
+// CHROME=/absolute/path/to/chromium node --test test/pagefind-release.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { build, describeSource } from "static-db-builder/build";
+import { table, text } from "static-db-builder";
+import { pagefind } from "static-db-builder/pagefind";
+
+function declare(table, text, pagefind) {
+  const t = table({ id: text(), title: text(), kind: text() });
+  return {
+    articles: pagefind(t, {
+      fields: [t.title],
+      filterBy: [t.kind],
+      select: [t.id],
+      language: "en",
+    }),
+  };
+}
+const destination = { host: "r2", path: "articles", manifest: "index.json" };
+async function config(t, version) {
+  const outDir = await mkdtemp(join(tmpdir(), "sdb-pagefind-version-"));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  return {
+    indexes: declare(table, text, pagefind),
+    destination: { ...destination, pin: { version } },
+    outDir,
+    source: {
+      async snapshot({ db }) {
+        const relation = `(select * from (values ('a','Map map map','x'), ('${version}','Map','y'), ('c','Map','z')) as docs(id,title,kind))`;
+        return {
+          version,
+          primary: "docs",
+          tables: { docs: { relation, schema: await describeSource(db, relation) } },
+        };
+      },
+    },
+  };
+}
+
+test("Node check.answer cannot silently skip browser-only Pagefind queries", async (t) => {
+  const cfg = await config(t, "old");
+  const input = join(cfg.outDir, "cases.jsonl");
+  await writeFile(input, JSON.stringify("map") + "\n");
+  await assert.rejects(
+    build({
+      ...cfg,
+      check: { reference: null, inputs: [input], answer: (db, q) => db.articles.search(q) },
+    }),
+    /Pagefind requires a browser/,
+  );
+});
+
+test(
+  "Pagefind reads both index and projection from the pinned publication after current changes",
+  { skip: !process.env.CHROME },
+  async (t) => {
+    const { chromium } = await import("playwright-core");
+    const { build: bundle } = await import("esbuild");
+    const files = new Map();
+    async function publish(version) {
+      const built = await build(await config(t, version));
+      await built.publish(async (path, bytes) => files.set(path, Buffer.from(bytes)));
+      return JSON.parse(files.get("current.json")).revision;
+    }
+    const old = await publish("old");
+    const entry = await bundle({
+      stdin: {
+        contents: `
+ import {createClient} from "static-db-builder/client";
+ import {table,text} from "static-db-builder";
+ import {pagefind} from "static-db-builder/pagefind";
+ const indexes=(${declare})(table,text,pagefind);
+ export const open=()=>createClient({indexes,destination:{...${JSON.stringify(destination)},pin:{current:true}}},{baseURL:location.href,files:async path=>(await fetch(path)).arrayBuffer()});
+ `,
+        resolveDir: process.cwd(),
+      },
+      platform: "browser",
+      format: "esm",
+      bundle: true,
+      write: false,
+    });
+    files.set("entry.js", Buffer.from(entry.outputFiles[0].contents));
+    const browser = await chromium.launch({ executablePath: process.env.CHROME });
+    t.after(() => browser.close());
+    const tab = await browser.newPage();
+    const paths = [];
+    await tab.route("**/*", async (route) => {
+      const path = new URL(route.request().url()).pathname.slice(1);
+      if (!path) return route.fulfill({ body: "<title>Local</title>", contentType: "text/html" });
+      paths.push(path);
+      if (!files.has(path)) return route.fulfill({ status: 404 });
+      return route.fulfill({
+        body: files.get(path),
+        contentType: path.endsWith(".js") ? "application/javascript" : "application/octet-stream",
+      });
+    });
+    await tab.goto("http://localhost:8080/");
+    await tab.evaluate(async () => {
+      window.oldClient = await (await import("./entry.js")).open();
+      const field = document.createElement("input");
+      document.body.append(field);
+      window.oldClient.articles.attach(field);
+      window.field = field;
+    });
+    assert.equal(
+      paths.some((path) => path.includes("/assets/")),
+      false,
+    );
+    const next = await publish("new");
+    assert.notEqual(old, next);
+    const initialized = tab.waitForRequest((req) => req.url().includes("pagefind-entry.json"));
+    await tab.focus("input");
+    await initialized;
+    await tab.evaluate(() => {
+      window.field.blur();
+      window.field.focus();
+    });
+    await tab.evaluate(() => window.oldClient.articles.search.warmup());
+    assert.equal(paths.filter((path) => path.endsWith("/rows.json")).length, 1);
+    const result = await tab.evaluate(async () => {
+      const current = await (await import("./entry.js")).open();
+      const ids = [];
+      for (const db of [window.oldClient, current]) {
+        // First client joins the focus warmup; the second searches without a UI.
+        for (const kind of ["x", "y", "z", "none"]) {
+          const hits = await db.articles.search("map", { limit: 1, where: { kind } });
+          ids.push(hits.map((hit) => hit.row.id));
+        }
+      }
+      return ids;
+    });
+    assert.deepEqual(result, [["a"], ["old"], ["c"], [], ["a"], ["new"], ["c"], []]);
+    assert.equal(paths.filter((path) => path === "current.json").length, 2);
+    for (const revision of [old, next]) {
+      for (const file of ["pagefind.js", "rows.json"])
+        assert.equal(
+          paths.filter((p) => p === "builds/" + revision + "/articles/assets/articles/" + file)
+            .length,
+          1,
+        );
+    }
+  },
+);

@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { DuckDBInstance } from "@duckdb/node-api";
+
+test("sdb build uses the current project's config and preserves output on failed checks", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "sdb cli-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
+  const input = await DuckDBInstance.create(join(cwd, "input.db"));
+  const db = await input.connect();
+  await db.run("create table items as select 'A' as label");
+  db.closeSync();
+  input.closeSync();
+  const config = (type, compare = false) =>
+    writeFile(
+      join(cwd, "sdb.config.ts"),
+      `
+    import { exact } from "${import.meta.resolve("static-db-builder")}"
+    export default {
+      source: { catalog: "input.db", version: "local" },
+      schema: "main", table: "items", outDir: "out",
+      indexes: { labels: exact("label", { rows: 1, order: [], key: q => q, accept: () => true }) },
+      destination: { host: "workers-assets", pin: { bundled: true }, path: "data", manifest: "index.json" },
+      columns: { labels: [["label", "${type}", "UTF8", "OPTIONAL"]] },
+      check: ${compare ? `{ reference: null, inputs: ["queries.jsonl"], answer: async () => true }` : "false"},
+    }`,
+    );
+  await config("BYTE_ARRAY");
+  assert.notEqual(run("build", "--unknown").status, 0);
+  const built = run("build");
+  assert.equal(built.status, 0, built.stderr);
+  assert.match(built.stdout, /files, \d+ bytes/);
+  const manifest = join(cwd, "out/data/index.json");
+  const previous = await readFile(manifest);
+  assert.notEqual(run("generate").status, 0);
+  assert.notEqual(run("generate", "--check").status, 0);
+  await assert.rejects(readFile(join(cwd, "sdb.generated.ts")), { code: "ENOENT" });
+  assert.notEqual(run("check").status, 0);
+  await config("BYTE_ARRAY", true);
+  await writeFile(join(cwd, "queries.jsonl"), '"A"');
+  const inputBytes = await readFile(join(cwd, "input.db"));
+  await rm(join(cwd, "input.db"));
+  const replay = run("check");
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.match(replay.stdout, /SDB search checked 1/);
+  assert.deepEqual(await readFile(manifest), previous);
+  await writeFile(join(cwd, "input.db"), inputBytes);
+  await config("INT32");
+  const failed = run("build");
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /incompatible columns/);
+  assert.deepEqual(await readFile(manifest), previous);
+});

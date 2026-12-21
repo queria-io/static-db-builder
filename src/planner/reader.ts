@@ -1,0 +1,275 @@
+import { decodeRows } from "./values.js";
+import { directory, matches, validate, type Directory, type DirectoryFiles } from "./directory.js";
+import type { Columns } from "./schema.js";
+import { location, targetPlugin, type Target } from "../target.js";
+import { bucketTransform, hash, size, identifier } from "./layout.js";
+import type { RangeIndex, RangeRead } from "./ranges.js";
+export type { RangeRead };
+export type Read = (<T>(path: string) => Promise<T[]>) & { range?: RangeRead; uncached?: boolean };
+export type Partition =
+  | { kind: "sorted"; key: string }
+  | { kind: "hash"; key: string; buckets: number }
+  | {
+      kind: "region";
+      group: string;
+      region: string;
+      nullBucket?: boolean;
+      buckets: number;
+    }
+  | { kind: "plain" };
+export const filteredTable = (name: string) =>
+  name.endsWith("_rare") ? name.slice(0, -5) + "_hot" : name + "_hot";
+export type Layout = {
+  assetLayouts?: Record<string, Record<string, unknown>>;
+  assets?: Record<string, ReturnType<typeof import("../engine.js").assetContract>>;
+  directories?: Record<string, Directory>;
+  bounds?: Record<string, { min: string; max: string }[]>;
+  zstd?: Record<string, { defaultLevel: number; level: number }>;
+  allocation?: Record<string, number>;
+  filtered?: Record<string, Record<string, number>>;
+
+  logical?: Record<string, import("../logical.js").LogicalSchema>;
+  format?: "json" | "parquet";
+  sdb: number;
+  columns?: Columns;
+  version: string;
+  large?: Record<string, Record<string, number>>;
+  ranges?: Record<string, Record<string, RangeIndex>>;
+  tables: Record<string, Partition & { path: string; hash?: string; filterBy?: string }>;
+};
+
+type Part = Layout["tables"][string];
+type Parts = Map<string, Part>;
+type Features = { sorted?: typeof sortedReader; regional?: typeof regionReader };
+
+export function open(layout: Layout, target: Target, range?: RangeRead, load?: DirectoryFiles) {
+  return openWith({ sorted: sortedReader, regional: regionReader }, layout, target, range, load);
+}
+export function openWith(
+  features: Features,
+  layout: Layout,
+  target: Target,
+  range?: RangeRead,
+  load?: DirectoryFiles,
+) {
+  if (
+    layout.sdb !== (layout.logical ? 4 : layout.large ? 3 : 1) ||
+    (layout.logical
+      ? !["parquet", "json"].includes(layout.format ?? "")
+      : layout.format !== undefined) ||
+    (layout.format === "json" && layout.ranges) ||
+    !layout.version ||
+    ("version" in target.pin && target.pin.version !== layout.version) ||
+    (!Object.keys(layout.tables).length && !Object.keys(layout.assets ?? {}).length)
+  )
+    throw Error("invalid index version or layout");
+  if (layout.ranges && !targetPlugin(target.host).range)
+    throw Error("target does not support range reads");
+  const suffix = layout.format === "json" ? ".json" : ".parquet";
+  const tables = new Map(
+    Object.entries(layout.tables).map(([name, t]) => {
+      if (t.path !== location(target, name)) throw Error("invalid path");
+      if (t.kind === "hash") {
+        identifier(t.key);
+        size(t.buckets);
+        if (t.hash !== bucketTransform(t.buckets)) throw Error("unknown hash");
+      } else if (t.kind === "sorted") {
+        identifier(t.key);
+      } else if (t.kind === "region") {
+        identifier(t.group);
+        identifier(t.region);
+        size(t.buckets);
+        if (t.hash !== bucketTransform(t.buckets)) throw Error("unknown region hash");
+      } else if (t.kind !== "plain") throw Error("unknown partition");
+      return [name, { ...t }] as const;
+    }),
+  );
+  for (const name of Object.keys(layout.filtered ?? {})) {
+    if (!tables.get(name)?.filterBy) throw Error("unknown filter table " + name);
+  }
+  for (const [name, t] of tables) {
+    if (!t.filterBy) continue;
+    identifier(t.filterBy);
+    const sub = tables.get(filteredTable(name));
+    const routes = layout.filtered?.[name];
+    if (t.kind !== "hash" || sub?.kind !== "region" || sub.region !== t.filterBy || !routes)
+      throw Error("invalid filter layout " + name);
+    const groups = Object.values(routes);
+    if (
+      new Set(groups).size !== groups.length ||
+      groups.some((n) => !Number.isSafeInteger(n) || n < 1) ||
+      Object.keys(routes).some((key) => Object.hasOwn(layout.large?.[name] ?? {}, key))
+    )
+      throw Error("invalid filter group");
+  }
+  for (const [name, parts] of Object.entries(layout.large ?? {})) {
+    const t = tables.get(name);
+    if (t?.kind !== "hash" || layout.ranges?.[name]) throw Error("invalid dedicated table");
+    const ids = Object.values(parts);
+    if (
+      new Set(ids).size !== ids.length ||
+      ids.some((i) => !Number.isSafeInteger(i) || i < t.buckets)
+    )
+      throw Error("invalid dedicated partition");
+  }
+  const region = features.regional?.(tables, suffix);
+  const sorted = features.sorted?.(tables, suffix, layout, target, range, load);
+  function unavailable(): never {
+    throw Error("undeclared table operation");
+  }
+  function acceptFilter(row: unknown, column: string, values: ReadonlySet<string>) {
+    const value = (row as Record<string, unknown>)[column];
+    return value != null && values.has(String(value));
+  }
+  async function getMany<T>(
+    read: Read,
+    name: string,
+    keys: readonly string[],
+    filters?: ReadonlySet<string>,
+  ) {
+    const t = tables.get(name);
+    if (t?.kind !== "hash") throw Error("expected hash table " + name);
+    const kind = layout.logical?.[name]?.[t.key]?.kind;
+    const numeric = kind === "integer" || kind === "bigint";
+    const wanted = new Set(keys);
+    const paths = new Map<string, string[]>();
+    const selected: Promise<T[]>[] = [];
+    for (const key of wanted) {
+      const groupId = layout.filtered?.[name]?.[key];
+      if (typeof groupId === "number") {
+        if (!region) unavailable();
+        selected.push(...region.groups<T>(read, filteredTable(name), groupId, filters));
+        continue;
+      }
+      const file = layout.large?.[name]?.[key];
+      const bucket = typeof file === "number" ? file : hash(numeric ? BigInt(key) : key, t.buckets);
+      const path = t.path + "/" + bucket + suffix;
+      const group = paths.get(path);
+      if (group) group.push(key);
+      else paths.set(path, [key]);
+    }
+    const ranges = layout.ranges?.[name];
+    const rows = await Promise.all([
+      ...selected,
+      ...[...paths].map(async ([path, group]) => {
+        if (!ranges) return read<T>(path);
+        const index = ranges[path];
+        if (!index) return [];
+        const fetchRange = read.range ?? range;
+        if (!fetchRange) throw Error("missing range reader for " + name);
+        const { readGroups } = await import("./ranges.js");
+        return decodeRows(
+          await readGroups<T>(index, group, path, fetchRange, layout.columns?.[name], numeric),
+          layout.logical?.[name],
+          name,
+        );
+      }),
+    ]);
+    return rows.flat().filter((row) => {
+      const v = (row as Record<string, unknown>)[t.key];
+      if (numeric ? typeof v !== "number" && typeof v !== "bigint" : typeof v !== "string")
+        throw Error("missing key " + t.key);
+      return (
+        wanted.has(String(v)) && (!filters || !t.filterBy || acceptFilter(row, t.filterBy, filters))
+      );
+    }) as T[];
+  }
+  return {
+    startsWith: sorted?.startsWith ?? unavailable,
+    all<T>(read: Read, name: string) {
+      const t = tables.get(name);
+      if (!t) return Promise.resolve([] as T[]);
+      if (t.kind !== "plain") throw Error("expected plain table " + name);
+      return read<T>(t.path + suffix);
+    },
+    getMany,
+    get<T>(read: Read, name: string, key: string, filters?: ReadonlySet<string>) {
+      return getMany<T>(read, name, [key], filters);
+    },
+    groups: region?.groups ?? unavailable,
+    group: region?.group ?? unavailable,
+    bucket: region?.bucket ?? unavailable,
+    region: region?.region ?? unavailable,
+  };
+}
+export function sortedReader(
+  tables: Parts,
+  suffix: string,
+  layout: Layout,
+  target: Target,
+  range?: RangeRead,
+  load?: DirectoryFiles,
+) {
+  const indexes = new Map<string, ReturnType<typeof directory>>();
+  for (const [name, t] of tables)
+    if (t.kind === "sorted") {
+      identifier(t.key);
+      const info = layout.directories?.[name];
+      if (info)
+        indexes.set(
+          name,
+          directory(info, target, name, layout.allocation?.[name]!, layout.version, load),
+        );
+      else validate(layout.bounds?.[name]!, layout.allocation?.[name]!);
+    }
+  return {
+    async startsWith<T>(read: Read, name: string, prefix: string): Promise<T[]> {
+      const t = tables.get(name);
+      if (t?.kind !== "sorted") throw Error("expected sorted table " + name);
+      if (!prefix) return [];
+      const lookup = indexes.get(name);
+      const ids = lookup
+        ? await lookup(read.range ?? range, prefix)
+        : layout.bounds![name].flatMap((b, i) => (matches(b, prefix) ? [i] : []));
+      const files = ids.map((i) => read<T>(t.path + "/" + i + suffix));
+      return (await Promise.all(files)).flat().filter((row) => {
+        const value = (row as Record<string, unknown>)[t.key];
+        if (typeof value !== "string") throw Error("missing prefix key " + t.key);
+        return value.startsWith(prefix);
+      });
+    },
+  };
+}
+export function regionReader(tables: Parts, suffix: string) {
+  function regional(name: string) {
+    const t = tables.get(name);
+    if (t?.kind !== "region") throw Error("expected region table " + name);
+    return t;
+  }
+  function partition(code: string, t: ReturnType<typeof regional>) {
+    if (!code?.trim()) throw Error("empty region");
+    return hash(code, t.buckets);
+  }
+  function groups<T>(read: Read, name: string, group: number, codes?: ReadonlySet<string>) {
+    const t = regional(name);
+    const ids = codes
+      ? new Set([...codes].map((c) => partition(c, t)))
+      : Array.from({ length: t.buckets + Number(!!t.nullBucket) }, (_, i) => i);
+    return Array.from(ids, (i) => groupFile<T>(read, name, group, i));
+  }
+  function groupFile<T>(read: Read, name: string, group: number, bucket: number) {
+    const t = regional(name);
+    if (
+      !Number.isSafeInteger(group) ||
+      group < 0 ||
+      !Number.isSafeInteger(bucket) ||
+      bucket < 0 ||
+      bucket >= t.buckets + Number(!!t.nullBucket)
+    )
+      throw Error("invalid partition");
+    return read<T>(t.path + "/" + group + "/" + bucket + suffix);
+  }
+  return {
+    groups,
+    group: groupFile,
+    bucket(name: string, code: string) {
+      const t = regional(name);
+      return partition(code, t);
+    },
+    async region<T>(read: Read, name: string, group: number, code: string) {
+      const t = regional(name);
+      if (!Number.isSafeInteger(group) || group < 0) throw Error("invalid group");
+      return read<T>(t.path + "/" + group + "/" + partition(code, t) + suffix);
+    },
+  };
+}
