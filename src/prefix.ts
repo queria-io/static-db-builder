@@ -1,3 +1,4 @@
+import { copyRow } from "./copy.js";
 import { preloadDirectory } from "./planner/table-transport.js";
 import { sortedReader } from "./planner/reader.js";
 import type { PrepareContext } from "./prepare.js";
@@ -81,7 +82,8 @@ function sorted<R extends object = Record<string, unknown>>(
       return { [table ?? name]: { by: "prefix", key: column, order: options.order } };
     },
     bind(db: ReturnType<typeof open>, name: string, read: Read) {
-      return (query: string) => db.startsWith<R>(read, table ?? name, query);
+      return async (query: string) =>
+        (await db.startsWith<R>(read, table ?? name, query)).map(copyRow);
     },
   };
 }

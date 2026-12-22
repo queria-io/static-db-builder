@@ -1,3 +1,4 @@
+import { copyRow } from "./copy.js";
 import { contracts, verifyContracts } from "./contracts.js";
 import { assertReadable } from "./target.js";
 export type { Transport } from "./planner/transport.js";
@@ -64,8 +65,8 @@ export async function openTables(
     if (Object.hasOwn(result, name)) throw Error("duplicate client member " + name);
     result[name] =
       t.kind === "plain"
-        ? { all: () => db.all(read, name) }
-        : { get: (key: string) => db.get(read, name, key) };
+        ? { all: async () => (await db.all(read, name)).map(copyRow) }
+        : { get: async (key: string) => (await db.get(read, name, key)).map(copyRow) };
   }
   for (const [name, run] of Object.entries(queries ?? {})) {
     if (Object.hasOwn(result, name)) throw Error("duplicate client member " + name);

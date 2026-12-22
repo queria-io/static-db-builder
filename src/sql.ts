@@ -1,3 +1,4 @@
+import { copyRow } from "./copy.js";
 import { collect, executeSql, extractTables, parseSql } from "squirreling";
 import type { open, Read } from "./planner/reader.js";
 import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
@@ -112,7 +113,8 @@ export function sql(tables: Record<string, readonly [string, Table<LogicalSchema
             return [name, rows.length ? rows : empty];
           }),
         );
-        return (await collect(executeSql({ tables: Object.fromEntries(loaded), query }))) as T[];
+        const result = await collect(executeSql({ tables: Object.fromEntries(loaded), query }));
+        return result.map(copyRow) as T[];
       },
   };
 }

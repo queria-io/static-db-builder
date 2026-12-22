@@ -1,3 +1,4 @@
+import { copyRow } from "./copy.js";
 import type { BuildIndex, PrepareContext } from "./prepare.js";
 import { schemaKey, type LogicalSchema, type Table, type Row } from "./logical.js";
 import { fileName } from "./planner/layout.js";
@@ -20,8 +21,8 @@ export function allRows<S extends LogicalSchema>(
     tables: (name: string): Record<string, Access> => ({
       [name]: { by: "all", order: options.order ?? [] },
     }),
-    bind: (db: ReturnType<typeof open>, name: string, read: Read) => () =>
-      db.all<Row<S>>(read, name),
+    bind: (db: ReturnType<typeof open>, name: string, read: Read) => async () =>
+      (await db.all<Row<S>>(read, name)).map(copyRow),
   };
 }
 
@@ -76,7 +77,7 @@ export function parquet<S extends LogicalSchema, I extends Record<string, Declar
           ? Object.fromEntries(
               entries.map(([key, index]) => [key, index.bind(db, physical(key), read, stream)]),
             )
-          : { all: () => db.all(read, name) }
+          : { all: async () => (await db.all<Row<S>>(read, name)).map(copyRow) }
       ) as Bound<I, S>;
     },
   };

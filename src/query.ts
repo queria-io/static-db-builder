@@ -1,3 +1,4 @@
+import { copyRow } from "./copy.js";
 import type { Access } from "./access.js";
 import type { open, Read } from "./planner/reader.js";
 import { normalizer, type Normalize } from "./normalize.js";
@@ -209,11 +210,10 @@ export function compileQuery<S extends LogicalSchema, K extends keyof S & string
         if (!order && hits.length === end) break;
       }
     if (order) hits.sort(order);
-    // Rows stay in client memory, so callers get copies.
     return hits
       .slice(start, end)
       .map((row) =>
-        select ? Object.fromEntries(select.map((name) => [name, row[name]])) : { ...row },
+        copyRow(select ? Object.fromEntries(select.map((name) => [name, row[name]])) : row),
       ) as Pick<Row<S>, K>[];
   };
 }

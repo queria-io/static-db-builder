@@ -1,3 +1,4 @@
+import { copyRow } from "./copy.js";
 import { filteredReader } from "./planner/reader.js";
 import type { PrepareContext } from "./prepare.js";
 import {
@@ -379,7 +380,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
           const unfiltered: TextMatch<R>[] = [];
           for (const { g, ...payload } of await postings(q, chosen.slice(0, 1), codes, both)) {
             const hit = {
-              row: payload as R,
+              row: copyRow(payload) as R,
               score: queryScore!,
               matchedTerms: chosen.map((t) => t.g),
             };
@@ -400,7 +401,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
           }
         }
         for (const { g, ...payload } of await postings(q, chosen, codes, both)) {
-          const row = payload as R;
+          const row = copyRow(payload) as R;
           const term = entries.get(g)!;
           // Same projected columns across postings. Keep distinct source variants.
           const id = JSON.stringify(row, (_, v) => (typeof v === "bigint" ? String(v) : v));

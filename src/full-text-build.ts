@@ -62,16 +62,14 @@ export async function prepareText(
   if (dictionary === postings) throw Error("duplicate table name");
   const total = documents ?? `(SELECT count(${id ? "DISTINCT " + id : "*"}) FROM "${source}")`;
   const normalize = options.normalize?.length && registerNormalizer(db, options.normalize);
-  const spelled = '"__sdb_text"';
-  const text = normalize ? spelled : key;
-  const columns = normalize ? `* EXCLUDE (${spelled})` : "*";
-  const extra = normalize ? `, ${normalize}(${key}) AS ${spelled}` : "";
+  const text = normalize ? `${normalize}(${key})` : key;
   // Keep one list per source row. Both consumers share it only within this pass.
   const staged = quote("__sdb_tokens_" + names.dictionary);
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
-    SELECT struct_pack(*columns(${columns})) AS payload, CASE WHEN length(${text}) = 1 THEN [${text}]
-    ELSE list_distinct([substr(${text}, i, 2) FOR i IN range(1, length(${text}))]) END AS tokens
-    FROM (SELECT ${fields?.join(", ") ?? "*"}${extra} FROM "${source}")`);
+    SELECT payload, CASE WHEN length(text) = 1 THEN [text]
+    ELSE list_distinct([substr(text, i, 2) FOR i IN range(1, length(text))]) END AS tokens
+    FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text
+      FROM (SELECT ${fields?.join(", ") ?? "*"} FROM "${source}"))`);
 
   // Tokens are distinct within a row. With an id, DF counts each document once, while the postings retain every source row.
   await db.run(`CREATE OR REPLACE TEMP TABLE ${dictionary} AS
