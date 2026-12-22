@@ -2,6 +2,12 @@
 
 CSV、Parquet、DuckDB や FDL の表から検索用の索引を作り、同じ宣言からアプリの読み手を組み立てるライブラリです。CSV と Parquet だけなら FDL は不要です。ビルドと読み取りで分割規則を共有します。
 
+```sh
+npm install static-db-builder
+```
+
+ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
+
 ## 列を宣言して検索する
 
 `search-spec.ts` に列と検索を書き、ビルドとアプリで共有します。
@@ -274,7 +280,7 @@ const destination = {
 
 ## 作る
 
-Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git 依存はアクセス権のあるコミットに固定し、prepare で dist を生成します。ビルドには @duckdb/node-api が必要です。
+Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git 依存はアクセス権のあるコミットに固定し、prepare で dist を生成します。
 
 ビルド用の設定は Node から読みます。Worker と共有する検索定義は上の例のように別ファイルに置きます。
 
@@ -321,7 +327,7 @@ await build(config)
 
 ### CSV と Parquet で同じ検索を使う
 
-ビルドには Node.js と `@duckdb/node-api` を使います。次の例はヘッダーが `id,title,category` の CSV 用です。ID の先頭ゼロを保持するため、CSV の列は既定ですべて文字列で読み、空欄は NULL として扱います。欠損を許す列は `nullable(text())` と宣言します。
+次の例はヘッダーが `id,title,category` の CSV 用です。ID の先頭ゼロを保持するため、CSV の列は既定ですべて文字列で読み、空欄は NULL として扱います。欠損を許す列は `nullable(text())` と宣言します。
 
 ```ts
 // sdb.config.ts

@@ -61,15 +61,11 @@
     "prepublishOnly": "npm test"
   },
   "peerDependencies": {
-    "@duckdb/node-api": "2.0.0-r.1",
     "pagefind": "^1.6.0",
     "esbuild": "^0.27.2",
     "playwright-core": "^1.57.0"
   },
   "peerDependenciesMeta": {
-    "@duckdb/node-api": {
-      "optional": true
-    },
     "pagefind": {
       "optional": true
     },
@@ -81,7 +77,6 @@
     }
   },
   "devDependencies": {
-    "@duckdb/node-api": "2.0.0-r.1",
     "@types/node": "22.20.8",
     "typescript": "5.9.3",
     "pagefind": "1.6.0",
@@ -89,6 +84,7 @@
     "playwright-core": "1.57.0"
   },
   "dependencies": {
+    "@duckdb/node-api": "2.0.0-r.1",
     "fzstd": "^0.1.1",
     "hyparquet": "^1.32.0"
   },
