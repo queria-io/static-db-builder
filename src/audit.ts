@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { signature as columnSignature } from "./planner/schema.js";
-import { parquetMetadata } from "hyparquet";
 
 export type Limits = { maxFiles: number; maxFile: number };
 export function enforce(s: { files: number; maxFile: number }, limits: Limits) {
@@ -23,18 +21,17 @@ export function enforce(s: { files: number; maxFile: number }, limits: Limits) {
         " bytes. Increase buckets or change the target.",
     );
 }
+/** inspect checks a file by its own format and returns the group it is counted in. */
 export function scan(
   root: string,
   manifest: string,
-  inspect?: (table: string, name: string, data: Uint8Array) => void,
+  inspect: (name: string, data: Uint8Array) => string,
   directories: Record<string, number> = {},
   native: ReadonlySet<string> = new Set(),
 ) {
   const expected = new Map(Object.entries(directories));
   const inventory = new Map<string, string>();
-  const columns: Record<string, string[][]> = {};
   const parts: Record<string, { bytes: number; files: number; maxFile: number; skew: number }> = {};
-  const schemas = new Map<string, string>();
   let bytes = 0,
     maxFile = 0;
   for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) {
@@ -53,20 +50,10 @@ export function scan(
       expected.delete(name);
       continue;
     }
-    if (!name.endsWith(".parquet")) throw Error("unexpected asset " + name);
-    const table = name.split(/[/.]/)[0],
-      data = readFileSync(path);
-    inspect?.(table, name, data);
-    const fields = parquetMetadata(data).schema,
-      signature = JSON.stringify(fields);
-    if (schemas.has(table) && schemas.get(table) !== signature)
-      throw Error("column mismatch " + name);
-    if (!schemas.has(table)) {
-      schemas.set(table, signature);
-      columns[table] = columnSignature(fields);
-    }
+    const data = readFileSync(path);
+    const group = inspect(name, data);
     inventory.set(name, createHash("sha256").update(data).digest("hex"));
-    const p = (parts[table] ??= { bytes: 0, files: 0, maxFile: 0, skew: 0 });
+    const p = (parts[group] ??= { bytes: 0, files: 0, maxFile: 0, skew: 0 });
     p.bytes += data.length;
     p.files++;
     p.maxFile = Math.max(p.maxFile, data.length);
@@ -76,7 +63,6 @@ export function scan(
   if (expected.size) throw Error("missing prefix directory");
   for (const p of Object.values(parts)) p.skew = (p.files * p.maxFile) / p.bytes;
   return {
-    columns,
     inventory,
     finish(body: string) {
       inventory.set(manifest, createHash("sha256").update(body).digest("hex"));

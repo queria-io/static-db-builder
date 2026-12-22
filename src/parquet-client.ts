@@ -1,7 +1,8 @@
 import { contracts, verifyContracts } from "./contracts.js";
 import { assertReadable } from "./target.js";
 export type { Transport } from "./planner/transport.js";
-import { connect, resolveClient, type ClientTarget, type Transport } from "./planner/transport.js";
+import { connect } from "./planner/table-transport.js";
+import { resolveClient, type ClientTarget, type Transport } from "./planner/transport.js";
 import { plan, schemas, compareLayout, type Planner } from "./planner/plan.js";
 import type { open, Tables, Index } from "./search.js";
 import { openWith, type Read } from "./planner/reader.js";

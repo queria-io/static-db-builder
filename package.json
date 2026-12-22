@@ -38,6 +38,7 @@
     "./check": "./dist/check.js",
     "./audit": "./dist/audit.js",
     "./full-text-build": "./dist/full-text-build.js",
+    "./plugin": "./dist/plugin.js",
     "./parquet": "./dist/parquet-plugin.js",
     "./parquet/client": "./dist/parquet.js",
     "./parquet/sql": "./dist/sql.js",

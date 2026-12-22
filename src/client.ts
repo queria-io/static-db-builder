@@ -63,7 +63,8 @@ async function bindClient<
   );
   const runtime = Object.values(tables).find((t) => t.openTables)?.openTables ?? fallback;
   const hasTables = Object.keys(tables).length || config.auxiliary || config.queries;
-  if (!runtime && hasTables) throw Error("Declare table indexes with parquet(table, indexes)");
+  if (!runtime && hasTables)
+    throw Error("Declare table indexes with a search plugin, such as parquet(table, indexes)");
   const state =
     hasTables && runtime ? await runtime({ ...config, indexes: tables }, io) : undefined;
   const native = Object.values(assets)[0];

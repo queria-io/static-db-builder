@@ -1,6 +1,8 @@
 import type { AssetEngine } from "./engine.js";
-import type { LogicalSchema } from "./logical.js";
+import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
 import type { BuildIndex } from "./prepare.js";
+export { openAssets, type AssetEngine } from "./engine.js";
+export type { LogicalSchema } from "./logical.js";
 
 /**
  * Returned by the search functions used in sdb.config.ts. SDB reads only `plugin`.
@@ -41,3 +43,6 @@ export type SearchPlugin = {
   validate?(input: PluginSettings): void | Promise<void>;
   compile(input: PluginInput): Promise<PluginOutput>;
 };
+
+/** Columns of a declared table, for the contract of an asset engine. */
+export const logicalOf = <S extends LogicalSchema>(table: Table<S>): S => table[schemaKey];

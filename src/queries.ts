@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { checkPrefix, checkExact, checkReads, waves, type Sample } from "./check.js";
 import { verifyLayout, type Tables, type Target } from "./search.js";
 import { createTableClient as createClient } from "./client.js";
-import { decodeFile, tableOf } from "./planner/transport.js";
+import { decodeFile, tableOf } from "./planner/table-transport.js";
 
 import type { RangeRead } from "./planner/reader.js";
 export type Files = ((path: string) => Promise<ArrayBuffer | null>) & { range?: RangeRead };

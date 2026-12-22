@@ -9,6 +9,7 @@ import { statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { limitsOf, lookupPlan, batchPlan, filterPlan } from "./optimizer.js";
 import { rangeIndex } from "./range-build.js";
+import { parquetFiles } from "./inspect.js";
 import { register } from "./udf.js";
 import { identifier, size } from "./layout.js";
 import { layoutOf, type Tables } from "./plan.js";
@@ -106,14 +107,17 @@ export function defaultPlanner({
     prepared,
     verify: verifyRows,
     unlimited,
+    reservedFiles = 0,
   }: {
     out: string;
     temp: string;
     prepared: Record<string, string>;
     verify: boolean;
     unlimited?: boolean;
+    /** Files already written by other plugins, taken from the same limit. */
+    reservedFiles?: number;
   }) {
-    const limits = { ...configured };
+    const limits = { ...configured, maxFiles: configured.maxFiles - reservedFiles };
     if (unlimited) limits.maxFiles = Number.MAX_SAFE_INTEGER;
     const directoryCosts: Record<string, ReturnType<typeof encodeDirectory>["cost"]> =
       Object.create(null);
@@ -396,7 +400,12 @@ export function defaultPlanner({
           const slots = Math.floor((limits.maxFiles - count - 1) / shares);
           filters--;
           const { requested, buckets } = filterPlan(
-            { ...stats, values: Number(values), groups: Number(groups), nullGroups: Number(missing) },
+            {
+              ...stats,
+              values: Number(values),
+              groups: Number(groups),
+              nullGroups: Number(missing),
+            },
             slots,
             limits,
           );
@@ -603,9 +612,13 @@ export function defaultPlanner({
       const entries = (ranges[name] ??= {});
       entries[folder + "/" + path] = index;
     }
+    if (logical && Object.keys(logical).some((name) => Object.hasOwn(selected, name)))
+      manifest.format = "parquet";
+    const { columns, inspect } = parquetFiles(checkFile);
     return {
       manifest,
-      checkFile,
+      inspect,
+      columns,
       count,
       checked,
       verifyMs,

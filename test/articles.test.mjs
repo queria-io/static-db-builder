@@ -77,7 +77,7 @@ test("Article adapters reject columns from other tables", () => {
 
 import { build, csv } from "static-db-builder/build";
 import { createClient } from "static-db-builder/client";
-import { parquet, exact } from "static-db-builder/parquet/client";
+import { parquet, exact, prefix } from "static-db-builder/parquet/client";
 
 test("one snapshot supports Parquet, Pagefind and another engine and rejects stale selectors", async (context) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-article-bundle-"));
@@ -357,4 +357,39 @@ test("single projection and native initialization overlap and feed the same quer
   await ready;
   assert.deepEqual(await hits, [{ row: { id: "second" } }]);
   assert.equal(calls, 1);
+});
+
+test("tables divide up the files that other plugins leave", async (context) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-shared-limit-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, "rows.csv");
+  const lines = Array.from({ length: 1000 }, (_, i) => `id${i},${(i * 7919) % 99991},a,x`);
+  await writeFile(path, "id,title,kind,hidden\n" + lines.join("\n") + "\n");
+  let left;
+  const fixed = {
+    ...scan(t, opts),
+    async write({ out, limits }) {
+      left = limits.maxFiles;
+      for (let i = 0; i < 6; i++) await writeFile(join(out, i + ".json"), "[]");
+    },
+  };
+  const config = {
+    source: csv(path),
+    outDir: join(root, "public"),
+    destination: {
+      host: "workers-assets",
+      path: "data",
+      manifest: "manifest.json",
+      pin: { bundled: true },
+      limits: { maxFiles: 10, maxReadBytes: 4096 },
+    },
+  };
+  const rows = parquet(t, { suggest: prefix(t.title) });
+  const alone = await build({ ...config, indexes: { rows } });
+  assert.ok(alone.fileBudget.allocation.suggest > 3);
+  const { fileBudget } = await build({ ...config, indexes: { rows, fixed } });
+  assert.equal(left, 10);
+  assert.ok(fileBudget.used <= 10);
+  assert.ok(fileBudget.allocation.suggest <= 3);
+  assert.ok(fileBudget.constrained.suggest);
 });

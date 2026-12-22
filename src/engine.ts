@@ -20,7 +20,8 @@ export interface AssetEngine<Client = unknown> {
     db: DuckDBConnection;
     rows: string;
     out: string;
-    limits: { maxReadBytes: number; maxFile: number };
+    /** maxFiles is what earlier plugins left, including the manifest. */
+    limits: { maxReadBytes: number; maxFile: number; maxFiles: number };
   }): Promise<void | Record<string, unknown>>;
   bindAssets(ctx: {
     layout?: Record<string, unknown>;

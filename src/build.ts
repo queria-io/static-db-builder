@@ -128,6 +128,7 @@ export async function configuredOn<Q>(
     destination,
     report,
     assets,
+    relations,
     logical: (config.planner?.schemas ?? readPlanner.schemas)(
       tables,
       contracts(planned, config.auxiliary),

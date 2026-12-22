@@ -1,4 +1,4 @@
-import { preloadDirectory } from "./planner/transport.js";
+import { preloadDirectory } from "./planner/table-transport.js";
 import { sortedReader } from "./planner/reader.js";
 import type { PrepareContext } from "./prepare.js";
 import type { Access } from "./access.js";

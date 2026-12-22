@@ -31,6 +31,8 @@ export async function build(
   options: {
     destination: Target;
     assets?: Record<string, import("./engine.js").AssetEngine>;
+    /** Rows of each asset index, by name. */
+    relations?: Record<string, string>;
     logical?: Record<string, import("./logical.js").LogicalSchema>;
     planner?: WritePlanner;
     overrides?: import("./planner/write.js").Overrides;
@@ -90,9 +92,18 @@ export async function build(
     const unlimited = mode === "unlimited";
     const prepared = unlimited ? previousInput : ((await options.prepare?.(selected)) ?? {});
     previousInput = prepared;
+    // Plugins with a fixed number of files write first. Tables divide up what is left.
+    const { files: native, layout } = await writeAssets(
+      db,
+      out,
+      options.assets ?? {},
+      limits,
+      options.relations,
+    );
     const {
       manifest,
-      checkFile,
+      inspect,
+      columns: physical,
       count,
       checked,
       verifyMs,
@@ -100,6 +111,7 @@ export async function build(
       directoryCosts,
       bucketOverrides,
     } = await write({
+      reservedFiles: native.size,
       out,
       temp,
       prepared,
@@ -112,16 +124,14 @@ export async function build(
         dir.pages.map((page, i) => [directoryName(destination, name, i), page.bytes]),
       ),
     );
-    const native = await writeAssets(db, out, options.assets ?? {}, manifest, limits);
-    const audit = scan(out, file, checkFile, directories, native);
-    const physical = audit.columns;
+    Object.assign(manifest, layout);
+    const audit = scan(out, file, inspect, directories, native);
     const logical = Object.fromEntries(
       Object.entries(options.logical ?? {}).filter(([name]) => Object.hasOwn(selected, name)),
     );
     if (Object.keys(logical).length) {
       manifest.logical = logical;
       manifest.sdb = 4;
-      manifest.format = "parquet";
     }
     if (manifest.ranges && !limits.range) throw Error("target does not support range reads");
     assertReadable(destination, manifest);

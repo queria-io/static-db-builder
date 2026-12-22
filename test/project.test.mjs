@@ -577,3 +577,59 @@ export default { source: csv("./items.csv"), indexes: { items: {
     ["jbl ケース"],
   );
 });
+
+test("a plugin with its own file format works from the config beside Parquet", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/config";
+     import { exact } from "static-db-builder/parquet";
+     import { lines } from "./lines-plugin.js";
+     export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), indexes: {
+       items: { byId: exact("id") }, shops: { has: lines("name", { loud: true }) } },
+       check: { reference: null, inputs: ["q.jsonl"], answer: (db, q) => db.shops.has(q) } };`,
+    {
+      "items.csv": items,
+      "shops.csv": "id,name\n1,east\n2,west\n",
+      "q.jsonl": '"EAST"\n',
+      "lines-plugin.js": `import { lines as client } from "./lines-client.js";
+        import { writeFile } from "node:fs/promises";
+        const plugin = {
+          name: "lines",
+          validate({ queries }) { if (Object.keys(queries).length) throw Error("no queries"); },
+          async compile({ tables, reference }) {
+            const indexes = {}, code = { imports: { "../lines-client.js": ["lines"] }, indexes: {} };
+            for (const [name, { schema, searches }] of Object.entries(tables)) {
+              const [[id, { column, loud }]] = Object.entries(searches);
+              if (!schema[column]) throw Error("unknown column " + column);
+              indexes[name] = { ...client(id, loud), logical: schema, async write({ db, rows, out }) {
+                const result = await db.runAndReadAll("select " + column + " from " + rows);
+                await writeFile(out + "/values.txt", result.getRows().flat().join("\\n"));
+              } };
+              code.indexes[name] = "{ ...lines(" + JSON.stringify(id) + ", " + loud + "), logical: logicalOf(" + reference(name) + ") }";
+            }
+            code.imports["static-db-builder/plugin"] = ["logicalOf"];
+            return { indexes, code };
+          },
+        };
+        export const lines = (column, options) => ({ plugin, column, ...options });`,
+      "lines-client.js": `import { openAssets } from "static-db-builder/plugin";
+        export const lines = (id, loud) => ({
+          openAssets, engine: "lines", contract: { id, loud },
+          bindAssets: ({ files }) => ({
+            async [id](text) {
+              const all = new TextDecoder().decode(await files("values.txt")).split("\\n");
+              return all.includes(loud ? text.toLowerCase() : text);
+            },
+          }),
+        });`,
+    },
+  );
+  p.built();
+  assert.match(await p.generated(), /from "\.\.\/lines-client\.js"/);
+  const db = await p.open();
+  assert.equal(await db.shops.has("WEST"), true);
+  assert.equal(await db.shops.has("north"), false);
+  assert.equal((await db.items.byId(1)).length, 1);
+  const checked = p.run("check");
+  assert.ok(checked.ok, checked.err);
+});
