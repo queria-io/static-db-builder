@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build, check } from "static-db-builder/build";
 import { exact, open } from "static-db-builder";
+import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { waves } from "static-db-builder/check";
 
 test("file budget packs sorted groups and reads a boundary key in a single range", async (t) => {
@@ -148,20 +149,20 @@ test("automatic lookup compares the distribution without capping a query as a si
   };
   const manifest = {
     sdb: 4,
-    format: "json",
+    format: "parquet",
     version: "v1",
     tables: {
       labels: { path: "data/labels", key: "label", kind: "hash", hash: "bucket[1]", buckets: 1 },
     },
-    columns: { labels: [] },
+    columns: { labels: labelColumns },
     logical: { labels: { label: { kind: "text", nullable: true } } },
   };
   const { mkdir } = await import("node:fs/promises");
   await mkdir(join(root, "data/labels"), { recursive: true });
   await writeFile(join(root, "data/m.json"), JSON.stringify(manifest));
   // Every query reads the same empty bucket. Its size in bytes is the metric.
-  const empty = (n) => "[" + " ".repeat(n - 2) + "]";
-  await writeFile(join(root, "data/labels/0.json"), empty(3));
+  const empty = (n) => labelFile([], n);
+  await writeFile(join(root, "data/labels/0.parquet"), await empty(3));
   const workload = join(root, "q.jsonl");
   await writeFile(workload, '"a"\n"b"\n"c"');
   const sizes = [3, 4, 2];
@@ -176,7 +177,7 @@ test("automatic lookup compares the distribution without capping a query as a si
         served = 0;
         return {
           manifest,
-          read: async () => new TextEncoder().encode(empty(sizes[served++])).buffer,
+          read: async () => Uint8Array.from(await empty(sizes[served++])).buffer,
         };
       },
       inputs: [workload],
@@ -185,6 +186,6 @@ test("automatic lookup compares the distribution without capping a query as a si
   };
   // [3, 4, 2] → [3, 3, 3]: the last query grows, the total and p95 do not.
   await check(config);
-  await writeFile(join(root, "data/labels/0.json"), empty(4));
+  await writeFile(join(root, "data/labels/0.parquet"), await empty(4));
   await assert.rejects(check(config), /bytes total/);
 });

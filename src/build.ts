@@ -29,7 +29,6 @@ export type { Source, SourcePlugin, SourceSnapshot, SourceTable } from "./source
 type Columns = Record<string, readonly (readonly string[])[]>;
 export type BuildConfig<Q> = {
   indexes: Record<string, (BuildIndex & { logical?: LogicalSchema }) | AssetEngine>;
-  format?: "json" | "parquet";
   tables?: import("./planner/write.js").Overrides;
   planner?: Planner & { write?: WritePlanner };
   destination: Target;
@@ -134,7 +133,6 @@ export async function configuredOn<Q>(
       contracts(planned, config.auxiliary),
     ),
     available,
-    format: config.format,
     sourceBytes:
       Object.keys(input.tables).length === 1 ? input.tables[input.primary].bytes : undefined,
     planner: config.planner?.write,

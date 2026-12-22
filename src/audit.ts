@@ -28,7 +28,6 @@ export function scan(
   manifest: string,
   inspect?: (table: string, name: string, data: Uint8Array) => void,
   directories: Record<string, number> = {},
-  json = false,
   native: ReadonlySet<string> = new Set(),
 ) {
   const expected = new Map(Object.entries(directories));
@@ -54,19 +53,17 @@ export function scan(
       expected.delete(name);
       continue;
     }
-    if (!name.endsWith(json ? ".json" : ".parquet")) throw Error("unexpected asset " + name);
+    if (!name.endsWith(".parquet")) throw Error("unexpected asset " + name);
     const table = name.split(/[/.]/)[0],
       data = readFileSync(path);
     inspect?.(table, name, data);
-    if (!json) {
-      const fields = parquetMetadata(data).schema,
-        signature = JSON.stringify(fields);
-      if (schemas.has(table) && schemas.get(table) !== signature)
-        throw Error("column mismatch " + name);
-      if (!schemas.has(table)) {
-        schemas.set(table, signature);
-        columns[table] = columnSignature(fields);
-      }
+    const fields = parquetMetadata(data).schema,
+      signature = JSON.stringify(fields);
+    if (schemas.has(table) && schemas.get(table) !== signature)
+      throw Error("column mismatch " + name);
+    if (!schemas.has(table)) {
+      schemas.set(table, signature);
+      columns[table] = columnSignature(fields);
     }
     inventory.set(name, createHash("sha256").update(data).digest("hex"));
     const p = (parts[table] ??= { bytes: 0, files: 0, maxFile: 0, skew: 0 });

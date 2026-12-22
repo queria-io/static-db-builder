@@ -21,10 +21,6 @@
       "node": "./dist/full-text-build.js",
       "default": "./dist/no-text-build.js"
     },
-    "#sdb-parquet": {
-      "sdb-json": "./dist/planner/json-only.js",
-      "default": "./dist/planner/parquet.js"
-    },
     "#sdb-json-build": {
       "types": "./dist/json-build.d.ts",
       "workerd": "./dist/no-json-build.js",

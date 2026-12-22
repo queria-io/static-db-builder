@@ -2,7 +2,8 @@ import { decodeRows } from "./values.js";
 import { directoryPath } from "./directory.js";
 
 import { validateColumns } from "./schema.js";
-import { decompress, parquetReadObjects, parquetMetadata, supportsParquet } from "#sdb-parquet";
+import { decompress } from "fzstd";
+import { parquetReadObjects, parquetMetadata } from "hyparquet";
 import type { Layout, Read, RangeRead } from "./reader.js";
 import {
   currentKey,
@@ -30,11 +31,6 @@ export const tableOf = (destination: Target, path: string) =>
 
 /** Rows as stored, before the logical types are applied. */
 export async function decodeFile<T>(manifest: Manifest, name: string, file: ArrayBuffer) {
-  if (manifest.format === "json") {
-    const data = JSON.parse(new TextDecoder().decode(file));
-    if (!Array.isArray(data)) throw Error("invalid JSON rows " + name);
-    return data as T[];
-  }
   const metadata = parquetMetadata(file);
   validateColumns(metadata.schema, manifest.columns?.[name], name);
   return (await parquetReadObjects({ file, metadata, compressors })) as T[];
@@ -148,8 +144,6 @@ export async function connect(
     for (const name of Object.keys(manifest.tables))
       if (!Array.isArray(manifest.columns?.[name])) throw Error("missing columns " + name);
   }
-  if (!supportsParquet && manifest.format !== "json")
-    throw Error("This reader supports JSON only. Remove the sdb-json condition to read Parquet.");
   let read: Read, stream: Read;
   if ("read" in io) {
     const typed = (fn: Read): Read => {

@@ -163,7 +163,6 @@ function compile(
     indexes,
     destination,
     outDir: config.outDir ?? "./public",
-    format: config.format,
     tables: config.tables,
     check: config.check,
     queries: sql && {

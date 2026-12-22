@@ -1,7 +1,6 @@
 import { writeAssets } from "./assets.js";
 import { directoryName } from "./planner/directory.js";
 import { createHash } from "node:crypto";
-import { writeJson } from "./planner/json-build.js";
 import {
   assertReadable,
   currentKey,
@@ -33,7 +32,6 @@ export async function build(
     destination: Target;
     assets?: Record<string, import("./engine.js").AssetEngine>;
     logical?: Record<string, import("./logical.js").LogicalSchema>;
-    format?: "json" | "parquet";
     planner?: WritePlanner;
     overrides?: import("./planner/write.js").Overrides;
     sourceBytes?: number;
@@ -46,8 +44,6 @@ export async function build(
     report?: (summary: Summary) => void;
   },
 ) {
-  if (options.format !== undefined && !["json", "parquet"].includes(options.format))
-    throw Error("Choose format json or parquet");
   const target = resolve(root);
   if (!version || /[?*[\]]/.test(target)) throw Error("invalid output");
   const available =
@@ -117,7 +113,7 @@ export async function build(
       ),
     );
     const native = await writeAssets(db, out, options.assets ?? {}, manifest, limits);
-    let audit = scan(out, file, checkFile, directories, false, native);
+    const audit = scan(out, file, checkFile, directories, native);
     const physical = audit.columns;
     const logical = Object.fromEntries(
       Object.entries(options.logical ?? {}).filter(([name]) => Object.hasOwn(selected, name)),
@@ -125,25 +121,10 @@ export async function build(
     if (Object.keys(logical).length) {
       manifest.logical = logical;
       manifest.sdb = 4;
-      manifest.format = options.format ?? "parquet";
+      manifest.format = "parquet";
     }
     if (manifest.ranges && !limits.range) throw Error("target does not support range reads");
     assertReadable(destination, manifest);
-    if (options.format === "json") {
-      for (const [name, t] of Object.entries(selected)) {
-        if (t.kind === "plain" && file === name + ".json")
-          throw Error("JSON table conflicts with destination.manifest: " + file);
-        if (!logical[name]) throw Error("Declare logical columns for JSON output: " + name);
-      }
-      if (!manifest.logical) throw Error("JSON output requires logical columns");
-      await writeJson(
-        out,
-        [...audit.inventory.keys()].filter((path) => !native.has(path)),
-        manifest,
-        limits.maxReadBytes,
-      );
-      audit = scan(out, file, undefined, directories, true, native);
-    }
     const columns: Record<string, readonly (readonly string[])[]> = {};
     for (const name of Object.keys(selected)) {
       const fields = physical[name] ?? options.columns?.[name] ?? [];

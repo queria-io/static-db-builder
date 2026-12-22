@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { layoutOf } from "../dist/search.js";
 import { checkExact } from "../dist/check.js";
 import { checkSearch } from "../dist/queries.js";
@@ -18,13 +19,13 @@ const tables = {
   extra: { kind: "plain", order: [] },
 };
 const columns = {
-  labels: [["label", "BYTE_ARRAY", "UTF8", "OPTIONAL"]],
-  extra: [["label", "BYTE_ARRAY", "UTF8", "OPTIONAL"]],
+  labels: labelColumns,
+  extra: labelColumns,
 };
 const text = { label: { kind: "text", nullable: true } };
-const typed = { sdb: 4, format: "json", columns, logical: { labels: text, extra: text } };
+const typed = { sdb: 4, format: "parquet", columns, logical: { labels: text, extra: text } };
 const metadata = { ...layoutOf(tables, "v1", destination), ...typed };
-const rows = (label) => JSON.stringify([{ label }]);
+const rows = (label, extra) => labelFile([label], extra);
 
 // prepare runs once per version, reference first. The test uses that order to
 // make the candidate read more; an application answers the same way on both.
@@ -38,13 +39,13 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const reference = join(root, "old");
   const directory = join(root, "new");
-  const file = join(directory, "labels.json");
+  const file = join(directory, "labels.parquet");
   const inputs = [join(root, "first.jsonl"), join(root, "second.jsonl")];
   for (const dir of [reference, directory]) {
     await mkdir(dir);
     await writeFile(join(dir, destination.manifest), JSON.stringify(metadata));
-    await writeFile(join(dir, "labels.json"), rows("A"));
-    await writeFile(join(dir, "extra.json"), rows("X"));
+    await writeFile(join(dir, "labels.parquet"), await rows("A"));
+    await writeFile(join(dir, "extra.parquet"), await rows("X"));
   }
   await writeFile(inputs[0], "0\n".repeat(100));
   await writeFile(inputs[1], "1\n");
@@ -71,9 +72,9 @@ test("query groups protect individual reads, bytes and answers on the same input
   await assert.rejects(run(), /sentinel 100: .*reads budget/);
   check.inputs.pop();
   await run();
-  await writeFile(file, rows("A") + " ");
+  await writeFile(file, await rows("A", 100));
   await assert.rejects(run(), /bytes budget/);
-  await writeFile(file, rows("B"));
+  await writeFile(file, await rows("B"));
   await assert.rejects(run(), /answer 0/);
   await writeFile(check.inputs[0], "");
   await assert.rejects(run(), /empty query group/);
@@ -113,7 +114,7 @@ test("automatic batch keeps the sentinel guard when total and p95 are unchanged"
   for (const root of [dir, reference]) {
     await writeFile(join(root, destination.manifest), JSON.stringify(manifest));
     await mkdir(join(root, "labels"), { recursive: true });
-    await writeFile(join(root, "labels", "0.json"), rows("A"));
+    await writeFile(join(root, "labels", "0.parquet"), await rows("A"));
   }
   check.answer = async (db, q, side) => {
     const more = (q === 1 && side === "candidate") || (q === 2 && side === "reference");

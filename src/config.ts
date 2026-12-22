@@ -72,7 +72,6 @@ export type Config<Q = unknown> = {
   output?: string;
   /** Where the files are served from. Default: Workers static assets under data/. */
   target?: { host: "workers-assets" | "r2"; path?: string; manifest?: string };
-  format?: "json" | "parquet";
   tables?: Overrides;
   // The client type depends on the generated file, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

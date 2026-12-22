@@ -239,8 +239,7 @@ const list = await db.articles.all()
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。
 - `nullable(list(nullable(text())))` は `(string | null)[] | null` です。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
 - ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
-- 出力は既定で Parquet です。`format: "json"` では同じ区画を JSON に変換します。部分読みが必要な配置や論理型のない表には使えません。JSON 専用のクライアントはバンドラーの解決条件に `sdb-json` を加えると Parquet の依存を省けます。
-- 宣言付きの目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3], formats: ["parquet"] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
+- 宣言付きの目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
 - 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `fileBudget.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
 
 [3サービスの例](examples/README.md) では地域条件や配列も扱います。

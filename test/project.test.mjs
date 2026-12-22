@@ -434,28 +434,27 @@ test("where reads only the matching part of a frequent term", async (t) => {
   assert.ok(total / 8 < every.bytes / 2, JSON.stringify({ every, average: total / 8 }));
 });
 
-for (const format of ["json", "parquet"])
-  test("query filters, sorts and types rows from " + format, async (t) => {
-    const p = await project(
-      t,
-      `import { csv, exact, query } from "static-db-builder/config";
-export default { source: csv("./items.csv"), format: "${format}",
-  indexes: { items: { byId: exact("id"), query: query() } } };`,
-      { "items.csv": items },
-    );
-    p.built();
-    assert.ok((await p.generated()).includes("query: query(columns.items),"));
-    const reads = [];
-    const db = await p.open({ onRead: (path) => reads.push(path) });
-    const cheap = await db.items.query({
-      where: { category: "音響", price: { lt: 5000 } },
-      orderBy: { price: "asc" },
-      select: ["id", "day"],
-    });
-    assert.deepEqual(cheap, [{ id: 1, day: new Date("2026-01-02") }]);
-    assert.equal((await db.items.query()).length, 3);
-    assert.equal(reads.length, 1);
+test("query filters, sorts and types rows", async (t) => {
+  const p = await project(
+    t,
+    `import { csv, exact, query } from "static-db-builder/config";
+export default { source: csv("./items.csv"),
+indexes: { items: { byId: exact("id"), query: query() } } };`,
+    { "items.csv": items },
+  );
+  p.built();
+  assert.ok((await p.generated()).includes("query: query(columns.items),"));
+  const reads = [];
+  const db = await p.open({ onRead: (path) => reads.push(path) });
+  const cheap = await db.items.query({
+    where: { category: "音響", price: { lt: 5000 } },
+    orderBy: { price: "asc" },
+    select: ["id", "day"],
   });
+  assert.deepEqual(cheap, [{ id: 1, day: new Date("2026-01-02") }]);
+  assert.equal((await db.items.query()).length, 3);
+  assert.equal(reads.length, 1);
+});
 
 test("sql: true adds db.sql, and other projects do not import the SQL engine", async (t) => {
   const source = (sql) => `import { all, csv, exact, query } from "static-db-builder/config";
