@@ -52,7 +52,8 @@
     "./parquet": "./dist/parquet.js",
     "./json": "./dist/json.js",
     "./pagefind": "./dist/pagefind.js",
-    "./benchmark": "./dist/benchmark.js"
+    "./benchmark": "./dist/benchmark.js",
+    "./sql": "./dist/sql.js"
   },
   "scripts": {
     "build": "tsc",
@@ -62,9 +63,10 @@
     "prepublishOnly": "npm test"
   },
   "peerDependencies": {
-    "pagefind": "^1.6.0",
     "esbuild": "^0.27.2",
-    "playwright-core": "^1.57.0"
+    "pagefind": "^1.6.0",
+    "playwright-core": "^1.57.0",
+    "squirreling": "0.17.17"
   },
   "peerDependenciesMeta": {
     "pagefind": {
@@ -75,14 +77,18 @@
     },
     "playwright-core": {
       "optional": true
+    },
+    "squirreling": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@types/node": "22.20.8",
-    "typescript": "5.9.3",
-    "pagefind": "1.6.0",
     "esbuild": "0.27.2",
-    "playwright-core": "1.57.0"
+    "pagefind": "1.6.0",
+    "playwright-core": "1.57.0",
+    "squirreling": "0.17.17",
+    "typescript": "5.9.3"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.0-r.1",

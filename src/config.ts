@@ -62,6 +62,8 @@ export type Config<Q = unknown> = {
   schema?: string;
   /** Searches by table name. A single unnamed file can take any name. */
   indexes: Record<string, Record<string, IndexSetting>>;
+  /** Add db.sql for tables with query() or all(). Needs the squirreling package. */
+  sql?: boolean;
   /** Columns to publish, by table. Default: every column. */
   select?: Record<string, readonly string[]>;
   /** Directory served by the site. Default "./public". */

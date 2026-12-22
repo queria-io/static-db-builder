@@ -101,6 +101,27 @@ await db.items.query({
 - 値が `undefined` の条件はエラーになります。条件を付けない場合は、その列を `where` に書かないでください。
 - リストの列は、絞り込みと並べ替えに使えません。
 
+### SQL で集計や結合をする
+
+設定に `sql: true` を書くと、`query()` か `all()` を付けた表を `db.sql` で検索できます。SQL の実行には [Squirreling](https://github.com/hyparam/squirreling) を使うので、一緒にインストールします。
+
+```sh
+npm install --save-exact squirreling@0.17.17
+```
+
+```ts
+const max = 5000
+const rows = await db.sql<{ category: string; n: number }>`
+  select category, count(*) as n from items where price < ${max} group by category
+`
+```
+
+- `${max}` のように埋め込んだ値は、SQL の文字列にはつながず、値として渡します。複数の値は `category in (${["音響", "小物"]})` と書きます。列名や表名は埋め込めません。
+- 使う表の全行を読んでから実行します。アプリのコードは gzip で約 56 KB 増えます。条件が決まっている検索には `query()` を使ってください。
+- 結果の型は SQL から決まらないので、必要な場合は `db.sql<型>` と書きます。
+- 使える構文は Squirreling の README にあります。空欄は `query()` と同じく最後に並べます。件数や整数の合計は `number` で返し、2 の 53 乗を超える合計は誤差が出ます。
+- 絵文字などの U+FFFF を超える文字と、全角英数字など U+E000 から U+FFFF の文字が混ざる列では、文字列の順序が `query()` や DuckDB と異なります。
+
 ### 列の型
 
 型は元データから決めます。Parquet とカタログは、元の型を使います。CSV は、すべての値が元の文字に戻せる列だけを数値、真偽値、日付にします。`000042`、`1.10`、32 ビットに収まらない整数を含む列は文字列のままにし、理由を表示します。型を指定する場合は DuckDB の型名を書きます。

@@ -456,3 +456,36 @@ export default { source: csv("./items.csv"), format: "${format}",
     assert.equal((await db.items.query()).length, 3);
     assert.equal(reads.length, 1);
   });
+
+test("sql: true adds db.sql, and other projects do not import the SQL engine", async (t) => {
+  const source = (sql) => `import { all, csv, exact, query } from "static-db-builder/config";
+export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), ${sql}
+  indexes: { items: { byId: exact("id"), query: query() }, shops: { all: all() } },
+  check: { reference: null, inputs: ["inputs.jsonl"], answer: (db, q) => ${sql ? "db.sql`select id from items where category = ${q}`" : "db.items.query({ where: { category: q } })"} } };`;
+  const p = await project(t, source("sql: true,"), {
+    "items.csv": items,
+    "shops.csv": "id,category\n1,音響\n2,小物\n",
+    "inputs.jsonl": '"音響"\n',
+  });
+  p.built();
+  const db = await p.open();
+  const max = 5000;
+  assert.deepEqual(
+    await db.sql`select s.id, count(*) as n from items i join shops s on i.category = s.category
+      where i.price < ${max} group by s.id order by s.id`,
+    [
+      { id: 1, n: 1 },
+      { id: 2, n: 1 },
+    ],
+  );
+  const checked = p.run("check");
+  assert.ok(checked.ok, checked.err);
+  await p.write("sdb.config.ts", source(""));
+  p.built();
+  assert.ok(!(await p.generated()).includes("static-db-builder/sql"));
+  assert.equal((await p.open()).sql, undefined);
+  await p.write("sdb.config.ts", config("sql: true"));
+  const failed = p.run("build");
+  assert.ok(!failed.ok);
+  assert.match(failed.err, /sql needs a table with query\(\) or all\(\)/);
+});

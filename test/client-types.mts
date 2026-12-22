@@ -212,3 +212,18 @@ void shop.products.query({ where: { id: { contains: "1" } } });
 void shop.products.query({ orderBy: { tags: "asc" } });
 // @ts-expect-error unknown column
 void shop.products.query({ where: { price: 1 } });
+
+import { sql } from "static-db-builder/sql";
+const withSql = await createClient(
+  {
+    indexes: { products: grouped(products, { query: conditions(products) }) },
+    queries: { sql: sql({ products: ["products_query", products] }) },
+    destination: { host: "workers-assets", path: "d", manifest: "m.json", pin: { bundled: true } },
+  },
+  { files: async () => null },
+);
+const counted = await withSql.sql<{ n: number }>`select count(*) as n from products where id > ${1}`;
+const total: number = counted[0].n;
+void total;
+// @ts-expect-error objects are not SQL values
+void withSql.sql`select ${{ a: 1 }}`;

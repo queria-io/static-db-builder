@@ -29,6 +29,7 @@ export function render(
   settings: Settings,
   schemas: Record<string, LogicalSchema>,
   destination: ClientTarget,
+  sql?: Record<string, string>,
 ) {
   const imports = new Set<string>(["table"]);
   const plugins = new Set<string>(["parquet"]);
@@ -74,6 +75,7 @@ export function render(
     "// Commit this file. The next build stops when the source no longer matches these columns.",
     `import { ${[...imports].sort().join(", ")}, type InferRow } from "static-db-builder";`,
     `import { ${[...plugins].sort().join(", ")} } from "static-db-builder/parquet";`,
+    ...(sql ? ['import { sql } from "static-db-builder/sql";'] : []),
     "",
     "const columns = {",
     ...tables,
@@ -89,6 +91,17 @@ export function render(
     "  indexes: {",
     ...groups,
     "  },",
+    ...(sql
+      ? [
+          "  queries: {",
+          "    sql: sql({",
+          ...Object.entries(sql).map(
+            ([name, file]) => `      ${name}: [${JSON.stringify(file)}, columns.${name}],`,
+          ),
+          "    }),",
+          "  },",
+        ]
+      : []),
     `  destination: ${JSON.stringify(destination)},`,
     "} as const;",
     "",

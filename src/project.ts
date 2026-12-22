@@ -28,7 +28,33 @@ export function isProject(config: object): config is Config {
   );
 }
 
+/** Tables stored whole, with the file that db.sql reads. */
+function sqlTables(config: Config) {
+  if (!config.sql) return;
+  const files = Object.entries(config.indexes).flatMap(([name, group]) => {
+    const search =
+      Object.keys(group).find((id) => group[id].type === "query") ??
+      Object.keys(group).find((id) => group[id].type === "all");
+    return search ? [[name, name + "_" + search]] : [];
+  });
+  if (!files.length) throw Error("sql needs a table with query() or all()");
+  return Object.fromEntries(files) as Record<string, string>;
+}
+
+async function loadSql(config: Config) {
+  if (!config.sql) return;
+  try {
+    return (await import("./sql.js")).sql;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND") throw error;
+    throw Error("sql: true needs a package. Run: npm install --save-exact squirreling@0.17.17");
+  }
+}
+
 function validate(config: Config) {
+  if (config.sql && Object.hasOwn(config.indexes, "sql"))
+    throw Error("Rename the table sql, or remove sql: true. Both use db.sql");
+  sqlTables(config);
   const files = new Map<string, string>();
   for (const [name, group] of Object.entries(config.indexes)) {
     if (!Object.keys(group).length) throw Error("Declare a search for " + name);
@@ -104,6 +130,7 @@ function compile(
   schemas: Record<string, LogicalSchema>,
   relations: Record<string, string>,
   version: string,
+  sql?: Awaited<ReturnType<typeof loadSql>>,
 ) {
   const indexes = Object.fromEntries(
     Object.entries(config.indexes).map(([name, group]) => {
@@ -139,6 +166,16 @@ function compile(
     format: config.format,
     tables: config.tables,
     check: config.check,
+    queries: sql && {
+      sql: sql(
+        Object.fromEntries(
+          Object.entries(sqlTables(config)!).map(([name, file]) => [
+            name,
+            [file, table(schemas[name])] as const,
+          ]),
+        ),
+      ),
+    },
   } as Omit<BuildConfig<unknown>, "source">;
   // R2 readers follow the current version, so data updates need no redeploy.
   const client = { ...target, pin: host === "r2" ? { current: true } : { bundled: true } };
@@ -147,6 +184,7 @@ function compile(
 
 export async function buildProject(config: Config, { update = false } = {}) {
   validate(config);
+  const sql = await loadSql(config);
   const output = outputOf(config);
   const generated = await readGenerated(output).catch((error) => {
     if (update && String(error.message).startsWith("Cannot read")) return null;
@@ -195,8 +233,8 @@ export async function buildProject(config: Config, { update = false } = {}) {
             "Fix the source, or run sdb build --update to accept the change. The previous index is unchanged.",
           ].join("\n"),
         );
-      const { compiled, client } = compile(config, schemas, relations, input.version);
-      const staged = await stageGenerated(output, render(config.indexes, schemas, client));
+      const { compiled, client } = compile(config, schemas, relations, input.version, sql);
+      const staged = await stageGenerated(output, render(config.indexes, schemas, client, sqlTables(config)));
       const result = await configuredOn(
         {
           ...ctx,
@@ -230,6 +268,12 @@ export async function checkProject(config: Config) {
   const first = compile(config, schemas, {}, "unknown").compiled;
   const directory = resolve(first.outDir, prefixOf(first.destination));
   const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
-  const { compiled } = compile(config, schemas, {}, JSON.parse(manifest).version);
+  const { compiled } = compile(
+    config,
+    schemas,
+    {},
+    JSON.parse(manifest).version,
+    await loadSql(config),
+  );
   await checkBuilt({ ...compiled, source: config.source });
 }
