@@ -21,9 +21,9 @@ const indexes = {
     ...match,
     document: "id",
     filterBy: "zone",
-    regions: () => new Set(["west"]),
+    filterValues: () => new Set(["west"]),
     maxTerms: 8,
-    nationalDfLimit: 1,
+    unfilteredDfLimit: 1,
     tokenize: "bigram",
   }),
 };
@@ -117,7 +117,7 @@ test("configuration selects a planner, named searches and whole tables with no s
   // Field order participates in the published revision digest.
   assert.deepEqual(Object.keys(manifest.tables.byText_hot), [
     "kind",
-    "region",
+    "column",
     "group",
     "nullBucket",
     "buckets",

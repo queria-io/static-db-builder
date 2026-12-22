@@ -83,7 +83,7 @@ export function defaultPlanner({
       throw Error("tables." + name + ".layout.zstdLevel must be 1..22");
   }
   for (const [name, t] of Object.entries(selected)) {
-    const defaultLevel = t.filterBy || t.kind === "region" ? 9 : 3;
+    const defaultLevel = t.filterBy || t.kind === "filtered" ? 9 : 3;
     const level = layouts[name]?.layout?.zstdLevel ?? defaultLevel;
     if (layouts[name]?.layout.zstdLevel !== undefined)
       console.warn("SDB layout override", name, { defaultLevel, level });
@@ -151,7 +151,7 @@ export function defaultPlanner({
     const resolved = { ...selected };
     const automatic = (t: Tables[string]) => t.kind === "hash" && t.buckets === "auto";
     const priority = (t: Tables[string]) => {
-      if (t.kind === "region" && t.buckets === "auto") return 1;
+      if (t.kind === "filtered" && t.buckets === "auto") return 1;
       if (t.secondary || t.kind === "sorted") return 3;
       return automatic(t) ? 2 : 0;
     };
@@ -165,21 +165,21 @@ export function defaultPlanner({
       enforce({ files: count + 1, maxFile: n }, limits);
     }
     async function emit(table: string, t: Tables[string], stripe?: number) {
-      if (t.kind === "region" && t.buckets === "auto") throw Error("unresolved filter");
-      const hot = t.kind === "region" ? t : undefined;
+      if (t.kind === "filtered" && t.buckets === "auto") throw Error("unresolved filter");
+      const hot = t.kind === "filtered" ? t : undefined;
       const key = t.kind === "hash" || t.kind === "sorted" ? t.key : undefined;
       const buckets = t.kind === "hash" && t.buckets !== "auto" ? t.buckets : undefined;
       const from = "sdb_input";
 
       const dest = out + "/" + table;
       if (hot) {
-        const col = id(hot.region);
+        const col = id(hot.column);
         const [{ missing, bad }] = (
           await db.runAndReadAll(`select countif(${col} is null) as missing,
             countif(trim(cast(${col} as varchar))='') as bad from ${from}`)
         ).getRowObjects();
-        if (Number(missing) && !hot.nullBucket) throw Error("missing region in " + table);
-        if (Number(bad)) throw Error("invalid or empty region");
+        if (Number(missing) && !hot.nullBucket) throw Error("missing filter value in " + table);
+        if (Number(bad)) throw Error("invalid or empty filter value");
       }
       if (
         key &&
@@ -208,8 +208,8 @@ export function defaultPlanner({
       if (hot && fields.has("bucket")) throw Error("reserved filter column: bucket");
       const shard = unused("shard");
       const parts = hot ? [hot.group, "bucket"] : key ? [shard] : [];
-      const regionExpr = hot && `cast(${id(hot.region)} as varchar)`;
-      const expr = hot && `sdb_hash(${regionExpr},${size(hot.buckets)})`;
+      const valueExpr = hot && `cast(${id(hot.column)} as varchar)`;
+      const expr = hot && `sdb_hash(${valueExpr},${size(hot.buckets)})`;
       const sequence = [...(key ? [id(key)] : []), ...t.order].join(",");
       const kind = key ? logical?.[table]?.[key]?.kind : undefined;
       const udf =
@@ -217,7 +217,7 @@ export function defaultPlanner({
       const extra = stripe
         ? `*, ((row_number() over (order by ${sequence}) - 1) // ${stripe})::int as ${id(shard)}`
         : hot
-          ? `columns(lambda c: c not in ('bucket','${identifier(hot.group)}')),${id(hot.group)},${hot.nullBucket ? `case when ${regionExpr} is null then ${hot.buckets} else ${expr} end` : expr} as bucket`
+          ? `columns(lambda c: c not in ('bucket','${identifier(hot.group)}')),${id(hot.group)},${hot.nullBucket ? `case when ${valueExpr} is null then ${hot.buckets} else ${expr} end` : expr} as bucket`
           : key
             ? `*,sdb_${udf}(${id(key)},${size(buckets!)}) as ${id(shard)}`
             : "*";
@@ -381,10 +381,10 @@ export function defaultPlanner({
         `create temp table sdb_input as select * from ${Object.hasOwn(prepared, name) ? id(prepared[name]) : `c.${id(schema)}.${id(name)}`}`,
       );
       try {
-        if (t.kind === "region" && t.buckets === "auto") {
+        if (t.kind === "filtered" && t.buckets === "auto") {
           const stats = filteredStats.get(name);
           if (!stats) throw Error("missing filter statistics " + name);
-          const col = id(t.region);
+          const col = id(t.column);
           const group = id(t.group);
           const [[values, groups, missing]] = (
             await db.runAndReadAll(`select count(distinct ${col}),

@@ -52,5 +52,5 @@ return [${methods}];
   assert.equal(text.includes("incompatible engine declaration"), false);
   assert.equal(text.includes("invalid asset path"), false);
   assert.equal(text.includes("expected sorted table"), baseline || n >= 2);
-  assert.equal(text.includes("expected region table"), baseline || n === 3);
+  assert.equal(text.includes("expected filtered table"), baseline || n === 3);
 }

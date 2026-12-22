@@ -1,4 +1,4 @@
-import { regionReader } from "./planner/reader.js";
+import { filteredReader } from "./planner/reader.js";
 import type { PrepareContext } from "./prepare.js";
 import {
   text,
@@ -37,7 +37,7 @@ type Choice = {
   g: string;
   df: number;
   idf: number;
-  national: boolean;
+  unfiltered: boolean;
 };
 
 export function bigram(value: string) {
@@ -48,11 +48,11 @@ type Options<Q, R> = Match<Q, R> & {
   rows?: number;
   document: string;
   filterBy: string;
-  regions: (q: Q) => ReadonlySet<string>;
+  filterValues: (q: Q) => ReadonlySet<string>;
   /** Required. Higher values consider more bigrams and may fetch more files. */
   maxTerms: number;
-  /** Required cumulative document frequency. Above it, search only the requested regions. */
-  nationalDfLimit: number;
+  /** Required cumulative document frequency. Above it, search only the requested filter values. */
+  unfilteredDfLimit: number;
   tokenize: "bigram";
   projection?: readonly string[];
 };
@@ -95,13 +95,13 @@ function typedText<S extends LogicalSchema, F extends keyof S & string>(
       projection: Object.keys(logical),
       order: [],
       tokenize: "bigram",
-      nationalDfLimit: Number.MAX_SAFE_INTEGER,
+      unfilteredDfLimit: Number.MAX_SAFE_INTEGER,
       maxTerms: Number.MAX_SAFE_INTEGER,
       key: (q) => {
         if (Array.from(q.text).length < 2) throw Error("fullText requires at least two characters");
         return q.text;
       },
-      regions: (q) => new Set(q.where ? [String(q.where[field])] : []),
+      filterValues: (q) => new Set(q.where ? [String(q.where[field])] : []),
       accept: (q, row) => row[name] != null && String(row[name]).includes(q.text),
     },
     true,
@@ -126,7 +126,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
   if (
     opts.tokenize !== "bigram" ||
     !opts.filterBy?.trim() ||
-    ![opts.nationalDfLimit, opts.maxTerms].every((n) => Number.isSafeInteger(n) && n >= 1)
+    ![opts.unfilteredDfLimit, opts.maxTerms].every((n) => Number.isSafeInteger(n) && n >= 1)
   )
     throw Error("invalid term options");
   const { filterBy } = opts;
@@ -135,7 +135,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
     postings: name + "_rare",
   });
   return {
-    features: { regional: regionReader },
+    features: { filtered: filteredReader },
     tables(name: string): Record<string, Access> {
       const n = namesOf(name);
       return {
@@ -152,7 +152,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
           key: "g",
           rows: opts.rows,
           filterBy,
-          unfiltered: { table: n.dictionary, column: "df", max: opts.nationalDfLimit },
+          unfiltered: { table: n.dictionary, column: "df", max: opts.unfilteredDfLimit },
           order: opts.order,
         },
       };
@@ -188,7 +188,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
           .slice(0, opts.maxTerms)
           .map((e) => ({
             ...e,
-            national: (total += e.df) <= opts.nationalDfLimit,
+            unfiltered: (total += e.df) <= opts.unfilteredDfLimit,
           }));
       }
       async function postings(
@@ -198,15 +198,15 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
         both: boolean,
       ) {
         type Posting = R & { g: string };
-        const reads = chosen.flatMap(({ g, national }) => {
-          if (!national && !codes.size) return [];
+        const reads = chosen.flatMap(({ g, unfiltered }) => {
+          if (!unfiltered && !codes.size) return [];
           return [
             db
               .get<Posting>(
                 stream,
                 names.postings,
                 g,
-                (national && both) || !codes.size ? undefined : codes,
+                (unfiltered && both) || !codes.size ? undefined : codes,
               )
               .then((rows) => rows.filter((r) => opts.accept(q, r))),
           ];
@@ -215,7 +215,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
       }
 
       async function score(q: Q, chosen: readonly Choice[], both: boolean) {
-        const codes = opts.regions(q);
+        const codes = opts.filterValues(q);
         const queryScore = chosen.length ? chosen.reduce((n, t) => n + t.idf, 0) : null;
 
         const inScope = (row: R) =>
@@ -253,7 +253,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
           // Same projected columns across postings. Keep distinct source variants.
           const id = JSON.stringify(row, (_, v) => (typeof v === "bigint" ? String(v) : v));
           if (inScope(row)) add(local, id, row, term);
-          if (both && term.national) add(global, id, row, term);
+          if (both && term.unfiltered) add(global, id, row, term);
         }
         return { filtered: [...local.values()], unfiltered: [...global.values()], queryScore };
       }

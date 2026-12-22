@@ -117,8 +117,8 @@ const ids = hits.map(hit => hit.row.id)
 ```ts
 import { exact, fullText, type Target } from "static-db-builder"
 
-type Item = { id: string, label: string, zone: string }
-type Query = { value: string, zones: Set<string> }
+type Item = { id: string, label: string, category: string }
+type Query = { value: string, categories: Set<string> }
 const match = {
   key: (q: Query) => q.value,
   order: ["id"],
@@ -127,12 +127,12 @@ const match = {
 export const indexes = {
   byLabel: exact<Query, Item>("label", match),
   words: fullText<Query, Item>("label", {
-    ...match, document: "id", filterBy: "zone",
-    regions: q => q.zones, tokenize: "bigram",
-    nationalDfLimit: 800, maxTerms: 4,
+    ...match, document: "id", filterBy: "category",
+    filterValues: q => q.categories, tokenize: "bigram",
+    unfilteredDfLimit: 800, maxTerms: 4,
   }),
 }
-export const auxiliary = { zones: { kind: "plain", order: ["zone"] } } as const
+export const auxiliary = { categories: { kind: "plain", order: ["category"] } } as const
 export const destination: Target = {
   host: "workers-assets", path: "data", manifest: "meta.json", pin: {bundled: true},
 }
@@ -155,7 +155,7 @@ export const destination: Target = {
 
 ### 文字列キーの分割
 
-完全一致、全文検索の語辞書と転置表、文字列で分ける地域の表では、[Iceberg の文字列の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。たとえば 17 分割なら目録の表に `"hash": "bucket[17]"` と記録します。数字を含む地域コードも文字列として扱い、先頭のゼロを保持します。
+完全一致、全文検索の語辞書と転置表、絞り込み列の値で分ける表では、[Iceberg の文字列の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。たとえば 17 分割なら目録の表に `"hash": "bucket[17]"` と記録します。数字だけのコードも文字列として扱い、先頭のゼロを保持します。
 
 以前の `poly131` とは分割先が変わります。旧目録は読み取りと参照版の検査で拒否します。移行時は同じ入力から索引を再生成し、旧 Reader で得た検索結果と照合してから、目録・索引・Reader を一緒に切り替えてください。目録だけを書き換えると正しいファイルを引けません。
 
@@ -167,9 +167,9 @@ export const destination: Target = {
 - 転置表では、キーごとの実際の行数に平均行幅を掛けた値が B / 4 を超えると、ファイル枠の範囲で行数の多い順に単独のファイルに分けます。該当するキーとファイル番号を目録の `large` に記録します。この場合は目録の版が 3 になるため、先に Reader を更新します。
 - 複数語はファイル単位で読み、枠が足りなければ分割数を枠内の 2 のべき乗に抑えます。B は全文検索の配置の目安です。配布先のファイル数・単体サイズの上限は厳守します。前回版と比較するときは全応答、合計、p95 に加え、質問群の先頭の読取予算も検査します。
 - 1 語の転置表を単独の Zstd Parquet にしたサイズが B を超える語を大きな語として扱います。小さな語を除くため、試し書きの候補は行の JSON バイト数と列数から見積もります。この見積もりは厳密な上界ではありません。
-- `nationalDfLimit` は、文書数の少ない順に語を選ぶときの全国検索の累積上限です。大きな語でも全国検索の対象になり得るなら単独ファイルにまとめます。必ず絞り込みを伴う大きな語だけ、`filterBy` の値を `bucket[N]` で分けます。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても他地域の行を返しません。
+- `unfilteredDfLimit` は、文書数の少ない順に語を選ぶときの、絞り込みなしの検索の累積上限です。大きな語でも絞り込みなしの検索の対象になり得るなら単独ファイルにまとめます。必ず絞り込みを伴う大きな語だけ、`filterBy` の値を `bucket[N]` で分けます。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても絞り込みの対象外の行を返しません。
 - 分割数は、対象の語を個別に試し書きした平均バイト数と読取予算から求めます。最大の語がファイル上限に収まるために必要な数も考慮します。列の値の種類と、NULL 用の枠を引いた後の語あたりのファイル枠を上限に、2 のべき乗で決めます。配置後に実際のファイル数とサイズも検査します。
-- 目録の `filtered` に地域別に読む語とグループ番号、`allocation` に各表が使用するファイル数を記録します。目録自身は含みません。旧版からの移行では辞書の列も変わるので、同じ入力を新旧の読み手で別々に検査してください。旧版と新しい読み手の混在はサポートしません。
+- 目録の `filtered` に絞り込み列の値ごとに読む語とグループ番号、`allocation` に各表が使用するファイル数を記録します。目録自身は含みません。旧版からの移行では辞書の列も変わるので、同じ入力を新旧の読み手で別々に検査してください。旧版と新しい読み手の混在はサポートしません。
 
 
 ### ファイル枠を確認する
@@ -239,7 +239,7 @@ tables: {
 
 ### 表ごとの圧縮
 
-Zstd は絞り込み列を持つ転置表と地域別の表でレベル 9、その他は 3 が既定です。例として、保存容量を優先する場合はビルド設定に次の指定を加えます。
+Zstd は絞り込み列を持つ転置表と、絞り込み列の値で分ける表でレベル 9、その他は 3 が既定です。例として、保存容量を優先する場合はビルド設定に次の指定を加えます。
 
 ```ts
 tables: { labels: { layout: { zstdLevel: 9 } } }
@@ -349,7 +349,7 @@ export default {
 ```ts
 await db.items.byId("001")
 await db.items.suggest("東京")
-await db.items.search({ text: "地図", where: { category: "関東" } })
+await db.items.search({ text: "地図", where: { category: "案内" } })
 ```
 
 - `csv("./items.csv", { types: { price: "BIGINT" } })` とすると、DuckDB が price だけを整数に変換します。検索の宣言には `price: bigint()` を使います。未指定の列は文字列のままです。指定は入力の全ファイルに適用され、列が見つからない場合や変換できない値がある場合は処理を止めます。
@@ -404,18 +404,18 @@ import { createTableClient as createClient } from "static-db-builder/client"
 import { indexes, auxiliary, destination } from "./search-spec.ts"
 
 const db = await createClient({ indexes, auxiliary, destination }, { files })
-const query = { value: "sample", zones: new Set(["west"]) }
+const query = { value: "sample", categories: new Set(["guide"]) }
 const matches = await db.byLabel(query)
 const hits = await db.words(query)
 const ranked = [...hits].sort((a, b) => b.score - a.score)
-const zones = await db.zones.all<{ zone: string }>()
+const categories = await db.categories.all<{ category: string }>()
 ```
 
-全文検索の既定の戻り値は `{ row, score, matchedTerms }[]` です。地域を指定すると、その地域の行だけを返します。`matchedTerms` は選んだ語のうちその行に一致した語、`score` はそれぞれの IDF を 1 回ずつ加えた値です。結果の並び順は利用側で決めます。
+全文検索の既定の戻り値は `{ row, score, matchedTerms }[]` です。`filterValues` が返す値で絞り込み、該当する行だけを返します。`matchedTerms` は選んだ語のうちその行に一致した語、`score` はそれぞれの IDF を 1 回ずつ加えた値です。結果の並び順は利用側で決めます。
 
 列宣言による部分一致検索では、最も珍しい語から候補を読み、対象の文字列全体が含まれるかを確かめるので、全ての一致語を加点できます。検索条件を関数で渡す形式では、転置索引の同じ出力行に対して一致した語を集計します。
 
-全域の候補も必要な検索だけ、次のように指定します。全域の候補は `nationalDfLimit` の範囲内で選んだ語で採点します。地域内でだけ検索する語は全域のスコアには加わりません。
+絞り込みなしの候補も必要な検索だけ、次のように指定します。絞り込みなしの候補は `unfilteredDfLimit` の範囲内で選んだ語で採点します。絞り込みを伴う検索でだけ使う語は、絞り込みなしのスコアには加わりません。
 
 ```ts
 const { filtered, unfiltered, queryScore } = await db.words(query, {

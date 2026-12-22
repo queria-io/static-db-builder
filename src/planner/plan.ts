@@ -9,7 +9,7 @@ export type Tables = Record<
   (
     | Partition
     | { kind: "hash"; key: string; buckets: "auto" }
-    | (Omit<Extract<Partition, { kind: "region" }>, "buckets"> & { buckets: "auto" })
+    | (Omit<Extract<Partition, { kind: "filtered" }>, "buckets"> & { buckets: "auto" })
   ) & {
     order: readonly string[];
     logical?: import("../logical.js").LogicalSchema;
@@ -84,7 +84,7 @@ export function compareLayout(
   const expected = layoutOf(tables, actual.version, target, (name) => {
     const table = actual.tables[name];
     if (!table && tables[name].optional) return 1;
-    if (table?.kind !== "hash" && table?.kind !== "region")
+    if (table?.kind !== "hash" && table?.kind !== "filtered")
       throw Error("incompatible index " + name);
     return table.buckets;
   });
@@ -136,8 +136,8 @@ export function plan(indexes: Record<string, Index>, other: Tables = {}) {
         const sub = filteredTable(name);
         if (Object.hasOwn(tables, sub)) throw Error("duplicate table " + sub);
         tables[sub] = {
-          kind: "region",
-          region: t.filterBy,
+          kind: "filtered",
+          column: t.filterBy,
           group: "__sdb_group",
           nullBucket: true,
           buckets: "auto",

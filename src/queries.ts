@@ -225,7 +225,7 @@ export async function checkSearch<Q, D, P>(
     if (baseline) {
       if (hasPrefix) checkPrefix(baseline, result);
       else checkExact(baseline, result);
-      // Keep the per-sentinel fan-out guard for batch reads across regions.
+      // Keep the per-sentinel fan-out guard for batch reads across filter values.
       if (Object.values(tables).some((t) => t.batchSize))
         checkReads(baseline, result, sentinels, check.maxGrowth);
     }
