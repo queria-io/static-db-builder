@@ -826,6 +826,23 @@ console.log(title, price);
     { cwd: p.cwd, encoding: "utf8" },
   );
   assert.equal(tsc.status, 0, tsc.stdout);
+  // Searches of both plugins are checked in one answer, with nothing but the config.
+  const checked = (count) =>
+    config(settings).replace(
+      "} } };",
+      `} }, check: { reference: null, inputs: ["q.jsonl"], async answer(db, q) {
+        const hits = await db.items.search(q, { where: { category: "音響" } });
+        if (hits.length !== ${count}) throw Error("found " + hits.length);
+        return [hits, await db.items.byId(1)];
+      } } };`,
+    );
+  await p.write("q.jsonl", '"スピーカー"\n');
+  await p.write("sdb.config.ts", checked(2));
+  p.built();
+  const check = p.run("check");
+  assert.ok(check.ok, check.err);
+  await p.write("sdb.config.ts", checked(3));
+  assert.match(p.run("build").err, /found 2/);
   await p.write("sdb.config.ts", config(settings.replace('["title"]', '["name"]')));
   assert.match(p.run("build").err, /indexes\.items\.search: unknown column name/);
   await p.write("sdb.config.ts", config(settings.replace('["title"]', '["price"]')));

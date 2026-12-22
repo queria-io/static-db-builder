@@ -1,5 +1,5 @@
 import { separate, type SeparateFiles } from "./engine.js";
-import { writePagefind, writeSearches } from "#sdb-pagefind-build";
+import { openInNode, writePagefind, writeSearches } from "#sdb-pagefind-build";
 import {
   description,
   request,
@@ -27,6 +27,15 @@ type Pagefind = {
 
 const engine = separate("pagefind");
 
+type Layouts = Record<string, { script?: unknown } | undefined>;
+/** Checks run the script of the published index, so it must be the one this build wrote. */
+function sameScript(published?: { script?: unknown }, next?: { script?: unknown }) {
+  if (!published?.script || published.script !== next?.script)
+    throw Error(
+      "The published index was built with another version of Pagefind. Set check.reference to null for this build",
+    );
+}
+
 /** A Pagefind index of one table, declared in code. */
 export function pagefind<
   S extends LogicalSchema,
@@ -53,6 +62,7 @@ export function pagefind<
       tunable: { ranking: options.ranking ?? {} },
     },
     write: (ctx: Output) => writePagefind(ctx, spec, options.projection),
+    verify: sameScript,
     bind(ctx: SeparateFiles) {
       const layout = ctx.layout;
       const single = layout?.mode === "single";
@@ -100,7 +110,10 @@ export function pagefind<
       }
       let pending: Promise<Pagefind> | undefined;
       async function open(): Promise<Pagefind> {
-        if (!ctx.baseURL) throw Error("Pagefind requires a browser and pinned baseURL");
+        if (!ctx.baseURL)
+          return (await openInNode(ctx.files, layout?.script, {
+            ranking: options.ranking,
+          })) as Pagefind;
         const module = await import(/* @vite-ignore */ ctx.baseURL + "pagefind.js");
         return module.createInstance({ basePath: ctx.baseURL, ranking: options.ranking });
       }
@@ -176,6 +189,9 @@ export function pagefindSearches<
     logical,
     contract: Object.fromEntries(entries.map(([id, { contract }]) => [id, contract])),
     write: (ctx: Output) => writeSearches(ctx, searches),
+    verify(published: Layouts, next: Layouts) {
+      for (const [id] of entries) sameScript(published[id], next[id]);
+    },
     bind(ctx: SeparateFiles): Searches<I> {
       return Object.fromEntries(
         entries.map(([id, index]) => {

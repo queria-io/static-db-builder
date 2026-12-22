@@ -282,7 +282,9 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
   assert.equal((await run(bytes(5) - 1)).engines.pagefind.layouts.pages.mode, "grouped");
   const { layouts } = (await run(bytes(2))).engines.pagefind;
   const layout = layouts.pages;
+  assert.match(layout.script, /^[0-9a-f]{64}$/);
   assert.deepEqual(layout, {
+    script: layout.script,
     mode: "grouped",
     files: 3,
     starts: [0, 2, 4],

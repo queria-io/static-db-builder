@@ -1,7 +1,7 @@
 // CHROME=/absolute/path/to/chromium node --test test/pagefind-release.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -42,17 +42,39 @@ async function config(t, version) {
   };
 }
 
-test("Node check.answer cannot silently skip browser-only Pagefind queries", async (t) => {
-  const cfg = await config(t, "old");
+test("a build searches Pagefind without a browser and compares it with the published index", async (t) => {
+  const cfg = await config(t, "v1");
   const input = join(cfg.outDir, "cases.jsonl");
-  await writeFile(input, JSON.stringify("map") + "\n");
+  await writeFile(input, ['["map","x"]', '["map","z"]', '["none"]'].join("\n"));
+  const answers = [];
+  const check = {
+    reference: null,
+    inputs: [input],
+    async answer(db, [q, kind]) {
+      const hits = await db.articles.search(q, kind ? { where: { kind } } : {});
+      answers.push(hits.map((hit) => hit.row.id));
+      return hits;
+    },
+  };
+  await build({ ...cfg, check });
+  assert.deepEqual(answers, [["a"], ["c"], []]);
+  const old = join(cfg.outDir, "old");
+  await cp(join(cfg.outDir, "articles"), old, { recursive: true });
+  const again = { ...cfg, check: { ...check, reference: old } };
+  // Reads through WebAssembly are counted the same way every time.
+  for (let i = 0; i < 5; i++) await build(again);
   await assert.rejects(
-    build({
-      ...cfg,
-      check: { reference: null, inputs: [input], answer: (db, q) => db.articles.search(q) },
-    }),
-    /Pagefind requires a browser/,
+    build({ ...again, check: { ...again.check, answer: () => assert.fail("wrong answer") } }),
+    /wrong answer/,
   );
+  // The build runs only the script it wrote itself, never one from the published index.
+  const manifest = JSON.parse(await readFile(join(old, "index.json"), "utf8"));
+  const { layout } = manifest.engines.pagefind.metadata.articles;
+  await writeFile(join(old, "pagefind/articles/pagefind.js"), 'throw Error("executed")');
+  await assert.rejects(build(again), /pagefind.js differs/);
+  layout.script = "0".repeat(64);
+  await writeFile(join(old, "index.json"), JSON.stringify(manifest));
+  await assert.rejects(build(again), /another version of Pagefind/);
 });
 
 test(

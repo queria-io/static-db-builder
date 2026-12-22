@@ -164,6 +164,8 @@ export interface SeparateIndex<Client = unknown> extends SearchIndex {
   contract?: unknown;
   /** Writes files under out. The returned object is passed to bind as layout. */
   write(context: SeparateOutput): Promise<void | Record<string, unknown>>;
+  /** Compare what write returned for a published index and for the new one. */
+  verify?(published: Record<string, unknown>, next: Record<string, unknown>): void;
   bind(context: SeparateFiles): Client;
 }
 export type SeparateOutput = {

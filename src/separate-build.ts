@@ -47,4 +47,10 @@ export const separateBuilder = (indexes: Record<string, SeparateIndex>): EngineB
         ...(Object.keys(layouts).length ? { details: { layouts } } : {}),
       };
     },
+  verify(metadata, _target, candidate) {
+    const published = metadata as SeparateMetadata;
+    const next = (candidate ?? metadata) as SeparateMetadata;
+    for (const [name, index] of Object.entries(indexes))
+      index.verify?.(published[name]?.layout ?? {}, next[name]?.layout ?? {});
+  },
 });
