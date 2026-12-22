@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { build, check } from "./build.js";
 import { buildProject, checkProject, isProject } from "./project.js";
 
 const [command, ...options] = process.argv.slice(2);
@@ -28,13 +27,18 @@ if (!["build", "check", "benchmark"].includes(command) || options.length !== (up
     const report = await benchmark(settings, comparison);
     console.log(JSON.stringify(report));
     if (!report.candidates.every((c) => c.passed)) process.exitCode = 1;
-  } else if (command === "check") await (project ? checkProject(settings) : check(settings));
+  } else if (project && command === "check") await checkProject(settings);
   else if (project) {
     const { count, bytes, output } = await buildProject(settings, { update });
     console.log(`${count} files, ${bytes} bytes\n${output}`);
   } else {
-    if (update) throw Error("--update applies to configs that name columns by string");
-    const { count, bytes } = await build(settings);
-    console.log(`${count} files, ${bytes} bytes`);
+    // Declarations in code use the Parquet tables directly.
+    const { build, check } = await import("./build.js");
+    if (command === "check") await check(settings);
+    else {
+      if (update) throw Error("--update applies to configs that name columns by string");
+      const { count, bytes } = await build(settings);
+      console.log(`${count} files, ${bytes} bytes`);
+    }
   }
 }

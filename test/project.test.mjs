@@ -633,3 +633,50 @@ test("a plugin with its own file format works from the config beside Parquet", a
   const checked = p.run("check");
   assert.ok(checked.ok, checked.err);
 });
+
+test("the build core loads Parquet code only when a plugin asks for it", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/config";
+     import { count } from "./count-plugin.js";
+     export default { source: csv("./items.csv"), indexes: { items: { total: count() } } };`,
+    {
+      "items.csv": items,
+      "count-client.js": `import { openAssets } from "static-db-builder/plugin";
+        export const count = (logical) => ({ openAssets, engine: "count", logical,
+          bindAssets: ({ files }) => ({ total: async () =>
+            Number(new TextDecoder().decode(await files("count.txt"))) }) });`,
+      "count-plugin.js": `import { writeFile } from "node:fs/promises";
+        import { count as client } from "./count-client.js";
+        const compile = async ({ tables, reference }) => {
+          const [[name, { schema }]] = Object.entries(tables);
+          return {
+            indexes: { [name]: { ...client(schema), async write({ db, rows, out }) {
+              const result = await db.runAndReadAll("select count(*) from " + rows);
+              await writeFile(out + "/count.txt", String(result.value(0, 0)));
+            } } },
+            code: {
+              imports: { "../count-client.js": ["count"], "static-db-builder/plugin": ["logicalOf"] },
+              indexes: { [name]: "count(logicalOf(" + reference(name) + "))" },
+            },
+          };
+        };
+        const plugin = { name: "count", compile };
+        export const count = () => ({ plugin });`,
+      // Fails as soon as anything loads the Parquet library.
+      "guard.mjs": `import { registerHooks } from "node:module";
+        registerHooks({ resolve(specifier, context, next) {
+          if (/hyparquet|fzstd|parquet-storage|planner\\/write/.test(specifier))
+            throw Error("loaded " + specifier + " from " + context.parentURL);
+          return next(specifier, context);
+        } });`,
+      "run.mjs": `import "./guard.mjs";
+        const { buildProject } = await import("./node_modules/static-db-builder/dist/project.js");
+        const { default: config } = await import("./sdb.config.ts");
+        await buildProject(config);`,
+    },
+  );
+  const r = spawnSync(process.execPath, ["run.mjs"], { cwd: p.cwd, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(await (await p.open()).items.total(), 3);
+});

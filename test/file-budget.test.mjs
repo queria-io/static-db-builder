@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { prefix } from "static-db-builder";
 import { build } from "static-db-builder/build";
+import { parquetStorage } from "../dist/parquet-storage.js";
 
 test("compare each query to the same data with the file limit removed", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-cap-"));
@@ -106,6 +107,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
       plan(indexes),
       { indexes },
       destination,
+      parquetStorage,
     );
   const [cold, warm] = await replay(null);
   assert.deepEqual(cold.byStage, [1, 2]);

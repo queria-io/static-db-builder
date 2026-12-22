@@ -5,15 +5,15 @@ import { createHash } from "node:crypto";
 import { readFile, open } from "node:fs/promises";
 import { join } from "node:path";
 import { checkPrefix, checkExact, checkReads, waves, type Sample } from "./check.js";
-import { verifyLayout, type Tables, type Target } from "./search.js";
-import { createTableClient as createClient } from "./client.js";
-import { decodeFile, tableOf } from "./planner/table-transport.js";
+import type { Tables, Target } from "./planner/plan.js";
+import type { TableStorage } from "./storage.js";
+import { bindClient } from "./client-core.js";
 
 import type { RangeRead } from "./planner/reader.js";
 export type Files = ((path: string) => Promise<ArrayBuffer | null>) & { range?: RangeRead };
 
 export type Published = {
-  manifest: Parameters<typeof verifyLayout>[1];
+  manifest: Parameters<TableStorage["verify"]>[1];
   read: Files;
 };
 
@@ -62,7 +62,7 @@ export async function published(
   };
 }
 
-type ClientConfig = Parameters<typeof createClient>[0];
+type ClientConfig = Parameters<typeof bindClient>[0];
 type CheckClient = Omit<ClientConfig, "destination" | "indexes"> & {
   indexes: Record<string, object>;
 };
@@ -95,10 +95,20 @@ export async function checkSearch<Q, D, P>(
   tables: Tables,
   client: CheckClient,
   destination: Target,
+  storage: TableStorage,
   columns?: Record<string, readonly (readonly string[])[]>,
-  verify = verifyLayout,
   measurementOnly = false,
 ) {
+  const { verify } = storage;
+  const planner = {
+    plan: storage.plan,
+    schemas: storage.schemas,
+    verify,
+    open: storage.open,
+    ...client.planner,
+  };
+  const createClient = (config: ClientConfig, io: Parameters<typeof bindClient>[1]) =>
+    bindClient({ ...config, planner }, io, storage.openTables);
   const previous = await published(check.reference, destination);
   const candidate = JSON.parse(await readFile(join(directory, destination.manifest), "utf8"));
   verify(tables, candidate, destination, columns);
@@ -170,7 +180,7 @@ export async function checkSearch<Q, D, P>(
     ) as P;
     const load = async <V>(path: string) => {
       const file = await counted(path);
-      return file ? decodeFile<V>(manifest, tableOf(destination, path), file) : [];
+      return file ? storage.decode<V>(manifest, destination, path, file) : [];
     };
     const results: Sample[] = [];
     for (const line of lines) {

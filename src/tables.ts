@@ -16,7 +16,7 @@ import { resolve } from "node:path";
 import { limitsOf } from "./planner/optimizer.js";
 import { identifier } from "./planner/layout.js";
 import type { Tables } from "./search.js";
-import { defaultPlanner, type WritePlanner } from "./planner/write.js";
+import type { WritePlanner } from "./planner/write.js";
 
 type Summary = { fileBudget: { limit: number; used: number; constrained: object } };
 
@@ -34,7 +34,7 @@ export async function build(
     /** Rows of each asset index, by name. */
     relations?: Record<string, string>;
     logical?: Record<string, import("./logical.js").LogicalSchema>;
-    planner?: WritePlanner;
+    planner: WritePlanner;
     overrides?: import("./planner/write.js").Overrides;
     sourceBytes?: number;
     available?: ReadonlySet<string>;
@@ -71,7 +71,7 @@ export async function build(
   const ci = process.env.SDB_CI_REPRODUCE === "1" && process.env.CI === "true";
   const folder = prefix(destination);
   const file = destination.manifest;
-  const write = (options.planner ?? defaultPlanner)({
+  const write = options.planner({
     db,
     tables: selected,
     limits: { ...limits },

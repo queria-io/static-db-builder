@@ -1,6 +1,7 @@
 import type { AssetEngine } from "./engine.js";
 import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
 import type { BuildIndex } from "./prepare.js";
+import type { TableStorage } from "./storage.js";
 export { openAssets, type AssetEngine } from "./engine.js";
 export type { LogicalSchema } from "./logical.js";
 
@@ -27,6 +28,8 @@ export type PluginInput = {
 export type PluginOutput = {
   indexes: Record<string, (BuildIndex & { logical?: LogicalSchema }) | AssetEngine>;
   queries?: Record<string, { client(...args: never[]): unknown }>;
+  /** Needed when indexes declare tables instead of writing their own files. */
+  storage?: TableStorage;
   /** The same declarations as code for the generated file. */
   code: {
     /** Imported names by module. */

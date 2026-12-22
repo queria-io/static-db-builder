@@ -245,5 +245,7 @@ async function compile({ tables, queries, reference }: PluginInput): Promise<Plu
       "})",
     ].join("\n");
   }
-  return { indexes, queries: members, code };
+  // Only a build needs the writer.
+  const { parquetStorage: storage } = await import("./parquet-storage.js");
+  return { indexes, queries: members, code, storage };
 }

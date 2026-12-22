@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { withSource, configuredOn, check as checkBuilt, type BuildConfig } from "./build.js";
+import { withSource, configuredOn, checkOutput, type BuildConfig } from "./run.js";
+import { noTables } from "./storage.js";
 import type { Config } from "./config.js";
 import { readGenerated, reference, render, stageGenerated } from "./generate.js";
 import { resolveColumns } from "./infer.js";
@@ -127,7 +128,9 @@ async function compile(
     client as Parameters<typeof render>[1],
     outputs.map((o) => o.code),
   );
-  return { compiled, code };
+  const stores = outputs.flatMap((o) => (o.storage ? [o.storage] : []));
+  if (stores.length > 1) throw Error("Use one plugin that stores tables");
+  return { compiled, code, storage: stores[0] ?? noTables };
 }
 
 export async function buildProject(config: Config, { update = false } = {}) {
@@ -180,7 +183,13 @@ export async function buildProject(config: Config, { update = false } = {}) {
             "Fix the source, or run sdb build --update to accept the change. The previous index is unchanged.",
           ].join("\n"),
         );
-      const { compiled, code } = await compile(config, plugins, schemas, relations, input.version);
+      const { compiled, code, storage } = await compile(
+        config,
+        plugins,
+        schemas,
+        relations,
+        input.version,
+      );
       const staged = await stageGenerated(output, code);
       const result = await configuredOn(
         {
@@ -189,6 +198,7 @@ export async function buildProject(config: Config, { update = false } = {}) {
           input: { ...input, tables, unnamed: false },
         },
         { ...compiled, source: config.source, table: names[0] },
+        storage,
         relations,
         ({ fileBudget: { constrained, limit } }) => {
           const names = Object.keys(constrained);
@@ -215,6 +225,12 @@ export async function checkProject(config: Config) {
   const first = (await compile(config, plugins, schemas, {}, "unknown")).compiled;
   const directory = resolve(first.outDir, prefixOf(first.destination));
   const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
-  const { compiled } = await compile(config, plugins, schemas, {}, JSON.parse(manifest).version);
-  await checkBuilt({ ...compiled, source: config.source });
+  const { compiled, storage } = await compile(
+    config,
+    plugins,
+    schemas,
+    {},
+    JSON.parse(manifest).version,
+  );
+  await checkOutput({ ...compiled, source: config.source }, storage);
 }
