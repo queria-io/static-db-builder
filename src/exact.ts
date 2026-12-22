@@ -37,8 +37,9 @@ function keyed<Q, R>(
         stable: true,
       },
     }),
-    bind(db: ReturnType<typeof open>, name: string, read: Read) {
-      const lookup = this.lookup(db, name, read);
+    // Many different keys may be looked up on one client, so prefer the reader that keeps nothing.
+    bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
+      const lookup = this.lookup(db, name, stream);
       return (q: Q) => lookup(q, o.key(q));
     },
     lookup(db: ReturnType<typeof open>, name: string, read: Read) {
