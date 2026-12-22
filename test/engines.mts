@@ -18,12 +18,17 @@ const destination = {
   manifest: "index.json",
   pin: { bundled: true },
 } as const;
-await build({ indexes, destination, source: { files: ["input.parquet"], version: "v1" }, outDir: "out" });
+await build({
+  indexes,
+  destination,
+  source: { files: ["input.parquet"], version: "v1" },
+  outDir: "out",
+});
 const db = await createClient({ indexes, destination }, { files: async () => null });
 const city: string | null = (await db.companies.byId(1))[0].city;
 const id: number = (await db.companies.suggest("京都"))[0].id;
 const name: string = (await db.entries.all())[0].name;
-const [match] = await db.companies.byText({ text: "京都", where: { city: "京都市" } });
+const [match] = await db.companies.byText("京都", { where: { city: "京都市" } });
 const score: number = match.score;
 const rowId: number = match.row.id;
 // @ts-expect-error byId takes a number
@@ -33,4 +38,4 @@ await db.byId(1);
 // @ts-expect-error no indexes were requested
 await db.entries.byId(1);
 // @ts-expect-error only city was declared as a filter
-await db.companies.byText({ text: "京都", where: { name: "京都" } });
+await db.companies.byText("京都", { where: { name: "京都" } });

@@ -19,6 +19,8 @@ import { identifier } from "./planner/layout.js";
 import type { Tables } from "./search.js";
 import { defaultPlanner, type WritePlanner } from "./planner/write.js";
 
+type Summary = { fileBudget: { limit: number; used: number; constrained: object } };
+
 // The caller attaches a read-only catalog as c. Sort expressions come from trusted code.
 export async function build(
   db: DuckDBConnection,
@@ -40,6 +42,8 @@ export async function build(
     columns?: Record<string, readonly (readonly string[])[]>;
     replay?: (directory: string, unlimited: boolean) => Promise<import("./check.js").Sample[]>;
     beforeSwitch?: (directory: string) => Promise<void>;
+    /** Receives the audit summary instead of the log. */
+    report?: (summary: Summary) => void;
   },
 ) {
   if (options.format !== undefined && !["json", "parquet"].includes(options.format))
@@ -190,7 +194,7 @@ export async function build(
   }
   try {
     const first = await pass(out, "candidate");
-    console.log("SDB pass 1", first.metrics.seconds);
+    if (!options.report) console.log("SDB pass 1", first.metrics.seconds);
     const second = ci ? await pass(temp + "/second", "reproduction") : null;
     const differentFiles = second ? compare(first.inventory, second.inventory) : null;
     const samples = await options.replay?.(out, false);
@@ -213,7 +217,8 @@ export async function build(
       differentFiles,
       checked: first.checked,
     };
-    console.log("SDB audit", JSON.stringify(summary));
+    if (options.report) options.report(summary);
+    else console.log("SDB audit", JSON.stringify(summary));
     await options.beforeSwitch?.(out);
     const current = target + "/" + folder;
     const backup = out + ".previous";

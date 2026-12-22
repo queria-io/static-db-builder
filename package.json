@@ -42,6 +42,7 @@
   },
   "exports": {
     ".": "./dist/search.js",
+    "./config": "./dist/config.js",
     "./client": "./dist/client.js",
     "./reader": "./dist/planner/reader.js",
     "./build": "./dist/build.js",

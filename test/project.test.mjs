@@ -1,0 +1,355 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { createClient, httpFiles } from "static-db-builder/client";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const cli = join(root, "dist/cli.js");
+
+async function project(t, config, files = {}) {
+  const cwd = await mkdtemp(join(tmpdir(), "sdb project-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "node_modules"));
+  await symlink(root, join(cwd, "node_modules/static-db-builder"));
+  await writeFile(join(cwd, "package.json"), '{"type":"module"}');
+  const write = (name, body) => writeFile(join(cwd, name), body);
+  await write("sdb.config.ts", config);
+  for (const [name, body] of Object.entries(files)) await write(name, body);
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
+    return { ok: r.status === 0, out: r.stdout, err: r.stderr };
+  };
+  const built = (...args) => {
+    const r = run("build", ...args);
+    assert.ok(r.ok, r.err);
+    return r.out;
+  };
+  const generated = (path = "src/sdb.generated.ts") => readFile(join(cwd, path), "utf8");
+  let n = 0;
+  async function open({ path = "src/sdb.generated.ts", outDir = "public", onRead } = {}) {
+    const { search } = await import(pathToFileURL(join(cwd, path)).href + "?" + n++);
+    const files = async (name) => {
+      const body = await readFile(join(cwd, outDir, name)).catch(() => null);
+      return body && new Uint8Array(body).buffer;
+    };
+    return createClient(search, { files, onRead });
+  }
+  return { cwd, write, run, built, generated, open };
+}
+
+const config = (extra = "", options = "") => `
+import { csv, exact, prefix, fullText } from "static-db-builder/config";
+export default {
+  source: csv("./items.csv"${options}),
+  indexes: { items: {
+    byId: exact("id"),
+    suggest: prefix("title"),
+    search: fullText("title", { filterBy: "category" }),
+  } },
+  ${extra}
+};`;
+const items = `id,title,category,price,code,big,rate,version,day,sold,note
+1,防水スピーカー,音響,1200,000042,9007199254740993,1.5,1.10,2026-01-02,true,
+2,防水ケース,小物,800,000043,12,2,1.2,2026-01-03,false,
+3,木製スピーカー,音響,5000,000044,13,0.25,1.3,2026-01-04,true,
+`;
+
+test("one config infers columns, writes typed client code and searches", async (t) => {
+  const p = await project(t, config(), { "items.csv": items });
+  const out = p.built();
+  assert.match(out, /items\.code {2}text\(\) {2}warning: .*"000042"/);
+  assert.match(out, /items\.big {2}text\(\) {2}warning: /);
+  assert.match(out, /items\.version {2}text\(\) {2}warning: .*"1.10"/);
+  assert.match(out, /items\.note .*no values/);
+  const code = await p.generated();
+  assert.match(code, /^\/\/ @generated/);
+  for (const line of [
+    "id: integer(),",
+    "price: integer(),",
+    "code: text(),",
+    "rate: real(),",
+    "day: date(),",
+    "sold: boolean(),",
+    "note: nullable(text()),",
+  ])
+    assert.ok(code.includes(line), line);
+  assert.doesNotMatch(code, /items\.csv|static-db-builder\/(build|config)/);
+  const db = await p.open();
+  const [row] = await db.items.byId(1);
+  assert.equal(row.code, "000042");
+  assert.equal(row.rate, 1.5);
+  assert.equal(row.day.toISOString(), "2026-01-02T00:00:00.000Z");
+  assert.deepEqual((await db.items.suggest("防水")).map((r) => r.id).sort(), [1, 2]);
+  const ids = async (...args) => (await db.items.search(...args)).map((r) => r.row.id).sort();
+  assert.deepEqual(await ids("スピーカー"), [1, 3]);
+  assert.deepEqual(await ids("防水", { where: { category: "音響" } }), [1]);
+  assert.deepEqual(await ids("防水", { where: { category: ["音響", "小物"] } }), [1, 2]);
+  assert.deepEqual(await ids("防水", { where: { category: [] } }), []);
+  await assert.rejects(ids("防水", { where: { title: "a" } }), /where accepts only category/);
+
+  await p.write(
+    "app.ts",
+    `import { createClient, httpFiles } from "static-db-builder/client";
+import { search, type Rows } from "./src/sdb.generated.ts";
+const db = await createClient(search, { files: httpFiles("/") });
+const row: Rows["items"] = (await db.items.byId(1))[0];
+const price: number = row.price;
+const note: string | null = row.note;
+await db.items.search("ab", { where: { category: ["a", "b"] } });
+// @ts-expect-error id is a number
+await db.items.byId("1");
+// @ts-expect-error unknown filter
+await db.items.search("ab", { where: { title: "a" } });
+console.log(price, note);
+`,
+  );
+  const tsc = spawnSync(
+    process.execPath,
+    [
+      join(root, "node_modules/typescript/bin/tsc"),
+      ..."--noEmit --strict --skipLibCheck --allowImportingTsExtensions --target es2022 --module nodenext app.ts".split(
+        " ",
+      ),
+    ],
+    { cwd: p.cwd, encoding: "utf8" },
+  );
+  assert.equal(tsc.status, 0, tsc.stdout);
+});
+
+test("data updates keep the generated types and incompatible data stops the build", async (t) => {
+  const p = await project(t, config(), { "items.csv": items });
+  p.built();
+  const code = await p.generated();
+  const manifest = () => readFile(join(p.cwd, "public/data/manifest.json"), "utf8");
+  // Codes that now look numeric and rates that are now whole numbers keep their types.
+  const narrow = items.replaceAll("0000", "").replace(",1.5,", ",3,").replace(",0.25,", ",4,");
+  await p.write("items.csv", narrow);
+  p.built();
+  assert.equal(await p.generated(), code);
+  const before = await manifest();
+  for (const [name, body, error] of [
+    ["type", items.replace(",800,", ",N/A,"), /items\.price: integer\(\) -> text\(\)/],
+    ["null", items.replace("防水ケース", ""), /items\.title: text\(\) -> nullable\(text\(\)\)/],
+    ["renamed", items.replace("price", "cost"), /items\.cost: new column\n.*items\.price: missing/],
+  ]) {
+    await p.write("items.csv", body);
+    const r = p.run("build");
+    assert.ok(!r.ok, name);
+    assert.match(r.err, error);
+    assert.match(r.err, /sdb build --update/);
+    assert.equal(await manifest(), before);
+    assert.equal(await p.generated(), code);
+  }
+  p.built("--update");
+  assert.match(await p.generated(), /cost: integer\(\)/);
+});
+
+test("types in csv() override inference without --update", async (t) => {
+  const p = await project(t, config(), { "items.csv": items });
+  p.built();
+  await p.write("sdb.config.ts", config("", `, { types: { code: "INTEGER", price: "VARCHAR" } }`));
+  p.built();
+  const code = await p.generated();
+  assert.match(code, /code: integer\(\)/);
+  assert.match(code, /price: text\(\)/);
+});
+
+test("select publishes only the named columns", async (t) => {
+  const p = await project(t, config(`select: { items: ["id", "title", "category"] },`), {
+    "items.csv": items,
+  });
+  p.built();
+  assert.deepEqual(await (await p.open()).items.byId(2), [
+    { id: 2, title: "防水ケース", category: "小物" },
+  ]);
+  // An unselected column may change freely.
+  await p.write("items.csv", items.replace(",800,", ",N/A,"));
+  p.built();
+});
+
+test("output locations are configurable and foreign files are never overwritten", async (t) => {
+  const p = await project(
+    t,
+    config(`outDir: "./site", output: "./packages/web/lib/search.ts", target: { path: "idx" },`),
+    { "items.csv": items },
+  );
+  p.built();
+  await stat(join(p.cwd, "site/idx/manifest.json"));
+  const db = await p.open({ path: "packages/web/lib/search.ts", outDir: "site" });
+  assert.equal((await db.items.byId(1)).length, 1);
+  await p.write("packages/web/lib/search.ts", "export const mine = 1;\n");
+  for (const args of [[], ["--update"]]) {
+    const r = p.run("build", ...args);
+    assert.ok(!r.ok);
+    assert.match(r.err, /was not generated by sdb/);
+  }
+  assert.equal(await p.generated("packages/web/lib/search.ts"), "export const mine = 1;\n");
+});
+
+test("config mistakes name the setting and the available columns", async (t) => {
+  const p = await project(t, "", { "items.csv": items });
+  const attempt = async (index, extra = "") => {
+    await p.write(
+      "sdb.config.ts",
+      `import * as c from "static-db-builder/config";
+       export default { source: c.csv("./items.csv"), indexes: { items: { x: ${index} } }, ${extra} };`,
+    );
+    const r = p.run("build");
+    assert.ok(!r.ok);
+    return r.err;
+  };
+  assert.match(
+    await attempt(`c.exact("idd")`),
+    /indexes\.items\.x: unknown column idd\. Found: id,/,
+  );
+  assert.match(await attempt(`c.prefix("price")`), /price is integer, expected text/);
+  assert.match(await attempt(`c.fullText("title", { match: "fuzzy" })`), /match must be/);
+  assert.match(await attempt(`c.exact("id")`, `select: { other: ["id"] }`), /unknown table other/);
+});
+
+test("column names may use Japanese letters", async (t) => {
+  const p = await project(
+    t,
+    `import { csv, exact, prefix, fullText } from "static-db-builder/config";
+     export default { source: csv("./items.csv"), indexes: { items: {
+       byId: exact("番号"), suggest: prefix("商品名"), search: fullText("商品名", { filterBy: "分類" }) } } };`,
+    { "items.csv": "番号,商品名,分類\n1,地図帳,本\n2,地図,紙\n" },
+  );
+  p.built();
+  const code = await p.generated();
+  p.built();
+  assert.equal(await p.generated(), code);
+  const db = await p.open();
+  assert.deepEqual(await db.items.byId(1), [{ 番号: 1, 商品名: "地図帳", 分類: "本" }]);
+  assert.equal((await db.items.suggest("地図")).length, 2);
+  assert.deepEqual(
+    (await db.items.search("地図", { where: { 分類: "紙" } })).map((r) => r.row.番号),
+    [2],
+  );
+});
+
+test("several catalog tables share search names, partial matches and all rows", async (t) => {
+  const p = await project(
+    t,
+    `import { exact, fullText, all } from "static-db-builder/config";
+     import { plugin } from "./source.js";
+     export default { source: plugin, indexes: {
+       companies: { byId: exact("id", { order: ["name"] }),
+         byText: fullText("name", { filterBy: "city", document: "id", match: "partial", unfilteredDfLimit: 3 }) },
+       cities: { byId: exact("id"), all: all({ order: ["length(id)", "id desc"] }) },
+     } };`,
+    {
+      "source.js": `import { csv } from "static-db-builder/config";
+        export const plugin = csv({ companies: "./companies.csv", cities: "./cities.csv" });`,
+      "companies.csv":
+        "id,name,city\nx1,東京工業,a\nx1,旧東京,a\nx2,東京商事,b\nx3,東京,b\nx4,大阪商事,b\n",
+      "cities.csv": "id,label\na,A\nb,B\ncc,C\n",
+    },
+  );
+  p.built();
+  const reads = [];
+  const db = await p.open({ onRead: (path) => reads.push(path) });
+  assert.deepEqual(
+    (await db.companies.byId("x1")).map((r) => r.name),
+    ["旧東京", "東京工業"].sort(),
+  );
+  assert.deepEqual(await db.cities.byId("a"), [{ id: "a", label: "A" }]);
+  assert.deepEqual(
+    (await db.cities.all()).map((r) => r.id),
+    ["b", "a", "cc"],
+  );
+  const names = ({ matches }) => matches.map((m) => m.row.name).sort();
+  // "東京" is in three documents, so reading it would exceed the limit without where.
+  const open = await db.companies.byText("東京商事");
+  assert.deepEqual(names(open), ["大阪商事", "東京商事"].sort());
+  assert.ok(open.queryScore > 0);
+  assert.deepEqual(
+    names(await db.companies.byText("東京商事", { where: { city: ["a"] } })),
+    ["旧東京", "東京工業"].sort(),
+  );
+  assert.deepEqual(await db.companies.byText("無関係"), { matches: [], queryScore: null });
+  // Parallel searches read a shared file once.
+  reads.length = 0;
+  await Promise.all([
+    db.companies.byText("大阪商事"),
+    db.companies.byText("大阪商事", { where: { city: "b" } }),
+  ]);
+  assert.equal(reads.length, new Set(reads).size);
+});
+
+test("check replays queries against the generated declaration", async (t) => {
+  const body = config(`check: { reference: null, inputs: [new URL("./q.jsonl", import.meta.url)],
+    answer: (db, q) => db.items.byId(q.id) },`);
+  const p = await project(t, body, { "items.csv": items, "q.jsonl": '{"id":1}\n{"id":2}\n' });
+  const early = p.run("check");
+  assert.match(early.err, /Run sdb build first/);
+  p.built();
+  const r = p.run("check");
+  assert.ok(r.ok, r.err);
+});
+
+test("httpFiles reads from a base path and reports missing files as null", async () => {
+  const seen = [];
+  const files = httpFiles("https://x.test/app", async (url) => {
+    seen.push(url);
+    return new Response("a", {
+      status: url.endsWith("none") ? 404 : url.endsWith("bad") ? 500 : 200,
+    });
+  });
+  assert.equal((await files("data/a")).byteLength, 1);
+  assert.equal(await files("none"), null);
+  await assert.rejects(files("bad"), /500 bad/);
+  assert.equal(seen[0], "https://x.test/app/data/a");
+});
+
+test("a catalog keeps its own column types and rejects unsupported ones clearly", async (t) => {
+  const p = await project(
+    t,
+    `import { exact } from "static-db-builder/config";
+     import { catalogSource } from "./node_modules/static-db-builder/dist/sources/source.js";
+     export default { source: catalogSource({ catalog: "data.db", version: "v1" }),
+       indexes: { items: { byId: exact("id") } }, ...(process.env.PICK && { select: { items: ["id", "size"] } }) };`,
+  );
+  const instance = await DuckDBInstance.create(join(p.cwd, "data.db"));
+  const db = await instance.connect();
+  await db.run(
+    "create table items as select 1::bigint as id, '01' as code, 2::double as size, 1.5::decimal(9,2) as fee",
+  );
+  db.closeSync();
+  instance.closeSync();
+  const r = p.run("build");
+  assert.match(r.err, /Unsupported type DECIMAL\(9,2\) in items\.fee.*select/);
+  process.env.PICK = "1";
+  t.after(() => delete process.env.PICK);
+  p.built();
+  assert.match(await p.generated(), /id: bigint\(\),\n\s*size: real\(\)/);
+});
+
+test("where reads only the matching part of a frequent term", async (t) => {
+  const rows = Array.from({ length: 40000 }, (_, i) => `${i},商品 ${(i * 7919) % 99991},c${i % 8}`);
+  const p = await project(t, config(), { "items.csv": "id,title,category\n" + rows.join("\n") });
+  const out = p.built();
+  assert.doesNotMatch(out, /SDB audit/);
+  let bytes = 0;
+  const db = await p.open({ onRead: (_, n) => (bytes += n) });
+  const measure = async (...args) => {
+    bytes = 0;
+    const { length } = await db.items.search(...args);
+    return { length, bytes };
+  };
+  const every = await measure("商品");
+  assert.equal(every.length, 40000);
+  // Values share files by hash, so compare the average over all of them.
+  let total = 0;
+  for (let i = 0; i < 8; i++) {
+    const some = await measure("商品", { where: { category: "c" + i } });
+    assert.equal(some.length, 5000);
+    total += some.bytes;
+  }
+  assert.ok(total / 8 < every.bytes / 2, JSON.stringify({ every, average: total / 8 }));
+});

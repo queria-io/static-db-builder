@@ -111,15 +111,15 @@ const article: InferRow<typeof articles> = (await typed.suggest("ab"))[0];
 const words: (string | null)[] | null = article.tags;
 const city: string | null = (await typed.find(1))[0].zone;
 const published: Date = (await typed.articles.all())[0].published;
-const size: bigint = (await typed.search({ text: "ab", where: { zone: "Z" } }))[0].row.bytes;
+const size: bigint = (await typed.search("ab", { where: { zone: "Z" } }))[0].row.bytes;
 // @ts-expect-error a numeric key cannot be looked up as a string
 await typed.find("1");
 // @ts-expect-error a nullable string may not be present
 const required: string = article.zone;
 // @ts-expect-error rows never include plugin columns
-(await typed.search({ text: "ab" }))[0].row.g;
+(await typed.search("ab"))[0].row.g;
 // @ts-expect-error the filter must reference the declared column
-await typed.search({ text: "ab", where: { title: "a" } });
+await typed.search("ab", { where: { title: "a" } });
 // @ts-expect-error all is tied to its table
 (await typed.articles.all())[0].missing;
 // @ts-expect-error prefix requires a text column
@@ -166,15 +166,18 @@ db.byText.terms(q);
 // @ts-expect-error the raw lookup key is for composition only
 db.byName(q, "override");
 
-const custom = await createClient({
-  destination,
-  indexes: {
-    counts: {
-      tables: () => ({}),
-      bind: () => async (word: string, limit: number) => word.slice(0, limit),
+const custom = await createClient(
+  {
+    destination,
+    indexes: {
+      counts: {
+        tables: () => ({}),
+        bind: () => async (word: string, limit: number) => word.slice(0, limit),
+      },
     },
   },
-}, { files: async () => null });
+  { files: async () => null },
+);
 const truncated: string = await custom.counts("alpha", 3);
 // @ts-expect-error the plugin's second argument is required
 custom.counts("alpha");

@@ -1,4 +1,4 @@
-import { identifier } from "./planner/layout.js";
+import { fileName } from "./planner/layout.js";
 /** Hard ceilings, plus optional local planning assumptions. */
 export type TargetPlugin = Readonly<{
   delivery: "bundled" | "versioned";
@@ -75,7 +75,7 @@ export function prefix(target: Target) {
   return target.path;
 }
 export function location(target: Target, name: string) {
-  return prefix(target) + "/" + identifier(name);
+  return prefix(target) + "/" + fileName(name);
 }
 
 export function assertReadable(

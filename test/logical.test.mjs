@@ -98,7 +98,7 @@ test("logical values survive a storage change, incompatible readers cannot publi
       await client.suggest("東京"),
       await client.byName("東京B"),
       await client.articles.all(),
-      await client.search({ text: "東京", where: { city: "東" } }),
+      await client.search("東京", { where: { city: "東" } }),
     ];
     const row = {
       id: 2,
@@ -118,15 +118,10 @@ test("logical values survive a storage change, incompatible readers cannot publi
     );
     assert.deepEqual(answers[1], [row]);
     assert.deepEqual(answers[2][0], row);
-    const [match] = await client.search({ text: "東京B", where: { city: "東" } });
+    const [match] = await client.search("東京B", { where: { city: "東" } });
     assert.deepEqual(match.matchedTerms, ["京B", "東京"]);
     assert.equal(match.score, Math.log(2));
-    const both = await client.search(
-      { text: "東京", where: { city: "東" } },
-      { includeUnfiltered: true },
-    );
-    assert.deepEqual(both.filtered, answers[3]);
-    assert.equal(both.unfiltered.length, 2);
+    assert.equal((await client.search("東京")).length, 2);
     assert.deepEqual(answers[3], [{ row, score: 0, matchedTerms: ["東京"] }]);
     if (expected) assert.deepEqual(answers, expected);
     expected = answers;

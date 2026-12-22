@@ -1,6 +1,6 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { splitIndexes, type AssetEngine } from "./engine.js";
-import { verifySource, writeDeclaration } from "./pull.js";
+import { verifySource } from "./source-schema.js";
 import type { LogicalSchema } from "./logical.js";
 import { contracts } from "./contracts.js";
 import { build as buildTables } from "./tables.js";
@@ -12,6 +12,8 @@ import { prepareIndexes, type BuildIndex } from "./prepare.js";
 import { defaultPlanner as write, type WritePlanner } from "./planner/write.js";
 export const defaultPlanner = { ...readPlanner, write };
 export type { WritePlanner };
+export { buildProject } from "./project.js";
+export type { Config } from "./config.js";
 export type { BuildIndex, PrepareContext } from "./prepare.js";
 import { checkSearch, type SearchCheck, type Published } from "./queries.js";
 import { createClient } from "./client.js";
@@ -19,7 +21,7 @@ export type { SearchCheck, Published };
 export { httpPublished } from "./queries.js";
 
 import { plugin, type SourceConfig as InputConfig, type SourceSnapshot } from "./sources/source.js";
-export { describe as describeSource } from "./pull.js";
+export { describe as describeSource } from "./source-schema.js";
 export { fdl } from "./sources/fdl.js";
 export { csv, parquet } from "./sources/files.js";
 export type { Source, SourcePlugin, SourceSnapshot, SourceTable } from "./sources/source.js";
@@ -48,18 +50,16 @@ export function build<Q>(...args: [BuildConfig<Q>] | Parameters<typeof buildTabl
 
 type SourceConfig = Pick<BuildConfig<unknown>, "source" | "table" | "schema"> & { outDir?: string };
 
-export function pull(config: SourceConfig) {
-  return withSource(config, ({ db, relation }) => writeDeclaration(db, relation));
-}
+type Context = {
+  db: DuckDBConnection;
+  schema: string;
+  relation: string;
+  input: SourceSnapshot;
+};
 
-async function withSource<T>(
+export async function withSource<T>(
   config: SourceConfig,
-  run: (ctx: {
-    db: DuckDBConnection;
-    schema: string;
-    relation: string;
-    input: SourceSnapshot;
-  }) => Promise<T>,
+  run: (ctx: Context) => Promise<T>,
   requested: readonly string[] = [],
 ) {
   const schema = identifier(config.schema ?? "main");
@@ -90,7 +90,26 @@ async function withSource<T>(
   }
 }
 
-async function configured<Q>(config: BuildConfig<Q>) {
+function configured<Q>(config: BuildConfig<Q>) {
+  const tables = tablesOf(config);
+  return withSource(config, (ctx) => configuredOn(ctx, config), [
+    ...Object.keys(tables),
+    ...(config.documents ? [config.documents] : []),
+  ]);
+}
+
+function tablesOf<Q>(config: BuildConfig<Q>) {
+  const { tables } = splitIndexes(config.indexes);
+  return (config.planner?.plan ?? plan)(tables, config.auxiliary);
+}
+
+/** Build from an open source. relations gives each index its own already typed rows. */
+export async function configuredOn<Q>(
+  { db, schema, relation, input }: Context,
+  config: BuildConfig<Q>,
+  relations?: Record<string, string>,
+  report?: Parameters<typeof buildTables>[6]["report"],
+) {
   const { indexes, columns, destination, check, outDir } = config;
   if (
     !outDir?.trim() ||
@@ -99,103 +118,101 @@ async function configured<Q>(config: BuildConfig<Q>) {
     throw Error("missing output or indexes");
   if (check && !check.inputs?.length) throw Error("missing search inputs");
   const { tables: planned, assets } = splitIndexes(indexes);
-  const tables = (config.planner?.plan ?? plan)(planned, config.auxiliary);
-  return withSource(
-    config,
-    async ({ db, schema, relation, input }) => {
-      const available = new Set(Object.keys(input.tables));
-      if (input.unnamed)
-        for (const name of Object.keys(config.auxiliary ?? {})) available.add(name);
-      const table = (name: string) => {
-        if (!Object.hasOwn(input.tables, name)) throw Error("Missing source table " + name);
-        return input.tables[name].relation;
-      };
-      return await buildTables(db, tables, schema, outDir, input.version, input.createdAt ?? null, {
-        destination,
-        assets,
-        logical: (config.planner?.schemas ?? readPlanner.schemas)(
-          tables,
-          contracts(planned, config.auxiliary),
-        ),
-        available,
-        format: config.format,
-        sourceBytes:
-          Object.keys(input.tables).length === 1 ? input.tables[input.primary].bytes : undefined,
-        planner: config.planner?.write,
-        overrides: config.tables,
-        columns,
-        async prepare(selected) {
-          const rows = "sdb_source";
-          await db.run(`create or replace temp table ${rows} as select * from ${relation}`);
-          const checked = new Set<LogicalSchema>();
-          for (const [name, index] of Object.entries(indexes)) {
-            if (index.logical && !checked.has(index.logical)) {
-              await verifySource(db, rows, config.table ?? name, index.logical);
-              checked.add(index.logical);
-            }
-          }
-          const extra: Record<string, string> = {};
-          for (const [name, t] of Object.entries(config.auxiliary ?? {})) {
-            if (!Object.hasOwn(selected, name)) continue;
-            const primary = input.unnamed || name === input.primary;
-            if (primary) extra[name] = rows;
-            const { logical } = t;
-            if (logical && !(primary && checked.has(logical))) {
-              await verifySource(db, primary ? rows : table(name), name, logical);
-              if (primary) checked.add(logical);
-            }
-          }
-          let documents: number | undefined;
-          if (config.documents) {
-            const result = await db.runAndReadAll(
-              `select count(*) from ${table(config.documents)}`,
-            );
-            documents = Number(result.value(0, 0));
-          }
-          const prepared = await prepareIndexes(
+  const tables = tablesOf(config);
+  const available = new Set(Object.keys(input.tables));
+  if (input.unnamed) for (const name of Object.keys(config.auxiliary ?? {})) available.add(name);
+  const table = (name: string) => {
+    if (!Object.hasOwn(input.tables, name)) throw Error("Missing source table " + name);
+    return input.tables[name].relation;
+  };
+  return await buildTables(db, tables, schema, outDir, input.version, input.createdAt ?? null, {
+    destination,
+    report,
+    assets,
+    logical: (config.planner?.schemas ?? readPlanner.schemas)(
+      tables,
+      contracts(planned, config.auxiliary),
+    ),
+    available,
+    format: config.format,
+    sourceBytes:
+      Object.keys(input.tables).length === 1 ? input.tables[input.primary].bytes : undefined,
+    planner: config.planner?.write,
+    overrides: config.tables,
+    columns,
+    async prepare(selected) {
+      const rows = "sdb_source";
+      if (!relations)
+        await db.run(`create or replace temp table ${rows} as select * from ${relation}`);
+      const checked = new Set<LogicalSchema>();
+      for (const [name, index] of Object.entries(indexes)) {
+        if (index.logical && !checked.has(index.logical)) {
+          await verifySource(
             db,
-            planned,
-            rows,
-            documents,
-            input.unnamed ? undefined : input.primary,
+            relations?.[name] ?? rows,
+            relations ? name : (config.table ?? name),
+            index.logical,
           );
-          // Bind other snapshot relations by name for the planner. A search can
-          // also use a secondary table without creating a new relation.
-          for (const name of Object.keys(selected)) {
-            if (
-              Object.hasOwn(prepared, name) ||
-              Object.hasOwn(extra, name) ||
-              !Object.hasOwn(input.tables, name)
-            )
-              continue;
-            const view = "__sdb_input_" + identifier(name);
-            await db.run(`create or replace temp view "${view}" as select * from ${table(name)}`);
-            extra[name] = view;
-          }
-          return { ...extra, ...prepared };
-        },
-        replay: check
-          ? (dir, unlimited) =>
-              checkSearch(
-                unlimited ? { ...check, reference: null } : check,
-                dir,
-                tables,
-                {
-                  indexes,
-                  auxiliary: config.auxiliary,
-                  queries: config.queries,
-                  planner: config.planner,
-                },
-                destination,
-                columns,
-                config.planner?.verify,
-                unlimited,
-              )
-          : undefined,
-      });
+          checked.add(index.logical);
+        }
+      }
+      const extra: Record<string, string> = {};
+      for (const [name, t] of Object.entries(config.auxiliary ?? {})) {
+        if (!Object.hasOwn(selected, name)) continue;
+        const primary = input.unnamed || name === input.primary;
+        if (primary) extra[name] = rows;
+        const { logical } = t;
+        if (logical && !(primary && checked.has(logical))) {
+          await verifySource(db, primary ? rows : table(name), name, logical);
+          if (primary) checked.add(logical);
+        }
+      }
+      let documents: number | undefined;
+      if (config.documents) {
+        const result = await db.runAndReadAll(`select count(*) from ${table(config.documents)}`);
+        documents = Number(result.value(0, 0));
+      }
+      const prepared = await prepareIndexes(
+        db,
+        planned,
+        rows,
+        documents,
+        input.unnamed ? undefined : input.primary,
+      );
+      // Bind other snapshot relations by name for the planner. A search can
+      // also use a secondary table without creating a new relation.
+      for (const name of Object.keys(selected)) {
+        if (
+          Object.hasOwn(prepared, name) ||
+          Object.hasOwn(extra, name) ||
+          !Object.hasOwn(input.tables, name)
+        )
+          continue;
+        const view = "__sdb_input_" + identifier(name);
+        await db.run(`create or replace temp view "${view}" as select * from ${table(name)}`);
+        extra[name] = view;
+      }
+      return { ...extra, ...prepared };
     },
-    [...Object.keys(tables), ...(config.documents ? [config.documents] : [])],
-  );
+    replay: check
+      ? (dir, unlimited) =>
+          checkSearch(
+            unlimited ? { ...check, reference: null } : check,
+            dir,
+            tables,
+            {
+              indexes,
+              auxiliary: config.auxiliary,
+              queries: config.queries,
+              planner: config.planner,
+            },
+            destination,
+            columns,
+            config.planner?.verify,
+            unlimited,
+          )
+      : undefined,
+  });
 }
 
 // Replay configured queries against the existing output without resolving the source or writing.

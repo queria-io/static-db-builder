@@ -1,4 +1,4 @@
-import { identifier } from "./layout.js";
+import { fileName } from "./layout.js";
 import { prefix, type Target } from "../target.js";
 import type { RangeRead } from "./ranges.js";
 export type Bound = { min: string; max: string };
@@ -14,7 +14,7 @@ export function directoryName(target: Target, name: string, page: number) {
           b.toString(16).padStart(2, "0"),
         ).join("")
       : "bundled";
-  return target.manifest + "." + tag + "." + identifier(name) + "." + page + ".json";
+  return target.manifest + "." + tag + "." + fileName(name) + "." + page + ".json";
 }
 export function directoryPath(target: Target, name: string, page: number) {
   return prefix(target) + "/" + directoryName(target, name, page);
@@ -108,7 +108,7 @@ export function matches({ min, max }: Bound, key: string) {
 }
 // DuckDB's binary collation orders UTF-8 by Unicode scalar value, unlike JS UTF-16.
 function compare(a: string, b: string) {
-  for (let i = 0; i < a.length && i < b.length;) {
+  for (let i = 0; i < a.length && i < b.length; ) {
     const x = a.codePointAt(i)!,
       y = b.codePointAt(i)!;
     if (x !== y) return x - y;

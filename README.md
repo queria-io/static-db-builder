@@ -8,7 +8,115 @@ npm install static-db-builder
 
 ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
 
-## 列を宣言して検索する
+## 使い方
+
+`sdb.config.ts` に、元データの場所と、どの列をどう検索するかを書きます。
+
+```ts
+// sdb.config.ts
+import { csv, exact, prefix, fullText } from "static-db-builder/config"
+
+export default {
+  source: csv("./items.csv"),
+  indexes: {
+    items: {
+      byId: exact("id"),
+      suggest: prefix("title"),
+      search: fullText("title", { filterBy: "category" }),
+    },
+  },
+}
+```
+
+`npx sdb build` を実行すると、次の 2 つができます。
+
+- `public/data/`: 検索用の索引。サイトと一緒に配信します。Git には入れません
+- `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込みます。Git に入れます
+
+```ts
+import { createClient, httpFiles } from "static-db-builder/client"
+import { search, type Rows } from "./sdb.generated.ts"
+
+const db = await createClient(search, { files: httpFiles("/") })
+
+await db.items.byId("001")
+await db.items.suggest("防水")
+await db.items.search("スピーカー", { where: { category: "音響" } })
+type Item = Rows["items"]
+```
+
+アプリは `sdb.config.ts` を読み込みません。元データの場所や DuckDB はアプリに含まれません。
+
+Cloudflare Workers の静的アセットから読む場合は、`files` を `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))` にします。
+
+### 検索の種類
+
+| 書き方 | 返すもの |
+|---|---|
+| `exact("id")` | 列の値が一致する行 |
+| `prefix("title")` | 列の値が入力で始まる行 |
+| `fullText("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
+| `fullText("title", { match: "partial" })` | 入力と 2 文字の並びを共有する行と、その一致度 |
+| `all()` | すべての行 |
+
+- `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
+- `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
+- 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
+- `exact`、`prefix`、`all` の `order` には、並べ替えに使う列名か DuckDB の式を指定します。
+- 1 つの表に検索をいくつでも付けられます。検索ごとに専用のファイルを作るので、検索を足すと索引の容量が増えます。
+
+### 列の型
+
+型は元データから決めます。Parquet とカタログは、元の型を使います。CSV は、すべての値が元の文字に戻せる列だけを数値、真偽値、日付にします。`000042`、`1.10`、32 ビットに収まらない整数を含む列は文字列のままにし、理由を表示します。型を指定する場合は DuckDB の型名を書きます。
+
+```ts
+source: csv("./items.csv", { types: { code: "INTEGER" } })
+```
+
+2 回目からは、`sdb.generated.ts` に書いた型のまま読めるかを確かめます。次の場合はビルドを止め、前回の索引を残します。
+
+- 前回の型では読めない値がある
+- 空欄がなかった列に空欄がある
+- 列が増えた、または無くなった
+
+変更を受け入れる場合は `npx sdb build --update` を実行します。
+
+索引には、元データのすべての列が入ります。公開しない列がある場合は、公開する列を `select` に書きます。
+
+```ts
+select: { items: ["id", "title", "category"] }
+```
+
+### 出力先
+
+```ts
+export default {
+  source, indexes,
+  outDir: "./apps/web/public",               // 既定は ./public
+  output: "./apps/web/src/sdb.generated.ts", // 既定は ./src/sdb.generated.ts
+  target: { path: "search" },                // 既定は data
+}
+```
+
+`output` に別のファイルがある場合は、上書きせずに止まります。R2 に置く場合は `target: { host: "r2" }` とします。
+
+### 複数の表
+
+表ごとに検索を書きます。検索の名前は、表が違えば同じでも構いません。
+
+```ts
+source: csv({ items: "./items.csv", shops: "./shops.csv" }),
+indexes: {
+  items: { byId: exact("id") },
+  shops: { byId: exact("id"), all: all() },
+}
+```
+
+FDL の表を使う場合は、`source` を `fdl(url, client)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
+
+## コードで列を宣言する
+
+検索の条件を関数で書く場合や、記事検索のエンジンを使う場合は、列をコードで宣言します。
 
 `search-spec.ts` に列と検索を書き、ビルドとアプリで共有します。
 
@@ -63,10 +171,8 @@ const rows = await db.catalog.byId(42)       // 文字列を渡すと型エラ�
 const list = await db.articles.all()
 ```
 
-最初に列を取り込みたい場合は、先に `sdb.config.ts` に `source` だけを書きます。カタログの場合は `schema` と `table` も指定します。`sdb pull` が作る `sdb.schema.ts` の `columns` を import し、上の例の `articles` として使えます。このファイルは利用者が管理します。再実行時は上書きを拒否し、ビルドからも変更しません。
-
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。
-- `nullable(list(nullable(text())))` は `(string | null)[] | null` です。Parquet からの取り込みでは NULL を許す宣言になるので、必要に応じて `nullable` を外します。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
+- `nullable(list(nullable(text())))` は `(string | null)[] | null` です。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
 - ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
 - 出力は既定で Parquet です。`format: "json"` では同じ区画を JSON に変換します。部分読みが必要な配置や論理型のない表には使えません。JSON 専用のクライアントはバンドラーの解決条件に `sdb-json` を加えると Parquet の依存を省けます。
 - 宣言付きの目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3], formats: ["parquet"] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
@@ -341,7 +447,7 @@ export default {
   indexes: { items: parquet(items, {
     byId: exact(items.id),
     suggest: prefix(items.title),
-    search: fullText(items.title, { document: items.id, filterBy: items.category }),
+    search: fullText(items.title, { filterBy: items.category }),
   }) },
   destination: {
     host: "workers-assets", path: "data", manifest: "manifest.json", pin: { bundled: true },
@@ -350,12 +456,12 @@ export default {
 } as const
 ```
 
-同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/build"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。最初に `sdb pull` で列を確認できます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と配布先の宣言だけを共有し、ビルド用のインポートを含めません。
+同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/build"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と配布先の宣言だけを共有し、ビルド用のインポートを含めません。
 
 ```ts
 await db.items.byId("001")
 await db.items.suggest("東京")
-await db.items.search({ text: "地図", where: { category: "案内" } })
+await db.items.search("地図", { where: { category: "案内" } })
 ```
 
 - `csv("./items.csv", { types: { price: "BIGINT" } })` とすると、DuckDB が price だけを整数に変換します。検索の宣言には `price: bigint()` を使います。未指定の列は文字列のままです。指定は入力の全ファイルに適用され、列が見つからない場合や変換できない値がある場合は処理を止めます。

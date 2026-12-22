@@ -75,7 +75,7 @@ test("CSV, Parquet and pinned CSV rows agree on exact, prefix and filtered full 
       ["002"],
     );
     assert.deepEqual(
-      (await db.search({ text: "地図", where: { category: "関西" } })).map((x) => x.row.id),
+      (await db.search("地図", { where: { category: "関西" } })).map((x) => x.row.id),
       ["001"],
     );
   };
@@ -156,7 +156,7 @@ test("third-party source provides a logical view; deleted rows must stay out", a
   const db = await client();
   assert.deepEqual(await db.byId("x"), []);
   assert.deepEqual(
-    (await db.search({ text: "地図" })).map((r) => r.row.id),
+    (await db.search("地図")).map((r) => r.row.id),
     ["y"],
   );
 });

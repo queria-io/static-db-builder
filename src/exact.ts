@@ -5,6 +5,7 @@ import type { LogicalSchema, Column, Value, Row } from "./logical.js";
 type Key<C extends Column<LogicalSchema>> = NonNullable<Value<C["logical"][C["name"]]>>;
 export function exact<C extends Column<LogicalSchema> & { kind: "text" | "integer" | "bigint" }>(
   ref: C,
+  options?: { order?: readonly string[] },
 ): ReturnType<typeof keyed<Key<C>, Row<C["logical"]>>> & { logical: C["logical"] };
 export function exact<Q, R>(
   key: string,
@@ -12,10 +13,13 @@ export function exact<Q, R>(
 ): ReturnType<typeof keyed<Q, R>>;
 export function exact<Q, R>(
   key: string | Column<LogicalSchema>,
-  o?: Omit<Match<Q, R>, "order"> & { rows?: number; order?: readonly string[] },
+  o?: Partial<Omit<Match<Q, R>, "order">> & { rows?: number; order?: readonly string[] },
 ) {
-  if (typeof key === "string") return keyed(key, o!);
-  return { ...keyed(key.name, { key: String, accept: () => true }), logical: key.logical };
+  if (typeof key === "string") return keyed(key, o as Parameters<typeof keyed<Q, R>>[1]);
+  return {
+    ...keyed(key.name, { key: String, accept: () => true, order: o?.order }),
+    logical: key.logical,
+  };
 }
 
 function keyed<Q, R>(

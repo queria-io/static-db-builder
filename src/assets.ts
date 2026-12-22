@@ -1,7 +1,7 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { identifier } from "./planner/layout.js";
+import { fileName } from "./planner/layout.js";
 import { assetContract, type AssetEngine } from "./engine.js";
 import type { Layout } from "./planner/reader.js";
 
@@ -14,7 +14,7 @@ export async function writeAssets(
 ) {
   const files = new Set<string>();
   for (const [name, index] of Object.entries(assets)) {
-    const root = "assets/" + identifier(name);
+    const root = "assets/" + fileName(name);
     const dir = join(out, root);
     await mkdir(dir, { recursive: true });
     const layout = await index.write({ db, rows: "sdb_source", out: dir, limits });

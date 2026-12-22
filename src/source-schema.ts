@@ -1,4 +1,3 @@
-import { writeFile } from "node:fs/promises";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { LogicalColumn, LogicalSchema } from "./logical.js";
 import { identifier } from "./planner/layout.js";
@@ -35,43 +34,13 @@ export async function describe(db: DuckDBConnection, relation: string) {
   }));
 }
 
-function expression(field: LogicalColumn, imports?: Set<string>): string {
+export function expression(field: LogicalColumn, imports?: Set<string>): string {
   imports?.add(field.kind);
   const inner = field.kind === "list" ? expression(field.element, imports) : "";
   const code = field.kind + "(" + inner + ")";
   if (!field.nullable) return code;
   imports?.add("nullable");
   return "nullable(" + code + ")";
-}
-
-export async function writeDeclaration(db: DuckDBConnection, relation: string) {
-  const imports = new Set(["table"]);
-  const lines = (await describe(db, relation)).map(({ name, type, field }) => {
-    if (!field || name === "__proto__")
-      throw Error(
-        "Unsupported column " +
-          name +
-          " (" +
-          type +
-          "). Rename or cast it in the source before sdb pull.",
-      );
-    return "  " + identifier(name) + ": " + expression(field, imports) + ",";
-  });
-  const code = [
-    "import { " + [...imports].sort().join(", ") + ' } from "static-db-builder";',
-    "",
-    "export const columns = table({",
-    ...lines,
-    "});",
-    "",
-  ].join("\n");
-  try {
-    await writeFile("sdb.schema.ts", code, { flag: "wx" });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      throw Error("sdb.schema.ts already exists. Edit your declaration directly.");
-    throw error;
-  }
 }
 
 // DuckDB reports all Parquet columns as nullable. Check the actual values in
