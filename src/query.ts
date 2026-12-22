@@ -1,5 +1,6 @@
 import type { Access } from "./access.js";
 import type { open, Read } from "./planner/reader.js";
+import { normalize } from "./normalize.js";
 import type { PrepareContext } from "./prepare.js";
 import {
   schemaKey,
@@ -18,7 +19,14 @@ type Conditions<C extends LogicalColumn> = {
 } & (C["kind"] extends "boolean"
   ? {}
   : { lt?: Scalar<C>; lte?: Scalar<C>; gt?: Scalar<C>; gte?: Scalar<C> }) &
-  (C["kind"] extends "text" ? { contains?: string; startsWith?: string } : {});
+  (C["kind"] extends "text"
+    ? {
+        contains?: string;
+        startsWith?: string;
+        /** contains and startsWith ignore letter case and character width. */
+        normalize?: boolean;
+      }
+    : {});
 type Sortable<S extends LogicalSchema> = {
   [K in keyof S]: S[K]["kind"] extends "list" ? never : K;
 }[keyof S] &
@@ -94,8 +102,15 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
     const value = check(input, label);
     return (row) => row[name] !== null && compare(row[name], value) === 0;
   }
-  const entries = Object.entries(input);
+  const { normalize: loose, ...rest } = input as Plain;
+  const entries = Object.entries("normalize" in input && kind === "text" ? rest : input);
+  if (kind === "text" && "normalize" in input) {
+    if (typeof loose !== "boolean") throw Error(label + ".normalize must be true or false");
+    if (!("contains" in rest) && !("startsWith" in rest))
+      throw Error(label + ".normalize needs contains or startsWith");
+  }
   if (!entries.length) throw Error(label + " has no condition");
+  const spell = loose ? normalize : (text: string) => text;
   const tests = entries.map(([op, value]): Test => {
     const path = label + "." + op;
     if (op === "not") {
@@ -110,10 +125,10 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
       return (row) => values.has(key(row[name]));
     }
     if (kind === "text" && (op === "contains" || op === "startsWith")) {
-      const text = check(value, path) as string;
+      const text = spell(check(value, path) as string);
       return op === "contains"
-        ? (row) => row[name] !== null && (row[name] as string).includes(text)
-        : (row) => row[name] !== null && (row[name] as string).startsWith(text);
+        ? (row) => row[name] !== null && spell(row[name] as string).includes(text)
+        : (row) => row[name] !== null && spell(row[name] as string).startsWith(text);
     }
     if (kind !== "boolean" && Object.hasOwn(comparisons, op)) {
       check(value, path);

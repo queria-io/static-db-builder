@@ -30,13 +30,6 @@ export const options = {
 ```
 
 ```ts
-// direct.ts
-import { json } from "static-db-builder/json"
-import { articles, options } from "./articles.ts"
-export default json(articles, options)
-```
-
-```ts
 // words.ts
 import { pagefind } from "static-db-builder/pagefind"
 import { articles, options } from "./articles.ts"
@@ -53,7 +46,7 @@ export default pagefind(articles, { ...options, projection: "grouped" })
 ```ts
 // sdb.config.ts
 import { csv } from "static-db-builder/build"
-import direct from "./direct.ts"
+import words from "./words.ts"
 
 export default {
   source: csv("./articles.csv"),
@@ -61,14 +54,14 @@ export default {
     host: "workers-assets", pin: { bundled: true },
     path: "data", manifest: "index.json",
   },
-  indexes: { articles: direct },
+  indexes: { articles: words },
   outDir: "dist/db",
 }
 
 export const benchmark = {
   index: "articles",
   id: "id",
-  candidates: { json: "./direct.ts", pagefind: "./words.ts", grouped: "./grouped.ts" },
+  candidates: { pagefind: "./words.ts", grouped: "./grouped.ts" },
   delayMs: 10,
   inputs: [
     ...[1, 2, 3].flatMap(limit => [
@@ -97,9 +90,9 @@ CHROME=/path/to/chromium npx sdb benchmark
 
 ## 絞り込みと件数制限の順番を確かめる
 
-上の例では、同じ語を limit 1・2・3 のそれぞれで、絞り込みなしと区分 b 指定の両方で検索する。JSON は入力順、Pagefind は語の出現頻度に差をつけて、絞り込みなしの上位3件がすべて区分 a になるようにした。各上限で実際の ID 集合も検査するため、順位が変わって試験の前提が崩れた場合も分かる。
+上の例では、同じ語を limit 1・2・3 のそれぞれで、絞り込みなしと区分 b 指定の両方で検索する。語の出現頻度に差をつけて、絞り込みなしの上位3件がすべて区分 a になるようにした。各上限で実際の ID 集合も検査するため、順位が変わって試験の前提が崩れた場合も分かる。
 
-上位を先に切ってから区分 b に絞ると、どの上限でも空になる。正しく絞ると b1、b1 と b2、b1 から b3 が順に得られる。件数の上限と区分だけを検査すると空でも通るため、ここでは expected を必ず与える。ブラウザ試験は JSON と Pagefind の2配置で各3件が合格することと、誤った空の集合を期待値に指定すると各3件とも不合格になることを確認する。
+上位を先に切ってから区分 b に絞ると、どの上限でも空になる。正しく絞ると b1、b1 と b2、b1 から b3 が順に得られる。件数の上限と区分だけを検査すると空でも通るため、ここでは expected を必ず与える。ブラウザ試験は Pagefind の2配置で各3件が合格することと、誤った空の集合を期待値に指定すると各3件とも不合格になることを確認する。
 
 ## 出力を読む
 
@@ -112,4 +105,4 @@ CHROME=/path/to/chromium npx sdb benchmark
 - `readerGzip` は esbuild で束ねたブラウザ用の入口を minify して gzip -9 したバイト数。`loadedCodeGzip` は取得した JS・WASM（圧縮済み wasm.* も含む）をファイルごとに一度ずつ数えた値。後から実行コードを取る候補は後者も比べる。
 - `files` と `indexBytes` は目録とエンジン付属の配布物を含む出力全体。`buildMs` はビルド呼び出しの実時間。
 
-初版は記事検索の初回実行を比べる。通常の設定の check は実行せず、上の比較専用の検査を使う。先読み、再検索、順位の評価、最適なエンジンの自動選択は行わない。リポジトリ内ではビルド後に `CHROME=/path/to/chromium node test/benchmark-browser.mjs` で3候補の成功と期待集合の誤りによる失敗を確かめられる。
+初版は記事検索の初回実行を比べる。通常の設定の check は実行せず、上の比較専用の検査を使う。先読み、再検索、順位の評価、最適なエンジンの自動選択は行わない。リポジトリ内ではビルド後に `CHROME=/path/to/chromium node test/benchmark-browser.mjs` で2候補の成功と期待集合の誤りによる失敗を確かめられる。

@@ -62,6 +62,7 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
+- `normalize: true` を指定すると、大文字と小文字、全角と半角の違いを無視して検索します。`ｽﾋﾟｰｶｰ` で「スピーカー」が見つかります。返す行の文字は元のままです。変換は Unicode の NFKC 正規化と小文字化なので、`①` と `1`、`㈱` と `(株)` も同じ文字として扱います。ひらがなとカタカナは区別します。
 - 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
 - `order` には、行の並べ替えに使う列名か DuckDB の式を指定します。
 - 完全一致で見つからないときだけ全文検索する場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
@@ -94,6 +95,7 @@ await db.items.query({
 | いずれかに一致 | `{ in: ["音響", "小物"] }` |
 | 大小 | `{ gte: 100, lt: 500 }`（`lt`、`lte`、`gt`、`gte`） |
 | 文字列 | `{ contains: "防水" }`、`{ startsWith: "防水" }`。大文字と小文字、全角と半角を区別する |
+| 文字列（表記の違いを無視） | `{ contains: "ｽﾋﾟｰｶｰ", normalize: true }` |
 | どれかの条件に合う | `OR: [{ category: "音響" }, { price: { lt: 500 } }]` |
 
 - 並べた条件は、すべてに合う行を返します。空欄の行は、`null` と `{ not: null }` 以外の条件には合いません。
@@ -244,17 +246,17 @@ const list = await db.articles.all()
 
 [3サービスの例](examples/README.md) では地域条件や配列も扱います。
 
-## 記事検索のエンジンを選ぶ
+## 記事を Pagefind で検索する
+
+`query()` と `fullText()` は、入力した文字を含む行を返します。語の一致で探し、関連の強い順に並べる場合は Pagefind を使います。
 
 ```ts
 import { table, text } from "static-db-builder"
-import { json as engine } from "static-db-builder/json"
-// Pagefind を使う場合は上の import を次の行に替える
-// import { pagefind as engine } from "static-db-builder/pagefind"
+import { pagefind } from "static-db-builder/pagefind"
 
 const articles = table({ id: text(), title: text(), body: text(), kind: text() })
 export const indexes = {
-  articles: engine(articles, {
+  articles: pagefind(articles, {
     fields: [articles.title, articles.body],
     filterBy: [articles.kind],
     select: [articles.id, articles.title],
@@ -282,9 +284,9 @@ const ids = hits.map(hit => hit.row.id)
 // 画面を破棄するときに detach()
 ```
 
-- 記事に使える列は NULL を含まない文字列です。JSON は検索対象と絞り込み列も含めて取得し、NFKC 正規化と小文字化をして部分一致を入力順で返します。select は返却列の指定です。公開できないデータは入力から除いてください。
-- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。JSON は同じ呼び方で通信を行いません。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
-- 両者とも絞り込みを件数制限より先に行います。ヒットする記事と順番は異なります。Pagefind の検索はブラウザ専用です。Node の check.answer では使えません。[sdb benchmark](docs/benchmark.md) で両者を Chromium 上で比較できます。
+- 記事に使える列は NULL を含まない文字列です。select は返却列の指定です。公開できないデータは入力から除いてください。
+- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
+- 絞り込みは件数制限より先に行います。Pagefind の検索はブラウザ専用です。Node の check.answer では使えません。返却列の配置は [sdb benchmark](docs/benchmark.md) で Chromium 上で比較できます。
 
 ## 独自の検索条件を渡す場合
 

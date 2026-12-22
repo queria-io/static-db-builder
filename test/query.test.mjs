@@ -2,7 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { compileQuery } from "../dist/query.js";
-import { bigint, boolean, date, integer, list, nullable, real, table, text } from "../dist/search.js";
+import {
+  bigint,
+  boolean,
+  date,
+  integer,
+  list,
+  nullable,
+  real,
+  table,
+  text,
+} from "../dist/search.js";
 import { schemaKey } from "../dist/logical.js";
 
 const schema = table({
@@ -104,7 +114,11 @@ test("query returns the same rows in the same order as DuckDB", async () => {
       (offset ? " offset " + offset : "");
     const expected = (await db.runAndReadAll(statement)).getRowObjects();
     const actual = compileQuery(schema, request)(rows);
-    assert.deepEqual(actual, expected.map((r) => ({ id: r.id })), statement);
+    assert.deepEqual(
+      actual,
+      expected.map((r) => ({ id: r.id })),
+      statement,
+    );
     if (actual.length) nonempty++;
   }
   assert.ok(nonempty > 300, "only " + nonempty + " queries returned rows");
@@ -127,6 +141,9 @@ test("query rejects requests that would otherwise return wrong rows", () => {
     [{ where: { price: {} } }, /no condition/],
     [{ where: { price: { like: 1 } } }, /unknown condition where\.price\.like/],
     [{ where: { price: { contains: "1" } } }, /unknown condition/],
+    [{ where: { title: { normalize: true } } }, /normalize needs contains or startsWith/],
+    [{ where: { title: { contains: "x", normalize: 1 } } }, /normalize must be true or false/],
+    [{ where: { price: { gt: 1, normalize: true } } }, /unknown condition/],
     [{ where: { price: { lt: null } } }, /where\.price\.lt must be integer/],
     [{ where: { tags: "x" } }, /list/],
     [{ orderBy: { price: "up" } }, /asc or desc/],

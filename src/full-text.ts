@@ -10,6 +10,7 @@ import {
   type Row,
   type Value,
 } from "./logical.js";
+import { normalize } from "./normalize.js";
 import type { Access, Match } from "./access.js";
 import type { Read, open } from "./planner/reader.js";
 type Entry = { g: string; df: number | bigint; idf: number };
@@ -55,12 +56,15 @@ type Options<Q, R> = Match<Q, R> & {
   /** Required cumulative document frequency. Above it, search only the requested filter values. */
   unfilteredDfLimit: number;
   tokenize: "bigram";
+  normalize?: boolean;
   projection?: readonly string[];
 };
 type TextOptions<S extends LogicalSchema, F extends keyof S & string> = {
   /** Column that identifies one document when several rows describe the same one. */
   document?: Column<S> & { kind: "integer" | "bigint" | "text" };
   filterBy?: Column<S, F> & { kind: "text" };
+  /** Ignore letter case and character width. Rows keep their original text. */
+  normalize?: boolean;
 };
 type PartialOptions = {
   match: "partial";
@@ -131,6 +135,7 @@ function typedIndex<S extends LogicalSchema, F extends keyof S & string>(
       document: opts.document && columnName(logical, opts.document),
       filterBy: field,
       projection: Object.keys(logical),
+      normalize: opts.normalize,
       order: [],
       tokenize: "bigram",
       filterValues: (q) => q.values,
@@ -181,6 +186,7 @@ function containedText<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
   opts: TextOptions<S, F>,
 ) {
+  const spell = opts.normalize ? normalize : (text: string) => text;
   const { index, query } = typedIndex(
     column,
     opts,
@@ -188,10 +194,12 @@ function containedText<S extends LogicalSchema, F extends keyof S & string>(
       unfilteredDfLimit: Number.MAX_SAFE_INTEGER,
       maxTerms: Number.MAX_SAFE_INTEGER,
       key: (q) => {
-        if (Array.from(q.text).length < 2) throw Error("fullText requires at least two characters");
-        return q.text;
+        const text = spell(q.text);
+        if (Array.from(text).length < 2) throw Error("fullText requires at least two characters");
+        return text;
       },
-      accept: (q, row) => row[column.name] != null && String(row[column.name]).includes(q.text),
+      accept: (q, row) =>
+        row[column.name] != null && spell(String(row[column.name])).includes(spell(q.text)),
     },
     true,
   );
@@ -218,7 +226,12 @@ function partialText<S extends LogicalSchema, F extends keyof S & string>(
   const { index, query } = typedIndex(
     column,
     opts,
-    { maxTerms, unfilteredDfLimit, key: (q) => q.text, accept: () => true },
+    {
+      maxTerms,
+      unfilteredDfLimit,
+      key: (q) => (opts.normalize ? normalize(q.text) : q.text),
+      accept: () => true,
+    },
     false,
   );
   return {
@@ -247,9 +260,11 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
   )
     throw Error("invalid term options");
   const { filterBy } = opts;
+  // Separate names stop a client from reading terms spelled the other way.
+  const suffix = opts.normalize ? "_normalized" : "";
   const namesOf = (name: string) => ({
-    dictionary: name + "_terms",
-    postings: name + "_rare",
+    dictionary: name + suffix + "_terms",
+    postings: name + suffix + "_rare",
   });
   return {
     features: filterBy ? { filtered: filteredReader } : {},
@@ -286,7 +301,14 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
     },
     async prepare(name: string, { db, rows, documents }: PrepareContext) {
       const { prepareText } = await import("#sdb-text-build");
-      const options = { key, id: opts.document, filterBy, projection: opts.projection, documents };
+      const options = {
+        key,
+        id: opts.document,
+        filterBy,
+        projection: opts.projection,
+        documents,
+        normalize: opts.normalize,
+      };
       return prepareText(db, rows, options, namesOf(name));
     },
     bind(

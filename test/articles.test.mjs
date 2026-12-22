@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "../dist/logical.js";
-import { json } from "static-db-builder/json";
 import { pagefind } from "static-db-builder/pagefind";
+import { scan } from "./scan-engine.mjs";
 
 const t = table({ id: text(), title: text(), kind: text(), hidden: text() });
 const opts = { fields: [t.title], filterBy: [t.kind], select: [t.id], language: "en" };
@@ -41,17 +41,6 @@ async function setup(t, engine) {
   };
 }
 
-test("JSON applies filters before limit and searches only declared columns", async (context) => {
-  const { client } = await setup(context, json(t, opts));
-  assert.deepEqual(await client.search("ＭＡＰ", { limit: 1, where: { kind: "b" } }), [
-    { row: { id: "second" } },
-  ]);
-  assert.deepEqual(await client.search("second"), []);
-  assert.deepEqual(await client.search("secret"), []);
-  await assert.rejects(client.search("map", { where: { id: "first" } }), /Invalid filter/);
-  await assert.rejects(client.search("map", { limit: -1 }), /Invalid limit/);
-});
-
 test("Pagefind emits a real bundle and keeps projected data out of the index", async (context) => {
   const engine = pagefind(t, { ...opts, projection: "grouped" });
   assert.deepEqual(Object.keys(engine.settings), ["required", "automatic", "tunable"]);
@@ -83,15 +72,14 @@ test("Pagefind emits a real bundle and keeps projected data out of the index", a
 
 test("Article adapters reject columns from other tables", () => {
   const foreign = table({ title: text() });
-  for (const create of [json, pagefind])
-    assert.throws(() => create(t, { ...opts, fields: [foreign.title] }), /different table/);
+  assert.throws(() => pagefind(t, { ...opts, fields: [foreign.title] }), /different table/);
 });
 
 import { build, csv } from "static-db-builder/build";
 import { createClient } from "static-db-builder/client";
 import { parquet, exact } from "static-db-builder/parquet";
 
-test("one snapshot supports Parquet + JSON + Pagefind and rejects stale selectors", async (context) => {
+test("one snapshot supports Parquet, Pagefind and another engine and rejects stale selectors", async (context) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-article-bundle-"));
   context.after(() => rm(root, { recursive: true, force: true }));
   const sourceFile = join(root, "articles.csv");
@@ -100,7 +88,7 @@ test("one snapshot supports Parquet + JSON + Pagefind and rejects stale selector
   const config = {
     indexes: {
       metadata: parquet(t, { byId: exact(t.id) }),
-      articles: json(t, opts),
+      articles: scan(t, opts),
       pages: pagefind(t, opts),
     },
     destination: {
@@ -125,7 +113,7 @@ test("one snapshot supports Parquet + JSON + Pagefind and rejects stale selector
   );
   await assert.rejects(
     createClient(
-      { ...config, indexes: { articles: json(t, { ...opts, fields: [t.hidden] }) } },
+      { ...config, indexes: { articles: scan(t, { ...opts, fields: [t.hidden] }) } },
       io,
     ),
     /incompatible engine/,
@@ -147,7 +135,7 @@ test("native output participates in query replay, budgets and immutable publicat
     pin: { version: "v1" },
   };
   const config = {
-    indexes: { articles: json(t, opts) },
+    indexes: { articles: scan(t, opts) },
     source: {
       async snapshot(ctx) {
         return {

@@ -488,3 +488,64 @@ export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), ${
   assert.ok(!failed.ok);
   assert.match(failed.err, /sql needs a table with query\(\) or all\(\)/);
 });
+
+test("normalize finds other spellings and keeps the stored text", async (t) => {
+  const titles = [
+    "防水スピーカー",
+    "ＪＢＬ ｽﾋﾟｰｶｰ",
+    "jbl ケース",
+    "①番 ㈱山田",
+    "が ぎ",
+    "ﾀﾞﾝﾎﾞｰﾙ",
+    "",
+  ];
+  const source = (normalize) => `import { csv, fullText, query } from "static-db-builder/config";
+export default { source: csv("./items.csv"), indexes: { items: {
+  search: fullText("title", { normalize: ${normalize}, filterBy: "category" }),
+  ranked: fullText("title", { normalize: ${normalize}, match: "partial" }),
+  query: query() } } };`;
+  const p = await project(t, source(true), {
+    "items.csv":
+      "id,title,category\n" +
+      titles.map((v, i) => `${i},${v},${i % 2 ? "a" : "b"}`).join("\n") +
+      "\n",
+  });
+  p.built();
+  const db = await p.open();
+  const spell = (v) => v.normalize("NFKC").toLowerCase();
+  for (const text of [
+    "ｽﾋﾟｰｶｰ",
+    "スピーカー",
+    "jbl",
+    "ＪＢＬ",
+    "1番",
+    "(株)",
+    "ダン",
+    "が ぎ",
+    "zz",
+  ]) {
+    const expected = titles.filter((v) => spell(v).includes(spell(text)));
+    assert.equal(expected.length > 0, text !== "zz");
+    const found = (await db.items.search(text)).map((hit) => hit.row.title);
+    assert.deepEqual(found, expected, text);
+    const rows = await db.items.query({ where: { title: { contains: text, normalize: true } } });
+    assert.deepEqual(
+      rows.map((row) => row.title),
+      expected,
+      text,
+    );
+  }
+  assert.deepEqual(
+    (await db.items.search("JBL", { where: { category: "a" } })).map((hit) => hit.row.title),
+    ["ＪＢＬ ｽﾋﾟｰｶｰ"],
+  );
+  assert.equal((await db.items.ranked("JBLｽﾋﾟｰｶｰ")).matches[0].row.title, "ＪＢＬ ｽﾋﾟｰｶｰ");
+  assert.equal((await db.items.query({ where: { title: { contains: "ｽﾋﾟｰｶｰ" } } })).length, 1);
+
+  // Code generated with normalize must not read an index built without it.
+  await p.write("src/old.ts", await p.generated());
+  await p.write("sdb.config.ts", source(false));
+  p.built();
+  await assert.rejects(p.open({ path: "src/old.ts" }), /incompatible index/);
+  assert.equal((await (await p.open()).items.search("ｽﾋﾟｰｶｰ")).length, 1);
+});

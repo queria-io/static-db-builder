@@ -1,11 +1,22 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { documents } from "./json-build.js";
-import { project, type Description, type Output } from "./articles.js";
+import { project, type Description, type Document, type Output } from "./articles.js";
 
 function checked<T extends { errors: string[] }>(result: T) {
   if (result.errors.length) throw Error(result.errors.join("\n"));
   return result;
+}
+
+async function documents({ db, rows }: Output, { fields, filterBy, select }: Description) {
+  const columns = [...new Set([...fields, ...filterBy, ...select])];
+  const sql = columns.map((key) => '"' + key + '"').join(", ");
+  const result = await db.runAndReadAll("select " + sql + " from " + rows);
+  const data = result.getRowObjects() as Document[];
+  for (const row of data) {
+    for (const name of columns)
+      if (typeof row[name] !== "string") throw Error("Invalid text column " + name);
+  }
+  return data;
 }
 
 export async function writePagefind(ctx: Output, spec: Description, projection?: "grouped") {

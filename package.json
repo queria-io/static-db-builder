@@ -21,13 +21,6 @@
       "node": "./dist/full-text-build.js",
       "default": "./dist/no-text-build.js"
     },
-    "#sdb-json-build": {
-      "types": "./dist/json-build.d.ts",
-      "workerd": "./dist/no-json-build.js",
-      "browser": "./dist/no-json-build.js",
-      "node": "./dist/json-build.js",
-      "default": "./dist/no-json-build.js"
-    },
     "#sdb-pagefind-build": {
       "types": "./dist/pagefind-build.d.ts",
       "workerd": "./dist/no-pagefind-build.js",
@@ -46,7 +39,6 @@
     "./audit": "./dist/audit.js",
     "./full-text-build": "./dist/full-text-build.js",
     "./parquet": "./dist/parquet.js",
-    "./json": "./dist/json.js",
     "./pagefind": "./dist/pagefind.js",
     "./benchmark": "./dist/benchmark.js",
     "./sql": "./dist/sql.js"

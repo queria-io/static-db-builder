@@ -13,7 +13,7 @@ try {
     [id, ("river ".repeat(6 - i) + "stone ".repeat(i)).trim(), id[0]].join(","),
   );
   await writeFile(join(cwd, "data.csv"), ["id,title,kind", ...rows].join("\n"));
-  for (const name of ["json", "pagefind", "grouped"]) {
+  for (const name of ["pagefind", "grouped"]) {
     const engine = name === "grouped" ? "pagefind" : name;
     await writeFile(
       join(cwd, name + ".ts"),
@@ -42,7 +42,7 @@ try {
       import { csv } from "static-db-builder/build"
       export default { source:csv("./data.csv"), destination:{ host:"workers-assets", pin:{bundled:true}, path:"search",manifest:"index.json" } }
       export const benchmark = {
-        candidates:{json:"json.ts",pagefind:"pagefind.ts",grouped:"grouped.ts"},index:"articles",id:"id",
+        candidates:{pagefind:"pagefind.ts",grouped:"grouped.ts"},index:"articles",id:"id",
         inputs:${JSON.stringify(inputs)}
       }
     `,
@@ -54,14 +54,11 @@ try {
     assert.equal(report.queries, 7);
     assert.deepEqual(
       report.candidates.map((c) => c.layout?.mode),
-      [undefined, "single", "grouped"],
+      ["single", "grouped"],
     );
-    assert.deepEqual(report.candidates[2].layout.starts, [0, 3]);
-    for (const diff of report.differences) assert.deepEqual(diff.ids.pagefind, diff.ids.grouped);
-    assert.deepEqual(
-      report.differences.map((d) => d.input.q),
-      ["ive"],
-    );
+    assert.deepEqual(report.candidates[1].layout.starts, [0, 3]);
+    // The layout of returned columns must not change the hits or their order.
+    assert.deepEqual(report.differences, []);
     for (const candidate of report.candidates) {
       assert.deepEqual(
         candidate.failures,
@@ -73,7 +70,7 @@ try {
       assert.equal(candidate.passed, correct);
       assert.ok(candidate.bytes.total > 0 && candidate.reads.total > 0 && candidate.readerGzip > 0);
     }
-    assert.ok(report.candidates[1].loadedCodeGzip > report.candidates[1].readerGzip);
+    assert.ok(report.candidates[0].loadedCodeGzip > report.candidates[0].readerGzip);
   }
 } finally {
   await rm(cwd, { recursive: true, force: true });

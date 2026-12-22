@@ -12,6 +12,8 @@ export type TextSettings = Order & {
   filterBy?: string;
   /** Column that identifies one document when several rows describe the same one. */
   document?: string;
+  /** Ignore letter case and character width. Rows keep their original text. */
+  normalize?: boolean;
 } & (
     | { match?: "contains" }
     | {

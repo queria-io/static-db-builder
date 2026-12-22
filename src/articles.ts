@@ -52,20 +52,6 @@ export function project(row: Document, columns: string[]): Document {
   return Object.fromEntries(columns.map((key) => [key, row[key]]));
 }
 
-export function loadRows({ files }: Assets) {
-  let pending: Promise<Document[]> | undefined;
-  return () =>
-    (pending ??= files("rows.json")
-      .then((bytes) => {
-        if (!bytes) throw Error("Missing rows.json");
-        return JSON.parse(new TextDecoder().decode(bytes)) as Document[];
-      })
-      .catch((error) => {
-        pending = undefined;
-        throw error;
-      }));
-}
-
 // A structural type keeps DOM libraries optional for Worker and Node consumers.
 export type SearchInput = {
   addEventListener(type: "focus", listener: () => void): void;

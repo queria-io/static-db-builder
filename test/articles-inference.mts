@@ -1,10 +1,9 @@
 import { createClient } from "static-db-builder/client";
 import { table, text } from "../dist/logical.js";
-import { json } from "static-db-builder/json";
 import { pagefind } from "static-db-builder/pagefind";
 const t = table({ id: text(), title: text(), kind: text() });
 const opts = { fields: [t.title], filterBy: [t.kind], select: [t.id], language: "en" };
-for (const index of [json(t, opts), pagefind(t, opts)]) {
+for (const index of [pagefind(t, opts)]) {
   const { articles: db } = await createClient(
     {
       indexes: { articles: index },

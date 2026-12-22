@@ -111,16 +111,19 @@ function indexOf(name: string, schema: LogicalSchema, id: string, setting: Index
   if (setting.type === "all") return allRows(columns, { order: setting.order });
   if (setting.type === "query") return query(columns, { order: setting.order });
   if (setting.type === "fullText") {
-    const { columns: refs, values } = textOptions(setting);
+    const { columns: refs } = textOptions(setting);
     const options = {
       ...(refs.document ? { document: column(refs.document, keys) as Key } : {}),
       ...(refs.filterBy ? { filterBy: column(refs.filterBy, ["text"]) as Text } : {}),
+      normalize: setting.normalize,
     };
     const ref = column(setting.column, ["text"]) as Text;
     if (setting.match === undefined || setting.match === "contains")
       return ordered(fullText(ref, options), setting.order);
-    if (values.match !== "partial") throw Error(label + ": match must be contains or partial");
-    return ordered(fullText(ref, { ...options, ...values }), setting.order);
+    if (setting.match !== "partial") throw Error(label + ": match must be contains or partial");
+    const { maxTerms, unfilteredDfLimit } = setting;
+    const terms = { match: "partial" as const, maxTerms, unfilteredDfLimit };
+    return ordered(fullText(ref, { ...options, ...terms }), setting.order);
   }
   throw Error(label + ": unknown search " + JSON.stringify(setting));
 }
@@ -233,7 +236,10 @@ export async function buildProject(config: Config, { update = false } = {}) {
           ].join("\n"),
         );
       const { compiled, client } = compile(config, schemas, relations, input.version, sql);
-      const staged = await stageGenerated(output, render(config.indexes, schemas, client, sqlTables(config)));
+      const staged = await stageGenerated(
+        output,
+        render(config.indexes, schemas, client, sqlTables(config)),
+      );
       const result = await configuredOn(
         {
           ...ctx,

@@ -14,14 +14,16 @@ const member = (name: string) => (/^[A-Za-z_]\w*$/.test(name) ? "." + name : `[$
 /** Settings the reader needs, as [option, column or value]. Build-only settings are left out. */
 export function textOptions(setting: Extract<IndexSetting, { type: "fullText" }>) {
   const columns = { document: setting.document, filterBy: setting.filterBy };
-  const values =
-    setting.match === "partial"
+  const values = {
+    ...(setting.normalize ? { normalize: true } : {}),
+    ...(setting.match === "partial"
       ? {
           match: "partial" as const,
           maxTerms: setting.maxTerms,
           unfilteredDfLimit: setting.unfilteredDfLimit,
         }
-      : {};
+      : {}),
+  };
   return { columns, values };
 }
 
