@@ -1,7 +1,9 @@
 import type { Access } from "./access.js";
+import { contracts } from "./contracts.js";
 import { table, type Column, type LogicalSchema } from "./logical.js";
 import { normalizer, type Normalize } from "./normalize.js";
 import * as client from "./parquet.js";
+import { plan, schemas } from "./planner/plan.js";
 import type { PluginInput, PluginOutput, PluginSettings, SearchPlugin } from "./plugin.js";
 
 /** DuckDB sort expressions, such as a column name or "length(title)". */
@@ -182,10 +184,16 @@ async function validate({ tables, queries }: PluginSettings) {
   }
 }
 
-async function compile({ tables, queries, reference }: PluginInput): Promise<PluginOutput> {
-  const names = new Set(["parquet"]);
-  const indexes: PluginOutput["indexes"] = Object.create(null);
-  const code: PluginOutput["code"] = { imports: { [module]: [] }, indexes: {}, queries: {} };
+async function compile({
+  tables,
+  queries,
+  reference,
+  use,
+  overrides,
+}: PluginInput): Promise<PluginOutput> {
+  const parquet = use(module, "parquet");
+  const indexes: Record<string, ReturnType<typeof client.parquet>> = Object.create(null);
+  const code: PluginOutput["code"] = { indexes: {}, queries: {} };
   // Tables stored whole, with the file that sql() reads.
   const whole: Record<string, string> = Object.create(null);
 
@@ -199,7 +207,6 @@ async function compile({ tables, queries, reference }: PluginInput): Promise<Plu
       if (setting.type === "query" || (setting.type === "all" && !whole[name])) whole[name] = file;
 
       const helper = setting.type === "all" ? "allRows" : setting.type;
-      names.add(helper);
       const args = ["column" in setting ? reference(name, setting.column) : reference(name)];
       if (setting.type === "fullText") {
         const { columns, values } = textOptions(setting);
@@ -213,11 +220,11 @@ async function compile({ tables, queries, reference }: PluginInput): Promise<Plu
         ];
         if (options.length) args.push("{ " + options.join(", ") + " }");
       }
-      lines.push(`  ${id}: ${helper}(${args.join(", ")}),`);
+      lines.push(`  ${id}: ${use(module, helper)}(${args.join(", ")}),`);
     }
     indexes[name] = client.parquet(table(schema), declared, { namespace: name });
     code.indexes[name] = [
-      "parquet(",
+      parquet + "(",
       `  ${reference(name)},`,
       "  {",
       ...lines.map((line) => "  " + line),
@@ -226,7 +233,6 @@ async function compile({ tables, queries, reference }: PluginInput): Promise<Plu
       ")",
     ].join("\n");
   }
-  code.imports[module] = [...names].sort();
 
   const members: NonNullable<PluginOutput["queries"]> = Object.create(null);
   for (const id of Object.keys(queries)) {
@@ -236,9 +242,8 @@ async function compile({ tables, queries, reference }: PluginInput): Promise<Plu
         Object.entries(whole).map(([name, file]) => [name, [file, table(tables[name].schema)]]),
       ),
     );
-    code.imports["static-db-builder/parquet/sql"] = ["sql"];
     code.queries![id] = [
-      "sql({",
+      use("static-db-builder/parquet/sql", "sql") + "({",
       ...Object.entries(whole).map(
         ([name, file]) => `  ${name}: [${JSON.stringify(file)}, ${reference(name)}],`,
       ),
@@ -246,6 +251,19 @@ async function compile({ tables, queries, reference }: PluginInput): Promise<Plu
     ].join("\n");
   }
   // Only a build needs the writer.
-  const { parquetStorage: storage } = await import("./parquet-storage.js");
-  return { indexes, queries: members, code, storage };
+  const { parquetBuilder } = await import("./parquet-build.js");
+  const planned = plan(indexes);
+  const builder = parquetBuilder({
+    tables: planned,
+    logical: schemas(planned, contracts(indexes)),
+    overrides,
+    async prepare({ db, rows }) {
+      const relations: Record<string, string> = {};
+      // Each table feeds its own searches.
+      for (const [name, index] of Object.entries(indexes))
+        Object.assign(relations, await index.prepare(name, { db, rows: rows(name) }));
+      return relations;
+    },
+  });
+  return { indexes, queries: members, code, builder };
 }

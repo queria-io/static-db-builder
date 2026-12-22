@@ -60,6 +60,7 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 | `fullText("title", { match: "partial" })` | 入力と 2 文字の並びを共有する行と、その一致度 |
 | `all()` | すべての行 |
 | `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](#自由な条件で検索する)を参照 |
+| `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を Pagefind で検索する](#記事を-pagefind-で検索する)を参照 |
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
@@ -153,9 +154,19 @@ const rows = await db.sql<{ category: string; n: number }>`
 | `validate(settings)` | 元データを読む前に、設定の誤りを調べる。省略できる |
 | `compile(input)` | 表の列と設定から、ビルドで使う索引の宣言と、生成するコードを返す |
 
-- 索引の宣言には、ファイルを書く `write` と、アプリで読む `bindAssets` を含めます。型は `AssetEngine` です。
+- 索引の宣言は、`engine`、ファイルを書く `write`、アプリで検索の関数を返す `bind` を持つオブジェクトです。型は `SeparateIndex` です。`engine` には `separate("名前")` の返り値を指定します。
+- ファイルの形式を変えて以前の索引を読めなくする場合は、`separate("名前", 2)` のように番号を上げます。番号の違う索引をアプリが開くと、エラーになります。
+- 生成するコードで使う関数は、`input.use("モジュール", "関数名")` で読み込みます。返り値が、コードに書く名前です。別のプラグインが同じ名前の関数を読み込む場合は、SDB が `exact2` のような別名を付けます。
 - `write` には、1 ファイルの大きさ、1 回の読取量、残りのファイル数の上限を `limits` で渡します。Parquet の表は最後に書き、残ったファイル数の範囲で分割数を決めます。合計が配布先の上限を超えると、ビルドを止めます。
-- 1 つの表に付ける検索は、同じプラグインのものにしてください。
+- `bind` には、ファイル全体を読む `files(path)` を渡します。アプリが `createClient` に `range` を渡した場合は、ファイルの一部を読む `range(path, offset, length)` も渡します。どちらで読んだ量も `onRead` と検索の検査で数えます。
+- ファイルは `data/<プラグインの engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
+- 複数の表のファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のプラグインはこの方法で作っています。
+
+1 つの表に、別のプラグインの検索を並べて書けます。
+
+```ts
+indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
+```
 
 ### 列の型
 
@@ -189,6 +200,8 @@ export default {
   target: { path: "search" },                // 既定は data
 }
 ```
+
+`target.host` には、配布先の上限を書いたオブジェクトも指定できます。項目は[配布先を選ぶ](#配布先を選ぶ)にあります。
 
 `output` に別のファイルがある場合は、上書きせずに止まります。R2 に置く場合は `target: { host: "r2" }` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[配布先を選ぶ](#配布先を選ぶ)にあります。
 
@@ -274,8 +287,8 @@ const list = await db.articles.all()
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。
 - `nullable(list(nullable(text())))` は `(string | null)[] | null` です。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
 - ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
-- 宣言付きの目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
-- 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `fileBudget.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
+- 宣言付きの Parquet の目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
+- 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `engines.parquet.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
 
 [3サービスの例](examples/README.md) では地域条件や配列も扱います。
 
@@ -284,41 +297,36 @@ const list = await db.articles.all()
 `query()` と `fullText()` は、入力した文字を含む行を返します。語の一致で探し、関連の強い順に並べる場合は Pagefind を使います。
 
 ```ts
-import { table, text } from "static-db-builder"
+// sdb.config.ts
+import { exact } from "static-db-builder/parquet"
 import { pagefind } from "static-db-builder/pagefind"
 
-const articles = table({ id: text(), title: text(), body: text(), kind: text() })
-export const indexes = {
-  articles: pagefind(articles, {
-    fields: [articles.title, articles.body],
-    filterBy: [articles.kind],
-    select: [articles.id, articles.title],
+indexes: { articles: {
+  byId: exact("id"),
+  search: pagefind({
+    fields: ["title", "body"],  // 検索する列
+    filterBy: ["kind"],         // where で絞り込む列
+    select: ["id", "title"],    // 返す列
     language: "ja",
   }),
-}
+} }
 ```
 
-この indexes をビルドとブラウザに渡します。配布先と出力先は最初の例と同じです。
+ブラウザでは、`createClient` に `baseURL` も渡します。
 
 ```ts
-const baseURL = new URL("/", location.href).href
-const db = await createClient({ indexes, destination }, {
-  baseURL,
-  async files(path) {
-    const res = await fetch(new URL(path, baseURL))
-    if (!res.ok) throw Error(String(res.status))
-    return res.arrayBuffer()
-  },
-})
-const detach = db.articles.attach(document.querySelector('input[type="search"]')!)
+const db = await createClient(search, { files: httpFiles("/"), baseURL: location.origin + "/" })
+const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
 // 入力後
 const hits = await db.articles.search("地図", { limit: 10, where: { kind: "記事" } })
-const ids = hits.map(hit => hit.row.id)
+const [article] = await db.articles.byId(hits[0].row.id)
 // 画面を破棄するときに detach()
 ```
 
+コードで宣言する場合は、`static-db-builder/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
+
 - 記事に使える列は NULL を含まない文字列です。select は返却列の指定です。公開できないデータは入力から除いてください。
-- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
+- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.search.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
 - 絞り込みは件数制限より先に行います。Pagefind の検索はブラウザ専用です。Node の check.answer では使えません。返却列の配置は [sdb benchmark](docs/benchmark.md) で Chromium 上で比較できます。
 
 ## 独自の検索条件を渡す場合
@@ -387,7 +395,7 @@ export const destination: Target = {
 
 `build(config)` の返り値と `SDB audit` の `fileBudget` を見ます。
 
-- `limit` は配布先と設定を合わせた上限です。`used` は各表の実ファイル数（`allocation`）と manifest、外部目録（`directories`）の合計です。
+- `limit` は配布先と設定を合わせた上限です。`used` は各プラグインが書いたファイルと manifest の合計です。Parquet の表ごとの実ファイル数は `engines.parquet.allocation`、外部目録の数は `engines.parquet.directories` に出ます。
 - `constrained` は枠で分割を減らした表だけを示します。`requested` は枠がない場合の分割数、`planned` は採用した分割数です。空の区画や専用ファイルがあると実ファイル数とは異なります。
 - `queries` は検査で再生した件数、`increasedQueries` は枠の影響で読取量が増えた件数です。複数の表を読む検索も入力 1 件につき 1 回数えます。同じ順序で比較し、前方一致を含む場合は最初の検索に目録の取得も含めます。枠で減らした表があり、検査用の検索がない場合は `null` です。
 
@@ -428,7 +436,7 @@ const db = await createClient({
 
 `builds/<revision>/` に全ファイルを書いた後、`current.json` に版と先読み対象を記録します。クライアントは起動時に一度だけこれを読み、同じ版の manifest と先頭ページを並列取得します。先読みの一覧が manifest と違えば警告し、余分な先読みは無視し、不足分は検索時に読みます。必要な目録の破損や版の不一致はエラーです。既存の固定版を直接読む `pin: { version }` では current.json を使いません。
 
-各 Parquet の最小・最大は出力した鍵列から求めます。目録を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
+各 Parquet の最小・最大は出力した鍵列から求めます。目録を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `engines.parquet.metadata.directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
 
 前方一致の比較では、検索ごとに段数が増えないことを検査します。取得が増えた場合は、その取得が既存の段に並列に加わり、その検索の総バイト数が前より小さいときだけ許可します。同じ量や別の検索での削減では通りません。
 
@@ -444,7 +452,7 @@ tables: {
 }
 ```
 
-`fileBudget.directoryCosts.labels` で manifest 内の `inlineBytes`、外部目録と参照情報の `externalBytes`、外部目録単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
+`engines.parquet.directoryCosts.labels` で manifest 内の `inlineBytes`、外部目録と参照情報の `externalBytes`、外部目録単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
 
 短い入力で大量の候補がある場合、全行を取得してから上位だけを表示すると読取量が増えます。アプリで順位を前計算できる場合は、補助表を `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` と宣言し、`db.ranked.get(key)` で引けます。全行を使う補助表は `all("code")` で並び順を指定します。どちらもパッケージのルートから import します。
 

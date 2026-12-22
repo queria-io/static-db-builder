@@ -1,3 +1,4 @@
+import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -113,9 +114,9 @@ test("configuration selects a planner, named searches and whole tables with no s
   assert.deepEqual(both.unfiltered[0].matchedTerms, ["BA"]);
   assert.deepEqual(await client.search(["ABAB"], { ...fallback, includeUnfiltered: true }), [both]);
   const manifest = await loadManifest(destination, files);
-  assert.equal(manifest.tables.byName.buckets, 7);
+  assert.equal(layoutIn(manifest).tables.byName.buckets, 7);
   // Field order participates in the published revision digest.
-  assert.deepEqual(Object.keys(manifest.tables.byText_hot), [
+  assert.deepEqual(Object.keys(layoutIn(manifest).tables.byText_hot), [
     "kind",
     "column",
     "group",
@@ -129,10 +130,10 @@ test("configuration selects a planner, named searches and whole tables with no s
     /invalid index version/,
   );
   await assert.rejects(
-    createClient(config, { manifest: { ...manifest, columns: {} }, files }),
+    createClient(config, { manifest: manifestOf({ ...layoutIn(manifest), columns: {} }), files }),
     /missing columns/,
   );
-  manifest.columns.zones[0][1] = "INT64";
+  layoutIn(manifest).columns.zones[0][1] = "INT64";
   const invalid = await createClient(config, { manifest, files });
   await assert.rejects(invalid.zones.all(), /incompatible columns/);
 });
@@ -140,7 +141,11 @@ test("configuration selects a planner, named searches and whole tables with no s
 test("reject a thenable search name and retry failed reads", async () => {
   const { plan, layoutOf } = await import("static-db-builder");
   const only = { byName: indexes.byName };
-  const manifest = layoutOf(plan(only), "r1", destination, () => 1);
+  const target = parquetTarget(destination);
+  const manifest = manifestOf({
+    ...layoutOf(plan(only), "r1", target, () => 1),
+    columns: { byName: [] },
+  });
   let tries = 0;
   const files = async () => {
     if (!tries++) throw Error("offline");
@@ -154,8 +159,14 @@ test("reject a thenable search name and retry failed reads", async () => {
   await assert.rejects(
     createClient(
       { indexes: invalid, destination },
-      { manifest: layoutOf(plan(invalid), "r1", destination, () => 1), files },
+      {
+        manifest: manifestOf({
+          ...layoutOf(plan(invalid), "r1", target, () => 1),
+          columns: { then: [] },
+        }),
+        files,
+      },
     ),
-    /reserved client name/,
+    /reserved client member/,
   );
 });

@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { project, type Description, type Document, type Output } from "./articles.js";
 
@@ -73,4 +73,18 @@ export async function writePagefind(ctx: Output, spec: Description, projection?:
   } finally {
     await index.deleteIndex();
   }
+}
+
+/** Each search of a table keeps its own Pagefind directory. */
+export async function writeSearches(
+  ctx: Output,
+  searches: Record<string, { write(ctx: Output): Promise<Record<string, unknown>> }>,
+) {
+  const layouts: Record<string, unknown> = {};
+  for (const [id, search] of Object.entries(searches)) {
+    const out = join(ctx.out, id);
+    await mkdir(out);
+    layouts[id] = await search.write({ ...ctx, out });
+  }
+  return layouts;
 }

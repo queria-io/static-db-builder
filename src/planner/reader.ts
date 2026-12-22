@@ -21,8 +21,6 @@ export type Partition =
 export const filteredTable = (name: string) =>
   name.endsWith("_rare") ? name.slice(0, -5) + "_hot" : name + "_hot";
 export type Layout = {
-  assetLayouts?: Record<string, Record<string, unknown>>;
-  assets?: Record<string, ReturnType<typeof import("../engine.js").assetContract>>;
   directories?: Record<string, Directory>;
   bounds?: Record<string, { min: string; max: string }[]>;
   zstd?: Record<string, { defaultLevel: number; level: number }>;
@@ -58,7 +56,7 @@ export function openWith(
     layout.format !== (layout.logical ? "parquet" : undefined) ||
     !layout.version ||
     ("version" in target.pin && target.pin.version !== layout.version) ||
-    (!Object.keys(layout.tables).length && !Object.keys(layout.assets ?? {}).length)
+    !Object.keys(layout.tables).length
   )
     throw Error("invalid index version or layout");
   if (layout.ranges && !targetPlugin(target.host).range)

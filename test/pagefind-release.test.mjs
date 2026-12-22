@@ -1,12 +1,14 @@
 // CHROME=/absolute/path/to/chromium node --test test/pagefind-release.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, describeSource } from "static-db-builder/build";
 import { table, text } from "static-db-builder";
-import { pagefind } from "static-db-builder/pagefind";
+import { pagefind } from "static-db-builder/pagefind/client";
 
 function declare(table, text, pagefind) {
   const t = table({ id: text(), title: text(), kind: text() });
@@ -71,7 +73,7 @@ test(
         contents: `
  import {createClient} from "static-db-builder/client";
  import {table,text} from "static-db-builder";
- import {pagefind} from "static-db-builder/pagefind";
+ import {pagefind} from "static-db-builder/pagefind/client";
  const indexes=(${declare})(table,text,pagefind);
  export const open=()=>createClient({indexes,destination:{...${JSON.stringify(destination)},pin:{current:true}}},{baseURL:location.href,files:async path=>(await fetch(path)).arrayBuffer()});
  `,
@@ -106,7 +108,7 @@ test(
       window.field = field;
     });
     assert.equal(
-      paths.some((path) => path.includes("/assets/")),
+      paths.some((path) => path.includes("/pagefind/")),
       false,
     );
     const next = await publish("new");
@@ -137,10 +139,86 @@ test(
     for (const revision of [old, next]) {
       for (const file of ["pagefind.js", "rows.json"])
         assert.equal(
-          paths.filter((p) => p === "builds/" + revision + "/articles/assets/articles/" + file)
+          paths.filter((p) => p === "builds/" + revision + "/articles/pagefind/articles/" + file)
             .length,
           1,
         );
     }
+  },
+);
+
+test(
+  "pagefind() from the config searches in the browser next to exact() on one table",
+  { skip: !process.env.CHROME },
+  async (t) => {
+    const { chromium } = await import("playwright-core");
+    const { build: bundle } = await import("esbuild");
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    const cwd = await mkdtemp(join(tmpdir(), "sdb-pagefind-config-"));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    await mkdir(join(cwd, "node_modules"));
+    await symlink(root, join(cwd, "node_modules/static-db-builder"));
+    await writeFile(join(cwd, "package.json"), '{"type":"module"}');
+    await writeFile(
+      join(cwd, "posts.csv"),
+      "slug,title,body,kind\nmap,地図,日本の地図を表示する,geo\nbook,本,図書館の本を検索する,book\n",
+    );
+    await writeFile(
+      join(cwd, "sdb.config.ts"),
+      `import { csv } from "static-db-builder/config";
+       import { exact } from "static-db-builder/parquet";
+       import { pagefind } from "static-db-builder/pagefind";
+       export default { source: csv("./posts.csv"), indexes: { posts: {
+         bySlug: exact("slug"),
+         search: pagefind({ fields: ["title", "body"], select: ["slug", "title"],
+           filterBy: ["kind"], language: "ja" }),
+       } } };`,
+    );
+    const cli = spawnSync(process.execPath, [join(root, "dist/cli.js"), "build"], {
+      cwd,
+      encoding: "utf8",
+    });
+    assert.equal(cli.status, 0, cli.stderr);
+    const entry = await bundle({
+      stdin: {
+        contents: `import { createClient, httpFiles } from "static-db-builder/client";
+          import { search } from "./src/sdb.generated.ts";
+          export const open = () => createClient(search, { files: httpFiles("/"), baseURL: location.href });`,
+        resolveDir: cwd,
+      },
+      platform: "browser",
+      format: "esm",
+      bundle: true,
+      write: false,
+    });
+    const browser = await chromium.launch({ executablePath: process.env.CHROME });
+    t.after(() => browser.close());
+    const tab = await browser.newPage();
+    await tab.route("**/*", async (route) => {
+      const path = new URL(route.request().url()).pathname.slice(1);
+      if (!path) return route.fulfill({ body: "<title>Local</title>", contentType: "text/html" });
+      const body =
+        path === "entry.js"
+          ? Buffer.from(entry.outputFiles[0].contents)
+          : await readFile(join(cwd, "public", path)).catch(() => null);
+      if (!body) return route.fulfill({ status: 404 });
+      const contentType = path.endsWith(".js")
+        ? "application/javascript"
+        : "application/octet-stream";
+      return route.fulfill({ body, contentType });
+    });
+    await tab.goto("http://localhost:8080/");
+    const result = await tab.evaluate(async () => {
+      const db = await (await import("./entry.js")).open();
+      const hits = await db.posts.search("地図");
+      const none = await db.posts.search("地図", { where: { kind: "book" } });
+      const [post] = await db.posts.bySlug(hits[0].row.slug);
+      return { hits, none, body: post.body };
+    });
+    assert.deepEqual(result, {
+      hits: [{ row: { slug: "map", title: "地図" } }],
+      none: [],
+      body: "日本の地図を表示する",
+    });
   },
 );

@@ -1,3 +1,4 @@
+import { engine } from "./parquet-client.js";
 import { copyRow } from "./copy.js";
 import { collect, executeSql, extractTables, parseSql } from "squirreling";
 import type { open, Read } from "./planner/reader.js";
@@ -81,6 +82,7 @@ function statement(strings: readonly string[], values: readonly SqlValue[]) {
 /** SQL over tables stored whole. Each entry is the stored file name and its columns. */
 export function sql(tables: Record<string, readonly [string, Table<LogicalSchema>]>) {
   return {
+    engine,
     client:
       (db: ReturnType<typeof open>, read: Read) =>
       async <T = Record<string, unknown>>(

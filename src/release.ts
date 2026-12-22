@@ -1,184 +1,149 @@
-import { writeAssets } from "./assets.js";
-import { directoryName } from "./planner/directory.js";
 import { createHash } from "node:crypto";
-import {
-  assertReadable,
-  currentKey,
-  revisionRoot,
-  prefix,
-  targetPlugin,
-  type Target,
-} from "./target.js";
-import { scan, compare, enforce } from "./audit.js";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { readFile, mkdir, rename, writeFile, rm, mkdtemp } from "node:fs/promises";
-import { resolve } from "node:path";
+import { compare, enforce, scan } from "./audit.js";
+import { targetOf, type Engine, type EngineBuilder, type Limits, type Written } from "./engine.js";
 import { limitsOf } from "./planner/optimizer.js";
-import { identifier } from "./planner/layout.js";
-import type { Tables } from "./search.js";
-import type { WritePlanner } from "./planner/write.js";
+import { manifestFormat, type Manifest } from "./planner/transport.js";
+import { currentKey, prefix, revisionRoot, targetPlugin, type Target } from "./target.js";
 
-type Summary = { fileBudget: { limit: number; used: number; constrained: object } };
+export type EngineBuild = { engine: Pick<Engine, "name" | "format">; builder: EngineBuilder };
+type Constrained = NonNullable<Written["constrained"]>;
+export type Report = (summary: { fileBudget: { limit: number; constrained: Constrained } }) => void;
 
-// The caller attaches a read-only catalog as c. Sort expressions come from trusted code.
-export async function build(
+/** Write every engine to a new directory, check it, and replace the previous index at once. */
+export async function release(
   db: DuckDBConnection,
-  tables: Tables,
-  schema: string,
   root: string,
   version: string,
   created_at: string | null,
   options: {
     destination: Target;
-    assets?: Record<string, import("./engine.js").AssetEngine>;
-    /** Rows of each asset index, by name. */
-    relations?: Record<string, string>;
-    logical?: Record<string, import("./logical.js").LogicalSchema>;
-    planner: WritePlanner;
-    overrides?: import("./planner/write.js").Overrides;
+    engines: readonly EngineBuild[];
+    /** Rows of a table, as a relation name. */
+    rows: (table: string) => string;
+    /** Runs before every pass that reads the source. */
+    prepare?: () => Promise<void>;
     sourceBytes?: number;
-    available?: ReadonlySet<string>;
-    prepare?: (selected: Tables) => Promise<Record<string, string>>;
-    columns?: Record<string, readonly (readonly string[])[]>;
     replay?: (directory: string, unlimited: boolean) => Promise<import("./check.js").Sample[]>;
     beforeSwitch?: (directory: string) => Promise<void>;
     /** Receives the audit summary instead of the log. */
-    report?: (summary: Summary) => void;
+    report?: Report;
   },
 ) {
   const target = resolve(root);
   if (!version || /[?*[\]]/.test(target)) throw Error("invalid output");
-  const available =
-    options.available ??
-    new Set(
-      (
-        await db.runAndReadAll(
-          "select table_name from information_schema.tables where table_catalog='c' and table_schema='" +
-            identifier(schema) +
-            "'",
-        )
-      )
-        .getRowObjects()
-        .map((r) => r.table_name),
-    );
-  const selected = Object.fromEntries(
-    Object.entries(tables).filter(([name, t]) => available.has(name) || !t.optional),
-  );
-  if (Object.keys(options.assets ?? {}).length && Object.hasOwn(selected, "assets"))
-    throw Error("reserved table name assets");
   const { destination } = options;
   const limits = limitsOf(destination);
   const ci = process.env.SDB_CI_REPRODUCE === "1" && process.env.CI === "true";
   const folder = prefix(destination);
   const file = destination.manifest;
-  const write = options.planner({
-    db,
-    tables: selected,
-    limits: { ...limits },
-    schema,
-    destination,
-    version,
-    sourceBytes: options.sourceBytes,
-    layouts: options.overrides,
-    logical: options.logical,
-  });
+  if (!options.engines.length) throw Error("missing indexes");
+  // Engines with a fixed number of files write first. The others divide up what is left.
+  const writers = await Promise.all(
+    [...options.engines]
+      .sort((a, b) => Number(!!a.builder.adjustsFiles) - Number(!!b.builder.adjustsFiles))
+      .map(async ({ engine, builder }) => ({
+        engine,
+        write: await builder.start({
+          db,
+          target: targetOf(destination, engine.name),
+          version,
+          limits: { ...limits },
+          sourceBytes: options.sourceBytes,
+        }),
+      })),
+  );
   await mkdir(target, { recursive: true });
   const temp = await mkdtemp(target + "/.candidate-");
   const out = temp + "/first";
-  let previousInput: Record<string, string> = {};
   async function pass(out: string, mode: "candidate" | "reproduction" | "unlimited") {
     const start = performance.now();
     await mkdir(out);
     const unlimited = mode === "unlimited";
-    const prepared = unlimited ? previousInput : ((await options.prepare?.(selected)) ?? {});
-    previousInput = prepared;
-    // Plugins with a fixed number of files write first. Tables divide up what is left.
-    const { files: native, layout } = await writeAssets(
-      db,
+    if (!unlimited) await options.prepare?.();
+    const written = new Map<string, Written>();
+    let usedFiles = 1;
+    for (const { engine, write } of writers) {
+      const dir = join(out, engine.name);
+      await mkdir(dir);
+      const result = await write({
+        out: dir,
+        temp,
+        rows: options.rows,
+        usedFiles,
+        unlimited,
+        verify: ci && mode === "candidate",
+      });
+      written.set(engine.name, result);
+      usedFiles += result.count ?? 0;
+    }
+    const expected: Record<string, number> = {};
+    for (const [name, result] of written)
+      for (const [path, bytes] of Object.entries(result.expected ?? {}))
+        expected[name + "/" + path] = bytes;
+    const audit = scan(
       out,
-      options.assets ?? {},
-      limits,
-      options.relations,
+      file,
+      (path, data) => {
+        const [name] = path.split("/", 1);
+        const result = written.get(name);
+        if (!result) throw Error("unexpected file " + path);
+        const group = result.inspect?.(path.slice(name.length + 1), data);
+        return group === undefined ? null : name + "/" + group;
+      },
+      expected,
     );
-    const {
-      manifest,
-      inspect,
-      columns: physical,
-      count,
-      checked,
-      verifyMs,
-      constrained,
-      directoryCosts,
-      bucketOverrides,
-    } = await write({
-      reservedFiles: native.size,
-      out,
-      temp,
-      prepared,
-      unlimited,
-      verify: ci && mode === "candidate",
-    });
-    if (manifest.version !== version) throw Error("unexpected manifest version");
-    const directories = Object.fromEntries(
-      Object.entries(manifest.directories ?? {}).flatMap(([name, dir]) =>
-        dir.pages.map((page, i) => [directoryName(destination, name, i), page.bytes]),
+    const manifest: Manifest = {
+      sdb: manifestFormat,
+      version,
+      engines: Object.fromEntries(
+        writers.map(({ engine: { name, format } }) => [
+          name,
+          { format, metadata: written.get(name)!.metadata() },
+        ]),
       ),
-    );
-    Object.assign(manifest, layout);
-    const audit = scan(out, file, inspect, directories, native);
-    const logical = Object.fromEntries(
-      Object.entries(options.logical ?? {}).filter(([name]) => Object.hasOwn(selected, name)),
-    );
-    if (Object.keys(logical).length) {
-      manifest.logical = logical;
-      manifest.sdb = 4;
-    }
-    if (manifest.ranges && !limits.range) throw Error("target does not support range reads");
-    assertReadable(destination, manifest);
-    const columns: Record<string, readonly (readonly string[])[]> = {};
-    for (const name of Object.keys(selected)) {
-      const fields = physical[name] ?? options.columns?.[name] ?? [];
-      if (options.columns && JSON.stringify(options.columns[name]) !== JSON.stringify(fields))
-        throw Error("incompatible columns " + name);
-      columns[name] = fields;
-    }
+    };
     // Include the manifest itself, including the decimal digits of the total.
-    const digest = createHash("sha256").update(JSON.stringify({ manifest, columns, created_at }));
+    const digest = createHash("sha256").update(JSON.stringify({ manifest, created_at }));
     for (const path of [...audit.inventory.keys()].sort())
       digest.update(path + "\0" + audit.inventory.get(path));
     const revision = digest.digest("hex");
     const { bytes, files } = audit.finish("");
     const encode = (total: number) =>
-      JSON.stringify({ ...manifest, revision, columns, created_at, bytes: total, files });
+      JSON.stringify({ ...manifest, revision, created_at, bytes: total, files });
     let body = encode(bytes);
     while (body !== encode(bytes + Buffer.byteLength(body)))
       body = encode(bytes + Buffer.byteLength(body));
     await writeFile(out + "/" + file, body);
     const metrics = audit.finish(body);
     enforce(metrics, unlimited ? { ...limits, maxFiles: Number.MAX_SAFE_INTEGER } : limits);
-    if (metrics.files !== count + native.size + 1) throw Error("unexpected output count");
+    if (metrics.files !== usedFiles) throw Error("unexpected output count");
+    const results = [...written.values()];
+    const preload = Object.fromEntries(
+      [...written].flatMap(([name, r]) => (r.preload?.length ? [[name, r.preload]] : [])),
+    );
     return {
       inventory: audit.inventory,
       revision,
-      prefixPreload: Object.keys(manifest.directories ?? {}).sort(),
-      assetLayouts: manifest.assetLayouts,
+      preload,
       budget: {
         limit: limits.maxFiles,
         used: metrics.files,
         manifest: 1,
-        directories: Object.keys(directories).length,
-        allocation: manifest.allocation,
-        constrained,
-        directoryCosts,
-        bucketOverrides,
+        constrained: Object.assign({}, ...results.map((r) => r.constrained)) as Constrained,
       },
-      checked,
+      details: Object.fromEntries(
+        [...written].flatMap(([name, r]) => (r.details ? [[name, r.details]] : [])),
+      ),
+      checked: Object.assign({}, ...results.map((r) => r.checked)) as Record<string, number>,
       count: metrics.files,
       bytes: metrics.bytes,
       metrics: {
         ...metrics,
         seconds: (performance.now() - start) / 1000,
-        verifySeconds: verifyMs / 1000,
+        verifySeconds: results.reduce((n, r) => n + (r.verifyMs ?? 0), 0) / 1000,
         maxRSSKiB: process.resourceUsage().maxRSS,
       },
     };
@@ -202,7 +167,7 @@ export async function build(
     }
     const summary = {
       target: limits,
-      assetLayouts: first.assetLayouts,
+      engines: first.details,
       fileBudget: { ...first.budget, queries: samples?.length ?? 0, increasedQueries },
       passes: second ? [first.metrics, second.metrics] : [first.metrics],
       differentFiles,
@@ -232,7 +197,7 @@ export async function build(
     async function publish(put: Put) {
       if (!("version" in destination.pin) || destination.pin.version !== version)
         throw Error("invalid publication version");
-      const { revision, prefixPreload, inventory } = first;
+      const { revision, preload, inventory } = first;
       const base = revisionRoot(revision) + folder + "/";
       for (const [name, digest] of inventory) {
         const bytes = await readFile(resolve(current, name));
@@ -240,7 +205,7 @@ export async function build(
           throw Error("build changed before publication: " + name);
         await put(base + name, bytes);
       }
-      const pointer = Buffer.from(JSON.stringify({ version, revision, prefixPreload }));
+      const pointer = Buffer.from(JSON.stringify({ version, revision, preload }));
       if (pointer.length > limits.maxFile) throw Error("current.json exceeds file size limit");
       await put(currentKey, pointer);
     }

@@ -1,3 +1,4 @@
+import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
 import { createTableClient as createClient } from "static-db-builder/client";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,12 +41,14 @@ test("file budget packs sorted groups and reads a boundary key in a single range
   const manifestFile = join(dir, "d/m.json");
   const raw = await readFile(manifestFile, "utf8");
   const manifest = JSON.parse(raw);
+  const layout = layoutIn(manifest);
+  const target = parquetTarget(destination);
   assert.throws(
-    () => open(manifest, { ...destination, host: "workers-assets" }),
+    () => open(layout, { ...target, host: "workers-assets" }),
     /does not support range/,
   );
-  const path = "d/labels/0.parquet";
-  const { groups } = manifest.ranges.labels[path];
+  const path = "d/parquet/labels/0.parquet";
+  const { groups } = layout.ranges.labels[path];
   assert.ok(groups.length > 2);
   assert.equal(groups[0].min, "A");
   assert.equal(groups[1].min, "A");
@@ -57,7 +60,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
     calls.push([start, length]);
     return new Uint8Array(data.subarray(start, start + length)).buffer;
   };
-  const client = open(manifest, destination);
+  const client = open(layout, target);
   const { answer, stages, reads } = await waves(
     (read) => client.get(read, "labels", "A"),
     whole,
@@ -76,7 +79,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
   const named = await createClient(config, { manifest, files: whole, range });
   assert.deepEqual(await named.labels("A"), answer);
   assert.deepEqual(calls.pop(), calls[0]);
-  const reader = open(manifest, destination, range);
+  const reader = open(layout, target, range);
   const multi = await reader.getMany(whole, "labels", ["A", "A", "𠮷"]);
   assert.equal(multi.length, 4000);
   assert.equal(calls.length, 3);
@@ -84,7 +87,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
   assert.equal((await reader.get(whole, "labels", "葛")).length, 1000);
   assert.deepEqual(await reader.get(whole, "labels", "Z"), []);
   await assert.rejects(
-    open(manifest, destination, async () => new ArrayBuffer(1)).get(whole, "labels", "A"),
+    open(layout, target, async () => new ArrayBuffer(1)).get(whole, "labels", "A"),
     /incomplete/,
   );
   await assert.rejects(client.get(whole, "labels", "A"), /range reader/);
@@ -124,10 +127,10 @@ test("file budget packs sorted groups and reads a boundary key in a single range
       limits: { maxFiles: 2, maxReadBytes: 100 },
     },
   });
-  const next = JSON.parse(await readFile(manifestFile, "utf8"));
+  const next = layoutIn(JSON.parse(await readFile(manifestFile, "utf8")));
   assert.ok(next.ranges.labels[path].groups.length > 1);
   const result = await waves(
-    (read) => open(next, { ...destination, pin: { version: "two" } }).get(read, "labels", "A"),
+    (read) => open(next, { ...target, pin: { version: "two" } }).get(read, "labels", "A"),
     whole,
     async (p, start, length) => {
       assert.ok(length > 100);
@@ -147,22 +150,28 @@ test("automatic lookup compares the distribution without capping a query as a si
     manifest: "m.json",
     pin: { bundled: true },
   };
-  const manifest = {
+  const manifest = manifestOf({
     sdb: 4,
     format: "parquet",
     version: "v1",
     tables: {
-      labels: { path: "data/labels", key: "label", kind: "hash", hash: "bucket[1]", buckets: 1 },
+      labels: {
+        path: "data/parquet/labels",
+        key: "label",
+        kind: "hash",
+        hash: "bucket[1]",
+        buckets: 1,
+      },
     },
     columns: { labels: labelColumns },
     logical: { labels: { label: { kind: "text", nullable: true } } },
-  };
+  });
   const { mkdir } = await import("node:fs/promises");
-  await mkdir(join(root, "data/labels"), { recursive: true });
+  await mkdir(join(root, "data/parquet/labels"), { recursive: true });
   await writeFile(join(root, "data/m.json"), JSON.stringify(manifest));
   // Every query reads the same empty bucket. Its size in bytes is the metric.
   const empty = (n) => labelFile([], n);
-  await writeFile(join(root, "data/labels/0.parquet"), await empty(3));
+  await writeFile(join(root, "data/parquet/labels/0.parquet"), await empty(3));
   const workload = join(root, "q.jsonl");
   await writeFile(workload, '"a"\n"b"\n"c"');
   const sizes = [3, 4, 2];
@@ -186,6 +195,6 @@ test("automatic lookup compares the distribution without capping a query as a si
   };
   // [3, 4, 2] → [3, 3, 3]: the last query grows, the total and p95 do not.
   await check(config);
-  await writeFile(join(root, "data/labels/0.parquet"), await empty(4));
+  await writeFile(join(root, "data/parquet/labels/0.parquet"), await empty(4));
   await assert.rejects(check(config), /bytes total/);
 });

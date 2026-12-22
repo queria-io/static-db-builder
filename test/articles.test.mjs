@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "../dist/logical.js";
-import { pagefind } from "static-db-builder/pagefind";
+import { pagefind } from "static-db-builder/pagefind/client";
 import { scan } from "./scan-engine.mjs";
 
 const t = table({ id: text(), title: text(), kind: text(), hidden: text() });
@@ -33,7 +33,7 @@ async function setup(t, engine) {
   return {
     out,
     layout,
-    client: engine.bindAssets({
+    client: engine.bind({
       layout,
       files,
       baseURL: pathToFileURL((await realpath(out)) + "/").href,
@@ -108,7 +108,7 @@ test("one snapshot supports Parquet, Pagefind and another engine and rejects sta
   ]);
   assert.equal((await db.metadata.byId("second"))[0].kind, "b");
   assert.deepEqual(
-    JSON.parse(await readFile(join(outDir, "data/assets/pages/rows.json"), "utf8")),
+    JSON.parse(await readFile(join(outDir, "data/pagefind/pages/rows.json"), "utf8")),
     [{ id: "first" }, { id: "second" }],
   );
   await assert.rejects(
@@ -236,7 +236,7 @@ test("Pagefind caches selected rows per client and retries failed reads", async 
     `export const createInstance=()=>({async search(){return {results:[0,1].map(id=>({data:async()=>({raw_url:"/"+id})}))}}})`,
   );
   const paths = [];
-  const client = engine.bindAssets({
+  const client = engine.bind({
     layout,
     baseURL: pathToFileURL((await realpath(out)) + "/").href,
     files: async (path) => {
@@ -278,11 +278,10 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
         limits: { maxReadBytes },
       },
     });
-  assert.equal((await run(bytes(5))).assetLayouts.pages.mode, "single");
-  assert.equal((await run(bytes(5) - 1)).assetLayouts.pages.mode, "grouped");
-  const {
-    assetLayouts: { pages: layout },
-  } = await run(bytes(2));
+  assert.equal((await run(bytes(5))).engines.pagefind.layouts.pages.mode, "single");
+  assert.equal((await run(bytes(5) - 1)).engines.pagefind.layouts.pages.mode, "grouped");
+  const { layouts } = (await run(bytes(2))).engines.pagefind;
+  const layout = layouts.pages;
   assert.deepEqual(layout, {
     mode: "grouped",
     files: 3,
@@ -290,13 +289,13 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
     limit: bytes(2),
     bytes: bytes(5),
   });
-  const dir = join(root, "public/data/assets/pages");
+  const dir = join(root, "public/data/pagefind/pages");
   await writeFile(
     join(dir, "pagefind.js"),
     `export const createInstance=()=>({init(){},async search(){return {results:[3,2,0,4].map(id=>({data:async()=>({raw_url:"/"+id})}))}}})`,
   );
   const reads = [];
-  const client = pages.bindAssets({
+  const client = pages.bind({
     layout,
     baseURL: pathToFileURL((await realpath(dir)) + "/").href,
     files: async (path) => {
@@ -336,7 +335,7 @@ test("single projection and native initialization overlap and feed the same quer
   const init = await import(baseURL + "pagefind.js");
   const rows = Promise.withResolvers();
   let calls = 0;
-  const client = engine.bindAssets({
+  const client = engine.bind({
     layout,
     baseURL,
     files: async (path) => {
@@ -386,10 +385,10 @@ test("tables divide up the files that other plugins leave", async (context) => {
   };
   const rows = parquet(t, { suggest: prefix(t.title) });
   const alone = await build({ ...config, indexes: { rows } });
-  assert.ok(alone.fileBudget.allocation.suggest > 3);
-  const { fileBudget } = await build({ ...config, indexes: { rows, fixed } });
-  assert.equal(left, 10);
+  assert.ok(alone.engines.parquet.allocation.suggest > 3);
+  const { fileBudget, engines } = await build({ ...config, indexes: { rows, fixed } });
+  assert.equal(left, 9);
   assert.ok(fileBudget.used <= 10);
-  assert.ok(fileBudget.allocation.suggest <= 3);
+  assert.ok(engines.parquet.allocation.suggest <= 3);
   assert.ok(fileBudget.constrained.suggest);
 });

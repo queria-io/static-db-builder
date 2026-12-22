@@ -15,10 +15,40 @@ export const reference = (table: string, column?: string) =>
   "columns." + table + (column === undefined ? "" : member(column));
 const indent = (code: string, by: string) => code.replaceAll("\n", "\n" + by);
 
+/** Names already used by the generated file itself. */
+const own = ["columns", "search", "Rows", "InferRow", "table", ...Object.keys(kinds)];
+
+/** Collects imports. Two modules can export the same name, so the second one gets another. */
+export function importer() {
+  const taken = new Set(own);
+  const modules = new Map<string, Map<string, string>>();
+  return {
+    use(module: string, name: string) {
+      const names = modules.get(module) ?? new Map<string, string>();
+      modules.set(module, names);
+      const known = names.get(name);
+      if (known) return known;
+      let local = name;
+      for (let n = 2; taken.has(local); n++) local = name + n;
+      taken.add(local);
+      names.set(name, local);
+      return local;
+    },
+    lines: () =>
+      [...modules].map(([module, names]) => {
+        const list = [...names]
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([name, local]) => (name === local ? name : `${name} as ${local}`));
+        return `import { ${list.join(", ")} } from ${JSON.stringify(module)};`;
+      }),
+  };
+}
+
 export function render(
   schemas: Record<string, LogicalSchema>,
   destination: ClientTarget,
   plugins: readonly PluginOutput["code"][],
+  imports: readonly string[],
 ) {
   const kindsUsed = new Set<string>(["table"]);
   const tables = Object.entries(schemas).map(([name, schema]) => {
@@ -29,20 +59,23 @@ export function render(
   });
   const members = (group: Record<string, string>) =>
     Object.entries(group).map(([name, code]) => `    ${name}: ${indent(code, "    ")},`);
-  const code = Object.assign({}, ...plugins.map((plugin) => plugin.indexes));
-  // Keep the order of the config, whichever plugin each table uses.
-  const indexes = Object.fromEntries(Object.keys(schemas).map((name) => [name, code[name]]));
+  // Keep the order of the config, whichever plugins each table uses.
+  const indexes = Object.fromEntries(
+    Object.keys(schemas).map((name) => {
+      const parts = plugins.flatMap(({ indexes }) =>
+        Object.hasOwn(indexes, name) ? [indexes[name]] : [],
+      );
+      if (parts.length === 1) return [name, parts[0]];
+      return [name, ["[", ...parts.map((code) => `  ${indent(code, "  ")},`), "]"].join("\n")];
+    }),
+  );
   const queries = Object.assign({}, ...plugins.map((plugin) => plugin.queries));
   const rows = Object.keys(schemas).map((name) => `  ${name}: InferRow<typeof columns.${name}>;`);
   return [
     header,
     "// Commit this file. The next build stops when the source no longer matches these columns.",
     `import { ${[...kindsUsed].sort().join(", ")}, type InferRow } from "static-db-builder";`,
-    ...plugins.flatMap(({ imports }) =>
-      Object.entries(imports).map(
-        ([module, names]) => `import { ${names.join(", ")} } from ${JSON.stringify(module)};`,
-      ),
-    ),
+    ...imports,
     "",
     "const columns = {",
     ...tables,

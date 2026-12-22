@@ -1,71 +1,144 @@
-import { splitIndexes, type AssetEngine } from "./engine.js";
-import type { openTables, Binding } from "./parquet-client.js";
-import type { open, Tables } from "./search.js";
-import type { Read } from "./planner/reader.js";
-import type { LogicalSchema, Row } from "./logical.js";
-export type { Transport } from "./planner/transport.js";
-import type { ClientTarget, Transport } from "./planner/transport.js";
-export type Engine = (Binding & { openTables?: typeof openTables }) | AssetEngine;
-export type Compose = { client(db: ReturnType<typeof open>, read: Read, stream: Read): unknown };
-type Bound<F extends Compose> = ReturnType<F["client"]>;
-export type Client<
-  I extends Record<string, Engine>,
-  A extends Tables,
-  C extends Record<string, Compose>,
-> = {
-  [K in keyof I]: I[K] extends AssetEngine<infer R>
-    ? R
-    : I[K] extends Binding
-      ? ReturnType<I[K]["bind"]>
-      : never;
-} & { [K in keyof C]: Bound<C[K]> } & {
-  [K in keyof A]: A[K] extends { kind: "plain" }
-    ? A[K] extends { logical: infer S extends LogicalSchema }
-      ? { all(): Promise<Row<S>[]> }
-      : { all<T = unknown>(): Promise<T[]> }
-    : { get<T = unknown>(key: string): Promise<T[]> };
+import {
+  byEngine,
+  entriesOf,
+  targetOf,
+  type Engine,
+  type Entry,
+  type OpenContext,
+  type SearchIndex,
+  type SearchQuery,
+} from "./engine.js";
+import {
+  assertManifest,
+  loadManifest,
+  resolveClient,
+  type ClientTarget,
+  type Transport,
+} from "./planner/transport.js";
+export { loadManifest, type Manifest, type Transport } from "./planner/transport.js";
+
+type Bindable = { bind(...args: never[]): unknown };
+type Runnable = { client(...args: never[]): unknown };
+type ClientOf<T> = T extends readonly [infer Head, ...infer Rest]
+  ? ClientOf<Head> & (Rest extends readonly [] ? unknown : ClientOf<Rest>)
+  : T extends Bindable
+    ? ReturnType<T["bind"]>
+    : never;
+export type Client<I, C> = { [K in keyof I]: ClientOf<I[K]> } & {
+  [K in keyof C]: C[K] extends Runnable ? ReturnType<C[K]["client"]> : never;
 };
-import type { Planner } from "./planner/plan.js";
-export { loadManifest, type Manifest } from "./planner/transport.js";
-export type ClientConfig<I, A, C> = {
-  indexes: I;
-  auxiliary?: A;
-  queries?: C;
-  destination: ClientTarget;
-  planner?: Planner;
-  reader?: typeof open;
-};
+export type ClientConfig<I, C> = { indexes: I; queries?: C; destination: ClientTarget };
+
 export async function createClient<
-  I extends Record<string, (Binding & { openTables: typeof openTables }) | AssetEngine>,
-  A extends Tables = {},
-  C extends Record<string, Compose> = {},
->(config: ClientConfig<I, A, C>, io: Transport): Promise<Client<I, A, C>> {
-  return bindClient(config, io);
+  const I extends Record<string, Entry>,
+  C extends Record<string, SearchQuery> = {},
+>(config: ClientConfig<I, C>, io: Transport): Promise<Client<I, C>> {
+  return (await bindClient(config, io)) as Client<I, C>;
 }
 
-export async function bindClient<
-  I extends Record<string, Engine>,
-  A extends Tables,
-  C extends Record<string, Compose>,
->(
-  config: ClientConfig<I, A, C>,
+function merge(name: string, parts: unknown[]) {
+  if (parts.length === 1) return parts[0];
+  const merged: Record<string, unknown> = Object.create(null);
+  for (const part of parts) {
+    if (!part || typeof part !== "object")
+      throw Error(`Searches of ${name} cannot be combined. Each needs a name.`);
+    for (const [id, search] of Object.entries(part)) {
+      if (Object.hasOwn(merged, id)) throw Error(`duplicate search ${name}.${id}`);
+      merged[id] = search;
+    }
+  }
+  return merged;
+}
+
+/** Opens every engine once. fallback also opens declarations that name no engine. */
+export async function bindClient(
+  config: ClientConfig<Record<string, object>, Record<string, object>>,
   io: Transport,
-  fallback?: typeof openTables,
-): Promise<Client<I, A, C>> {
-  const { tables, assets } = splitIndexes<Binding & { openTables?: typeof openTables }>(
-    config.indexes,
+  fallback?: Engine,
+): Promise<Record<string, unknown>> {
+  const groups = byEngine(config.indexes, config.queries, fallback);
+  if (fallback && !groups.has(fallback.name))
+    groups.set(fallback.name, { engine: fallback, indexes: {}, queries: {} });
+  if (!groups.size) throw Error("missing indexes");
+  const {
+    destination,
+    io: pinned,
+    revision,
+    preload,
+  } = await resolveClient(config.destination, io);
+  const ready = !!pinned.manifest;
+  const manifest = Promise.resolve(pinned.manifest ?? loadManifest(destination, pinned.files)).then(
+    (found) => {
+      assertManifest(destination, found, revision);
+      return found;
+    },
   );
-  const runtime = Object.values(tables).find((t) => t.openTables)?.openTables ?? fallback;
-  const hasTables = Object.keys(tables).length || config.auxiliary || config.queries;
-  if (!runtime && hasTables)
-    throw Error("Declare table indexes with a search plugin, such as parquet(table, indexes)");
-  const state =
-    hasTables && runtime ? await runtime({ ...config, indexes: tables }, io) : undefined;
-  const native = Object.values(assets)[0];
-  if (native)
-    return (await native.openAssets(assets, config.destination, io, state)) as Client<I, A, C>;
-  if (!state) throw Error("missing indexes");
-  return state.result as Client<I, A, C>;
+  const { onRead, range, baseURL } = pinned;
+
+  const contextOf = (engine: Engine): OpenContext => {
+    const target = targetOf(destination, engine.name);
+    const locate = (path: string) => {
+      if (!path.split("/").every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== ".."))
+        throw Error("invalid engine path " + path);
+      return target.path + "/" + path;
+    };
+    const metadata = manifest.then(({ engines }) => {
+      const found = Object.hasOwn(engines, engine.name) ? engines[engine.name] : undefined;
+      if (!found) throw Error(`The index has no files for ${engine.name}. Run sdb build again.`);
+      if (found.format !== engine.format)
+        throw Error(
+          `${engine.name} files use format ${found.format}, but this client reads ${engine.format}. Build and deploy both together.`,
+        );
+      return found.metadata;
+    });
+    // An engine may fail before it looks at the metadata.
+    metadata.catch(() => {});
+    return {
+      target,
+      metadata,
+      ready,
+      preload: preload && new Set(preload[engine.name] ?? []),
+      async files(path) {
+        const full = locate(path);
+        const data = await pinned.files(full);
+        if (data) onRead?.(full, data.byteLength);
+        return data;
+      },
+      range:
+        range &&
+        (async (path, offset, length) => {
+          const full = locate(path);
+          const data = await range(full, offset, length);
+          onRead?.(full, data.byteLength);
+          return data;
+        }),
+      baseURL: baseURL && new URL(target.path + "/", baseURL).href,
+    };
+  };
+
+  const opened = new Map(
+    await Promise.all(
+      [...groups].map(
+        async ([name, { engine, indexes, queries }]) =>
+          [name, await engine.open(indexes, contextOf(engine), queries)] as const,
+      ),
+    ),
+  );
+  const result: Record<string, unknown> = Object.create(null);
+  const add = (name: string, member: unknown) => {
+    if (Object.hasOwn(result, name) || name === "then")
+      throw Error("duplicate or reserved client member " + name);
+    result[name] = member;
+  };
+  const parts = new Map<string, unknown[]>();
+  for (const [name, index] of entriesOf(config.indexes)) {
+    const engine = (index as Partial<SearchIndex>).engine ?? fallback!;
+    parts.set(name, [...(parts.get(name) ?? []), opened.get(engine.name)!.indexes[name]]);
+  }
+  for (const [name, members] of parts) add(name, merge(name, members));
+  for (const { queries = {} } of opened.values())
+    for (const [name, member] of Object.entries(queries)) add(name, member);
+  return result;
 }
 
 /** Read index files over HTTP. Pass a binding's fetch to read Workers static assets. */

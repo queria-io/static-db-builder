@@ -31,14 +31,14 @@ export const options = {
 
 ```ts
 // words.ts
-import { pagefind } from "static-db-builder/pagefind"
+import { pagefind } from "static-db-builder/pagefind/client"
 import { articles, options } from "./articles.ts"
 export default pagefind(articles, options)
 ```
 
 ```ts
 // grouped.ts
-import { pagefind } from "static-db-builder/pagefind"
+import { pagefind } from "static-db-builder/pagefind/client"
 import { articles, options } from "./articles.ts"
 export default pagefind(articles, { ...options, projection: "grouped" })
 ```
@@ -81,7 +81,7 @@ CHROME=/path/to/chromium npx sdb benchmark
 
 ## 返却列の配置を比べる
 
-通常の宣言は words.ts の形でよい。ビルドの報告では `assetLayouts.articles`、比較では各候補の `layout` に選んだ配置が出る。
+通常の宣言は words.ts の形でよい。ビルドの報告では `engines.pagefind.layouts.articles`、比較では各候補の `layout` に選んだ配置が出る。
 
 - `bytes` は返却列を1つの JSON 配列にしたときの UTF-8 バイト数。`limit` は配布先の maxReadBytes（既定 64 KiB）と maxFile の小さい方。`files` は返却列だけのファイル数。
 - `mode: "single"` は bytes が limit 以下の場合。初期化または初回検索と並行して全行の返却列を読む。

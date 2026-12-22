@@ -1,20 +1,24 @@
-import { directoryPath } from "./planner/directory.js";
-import { automatic as autoLayout } from "./planner/plan.js";
-import { targetPlugin } from "./target.js";
 import { createHash } from "node:crypto";
 import { readFile, open } from "node:fs/promises";
 import { join } from "node:path";
-import { checkPrefix, checkExact, checkReads, waves, type Sample } from "./check.js";
-import type { Tables, Target } from "./planner/plan.js";
-import type { TableStorage } from "./storage.js";
+import { checkReads, waves, type Sample } from "./check.js";
 import { bindClient } from "./client-core.js";
+import { targetOf, type Engine } from "./engine.js";
+import { assertManifest, type Manifest, type Transport } from "./planner/transport.js";
+import type { EngineBuild } from "./release.js";
+import { targetPlugin, type Target } from "./target.js";
 
-import type { RangeRead } from "./planner/reader.js";
-export type Files = ((path: string) => Promise<ArrayBuffer | null>) & { range?: RangeRead };
+export type Files = Transport["files"] & { range?: Transport["range"] };
+export type Published = { manifest: Manifest; read: Files };
 
-export type Published = {
-  manifest: Parameters<TableStorage["verify"]>[1];
-  read: Files;
+/** The declarations of one release, by engine. */
+export type CheckTarget = {
+  indexes: Record<string, object>;
+  queries?: Record<string, object>;
+  destination: Target;
+  engines: readonly EngineBuild[];
+  /** Opens declarations that name no engine. */
+  fallback?: Engine;
 };
 
 function local(root: string, destination: Target): Files {
@@ -62,22 +66,6 @@ export async function published(
   };
 }
 
-type ClientConfig = Parameters<typeof bindClient>[0];
-type CheckClient = Omit<ClientConfig, "destination" | "indexes"> & {
-  indexes: Record<string, object>;
-};
-
-// Build declarations without bind cannot answer queries.
-function clientConfig(client: CheckClient, destination: Target): ClientConfig {
-  const indexes: ClientConfig["indexes"] = {};
-  for (const [name, index] of Object.entries(client.indexes)) {
-    if (!("bindAssets" in index) && (!("bind" in index) || typeof index.bind !== "function"))
-      throw Error("check needs a searchable index: " + name);
-    indexes[name] = index as ClientConfig["indexes"][string];
-  }
-  return { ...client, indexes, destination };
-}
-
 export type SearchCheck<Q, D = unknown, P = unknown> = {
   reference: string | null | (() => Promise<Published>);
   /** JSON lines, one query per line. The first query of each file also gets an individual budget. */
@@ -92,37 +80,34 @@ export type SearchCheck<Q, D = unknown, P = unknown> = {
 export async function checkSearch<Q, D, P>(
   check: SearchCheck<Q, D, P>,
   directory: string,
-  tables: Tables,
-  client: CheckClient,
-  destination: Target,
-  storage: TableStorage,
-  columns?: Record<string, readonly (readonly string[])[]>,
+  config: CheckTarget,
   measurementOnly = false,
 ) {
-  const { verify } = storage;
-  const planner = {
-    plan: storage.plan,
-    schemas: storage.schemas,
-    verify,
-    open: storage.open,
-    ...client.planner,
-  };
-  const createClient = (config: ClientConfig, io: Parameters<typeof bindClient>[1]) =>
-    bindClient({ ...config, planner }, io, storage.openTables);
+  const { destination, engines } = config;
+  const metadataOf = (manifest: Manifest, { engine }: EngineBuild) =>
+    manifest.engines[engine.name]?.metadata;
   const previous = await published(check.reference, destination);
-  const candidate = JSON.parse(await readFile(join(directory, destination.manifest), "utf8"));
-  verify(tables, candidate, destination, columns);
+  const candidate: Manifest = JSON.parse(
+    await readFile(join(directory, destination.manifest), "utf8"),
+  );
+  assertManifest(destination, candidate);
+  const verify = (manifest: Manifest) => {
+    for (const build of engines) {
+      const metadata = metadataOf(manifest, build);
+      if (!metadata) throw Error("The index has no files for " + build.engine.name);
+      const target = targetOf(destination, build.engine.name);
+      build.builder.verify?.(metadata, target, metadataOf(candidate, build));
+    }
+  };
+  verify(candidate);
   if (previous) {
-    const baseline = previous.manifest;
-    if (typeof check.reference === "string" && candidate.version !== baseline.version)
+    if (typeof check.reference === "string" && candidate.version !== previous.manifest.version)
       throw Error("reference version mismatch");
-    if (
-      typeof check.reference !== "string" ||
-      baseline.sdb !== undefined ||
-      baseline.tables ||
-      baseline.columns
-    )
-      verify(tables, baseline, destination, columns ?? candidate.columns);
+    if (previous.manifest.sdb !== candidate.sdb)
+      throw Error(
+        "The published index has an older format. Set check.reference to null for this build",
+      );
+    verify(previous.manifest);
   }
   const lines: string[] = [];
   const sentinels: number[] = [];
@@ -133,22 +118,22 @@ export async function checkSearch<Q, D, P>(
     for (const line of text.split("\n")) lines.push(line);
   }
 
-  const hasPrefix = Object.values(tables).some((t) => t.kind === "sorted");
   async function measure(files: Files, side: "reference" | "candidate") {
     const manifest = side === "candidate" ? candidate : previous!.manifest;
     // Compare pinned builds. Bundled clients already have the imported manifest.
     // R2 replay begins after current.json has been resolved (matching hints).
     const startup = new Map<string, ArrayBuffer>();
-    const manifestPath = destination.path + "/" + destination.manifest;
-    if (hasPrefix) {
-      const paths = [
-        manifestPath,
-        ...Object.keys(manifest.directories ?? {}).map((name) =>
-          directoryPath(destination, name, 0),
-        ),
-      ];
+    const early = engines.flatMap((build) => {
+      const { startup } = build.builder;
+      const target = targetOf(destination, build.engine.name);
+      const paths = startup?.(metadataOf(manifest, build), target);
+      return paths ? [paths] : [];
+    });
+    const hasStartup = early.length > 0;
+    if (hasStartup) {
+      const manifestPath = destination.path + "/" + destination.manifest;
       await Promise.all(
-        paths.map(async (path) => {
+        [manifestPath, ...early.flat()].map(async (path) => {
           const data = await files(path);
           if (!data) throw Error("missing prefix metadata " + path);
           startup.set(path, data);
@@ -162,7 +147,7 @@ export async function checkSearch<Q, D, P>(
     }
     // The local consistency read of a bundled manifest is not a network request.
     const initialReads =
-      startup.size - Number(hasPrefix && targetPlugin(destination.host).delivery === "bundled");
+      startup.size - Number(hasStartup && targetPlugin(destination.host).delivery === "bundled");
     let bytes = 0;
     const counted: Files = async (path) => {
       if (startup.has(path)) return startup.get(path)!;
@@ -172,49 +157,40 @@ export async function checkSearch<Q, D, P>(
     };
     // prepare reads range-packed tables the same way answer does.
     counted.range = files.range;
-    const config = clientConfig(client, destination);
+    const createClient = async (io: Transport) =>
+      (await bindClient(config, { ...io, manifest }, config.fallback)) as D;
     const prepared = (
       check.prepare
-        ? await check.prepare((await createClient(config, { manifest, files: counted })) as D)
+        ? await check.prepare(await createClient({ files: counted, range: counted.range }))
         : undefined
     ) as P;
-    const load = async <V>(path: string) => {
-      const file = await counted(path);
-      return file ? storage.decode<V>(manifest, destination, path, file) : [];
-    };
     const results: Sample[] = [];
     for (const line of lines) {
-      const cold = results.length === 0 && hasPrefix;
+      const cold = results.length === 0 && hasStartup;
       bytes = cold ? [...startup.values()].reduce((n, b) => n + b.byteLength, 0) : 0;
       const byStage = cold && initialReads ? [initialReads] : [];
       const { answer, stages, reads } = await waves(
-        async (read, once, fetchAsset) => {
-          if (hasPrefix)
-            for (const reader of [read, once]) {
-              const get = reader.range;
-              reader.range = (path, offset, length) => {
-                const data = startup.get(path);
-                if (data) return Promise.resolve(data.slice(offset, offset + length));
-                if (!get) throw Error("missing range reader " + path);
-                return get(path, offset, length);
-              };
-            }
-          const db = await createClient(config, {
-            manifest,
-            read,
-            stream: once,
-            assets: (path) => fetchAsset(() => counted(path)),
+        async (_read, _once, fetchFile) => {
+          const { range } = files;
+          const db = await createClient({
+            // Files read early are already in memory.
+            files: async (path) => startup.get(path) ?? fetchFile(() => counted(path)),
+            range:
+              range &&
+              (async (path, offset, length) => {
+                const known = startup.get(path);
+                if (known) return known.slice(offset, offset + length);
+                return fetchFile(async () => {
+                  const data = await range(path, offset, length);
+                  bytes += data.byteLength;
+                  return data;
+                });
+              }),
           });
-          return check.answer(db as D, JSON.parse(line), prepared);
+          return check.answer(db, JSON.parse(line), prepared);
         },
-        load,
-        files.range
-          ? async (path, start, length) => {
-              const result = await files.range!(path, start, length);
-              bytes += result.byteLength;
-              return result;
-            }
-          : undefined,
+        async () => [],
+        undefined,
         byStage,
       );
       results.push({
@@ -230,20 +206,16 @@ export async function checkSearch<Q, D, P>(
   const baseline = previous ? await measure(previous.read, "reference") : null;
   const result = await measure(local(directory, destination), "candidate");
   if (measurementOnly) return result;
-  const automatic = autoLayout(tables);
-  if (automatic) {
-    if (baseline) {
-      if (hasPrefix) checkPrefix(baseline, result);
-      else checkExact(baseline, result);
-      // Keep the per-sentinel fan-out guard for batch reads across filter values.
-      if (Object.values(tables).some((t) => t.batchSize))
-        checkReads(baseline, result, sentinels, check.maxGrowth);
-    }
-  } else {
+  const { maxGrowth } = check;
+  // An engine that sizes files itself brings its own limits on growth.
+  const compared = engines.some(({ builder }) =>
+    builder.compare?.(baseline, result, sentinels, maxGrowth),
+  );
+  if (!compared) {
     const budget = destination.limits?.maxReadBytes;
     if (budget !== undefined && result.some((q) => q.bytes > budget))
       throw Error("query byte budget");
-    if (baseline) checkReads(baseline, result, sentinels, check.maxGrowth);
+    if (baseline) checkReads(baseline, result, sentinels, maxGrowth);
   }
   if (!baseline) console.log("Initial build: no previous answers to compare");
   console.log("SDB search checked", lines.length);

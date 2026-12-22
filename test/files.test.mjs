@@ -1,3 +1,4 @@
+import { layoutIn, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
@@ -51,7 +52,8 @@ test("exact keeps nested values and the input order of ties across Parquet files
   const input = config([path("b"), path("a")]);
   // Three large and two small keys collide. Only large keys get a dedicated file.
   await build(input);
-  const manifest = JSON.parse(await readFile(join(outDir, "data/index.json"), "utf8"));
+  const manifest = layoutIn(JSON.parse(await readFile(join(outDir, "data/index.json"), "utf8")));
+  const target = parquetTarget(input.destination);
   const buckets = manifest.tables.labels.buckets;
   const original = 1423767502 % buckets;
   assert.deepEqual(
@@ -61,8 +63,8 @@ test("exact keeps nested values and the input order of ties across Parquet files
   assert.equal(manifest.sdb, 3);
   assert.equal(manifest.ranges, undefined);
   assert.equal(manifest.isolated, undefined);
-  assert.throws(() => open({ ...manifest, large: undefined }, input.destination));
-  const client = open(manifest, input.destination);
+  assert.throws(() => open({ ...manifest, large: undefined }, target));
+  const client = open(manifest, target);
   const reads = [];
   const read = async (p) => {
     reads.push(p);
@@ -80,12 +82,12 @@ test("exact keeps nested values and the input order of ties across Parquet files
     keys.slice(3, 5).map((label) => ({ label })),
   );
   assert.equal(reads.length, 4);
-  assert.equal(reads.at(-1), `data/labels/${original}.parquet`);
+  assert.equal(reads.at(-1), `data/parquet/labels/${original}.parquet`);
   await assert.rejects(
     build({ ...input, destination: { ...input.destination, limits: { maxFile: 65536 } } }),
     /file size budget/,
   );
-  const output = sqlPath("data/labels/*");
+  const output = sqlPath("data/parquet/labels/*");
   const schema = async (table) =>
     (await db.runAndReadAll(`describe select * from ${table}`))
       .getRowObjects()

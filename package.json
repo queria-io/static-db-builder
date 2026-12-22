@@ -42,7 +42,8 @@
     "./parquet": "./dist/parquet-plugin.js",
     "./parquet/client": "./dist/parquet.js",
     "./parquet/sql": "./dist/sql.js",
-    "./pagefind": "./dist/pagefind.js",
+    "./pagefind": "./dist/pagefind-plugin.js",
+    "./pagefind/client": "./dist/pagefind-client.js",
     "./benchmark": "./dist/benchmark.js"
   },
   "scripts": {

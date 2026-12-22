@@ -1,3 +1,4 @@
+import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
@@ -95,7 +96,7 @@ test("same input and limits use whole files without Range and groups with Range"
     });
     assert.deepEqual(result.target, passed);
     const manifest = JSON.parse(await readFile(join(dir, "data/v.json")));
-    assert.equal(!!manifest.ranges, range);
+    assert.equal(!!layoutIn(manifest).ranges, range);
     const objects = new Map();
     await result.publish(async (path, bytes) => objects.set(path, Uint8Array.from(bytes).buffer));
     assert.equal([...objects.keys()].at(-1), "current.json");

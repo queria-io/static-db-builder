@@ -1,3 +1,4 @@
+import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -72,8 +73,8 @@ test("logical values survive a storage change, incompatible readers cannot publi
   const io = { files: async (path) => Uint8Array.from(await readFile(join(outDir, path))).buffer };
   await build(config);
   const m = JSON.parse(await readFile(join(outDir, "data/v.json")));
-  assert.equal(m.format, "parquet");
-  assert.equal(m.sdb, 4);
+  assert.equal(layoutIn(m).format, "parquet");
+  assert.equal(layoutIn(m).sdb, 4);
   const client = await createClient(config, io);
   const answers = [
     await client.suggest("東京"),
@@ -105,9 +106,9 @@ test("logical values survive a storage change, incompatible readers cannot publi
   assert.equal((await client.search("東京")).length, 2);
   assert.deepEqual(answers[3], [{ row, score: 0, matchedTerms: ["東京"] }]);
   const changed = structuredClone(m);
-  changed.logical.search_hot.num.kind = "real";
+  layoutIn(changed).logical.search_hot.num.kind = "real";
   await assert.rejects(createClient(config, { ...io, manifest: changed }), /search_hot.num/);
-  m.logical.suggest.num.kind = "real";
+  layoutIn(m).logical.suggest.num.kind = "real";
   await assert.rejects(createClient(config, { ...io, manifest: m }), /suggest.num/);
   const previous = await readFile(join(outDir, "data/v.json"));
   await assert.rejects(

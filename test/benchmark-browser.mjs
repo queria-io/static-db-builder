@@ -19,7 +19,7 @@ try {
       join(cwd, name + ".ts"),
       `
       import { table, text } from "static-db-builder"
-      import { ${engine} } from "static-db-builder/${engine}"
+      import { ${engine} } from "static-db-builder/${engine}/client"
       const t = table({id:text(), title:text(), kind:text()})
       export default ${engine}(t,{${name === "grouped" ? "projection:'grouped'," : ""}fields:[t.title],filterBy:[t.kind],select:[t.id,t.kind],language:"en"})
     `,

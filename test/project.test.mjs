@@ -596,8 +596,9 @@ test("a plugin with its own file format works from the config beside Parquet", a
         const plugin = {
           name: "lines",
           validate({ queries }) { if (Object.keys(queries).length) throw Error("no queries"); },
-          async compile({ tables, reference }) {
-            const indexes = {}, code = { imports: { "../lines-client.js": ["lines"] }, indexes: {} };
+          async compile({ tables, reference, use }) {
+            const indexes = {}, code = { indexes: {} };
+            const lines = use("../lines-client.js", "lines"), logicalOf = use("static-db-builder/plugin", "logicalOf");
             for (const [name, { schema, searches }] of Object.entries(tables)) {
               const [[id, { column, loud }]] = Object.entries(searches);
               if (!schema[column]) throw Error("unknown column " + column);
@@ -605,17 +606,16 @@ test("a plugin with its own file format works from the config beside Parquet", a
                 const result = await db.runAndReadAll("select " + column + " from " + rows);
                 await writeFile(out + "/values.txt", result.getRows().flat().join("\\n"));
               } };
-              code.indexes[name] = "{ ...lines(" + JSON.stringify(id) + ", " + loud + "), logical: logicalOf(" + reference(name) + ") }";
+              code.indexes[name] = "{ ..." + lines + "(" + JSON.stringify(id) + ", " + loud + "), logical: " + logicalOf + "(" + reference(name) + ") }";
             }
-            code.imports["static-db-builder/plugin"] = ["logicalOf"];
             return { indexes, code };
           },
         };
         export const lines = (column, options) => ({ plugin, column, ...options });`,
-      "lines-client.js": `import { openAssets } from "static-db-builder/plugin";
+      "lines-client.js": `import { separate } from "static-db-builder/plugin";
         export const lines = (id, loud) => ({
-          openAssets, engine: "lines", contract: { id, loud },
-          bindAssets: ({ files }) => ({
+          engine: separate("lines"), contract: { id, loud },
+          bind: ({ files }) => ({
             async [id](text) {
               const all = new TextDecoder().decode(await files("values.txt")).split("\\n");
               return all.includes(loud ? text.toLowerCase() : text);
@@ -642,13 +642,13 @@ test("the build core loads Parquet code only when a plugin asks for it", async (
      export default { source: csv("./items.csv"), indexes: { items: { total: count() } } };`,
     {
       "items.csv": items,
-      "count-client.js": `import { openAssets } from "static-db-builder/plugin";
-        export const count = (logical) => ({ openAssets, engine: "count", logical,
-          bindAssets: ({ files }) => ({ total: async () =>
+      "count-client.js": `import { separate } from "static-db-builder/plugin";
+        export const count = (logical) => ({ engine: separate("count"), logical,
+          bind: ({ files }) => ({ total: async () =>
             Number(new TextDecoder().decode(await files("count.txt"))) }) });`,
       "count-plugin.js": `import { writeFile } from "node:fs/promises";
         import { count as client } from "./count-client.js";
-        const compile = async ({ tables, reference }) => {
+        const compile = async ({ tables, reference, use }) => {
           const [[name, { schema }]] = Object.entries(tables);
           return {
             indexes: { [name]: { ...client(schema), async write({ db, rows, out }) {
@@ -656,8 +656,8 @@ test("the build core loads Parquet code only when a plugin asks for it", async (
               await writeFile(out + "/count.txt", String(result.value(0, 0)));
             } } },
             code: {
-              imports: { "../count-client.js": ["count"], "static-db-builder/plugin": ["logicalOf"] },
-              indexes: { [name]: "count(logicalOf(" + reference(name) + "))" },
+              indexes: { [name]: use("../count-client.js", "count") + "(" +
+                use("static-db-builder/plugin", "logicalOf") + "(" + reference(name) + "))" },
             },
           };
         };
@@ -666,7 +666,7 @@ test("the build core loads Parquet code only when a plugin asks for it", async (
       // Fails as soon as anything loads the Parquet library.
       "guard.mjs": `import { registerHooks } from "node:module";
         registerHooks({ resolve(specifier, context, next) {
-          if (/hyparquet|fzstd|parquet-storage|planner\\/write/.test(specifier))
+          if (/hyparquet|fzstd|parquet-build|parquet-client|planner\\/write/.test(specifier))
             throw Error("loaded " + specifier + " from " + context.parentURL);
           return next(specifier, context);
         } });`,
@@ -709,4 +709,140 @@ test("changing a result never changes a later search, and normalize ignores sour
     row.day.setFullYear(1999);
     assert.deepEqual({ ...(await search())[0] }, before, name);
   }
+});
+
+test("one table mixes plugins, and generated names never clash", async (t) => {
+  const word = (name) => `import { writeFile } from "node:fs/promises";
+    import { exact as client } from "./${name}-client.js";
+    const plugin = { name: "${name}", async compile({ tables, reference, use }) {
+      const indexes = {}, code = {};
+      for (const [table, { schema, searches }] of Object.entries(tables)) {
+        const [[id, { column }]] = Object.entries(searches);
+        indexes[table] = { ...client(schema, id), async write({ db, rows, out }) {
+          const result = await db.runAndReadAll("select " + column + " from " + rows);
+          await writeFile(out + "/values.txt", result.getRows().flat().join("\\n"));
+        } };
+        // Every name below is also used by the generated file or by the Parquet plugin.
+        code[table] = use("../${name}-client.js", "exact") + "(" +
+          use("../${name}-client.js", "columns") + "(" + reference(table) + "), " + JSON.stringify(id) + ")";
+      }
+      return { indexes, code: { indexes: code } };
+    } };
+    export const ${name} = (column) => ({ plugin, column });`;
+  const reader = (name) => `import { separate, logicalOf } from "static-db-builder/plugin";
+    export const columns = logicalOf;
+    export const exact = (logical, id) => ({ engine: separate("${name}"), logical, contract: { id },
+      bind: ({ files, range }) => ({ [id]: async (text) => {
+        const found = new TextDecoder().decode(await files("values.txt")).split("\\n").includes(text);
+        const start = range && new TextDecoder().decode(await range("values.txt", 0, 3));
+        return { plugin: "${name}", found, start };
+      } }) });`;
+  const config = (searches) => `import { csv } from "static-db-builder/config";
+    import { exact } from "static-db-builder/parquet";
+    import { first } from "./first-plugin.js";
+    import { second } from "./second-plugin.js";
+    export default { source: csv("./items.csv"), indexes: { items: { ${searches} } } };`;
+  const p = await project(
+    t,
+    config(`a: first("title"), byId: exact("id"), b: second("category")`),
+    {
+      "items.csv": items,
+      "first-plugin.js": word("first"),
+      "first-client.js": reader("first"),
+      "second-plugin.js": word("second"),
+      "second-client.js": reader("second"),
+    },
+  );
+  p.built();
+  const code = await p.generated();
+  assert.match(code, /exact as exact2/);
+  assert.match(code, /exact as exact3/);
+  const { items: db } = await p.open();
+  assert.deepEqual(Object.keys(db).sort(), ["a", "b", "byId"]);
+  assert.equal((await db.byId(1))[0].title, "防水スピーカー");
+  assert.deepEqual(await db.a("防水ケース"), { plugin: "first", found: true, start: undefined });
+  assert.equal((await db.b("小物")).found, true);
+  // Each engine reads only its own files, and every read is measured.
+  const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
+  const reads = [];
+  const load = async (path) => {
+    const body = await readFile(join(p.cwd, "public", path)).catch(() => null);
+    return body && new Uint8Array(body).buffer;
+  };
+  const partial = await createClient(search, {
+    files: load,
+    range: async (path, offset, length) => (await load(path)).slice(offset, offset + length),
+    onRead: (path, bytes) => reads.push([path, bytes]),
+  });
+  reads.length = 0;
+  assert.equal((await partial.items.a("防水ケース")).start, "防");
+  assert.deepEqual(reads.at(-1), ["data/first/items/values.txt", 3]);
+  assert.ok(reads.every(([path]) => path.startsWith("data/first/")));
+
+  const manifest = JSON.parse(await readFile(join(p.cwd, "public/data/manifest.json"), "utf8"));
+  assert.deepEqual(Object.keys(manifest.engines).sort(), ["first", "parquet", "second"]);
+  manifest.engines.first.format = 2;
+  await assert.rejects(createClient(search, { files: load, manifest }), /first files use format 2/);
+  // The same config generates the same code.
+  p.built();
+  assert.equal(await p.generated(), code);
+});
+
+test("pagefind() and exact() share one table from the config", async (t) => {
+  const config = (settings) => `import { csv } from "static-db-builder/config";
+    import { exact } from "static-db-builder/parquet";
+    import { pagefind } from "static-db-builder/pagefind";
+    export default { source: csv("./items.csv"), indexes: { items: {
+      byId: exact("id"), search: pagefind(${settings}) } } };`;
+  const settings = `{ fields: ["title"], select: ["title", "category"], filterBy: ["category"], language: "ja" }`;
+  const p = await project(t, config(settings), { "items.csv": items });
+  p.built();
+  const db = await p.open();
+  assert.equal((await db.items.byId(2))[0].category, "小物");
+  assert.equal(typeof db.items.search, "function");
+  assert.equal(typeof db.items.search.attach, "function");
+  const rows = await readFile(join(p.cwd, "public/data/pagefind/items/search/rows.json"), "utf8");
+  assert.deepEqual(JSON.parse(rows)[1], { title: "防水ケース", category: "小物" });
+  await p.write(
+    "app.ts",
+    `import { createClient, httpFiles } from "static-db-builder/client";
+import { search } from "./src/sdb.generated.ts";
+const db = await createClient(search, { files: httpFiles("/"), baseURL: "/" });
+const [hit] = await db.items.search("ab", { limit: 3, where: { category: "a" } });
+const title: string = hit.row.title;
+const price: number = (await db.items.byId(1))[0].price;
+// @ts-expect-error not selected
+hit.row.price;
+// @ts-expect-error not a filter
+await db.items.search("ab", { where: { title: "a" } });
+console.log(title, price);
+`,
+  );
+  const flags =
+    "--noEmit --strict --skipLibCheck --allowImportingTsExtensions --target es2022 --module nodenext app.ts";
+  const tsc = spawnSync(
+    process.execPath,
+    [join(root, "node_modules/typescript/bin/tsc"), ...flags.split(" ")],
+    { cwd: p.cwd, encoding: "utf8" },
+  );
+  assert.equal(tsc.status, 0, tsc.stdout);
+  await p.write("sdb.config.ts", config(settings.replace('["title"]', '["name"]')));
+  assert.match(p.run("build").err, /indexes\.items\.search: unknown column name/);
+  await p.write("sdb.config.ts", config(settings.replace('["title"]', '["price"]')));
+  assert.match(p.run("build").err, /price must be text/);
+});
+
+test("a config can describe its own target", async (t) => {
+  const host = (delivery, maxFiles) =>
+    `target: { host: { delivery: "${delivery}", maxFiles: ${maxFiles}, maxFile: 1e6, range: false, latencyMs: null } }`;
+  const p = await project(t, config(host("bundled", 20)), { "items.csv": items });
+  p.built();
+  assert.equal((await (await p.open()).items.byId(1)).length, 1);
+  assert.match(await p.generated(), /"maxFiles":20.*"bundled":true/);
+  // Data that changes without a deploy is found through current.json.
+  await p.write("sdb.config.ts", config(host("versioned", null)));
+  p.built();
+  assert.match(await p.generated(), /"delivery":"versioned".*"current":true/);
+  await p.write("sdb.config.ts", config(host("bundled", 2)));
+  assert.match(p.run("build").err, /budget/);
 });

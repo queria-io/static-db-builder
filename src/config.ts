@@ -2,6 +2,8 @@ import type { SearchCheck } from "./queries.js";
 import type { SearchSetting } from "./plugin.js";
 import type { SourcePlugin } from "./sources/source.js";
 import type { Overrides } from "./planner/write.js";
+import type { Target } from "./target.js";
+export type { TargetPlugin } from "./target.js";
 export { csv, parquet } from "./sources/files.js";
 export { fdl } from "./sources/fdl.js";
 export { httpPublished } from "./queries.js";
@@ -22,7 +24,7 @@ export type Config<Q = unknown> = {
   /** Generated TypeScript for the app. Default "./src/sdb.generated.ts". */
   output?: string;
   /** Where the files are served from. Default: Workers static assets under data/. */
-  target?: { host: "workers-assets" | "r2"; path?: string; manifest?: string };
+  target?: { host: Target["host"]; path?: string; manifest?: string };
   tables?: Overrides;
   // The client type depends on the generated file, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

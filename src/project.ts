@@ -1,14 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { withSource, configuredOn, checkOutput, type BuildConfig } from "./run.js";
-import { noTables } from "./storage.js";
+import { byEngine, type SearchIndex, type SearchQuery, type SeparateIndex } from "./engine.js";
+import type { EngineBuild } from "./release.js";
+import { buildOn, checkOutput, withSource, type Build } from "./run.js";
+import { separateBuilder } from "./separate-build.js";
 import type { Config } from "./config.js";
-import { readGenerated, reference, render, stageGenerated } from "./generate.js";
+import { importer, readGenerated, reference, render, stageGenerated } from "./generate.js";
 import { resolveColumns } from "./infer.js";
 import type { LogicalSchema } from "./logical.js";
 import type { PluginOutput, PluginSettings, SearchPlugin, SearchSetting } from "./plugin.js";
 import type { SourceTable } from "./sources/source.js";
-import { prefix as prefixOf, type Target } from "./target.js";
+import { prefix as prefixOf, targetPlugin, type Target } from "./target.js";
 
 const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -44,8 +46,6 @@ async function validate(config: Config) {
     for (const [id, setting] of searches) {
       usable(id, "indexes");
       declared(setting, `indexes.${name}.${id}`);
-      if (setting.plugin !== searches[0][1].plugin)
-        throw Error(`indexes.${name}: use searches from one plugin`);
     }
   }
   for (const [id, setting] of Object.entries(config.queries ?? {})) {
@@ -63,7 +63,8 @@ async function validate(config: Config) {
     return settings;
   };
   for (const [name, group] of Object.entries(config.indexes))
-    settingsOf(Object.values(group)[0]).tables[name] = group;
+    for (const [id, setting] of Object.entries(group))
+      (settingsOf(setting).tables[name] ??= {})[id] = setting;
   for (const [id, setting] of Object.entries(config.queries ?? {}))
     settingsOf(setting).queries[id] = setting;
   for (const [plugin, settings] of plugins) await plugin.validate?.(settings);
@@ -74,12 +75,14 @@ async function compile(
   config: Config,
   plugins: Map<SearchPlugin, PluginSettings>,
   schemas: Record<string, LogicalSchema>,
-  relations: Record<string, string>,
   version: string,
 ) {
-  const outputs = await Promise.all(
-    [...plugins].map(([plugin, { tables, queries }]) =>
-      plugin.compile({
+  const { use, lines } = importer();
+  const outputs: PluginOutput[] = [];
+  // One at a time, so that the same config always generates the same imports.
+  for (const [plugin, { tables, queries }] of plugins)
+    outputs.push(
+      await plugin.compile({
         tables: Object.fromEntries(
           Object.entries(tables).map(([name, searches]) => {
             const schema = schemas[name];
@@ -89,48 +92,48 @@ async function compile(
         ),
         queries,
         reference,
+        use,
+        overrides: config.tables,
       }),
-    ),
-  );
-  const compiledIndexes = Object.assign({}, ...outputs.map((o) => o.indexes));
-  const indexes = Object.fromEntries(
-    Object.keys(config.indexes).map((name) => {
-      const declared: PluginOutput["indexes"][string] = compiledIndexes[name];
-      if (!("prepare" in declared)) return [name, declared];
-      // Each table feeds its own searches.
-      const prepare: typeof declared.prepare = (key, ctx) =>
-        declared.prepare(key, { ...ctx, rows: relations[name], primaryTable: undefined });
-      return [name, { ...declared, prepare }];
-    }),
-  );
+    );
+  const engines = new Map<string, EngineBuild>();
+  const indexes: Record<string, SearchIndex[]> = Object.create(null);
+  const queries: Record<string, SearchQuery> = Object.create(null);
+  for (const output of outputs) {
+    const groups = [...byEngine(output.indexes, output.queries).values()];
+    if (groups.length !== 1) throw Error("A plugin must declare its searches with one engine");
+    const [{ engine }] = groups;
+    if (engines.has(engine.name)) throw Error("Two plugins use the engine name " + engine.name);
+    const builder =
+      output.builder ?? separateBuilder(output.indexes as Record<string, SeparateIndex>);
+    engines.set(engine.name, { engine, builder });
+    for (const [name, index] of Object.entries(output.indexes)) (indexes[name] ??= []).push(index);
+    Object.assign(queries, output.queries);
+  }
   const {
     host = "workers-assets",
     path = "data",
     manifest = "manifest.json",
   } = config.target ?? {};
   const target = { host, path, manifest };
-  const destination = {
-    ...target,
-    pin: host === "r2" ? { version } : { bundled: true },
-  } as Target;
-  const compiled = {
+  const versioned = targetPlugin(host).delivery === "versioned";
+  const build: Build<unknown> = {
     indexes,
-    destination,
+    queries,
+    engines: [...engines.values()],
+    destination: { ...target, pin: versioned ? { version } : { bundled: true } } as Target,
     outDir: config.outDir ?? "./public",
-    tables: config.tables,
     check: config.check,
-    queries: Object.assign({}, ...outputs.map((o) => o.queries)),
-  } as Omit<BuildConfig<unknown>, "source">;
-  // R2 readers follow the current version, so data updates need no redeploy.
-  const client = { ...target, pin: host === "r2" ? { current: true } : { bundled: true } };
+  };
+  // Versioned readers follow the current version, so data updates need no redeploy.
+  const client = { ...target, pin: versioned ? { current: true } : { bundled: true } };
   const code = render(
     schemas,
     client as Parameters<typeof render>[1],
     outputs.map((o) => o.code),
+    lines(),
   );
-  const stores = outputs.flatMap((o) => (o.storage ? [o.storage] : []));
-  if (stores.length > 1) throw Error("Use one plugin that stores tables");
-  return { compiled, code, storage: stores[0] ?? noTables };
+  return { build, code };
 }
 
 export async function buildProject(config: Config, { update = false } = {}) {
@@ -183,29 +186,24 @@ export async function buildProject(config: Config, { update = false } = {}) {
             "Fix the source, or run sdb build --update to accept the change. The previous index is unchanged.",
           ].join("\n"),
         );
-      const { compiled, code, storage } = await compile(
-        config,
-        plugins,
-        schemas,
-        relations,
-        input.version,
-      );
+      const { build, code } = await compile(config, plugins, schemas, input.version);
       const staged = await stageGenerated(output, code);
-      const result = await configuredOn(
+      const result = await buildOn(
         {
           ...ctx,
           relation: tables[names[0]].relation,
           input: { ...input, tables, unnamed: false },
         },
-        { ...compiled, source: config.source, table: names[0] },
-        storage,
-        relations,
-        ({ fileBudget: { constrained, limit } }) => {
-          const names = Object.keys(constrained);
-          if (names.length)
-            console.log(
-              `warning: larger files for ${names.join(", ")} to stay within ${limit} files, so each search reads more`,
-            );
+        build,
+        {
+          relations,
+          report({ fileBudget: { constrained, limit } }) {
+            const names = Object.keys(constrained);
+            if (names.length)
+              console.log(
+                `warning: larger files for ${names.join(", ")} to stay within ${limit} files, so each search reads more`,
+              );
+          },
         },
       ).catch(async (error) => {
         await staged.discard();
@@ -222,15 +220,9 @@ export async function checkProject(config: Config) {
   const plugins = await validate(config);
   const schemas = await readGenerated(outputOf(config));
   if (!schemas) throw Error("Run sdb build first");
-  const first = (await compile(config, plugins, schemas, {}, "unknown")).compiled;
+  const { build: first } = await compile(config, plugins, schemas, "unknown");
   const directory = resolve(first.outDir, prefixOf(first.destination));
   const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
-  const { compiled, storage } = await compile(
-    config,
-    plugins,
-    schemas,
-    {},
-    JSON.parse(manifest).version,
-  );
-  await checkOutput({ ...compiled, source: config.source }, storage);
+  const { build } = await compile(config, plugins, schemas, JSON.parse(manifest).version);
+  await checkOutput(build);
 }

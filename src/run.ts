@@ -1,41 +1,18 @@
-import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { splitIndexes, type AssetEngine } from "./engine.js";
-import { verifySource } from "./source-schema.js";
-import type { LogicalSchema } from "./logical.js";
-import { contracts } from "./contracts.js";
-import { build as buildTables } from "./tables.js";
-import { identifier } from "./planner/layout.js";
 import { resolve } from "node:path";
-import { prefix } from "./target.js";
-import type { Planner, Tables, Target } from "./planner/plan.js";
-import type { TableStorage } from "./storage.js";
-import { prepareIndexes, type BuildIndex } from "./prepare.js";
-import type { WritePlanner } from "./planner/write.js";
-import { checkSearch, type SearchCheck, type Published } from "./queries.js";
-import type { createClient } from "./client-core.js";
+import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import { entriesOf } from "./engine.js";
+import type { LogicalSchema } from "./logical.js";
+import { identifier } from "./planner/layout.js";
+import { checkSearch, type CheckTarget, type SearchCheck } from "./queries.js";
+import { release, type Report } from "./release.js";
+import { verifySource } from "./source-schema.js";
 import { plugin, type SourceConfig as InputConfig, type SourceSnapshot } from "./sources/source.js";
+import { prefix } from "./target.js";
 
-type Columns = Record<string, readonly (readonly string[])[]>;
-export type BuildConfig<Q> = {
-  indexes: Record<string, (BuildIndex & { logical?: LogicalSchema }) | AssetEngine>;
-  tables?: import("./planner/write.js").Overrides;
-  planner?: Planner & { write?: WritePlanner };
-  destination: Target;
-  outDir: string;
-  /** Combined searches for the client, such as exactThenText. Used by check. */
-  queries?: Parameters<typeof createClient>[0]["queries"];
-  // The client type depends on the declarations, so check.answer annotates its db.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  check?: SearchCheck<Q, any, any> | false;
-  auxiliary?: Tables;
-  columns?: Columns;
-} & InputConfig;
-
-export type SourceConfig = Pick<BuildConfig<unknown>, "source" | "table" | "schema"> & {
+export type SourceConfig = Pick<InputConfig, "source" | "table" | "schema"> & {
   outDir?: string;
 };
-
-type Context = {
+export type Context = {
   db: DuckDBConnection;
   schema: string;
   relation: string;
@@ -75,128 +52,61 @@ export async function withSource<T>(
   }
 }
 
-/** Build from an open source. relations gives each index its own already typed rows. */
-export async function configuredOn<Q>(
-  { db, schema, relation, input }: Context,
-  config: BuildConfig<Q>,
-  storage: TableStorage,
-  relations?: Record<string, string>,
-  report?: Parameters<typeof buildTables>[6]["report"],
-) {
-  const { indexes, columns, destination, check, outDir } = config;
-  if (
-    !outDir?.trim() ||
-    (!Object.keys(indexes).length && !Object.keys(config.auxiliary ?? {}).length)
-  )
-    throw Error("missing output or indexes");
-  if (check && !check.inputs?.length) throw Error("missing search inputs");
-  const { tables: planned, assets } = splitIndexes(indexes);
-  const tables = storage.plan(planned, config.auxiliary);
-  const available = new Set(Object.keys(input.tables));
-  if (input.unnamed) for (const name of Object.keys(config.auxiliary ?? {})) available.add(name);
-  const table = (name: string) => {
-    if (!Object.hasOwn(input.tables, name)) throw Error("Missing source table " + name);
-    return input.tables[name].relation;
-  };
-  return await buildTables(db, tables, schema, outDir, input.version, input.createdAt ?? null, {
-    destination,
-    report,
-    assets,
+/** What to write from an open source, and how the client opens it. */
+export type Build<Q> = CheckTarget & {
+  outDir: string;
+  // The client type depends on the declarations, so check.answer annotates its db.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  check?: SearchCheck<Q, any, any> | false;
+};
+
+/** relations gives each table its own already typed rows. Default: the primary table. */
+export async function buildOn<Q>(
+  { db, relation, input }: Context,
+  config: Build<Q>,
+  {
     relations,
-    logical: storage.schemas(tables, contracts(planned, config.auxiliary)),
-    available,
+    table,
+    report,
+  }: {
+    relations?: Record<string, string>;
+    table?: string;
+    report?: Report;
+  } = {},
+) {
+  const { indexes, destination, check, outDir } = config;
+  if (!outDir?.trim()) throw Error("missing output or indexes");
+  if (check && !check.inputs?.length) throw Error("missing search inputs");
+  const source = "sdb_source";
+  const rows = (name: string) => relations?.[name] ?? source;
+  return await release(db, outDir, input.version, input.createdAt ?? null, {
+    destination,
+    engines: config.engines,
+    rows,
+    report,
     sourceBytes:
       Object.keys(input.tables).length === 1 ? input.tables[input.primary].bytes : undefined,
-    planner: storage.write,
-    overrides: config.tables,
-    columns,
-    async prepare(selected) {
-      const rows = "sdb_source";
+    async prepare() {
       if (!relations)
-        await db.run(`create or replace temp table ${rows} as select * from ${relation}`);
+        await db.run(`create or replace temp table ${source} as select * from ${relation}`);
       const checked = new Set<LogicalSchema>();
-      for (const [name, index] of Object.entries(indexes)) {
-        if (index.logical && !checked.has(index.logical)) {
-          await verifySource(
-            db,
-            relations?.[name] ?? rows,
-            relations ? name : (config.table ?? name),
-            index.logical,
-          );
-          checked.add(index.logical);
-        }
+      for (const [name, { logical }] of entriesOf(indexes)) {
+        if (!logical || checked.has(logical)) continue;
+        await verifySource(db, rows(name), relations ? name : (table ?? name), logical);
+        checked.add(logical);
       }
-      const extra: Record<string, string> = {};
-      for (const [name, t] of Object.entries(config.auxiliary ?? {})) {
-        if (!Object.hasOwn(selected, name)) continue;
-        const primary = input.unnamed || name === input.primary;
-        if (primary) extra[name] = rows;
-        const { logical } = t;
-        if (logical && !(primary && checked.has(logical))) {
-          await verifySource(db, primary ? rows : table(name), name, logical);
-          if (primary) checked.add(logical);
-        }
-      }
-      let documents: number | undefined;
-      if (config.documents) {
-        const result = await db.runAndReadAll(`select count(*) from ${table(config.documents)}`);
-        documents = Number(result.value(0, 0));
-      }
-      const prepared = await prepareIndexes(
-        db,
-        planned,
-        rows,
-        documents,
-        input.unnamed ? undefined : input.primary,
-      );
-      // Bind other snapshot relations by name for the planner. A search can
-      // also use a secondary table without creating a new relation.
-      for (const name of Object.keys(selected)) {
-        if (
-          Object.hasOwn(prepared, name) ||
-          Object.hasOwn(extra, name) ||
-          !Object.hasOwn(input.tables, name)
-        )
-          continue;
-        const view = "__sdb_input_" + identifier(name);
-        await db.run(`create or replace temp view "${view}" as select * from ${table(name)}`);
-        extra[name] = view;
-      }
-      return { ...extra, ...prepared };
     },
     replay: check
       ? (dir, unlimited) =>
-          checkSearch(
-            unlimited ? { ...check, reference: null } : check,
-            dir,
-            tables,
-            {
-              indexes,
-              auxiliary: config.auxiliary,
-              queries: config.queries,
-              planner: config.planner,
-            },
-            destination,
-            storage,
-            columns,
-            unlimited,
-          )
+          checkSearch(unlimited ? { ...check, reference: null } : check, dir, config, unlimited)
       : undefined,
   });
 }
 
 // Replay configured queries against the existing output without resolving the source or writing.
-export async function checkOutput<Q>(config: BuildConfig<Q>, storage: TableStorage) {
-  const { check, outDir, indexes, auxiliary, destination, columns } = config;
+export async function checkOutput<Q>(config: Build<Q>) {
+  const { check, outDir, destination } = config;
   if (!check || !check.inputs?.length) throw Error("missing search inputs");
   if (!outDir?.trim()) throw Error("missing output");
-  await checkSearch(
-    check,
-    resolve(outDir, prefix(destination)),
-    storage.plan(splitIndexes(indexes).tables, auxiliary),
-    { indexes, auxiliary, queries: config.queries, planner: config.planner },
-    destination,
-    storage,
-    columns,
-  );
+  await checkSearch(check, resolve(outDir, prefix(destination)), config);
 }

@@ -21,13 +21,12 @@ export function enforce(s: { files: number; maxFile: number }, limits: Limits) {
         " bytes. Increase buckets or change the target.",
     );
 }
-/** inspect checks a file by its own format and returns the group it is counted in. */
+/** inspect checks a file by its own format and returns the group it is counted in, or null. */
 export function scan(
   root: string,
   manifest: string,
-  inspect: (name: string, data: Uint8Array) => string,
+  inspect: (name: string, data: Uint8Array) => string | null,
   directories: Record<string, number> = {},
-  native: ReadonlySet<string> = new Set(),
 ) {
   const expected = new Map(Object.entries(directories));
   const inventory = new Map<string, string>();
@@ -40,10 +39,9 @@ export function scan(
       name = relative(root, path);
     if (!file.isFile()) throw Error("unexpected link " + name);
     if (name === manifest) continue;
-    if (native.has(name) || expected.has(name)) {
+    if (expected.has(name)) {
       const data = readFileSync(path);
-      if (expected.has(name) && data.length !== expected.get(name))
-        throw Error("directory size " + name);
+      if (data.length !== expected.get(name)) throw Error("directory size " + name);
       inventory.set(name, createHash("sha256").update(data).digest("hex"));
       bytes += data.length;
       maxFile = Math.max(maxFile, data.length);
@@ -53,14 +51,16 @@ export function scan(
     const data = readFileSync(path);
     const group = inspect(name, data);
     inventory.set(name, createHash("sha256").update(data).digest("hex"));
-    const p = (parts[group] ??= { bytes: 0, files: 0, maxFile: 0, skew: 0 });
-    p.bytes += data.length;
-    p.files++;
-    p.maxFile = Math.max(p.maxFile, data.length);
+    if (group !== null) {
+      const p = (parts[group] ??= { bytes: 0, files: 0, maxFile: 0, skew: 0 });
+      p.bytes += data.length;
+      p.files++;
+      p.maxFile = Math.max(p.maxFile, data.length);
+    }
     bytes += data.length;
     maxFile = Math.max(maxFile, data.length);
   }
-  if (expected.size) throw Error("missing prefix directory");
+  if (expected.size) throw Error("missing file " + [...expected.keys()][0]);
   for (const p of Object.values(parts)) p.skew = (p.files * p.maxFile) / p.bytes;
   return {
     inventory,

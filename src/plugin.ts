@@ -1,8 +1,16 @@
-import type { AssetEngine } from "./engine.js";
+import type { EngineBuilder, SearchIndex, SearchQuery } from "./engine.js";
+import type { Overrides } from "./planner/write.js";
 import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
-import type { BuildIndex } from "./prepare.js";
-import type { TableStorage } from "./storage.js";
-export { openAssets, type AssetEngine } from "./engine.js";
+export {
+  separate,
+  type Engine,
+  type EngineBuilder,
+  type OpenContext,
+  type SearchIndex,
+  type SeparateIndex,
+  type WriteContext,
+  type Written,
+} from "./engine.js";
 export type { LogicalSchema } from "./logical.js";
 
 /**
@@ -21,22 +29,23 @@ export type PluginInput = {
   tables: Record<string, { schema: LogicalSchema; searches: Record<string, SearchSetting> }>;
   /** Client members that span tables, such as db.sql. */
   queries: Record<string, SearchSetting>;
+  /** Layout settings from tables in the config, by file name. */
+  overrides?: Overrides;
   /** Code that refers to a table's columns, or to one column, in the generated file. */
   reference(table: string, column?: string): string;
+  /** Import a name in the generated file. Returns the name to use in code. */
+  use(module: string, name: string): string;
 };
 
+/** Every declaration of one plugin names the same engine. */
 export type PluginOutput = {
-  indexes: Record<string, (BuildIndex & { logical?: LogicalSchema }) | AssetEngine>;
-  queries?: Record<string, { client(...args: never[]): unknown }>;
-  /** Needed when indexes declare tables instead of writing their own files. */
-  storage?: TableStorage;
+  /** Declarations by table. Each client member holds the plugin's searches by name. */
+  indexes: Record<string, SearchIndex>;
+  queries?: Record<string, SearchQuery>;
   /** The same declarations as code for the generated file. */
-  code: {
-    /** Imported names by module. */
-    imports: Record<string, readonly string[]>;
-    indexes: Record<string, string>;
-    queries?: Record<string, string>;
-  };
+  code: { indexes: Record<string, string>; queries?: Record<string, string> };
+  /** Writes the files. Default: call write of every declaration made with separate(). */
+  builder?: EngineBuilder;
 };
 
 /** A way to store and search tables. It decides the files, how to read them, and its settings. */
@@ -47,5 +56,5 @@ export type SearchPlugin = {
   compile(input: PluginInput): Promise<PluginOutput>;
 };
 
-/** Columns of a declared table, for the contract of an asset engine. */
+/** Columns of a declared table. */
 export const logicalOf = <S extends LogicalSchema>(table: Table<S>): S => table[schemaKey];

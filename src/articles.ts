@@ -1,5 +1,5 @@
 import { columnName, schemaKey, type Column, type LogicalSchema, type Table } from "./logical.js";
-import type { AssetEngine } from "./engine.js";
+import type { SeparateFiles, SeparateOutput } from "./engine.js";
 
 export type Document = Record<string, string>;
 export type ArticleOptions<S extends LogicalSchema, F extends string, K extends string> = {
@@ -12,8 +12,8 @@ export type Request<F extends string> = {
   limit?: number;
   where?: [F] extends [never] ? never : Partial<Record<F, string>>;
 };
-export type Assets = Parameters<AssetEngine<unknown>["bindAssets"]>[0];
-export type Output = Parameters<AssetEngine<unknown>["write"]>[0];
+export type Assets = SeparateFiles;
+export type Output = SeparateOutput;
 
 export function description<S extends LogicalSchema, F extends string, K extends string>(
   table: Table<S>,

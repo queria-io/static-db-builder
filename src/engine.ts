@@ -1,97 +1,208 @@
-import { fileName } from "./planner/layout.js";
-import { assertReadable } from "./target.js";
-
-import {
-  resolveClient,
-  loadManifest,
-  type ClientTarget,
-  type Transport,
-} from "./planner/transport.js";
 import type { DuckDBConnection } from "@duckdb/node-api";
+import type { Sample } from "./check.js";
 import type { LogicalSchema } from "./logical.js";
+import type { limitsOf } from "./planner/optimizer.js";
+import type { Target } from "./target.js";
 
-/** A native index owns an isolated directory. Only its relative paths enter the release. */
-export interface AssetEngine<Client = unknown> {
-  engine: string;
-  openAssets: typeof openAssets;
-  logical: LogicalSchema;
-  contract?: unknown;
-  write(ctx: {
+/** Reads one part of a file. */
+export type RangeFiles = (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
+
+/** Everything an engine gets in the app. Paths are relative to the engine's own directory. */
+export type OpenContext = {
+  /** The destination, with path set to the engine's own directory. */
+  target: Target;
+  /** What the engine returned when it wrote the index. */
+  metadata: Promise<unknown>;
+  /** Whether metadata is at hand without a request. */
+  ready: boolean;
+  /** Names the engine asked to read early, when the release pointer listed them. */
+  preload?: ReadonlySet<string>;
+  files(path: string): Promise<ArrayBuffer | null>;
+  range?: RangeFiles;
+  /** Absolute URL of the engine's directory, for engines that load their own files. */
+  baseURL?: string;
+};
+
+/**
+ * Reads the files a plugin wrote. It opens all its searches at once, so they can share files.
+ * The build keeps its counterpart, EngineBuilder, out of the app's code.
+ */
+export type Engine = {
+  readonly name: string;
+  /** Raise when older readers cannot read new files. */
+  readonly format: number;
+  open(
+    // Declarations belong to the engine, so only it knows their type.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    indexes: Record<string, any>,
+    context: OpenContext,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    queries: Record<string, any>,
+  ): Promise<{ indexes: Record<string, unknown>; queries?: Record<string, unknown> }>;
+};
+
+/** Searches over one table. The client member is what bind returns. */
+export type SearchIndex = {
+  engine: Engine;
+  logical?: LogicalSchema;
+  bind(...args: never[]): unknown;
+};
+/** A client member that spans tables. */
+export type SearchQuery = { engine: Engine; client(...args: never[]): unknown };
+
+export type Limits = ReturnType<typeof limitsOf>;
+export type WriteContext = {
+  /** An empty directory owned by the engine. */
+  out: string;
+  /** For work files. Removed after the build. */
+  temp: string;
+  /** Rows of a table, as a relation name. */
+  rows(table: string): string;
+  /** Files already used from limits.maxFiles, including the manifest. */
+  usedFiles: number;
+  /** Write once more without the file limit, to compare the amount read. */
+  unlimited: boolean;
+  /** Check every written row. */
+  verify: boolean;
+};
+export type Written = {
+  /** Goes into the manifest. Called after every file has been inspected. */
+  metadata(): object;
+  /** Check a file and return the group it is counted in. Default: accept every file. */
+  inspect?(path: string, data: Uint8Array): string;
+  /** Files of a known size that inspect does not see. */
+  expected?: Record<string, number>;
+  count?: number;
+  /** Names passed to open as preload. */
+  preload?: readonly string[];
+  /** Files reduced to stay within the limit, by name. */
+  constrained?: Record<string, { requested: number; planned: number }>;
+  /** Added to the build summary. */
+  details?: object;
+  checked?: object;
+  verifyMs?: number;
+};
+/** Writes the files of one engine. */
+export type EngineBuilder = {
+  /** Divides up the files that other engines leave, so it writes after them. */
+  adjustsFiles?: boolean;
+  start(setup: {
     db: DuckDBConnection;
-    rows: string;
-    out: string;
-    /** maxFiles is what earlier plugins left, including the manifest. */
-    limits: { maxReadBytes: number; maxFile: number; maxFiles: number };
-  }): Promise<void | Record<string, unknown>>;
-  bindAssets(ctx: {
-    layout?: Record<string, unknown>;
-    files(relative: string): Promise<ArrayBuffer | null>;
-    baseURL?: string;
-  }): Client;
-}
+    target: Target;
+    version: string;
+    limits: Limits;
+    sourceBytes?: number;
+  }): Promise<(context: WriteContext) => Promise<Written>>;
+  /** Compare the declarations with an existing index. */
+  verify?(metadata: unknown, target: Target, candidate?: unknown): void;
+  /** Paths read before the first search, or null when nothing is read early. */
+  startup?(metadata: unknown, target: Target): string[] | null;
+  /** Limits on growth from the published index. Default: every query within check.maxGrowth. */
+  compare?(base: Sample[] | null, trial: Sample[], sentinels: number[], growth?: number): boolean;
+};
 
-export function assetContract(index: AssetEngine) {
-  return { engine: index.engine, logical: index.logical, contract: index.contract };
-}
+type Group = {
+  engine: Engine;
+  indexes: Record<string, SearchIndex>;
+  queries: Record<string, SearchQuery>;
+};
+export type Entry = SearchIndex | readonly SearchIndex[];
 
-export function splitIndexes<T extends object>(indexes: Record<string, T | AssetEngine>) {
-  const tables: Record<string, T> = Object.create(null);
-  const assets: Record<string, AssetEngine> = Object.create(null);
-  for (const [name, index] of Object.entries(indexes)) {
-    if ("bindAssets" in index) assets[name] = index;
-    else tables[name] = index;
-  }
-  return { tables, assets };
-}
+/** One table can use several engines. */
+export const entriesOf = (indexes: Record<string, object>) =>
+  Object.entries(indexes).flatMap(([name, value]) =>
+    (Array.isArray(value) ? value : [value]).map((index) => [name, index as SearchIndex] as const),
+  );
 
-/** Only native declarations import this path. Mixed builds share the resolved snapshot. */
-export async function openAssets(
-  assets: Record<string, AssetEngine>,
-  target: ClientTarget,
-  io: Transport,
-  existing?: Awaited<ReturnType<typeof nativeOnly>>,
+/** Declarations by engine. fallback opens declarations that name no engine. */
+export function byEngine(
+  indexes: Record<string, object>,
+  queries: Record<string, object> = {},
+  fallback?: Engine,
 ) {
-  const state = existing ?? (await nativeOnly(target, io));
-  const { manifest, pinned, destination, result } = state;
-  for (const [name, index] of Object.entries(assets)) {
-    if (Object.hasOwn(result, name) || name === "then")
-      throw Error("duplicate or reserved client member " + name);
-    if (JSON.stringify(manifest.assets?.[name]) !== JSON.stringify(assetContract(index)))
+  const groups = new Map<string, Group>();
+  const groupOf = (name: string, declared: { engine?: Engine }) => {
+    const own = declared.engine;
+    const use = !own || own.name === fallback?.name ? fallback : own;
+    if (typeof use?.open !== "function")
+      throw Error(
+        `${name} names no search engine. Declare tables with a plugin, such as parquet(table, indexes)`,
+      );
+    const group = groups.get(use.name) ?? {
+      engine: use,
+      indexes: Object.create(null),
+      queries: Object.create(null),
+    };
+    groups.set(use.name, group);
+    return group;
+  };
+  for (const [name, index] of entriesOf(indexes)) {
+    const group = groupOf(name, index);
+    if (Object.hasOwn(group.indexes, name))
+      throw Error(`Declare the searches of ${group.engine.name} for ${name} together`);
+    group.indexes[name] = index;
+  }
+  for (const [name, query] of Object.entries(queries))
+    groupOf(name, query).queries[name] = query as SearchQuery;
+  return groups;
+}
+
+/** The destination as one engine sees it. */
+export const targetOf = <T extends { path: string }>(target: T, engine: string): T => ({
+  ...target,
+  path: target.path + "/" + engineName(engine),
+});
+export function engineName(name: string) {
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) throw Error("invalid engine name " + name);
+  return name;
+}
+
+/** A declaration whose files are not shared with other tables. See separate(). */
+export interface SeparateIndex<Client = unknown> extends SearchIndex {
+  logical: LogicalSchema;
+  /** Settings that the files depend on. A client with other settings does not open them. */
+  contract?: unknown;
+  /** Writes files under out. The returned object is passed to bind as layout. */
+  write(context: SeparateOutput): Promise<void | Record<string, unknown>>;
+  bind(context: SeparateFiles): Client;
+}
+export type SeparateOutput = {
+  db: DuckDBConnection;
+  rows: string;
+  out: string;
+  /** maxFiles is the number of files still available to this declaration. */
+  limits: { maxReadBytes: number; maxFile: number; maxFiles: number };
+};
+export type SeparateFiles = Pick<OpenContext, "files" | "range" | "baseURL"> & {
+  layout?: Record<string, unknown>;
+};
+export type SeparateMetadata = Record<
+  string,
+  { logical: LogicalSchema; contract?: unknown; layout?: Record<string, unknown> }
+>;
+export const contractOf = ({ logical, contract }: SeparateIndex) => ({ logical, contract });
+
+async function openSeparate(indexes: Record<string, SeparateIndex>, context: OpenContext) {
+  const metadata = (await context.metadata) as SeparateMetadata;
+  const { range, baseURL } = context;
+  const opened: Record<string, unknown> = Object.create(null);
+  for (const [name, index] of Object.entries(indexes)) {
+    const { layout, ...contract } = metadata[name] ?? {};
+    if (JSON.stringify(contract) !== JSON.stringify(contractOf(index)))
       throw Error("incompatible engine declaration " + name);
-    const root = destination.path + "/assets/" + fileName(name) + "/";
-    const files = "files" in pinned ? pinned.files : pinned.assets;
-    if (!files) throw Error("missing asset transport");
-    result[name] = index.bindAssets({
-      layout: manifest.assetLayouts?.[name],
-      baseURL:
-        "baseURL" in pinned && pinned.baseURL ? new URL(root, pinned.baseURL).href : undefined,
-      async files(relative) {
-        if (
-          !relative
-            .split("/")
-            .every((part) => /^[a-zA-Z0-9_.-]+$/.test(part) && part !== "." && part !== "..")
-        )
-          throw Error("invalid asset path");
-        const data = await files(root + relative);
-        if (data && "files" in pinned) pinned.onRead?.(root + relative, data.byteLength);
-        return data;
-      },
+    opened[name] = index.bind({
+      layout,
+      files: (path) => context.files(name + "/" + path),
+      range: range && ((path, offset, length) => range(name + "/" + path, offset, length)),
+      baseURL: baseURL && new URL(name + "/", baseURL).href,
     });
   }
-  return result;
+  return { indexes: opened };
 }
-async function nativeOnly(target: ClientTarget, io: Transport) {
-  const { destination, io: pinned, revision } = await resolveClient(target, io);
-  const manifest =
-    "files" in pinned
-      ? (pinned.manifest ?? (await loadManifest(destination, pinned.files)))
-      : pinned.manifest;
-  assertReadable(destination, manifest);
-  if (
-    !manifest.version ||
-    ("version" in destination.pin && destination.pin.version !== manifest.version) ||
-    (revision && revision !== manifest.revision)
-  )
-    throw Error("invalid engine revision");
-  return { destination, pinned, manifest, result: Object.create(null) as Record<string, unknown> };
-}
+
+/** An engine that keeps the files of each table in its own directory. */
+export const separate = (name: string, format = 1): Engine => ({
+  name: engineName(name),
+  format,
+  open: openSeparate,
+});

@@ -1,4 +1,3 @@
-import type { Layout, Read, RangeRead } from "./reader.js";
 import {
   currentKey,
   revisionRoot,
@@ -7,19 +6,43 @@ import {
   type Target,
   type TargetPlugin,
 } from "../target.js";
-export type Manifest = Layout & { revision?: string };
-type Files = (path: string) => Promise<ArrayBuffer | null>;
-export type Transport =
-  | {
-      manifest?: Manifest;
-      files: Files;
-      baseURL?: string;
-      onRead?: (path: string, bytes: number) => void;
-      range?: RangeRead;
-    }
-  | { manifest: Manifest; assets?: Files; read: Read; stream?: Read; range?: RangeRead };
 
-export async function loadManifest(destination: Target, files: Files): Promise<Manifest> {
+/** SDB reads these fields. metadata belongs to the engine that wrote it. */
+export type Manifest = {
+  sdb: number;
+  version: string;
+  revision?: string;
+  created_at?: string | null;
+  bytes?: number;
+  files?: number;
+  engines: Record<string, { format: number; metadata: unknown }>;
+};
+export const manifestFormat = 5;
+export type Transport = {
+  manifest?: Manifest;
+  files: (path: string) => Promise<ArrayBuffer | null>;
+  baseURL?: string;
+  onRead?: (path: string, bytes: number) => void;
+  range?: (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
+};
+
+export function assertManifest(destination: Target, manifest: Manifest, revision?: string) {
+  if (manifest.sdb !== manifestFormat || !manifest.engines)
+    throw Error(
+      `Unsupported manifest v${manifest.sdb}. Build the index and deploy the client with the same version of static-db-builder.`,
+    );
+  if (
+    !manifest.version ||
+    ("version" in destination.pin && destination.pin.version !== manifest.version)
+  )
+    throw Error("invalid index version");
+  if (revision && manifest.revision !== revision) throw Error("current revision mismatch");
+}
+
+export async function loadManifest(
+  destination: Target,
+  files: Transport["files"],
+): Promise<Manifest> {
   const data = await files(prefix(destination) + "/" + destination.manifest);
   if (!data) throw Error("missing index version");
   return JSON.parse(new TextDecoder().decode(data));
@@ -35,12 +58,12 @@ export type ClientTarget =
 // Resolve current once. All subsequent reads, including Range, use the immutable build.
 export async function resolveClient(target: ClientTarget, io: Transport) {
   if ("current" in target.pin) {
-    if (targetPlugin(target.host).delivery !== "versioned" || !("files" in io) || io.manifest)
+    if (targetPlugin(target.host).delivery !== "versioned" || io.manifest)
       throw Error("current requires versioned files without a pinned manifest");
     const data = await io.files(currentKey);
     if (!data) throw Error("missing current.json");
     io.onRead?.(currentKey, data.byteLength);
-    const { version, revision, prefixPreload } = JSON.parse(new TextDecoder().decode(data));
+    const { version, revision, preload } = JSON.parse(new TextDecoder().decode(data));
     if (typeof version !== "string" || !version) throw Error("invalid current.json");
     const base = revisionRoot(revision);
     const range = io.range;
@@ -50,18 +73,15 @@ export async function resolveClient(target: ClientTarget, io: Transport) {
       range: range && ((path, offset, length) => range(base + path, offset, length)),
       onRead: io.onRead,
     };
-    const hints = new Set<string>(Array.isArray(prefixPreload) ? prefixPreload : []);
     return {
       destination: { ...target, pin: { version: version as string } },
       io: pinned,
-      revision,
-      hints,
+      revision: revision as string,
+      preload: (preload ?? {}) as Record<string, readonly string[]>,
     };
   }
   const destination: Target = { ...target, pin: target.pin };
-  if (targetPlugin(target.host).delivery === "bundled" && !io.manifest && "files" in io) {
-    const manifest = await loadManifest(destination, io.files);
-    return { destination, io: { ...io, manifest } };
-  }
+  if (targetPlugin(target.host).delivery === "bundled" && !io.manifest)
+    return { destination, io: { ...io, manifest: await loadManifest(destination, io.files) } };
   return { destination, io };
 }

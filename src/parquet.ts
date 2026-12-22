@@ -3,7 +3,7 @@ import type { BuildIndex, PrepareContext } from "./prepare.js";
 import { schemaKey, type LogicalSchema, type Table, type Row } from "./logical.js";
 import { fileName } from "./planner/layout.js";
 import type { Access } from "./access.js";
-import { openTables, type Binding } from "./parquet-client.js";
+import { engine, type Binding } from "./parquet-client.js";
 import type { Read, open } from "./planner/reader.js";
 export { exact } from "./exact.js";
 export { fullText } from "./full-text.js";
@@ -48,7 +48,7 @@ export function parquet<S extends LogicalSchema, I extends Record<string, Declar
   return {
     logical,
     indexes,
-    openTables,
+    engine,
     features: Object.assign(
       {},
       ...entries.map(([, index]) => index.features),
