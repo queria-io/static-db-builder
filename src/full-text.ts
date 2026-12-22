@@ -10,7 +10,7 @@ import {
   type Row,
   type Value,
 } from "./logical.js";
-import { normalize } from "./normalize.js";
+import { normalizer, type Normalize } from "./normalize.js";
 import type { Access, Match } from "./access.js";
 import type { Read, open } from "./planner/reader.js";
 type Entry = { g: string; df: number | bigint; idf: number };
@@ -56,15 +56,15 @@ type Options<Q, R> = Match<Q, R> & {
   /** Required cumulative document frequency. Above it, search only the requested filter values. */
   unfilteredDfLimit: number;
   tokenize: "bigram";
-  normalize?: boolean;
+  normalize?: Normalize;
   projection?: readonly string[];
 };
 type TextOptions<S extends LogicalSchema, F extends keyof S & string> = {
   /** Column that identifies one document when several rows describe the same one. */
   document?: Column<S> & { kind: "integer" | "bigint" | "text" };
   filterBy?: Column<S, F> & { kind: "text" };
-  /** Ignore letter case and character width. Rows keep their original text. */
-  normalize?: boolean;
+  /** Changes applied before comparing text. Rows keep their original text. */
+  normalize?: Normalize;
 };
 type PartialOptions = {
   match: "partial";
@@ -186,7 +186,7 @@ function containedText<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
   opts: TextOptions<S, F>,
 ) {
-  const spell = opts.normalize ? normalize : (text: string) => text;
+  const spell = normalizer(opts.normalize);
   const { index, query } = typedIndex(
     column,
     opts,
@@ -220,6 +220,7 @@ function partialText<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
   opts: TextOptions<S, F> & PartialOptions,
 ) {
+  const spell = normalizer(opts.normalize);
   const { maxTerms = 8, unfilteredDfLimit = Number.MAX_SAFE_INTEGER } = opts;
   if (opts.unfilteredDfLimit !== undefined && !opts.filterBy)
     throw Error("unfilteredDfLimit requires filterBy");
@@ -229,7 +230,7 @@ function partialText<S extends LogicalSchema, F extends keyof S & string>(
     {
       maxTerms,
       unfilteredDfLimit,
-      key: (q) => (opts.normalize ? normalize(q.text) : q.text),
+      key: (q) => spell(q.text),
       accept: () => true,
     },
     false,
@@ -261,7 +262,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
     throw Error("invalid term options");
   const { filterBy } = opts;
   // Separate names stop a client from reading terms spelled the other way.
-  const suffix = opts.normalize ? "_normalized" : "";
+  const suffix = (opts.normalize ?? []).map((step) => "_" + step).join("");
   const namesOf = (name: string) => ({
     dictionary: name + suffix + "_terms",
     postings: name + suffix + "_rare",

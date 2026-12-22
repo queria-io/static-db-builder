@@ -1,0 +1,43 @@
+import type { AssetEngine } from "./engine.js";
+import type { LogicalSchema } from "./logical.js";
+import type { BuildIndex } from "./prepare.js";
+
+/**
+ * Returned by the search functions used in sdb.config.ts. SDB reads only `plugin`.
+ * Every other property belongs to the plugin.
+ */
+export type SearchSetting = { readonly plugin: SearchPlugin };
+
+export type PluginSettings = {
+  tables: Record<string, Record<string, SearchSetting>>;
+  queries: Record<string, SearchSetting>;
+};
+
+export type PluginInput = {
+  /** This plugin's searches, by table and search name. */
+  tables: Record<string, { schema: LogicalSchema; searches: Record<string, SearchSetting> }>;
+  /** Client members that span tables, such as db.sql. */
+  queries: Record<string, SearchSetting>;
+  /** Code that refers to a table's columns, or to one column, in the generated file. */
+  reference(table: string, column?: string): string;
+};
+
+export type PluginOutput = {
+  indexes: Record<string, (BuildIndex & { logical?: LogicalSchema }) | AssetEngine>;
+  queries?: Record<string, { client(...args: never[]): unknown }>;
+  /** The same declarations as code for the generated file. */
+  code: {
+    /** Imported names by module. */
+    imports: Record<string, readonly string[]>;
+    indexes: Record<string, string>;
+    queries?: Record<string, string>;
+  };
+};
+
+/** A way to store and search tables. It decides the files, how to read them, and its settings. */
+export type SearchPlugin = {
+  readonly name: string;
+  /** Reject settings that are wrong whatever the data is, before the source is read. */
+  validate?(input: PluginSettings): void | Promise<void>;
+  compile(input: PluginInput): Promise<PluginOutput>;
+};

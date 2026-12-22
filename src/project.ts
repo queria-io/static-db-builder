@@ -1,12 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { Access } from "./access.js";
 import { withSource, configuredOn, check as checkBuilt, type BuildConfig } from "./build.js";
-import type { Config, IndexSetting } from "./config.js";
-import { readGenerated, render, stageGenerated, textOptions } from "./generate.js";
+import type { Config } from "./config.js";
+import { readGenerated, reference, render, stageGenerated } from "./generate.js";
 import { resolveColumns } from "./infer.js";
-import { table, type Column, type LogicalSchema } from "./logical.js";
-import { allRows, exact, fullText, parquet, prefix, query } from "./parquet.js";
+import type { LogicalSchema } from "./logical.js";
+import type { PluginOutput, PluginSettings, SearchPlugin, SearchSetting } from "./plugin.js";
 import type { SourceTable } from "./sources/source.js";
 import { prefix as prefixOf, type Target } from "./target.js";
 
@@ -28,124 +27,75 @@ export function isProject(config: object): config is Config {
   );
 }
 
-/** Tables stored whole, with the file that db.sql reads. */
-function sqlTables(config: Config) {
-  if (!config.sql) return;
-  const files = Object.entries(config.indexes).flatMap(([name, group]) => {
-    const search =
-      Object.keys(group).find((id) => group[id].type === "query") ??
-      Object.keys(group).find((id) => group[id].type === "all");
-    return search ? [[name, name + "_" + search]] : [];
-  });
-  if (!files.length) throw Error("sql needs a table with query() or all()");
-  return Object.fromEntries(files) as Record<string, string>;
-}
-
-async function loadSql(config: Config) {
-  if (!config.sql) return;
-  try {
-    return (await import("./sql.js")).sql;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND") throw error;
-    throw Error("sql: true needs a package. Run: npm install --save-exact squirreling@0.17.17");
-  }
-}
-
-function validate(config: Config) {
-  if (config.sql && Object.hasOwn(config.indexes, "sql"))
-    throw Error("Rename the table sql, or remove sql: true. Both use db.sql");
-  sqlTables(config);
-  const files = new Map<string, string>();
+async function validate(config: Config) {
+  const usable = (id: string, place: string) => {
+    if (!word.test(id) || reserved.has(id))
+      throw Error(`Rename ${JSON.stringify(id)} in ${place}. Use ASCII letters, digits and _.`);
+  };
+  const declared = (setting: SearchSetting, label: string) => {
+    if (typeof setting?.plugin?.compile !== "function")
+      throw Error(label + ": unknown search " + JSON.stringify(setting));
+  };
   for (const [name, group] of Object.entries(config.indexes)) {
-    if (!Object.keys(group).length) throw Error("Declare a search for " + name);
-    for (const id of [name, ...Object.keys(group)])
-      if (!word.test(id) || reserved.has(id))
-        throw Error(`Rename ${JSON.stringify(id)} in indexes. Use ASCII letters, digits and _.`);
-    for (const id of Object.keys(group)) {
-      const file = name + "_" + id;
-      const label = `indexes.${name}.${id}`;
-      if (files.has(file))
-        throw Error(`${files.get(file)} and ${label} use the same file name. Rename one of them.`);
-      files.set(file, label);
+    const searches = Object.entries(group);
+    if (!searches.length) throw Error("Declare a search for " + name);
+    usable(name, "indexes");
+    for (const [id, setting] of searches) {
+      usable(id, "indexes");
+      declared(setting, `indexes.${name}.${id}`);
+      if (setting.plugin !== searches[0][1].plugin)
+        throw Error(`indexes.${name}: use searches from one plugin`);
     }
+  }
+  for (const [id, setting] of Object.entries(config.queries ?? {})) {
+    usable(id, "queries");
+    declared(setting, "queries." + id);
+    if (Object.hasOwn(config.indexes, id))
+      throw Error(`Rename ${id} in queries or indexes. Both would be db.${id}`);
   }
   for (const name of Object.keys(config.select ?? {}))
     if (!Object.hasOwn(config.indexes, name)) throw Error("select names an unknown table " + name);
-}
-
-/** Row order within a file. Only the build uses it, so the generated code omits it. */
-function ordered<I extends { tables(name: string): Record<string, Access> }>(
-  index: I,
-  order: readonly string[] | undefined,
-): I {
-  if (!order) return index;
-  const tables = (name: string) =>
-    Object.fromEntries(
-      Object.entries(index.tables(name)).map(([key, access]) => [
-        key,
-        access.by === "key" && access.distinct ? access : { ...access, order },
-      ]),
-    );
-  return { ...index, tables };
-}
-
-function indexOf(name: string, schema: LogicalSchema, id: string, setting: IndexSetting) {
-  const columns = table(schema);
-  const label = `indexes.${name}.${id}`;
-  const column = (key: string, kinds: readonly string[]) => {
-    if (!Object.hasOwn(schema, key))
-      throw Error(`${label}: unknown column ${key}. Found: ${Object.keys(schema).join(", ")}`);
-    if (!kinds.includes(schema[key].kind))
-      throw Error(`${label}: ${key} is ${schema[key].kind}, expected ${kinds.join(" or ")}`);
-    return columns[key];
+  const plugins = new Map<SearchPlugin, PluginSettings>();
+  const settingsOf = ({ plugin }: SearchSetting) => {
+    const settings = plugins.get(plugin) ?? { tables: {}, queries: {} };
+    plugins.set(plugin, settings);
+    return settings;
   };
-  type Text = Column<LogicalSchema> & { kind: "text" };
-  type Key = Column<LogicalSchema> & { kind: "text" | "integer" | "bigint" };
-  const keys = ["text", "integer", "bigint"];
-  if (setting.type === "exact")
-    return exact(column(setting.column, keys) as Key, { order: setting.order });
-  if (setting.type === "prefix") {
-    const index = prefix(column(setting.column, ["text"]) as Text);
-    return ordered(index, setting.order);
-  }
-  if (setting.type === "all") return allRows(columns, { order: setting.order });
-  if (setting.type === "query") return query(columns, { order: setting.order });
-  if (setting.type === "fullText") {
-    const { columns: refs } = textOptions(setting);
-    const options = {
-      ...(refs.document ? { document: column(refs.document, keys) as Key } : {}),
-      ...(refs.filterBy ? { filterBy: column(refs.filterBy, ["text"]) as Text } : {}),
-      normalize: setting.normalize,
-    };
-    const ref = column(setting.column, ["text"]) as Text;
-    if (setting.match === undefined || setting.match === "contains")
-      return ordered(fullText(ref, options), setting.order);
-    if (setting.match !== "partial") throw Error(label + ": match must be contains or partial");
-    const { maxTerms, unfilteredDfLimit } = setting;
-    const terms = { match: "partial" as const, maxTerms, unfilteredDfLimit };
-    return ordered(fullText(ref, { ...options, ...terms }), setting.order);
-  }
-  throw Error(label + ": unknown search " + JSON.stringify(setting));
+  for (const [name, group] of Object.entries(config.indexes))
+    settingsOf(Object.values(group)[0]).tables[name] = group;
+  for (const [id, setting] of Object.entries(config.queries ?? {}))
+    settingsOf(setting).queries[id] = setting;
+  for (const [plugin, settings] of plugins) await plugin.validate?.(settings);
+  return plugins;
 }
 
-function compile(
+async function compile(
   config: Config,
+  plugins: Map<SearchPlugin, PluginSettings>,
   schemas: Record<string, LogicalSchema>,
   relations: Record<string, string>,
   version: string,
-  sql?: Awaited<ReturnType<typeof loadSql>>,
 ) {
-  const indexes = Object.fromEntries(
-    Object.entries(config.indexes).map(([name, group]) => {
-      const schema = schemas[name];
-      if (!schema) throw Error(`Missing columns for ${name}. Run sdb build first.`);
-      const declared = parquet(
-        table(schema),
-        Object.fromEntries(
-          Object.entries(group).map(([id, setting]) => [id, indexOf(name, schema, id, setting)]),
+  const outputs = await Promise.all(
+    [...plugins].map(([plugin, { tables, queries }]) =>
+      plugin.compile({
+        tables: Object.fromEntries(
+          Object.entries(tables).map(([name, searches]) => {
+            const schema = schemas[name];
+            if (!schema) throw Error(`Missing columns for ${name}. Run sdb build first.`);
+            return [name, { schema, searches }];
+          }),
         ),
-        { namespace: name },
-      );
+        queries,
+        reference,
+      }),
+    ),
+  );
+  const compiledIndexes = Object.assign({}, ...outputs.map((o) => o.indexes));
+  const indexes = Object.fromEntries(
+    Object.keys(config.indexes).map((name) => {
+      const declared: PluginOutput["indexes"][string] = compiledIndexes[name];
+      if (!("prepare" in declared)) return [name, declared];
       // Each table feeds its own searches.
       const prepare: typeof declared.prepare = (key, ctx) =>
         declared.prepare(key, { ...ctx, rows: relations[name], primaryTable: undefined });
@@ -168,25 +118,20 @@ function compile(
     outDir: config.outDir ?? "./public",
     tables: config.tables,
     check: config.check,
-    queries: sql && {
-      sql: sql(
-        Object.fromEntries(
-          Object.entries(sqlTables(config)!).map(([name, file]) => [
-            name,
-            [file, table(schemas[name])] as const,
-          ]),
-        ),
-      ),
-    },
+    queries: Object.assign({}, ...outputs.map((o) => o.queries)),
   } as Omit<BuildConfig<unknown>, "source">;
   // R2 readers follow the current version, so data updates need no redeploy.
   const client = { ...target, pin: host === "r2" ? { current: true } : { bundled: true } };
-  return { compiled, client: client as Parameters<typeof render>[2] };
+  const code = render(
+    schemas,
+    client as Parameters<typeof render>[1],
+    outputs.map((o) => o.code),
+  );
+  return { compiled, code };
 }
 
 export async function buildProject(config: Config, { update = false } = {}) {
-  validate(config);
-  const sql = await loadSql(config);
+  const plugins = await validate(config);
   const output = outputOf(config);
   const generated = await readGenerated(output).catch((error) => {
     if (update && String(error.message).startsWith("Cannot read")) return null;
@@ -235,11 +180,8 @@ export async function buildProject(config: Config, { update = false } = {}) {
             "Fix the source, or run sdb build --update to accept the change. The previous index is unchanged.",
           ].join("\n"),
         );
-      const { compiled, client } = compile(config, schemas, relations, input.version, sql);
-      const staged = await stageGenerated(
-        output,
-        render(config.indexes, schemas, client, sqlTables(config)),
-      );
+      const { compiled, code } = await compile(config, plugins, schemas, relations, input.version);
+      const staged = await stageGenerated(output, code);
       const result = await configuredOn(
         {
           ...ctx,
@@ -267,18 +209,12 @@ export async function buildProject(config: Config, { update = false } = {}) {
 }
 
 export async function checkProject(config: Config) {
-  validate(config);
+  const plugins = await validate(config);
   const schemas = await readGenerated(outputOf(config));
   if (!schemas) throw Error("Run sdb build first");
-  const first = compile(config, schemas, {}, "unknown").compiled;
+  const first = (await compile(config, plugins, schemas, {}, "unknown")).compiled;
   const directory = resolve(first.outDir, prefixOf(first.destination));
   const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
-  const { compiled } = compile(
-    config,
-    schemas,
-    {},
-    JSON.parse(manifest).version,
-    await loadSql(config),
-  );
+  const { compiled } = await compile(config, plugins, schemas, {}, JSON.parse(manifest).version);
   await checkBuilt({ ...compiled, source: config.source });
 }

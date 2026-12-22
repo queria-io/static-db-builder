@@ -14,7 +14,8 @@ npm install static-db-builder
 
 ```ts
 // sdb.config.ts
-import { csv, exact, prefix, fullText } from "static-db-builder/config"
+import { csv } from "static-db-builder/config"
+import { exact, prefix, fullText } from "static-db-builder/parquet"
 
 export default {
   source: csv("./items.csv"),
@@ -62,7 +63,14 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
-- `normalize: true` を指定すると、大文字と小文字、全角と半角の違いを無視して検索します。`ｽﾋﾟｰｶｰ` で「スピーカー」が見つかります。返す行の文字は元のままです。変換は Unicode の NFKC 正規化と小文字化なので、`①` と `1`、`㈱` と `(株)` も同じ文字として扱います。ひらがなとカタカナは区別します。
+- `normalize` には、文字を比べる前にかける変換を順に並べます。検索語と元データの両方に同じ変換をかけます。返す行の文字は元のままです。指定しない場合は変換しません。
+
+  | 変換 | 内容 |
+  |---|---|
+  | `"nfkc"` | Unicode の NFKC 正規化。全角と半角などをそろえる。`①` と `1`、`㈱` と `(株)` も同じ文字になる |
+  | `"lowercase"` | 小文字にする |
+
+  `fullText("title", { normalize: ["nfkc", "lowercase"] })` とすると、`ｽﾋﾟｰｶｰ` で「スピーカー」が見つかります。
 - 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
 - `order` には、行の並べ替えに使う列名か DuckDB の式を指定します。
 - 完全一致で見つからないときだけ全文検索する場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
@@ -74,6 +82,8 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 
 ```ts
 // sdb.config.ts
+import { query } from "static-db-builder/parquet"
+
 indexes: { items: { query: query() } }
 ```
 
@@ -95,7 +105,7 @@ await db.items.query({
 | いずれかに一致 | `{ in: ["音響", "小物"] }` |
 | 大小 | `{ gte: 100, lt: 500 }`（`lt`、`lte`、`gt`、`gte`） |
 | 文字列 | `{ contains: "防水" }`、`{ startsWith: "防水" }`。大文字と小文字、全角と半角を区別する |
-| 文字列（表記の違いを無視） | `{ contains: "ｽﾋﾟｰｶｰ", normalize: true }` |
+| 文字列（変換してから比べる） | `{ contains: "ｽﾋﾟｰｶｰ", normalize: ["nfkc", "lowercase"] }` |
 | どれかの条件に合う | `OR: [{ category: "音響" }, { price: { lt: 500 } }]` |
 
 - 並べた条件は、すべてに合う行を返します。空欄の行は、`null` と `{ not: null }` 以外の条件には合いません。
@@ -105,10 +115,18 @@ await db.items.query({
 
 ### SQL で集計や結合をする
 
-設定に `sql: true` を書くと、`query()` か `all()` を付けた表を `db.sql` で検索できます。SQL の実行には [Squirreling](https://github.com/hyparam/squirreling) を使うので、一緒にインストールします。
+設定の `queries` に `sql()` を書くと、`query()` か `all()` を付けた表を SQL で検索できます。SQL の実行には [Squirreling](https://github.com/hyparam/squirreling) を使うので、一緒にインストールします。
 
 ```sh
 npm install --save-exact squirreling@0.17.17
+```
+
+```ts
+// sdb.config.ts
+import { query, sql } from "static-db-builder/parquet"
+
+indexes: { items: { query: query() } },
+queries: { sql: sql() },
 ```
 
 ```ts
@@ -189,7 +207,7 @@ FDL の表を使う場合は、`source` を `fdl(url, client)` にして `schema
 
 ```ts
 import { all, integer, table, text } from "static-db-builder"
-import { parquet, exact, prefix } from "static-db-builder/parquet"
+import { parquet, exact, prefix } from "static-db-builder/parquet/client"
 
 const articles = table({ id: integer(), title: text() })
 export const spec = {
@@ -504,7 +522,7 @@ await build(config)
 ```ts
 // sdb.config.ts
 import { table, text } from "static-db-builder"
-import { parquet, exact, fullText, prefix } from "static-db-builder/parquet"
+import { parquet, exact, fullText, prefix } from "static-db-builder/parquet/client"
 import { csv } from "static-db-builder/build"
 
 const items = table({ id: text(), title: text(), category: text() })

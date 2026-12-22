@@ -38,10 +38,11 @@
     "./check": "./dist/check.js",
     "./audit": "./dist/audit.js",
     "./full-text-build": "./dist/full-text-build.js",
-    "./parquet": "./dist/parquet.js",
+    "./parquet": "./dist/parquet-plugin.js",
+    "./parquet/client": "./dist/parquet.js",
+    "./parquet/sql": "./dist/sql.js",
     "./pagefind": "./dist/pagefind.js",
-    "./benchmark": "./dist/benchmark.js",
-    "./sql": "./dist/sql.js"
+    "./benchmark": "./dist/benchmark.js"
   },
   "scripts": {
     "build": "tsc",

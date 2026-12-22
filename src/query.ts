@@ -1,6 +1,6 @@
 import type { Access } from "./access.js";
 import type { open, Read } from "./planner/reader.js";
-import { normalize } from "./normalize.js";
+import { normalizer, type Normalize } from "./normalize.js";
 import type { PrepareContext } from "./prepare.js";
 import {
   schemaKey,
@@ -23,8 +23,8 @@ type Conditions<C extends LogicalColumn> = {
     ? {
         contains?: string;
         startsWith?: string;
-        /** contains and startsWith ignore letter case and character width. */
-        normalize?: boolean;
+        /** Changes applied to both sides of contains and startsWith. */
+        normalize?: Normalize;
       }
     : {});
 type Sortable<S extends LogicalSchema> = {
@@ -102,15 +102,13 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
     const value = check(input, label);
     return (row) => row[name] !== null && compare(row[name], value) === 0;
   }
-  const { normalize: loose, ...rest } = input as Plain;
-  const entries = Object.entries("normalize" in input && kind === "text" ? rest : input);
-  if (kind === "text" && "normalize" in input) {
-    if (typeof loose !== "boolean") throw Error(label + ".normalize must be true or false");
-    if (!("contains" in rest) && !("startsWith" in rest))
-      throw Error(label + ".normalize needs contains or startsWith");
-  }
+  const { normalize, ...rest } = input as Plain;
+  const loose = kind === "text" && normalize !== undefined;
+  const entries = Object.entries(loose ? rest : input);
+  if (loose && !("contains" in rest) && !("startsWith" in rest))
+    throw Error(label + ".normalize needs contains or startsWith");
+  const spell = normalizer(loose ? (normalize as Normalize) : []);
   if (!entries.length) throw Error(label + " has no condition");
-  const spell = loose ? normalize : (text: string) => text;
   const tests = entries.map(([op, value]): Test => {
     const path = label + "." + op;
     if (op === "not") {

@@ -77,7 +77,7 @@ test("Article adapters reject columns from other tables", () => {
 
 import { build, csv } from "static-db-builder/build";
 import { createClient } from "static-db-builder/client";
-import { parquet, exact } from "static-db-builder/parquet";
+import { parquet, exact } from "static-db-builder/parquet/client";
 
 test("one snapshot supports Parquet, Pagefind and another engine and rejects stale selectors", async (context) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-article-bundle-"));

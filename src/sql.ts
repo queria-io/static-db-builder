@@ -112,9 +112,7 @@ export function sql(tables: Record<string, readonly [string, Table<LogicalSchema
             return [name, rows.length ? rows : empty];
           }),
         );
-        return (await collect(
-          executeSql({ tables: Object.fromEntries(loaded), query }),
-        )) as T[];
+        return (await collect(executeSql({ tables: Object.fromEntries(loaded), query }))) as T[];
       },
   };
 }

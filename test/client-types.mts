@@ -185,8 +185,14 @@ custom.counts("alpha");
 import "./engines.mjs";
 
 // query: columns, value types and the returned columns come from the declaration.
-import { parquet as grouped, query as conditions } from "static-db-builder/parquet";
-import { integer as int, table as declare, text as str, nullable as opt, list as many } from "static-db-builder";
+import { parquet as grouped, query as conditions } from "static-db-builder/parquet/client";
+import {
+  integer as int,
+  table as declare,
+  text as str,
+  nullable as opt,
+  list as many,
+} from "static-db-builder";
 const products = declare({ id: int(), title: opt(str()), tags: many(str()) });
 const shop = await createClient(
   {
@@ -213,7 +219,7 @@ void shop.products.query({ orderBy: { tags: "asc" } });
 // @ts-expect-error unknown column
 void shop.products.query({ where: { price: 1 } });
 
-import { sql } from "static-db-builder/sql";
+import { sql } from "static-db-builder/parquet/sql";
 const withSql = await createClient(
   {
     indexes: { products: grouped(products, { query: conditions(products) }) },
@@ -222,7 +228,9 @@ const withSql = await createClient(
   },
   { files: async () => null },
 );
-const counted = await withSql.sql<{ n: number }>`select count(*) as n from products where id > ${1}`;
+const counted = await withSql.sql<{
+  n: number;
+}>`select count(*) as n from products where id > ${1}`;
 const total: number = counted[0].n;
 void total;
 // @ts-expect-error objects are not SQL values

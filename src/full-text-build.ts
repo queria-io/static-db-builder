@@ -1,5 +1,5 @@
 import { DuckDBScalarFunction, VARCHAR, type DuckDBConnection } from "@duckdb/node-api";
-import { normalize } from "./normalize.js";
+import { normalizer, type Normalize } from "./normalize.js";
 import { identifier } from "./planner/layout.js";
 
 type TextSource = {
@@ -8,17 +8,21 @@ type TextSource = {
   filterBy?: string;
   documents?: number;
   projection?: readonly string[];
-  normalize?: boolean;
+  normalize?: Normalize;
 };
 
 // DuckDB has no NFKC function. Running the client's own function keeps both sides equal.
-const registered = new WeakSet<DuckDBConnection>();
-function registerNormalize(db: DuckDBConnection) {
-  if (registered.has(db)) return;
-  registered.add(db);
+const registered = new WeakMap<DuckDBConnection, Set<string>>();
+function registerNormalizer(db: DuckDBConnection, steps: Normalize) {
+  const name = ["sdb_normalize", ...steps].join("_");
+  const names = registered.get(db) ?? new Set();
+  registered.set(db, names);
+  if (names.has(name)) return name;
+  names.add(name);
+  const normalize = normalizer(steps);
   db.registerScalarFunction(
     DuckDBScalarFunction.create({
-      name: "sdb_normalize",
+      name,
       parameterTypes: [VARCHAR],
       returnType: VARCHAR,
       mainFunction(_info, input, output) {
@@ -31,6 +35,7 @@ function registerNormalize(db: DuckDBConnection) {
       },
     }),
   );
+  return name;
 }
 
 // source is a materialized relation in the current connection. The input must stay
@@ -56,11 +61,11 @@ export async function prepareText(
   const postings = quote(names.postings);
   if (dictionary === postings) throw Error("duplicate table name");
   const total = documents ?? `(SELECT count(${id ? "DISTINCT " + id : "*"}) FROM "${source}")`;
-  if (options.normalize) registerNormalize(db);
+  const normalize = options.normalize?.length && registerNormalizer(db, options.normalize);
   const spelled = '"__sdb_text"';
-  const text = options.normalize ? spelled : key;
-  const columns = options.normalize ? `* EXCLUDE (${spelled})` : "*";
-  const extra = options.normalize ? `, sdb_normalize(${key}) AS ${spelled}` : "";
+  const text = normalize ? spelled : key;
+  const columns = normalize ? `* EXCLUDE (${spelled})` : "*";
+  const extra = normalize ? `, ${normalize}(${key}) AS ${spelled}` : "";
   // Keep one list per source row. Both consumers share it only within this pass.
   const staged = quote("__sdb_tokens_" + names.dictionary);
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
