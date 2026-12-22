@@ -1,39 +1,66 @@
-import { resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import type { Access } from "./access.js";
 import { withSource, configuredOn, check as checkBuilt, type BuildConfig } from "./build.js";
 import type { Config, IndexSetting } from "./config.js";
-import { readGenerated, render, textOptions, writeGenerated } from "./generate.js";
+import { readGenerated, render, stageGenerated, textOptions } from "./generate.js";
 import { resolveColumns } from "./infer.js";
 import { table, type Column, type LogicalSchema } from "./logical.js";
 import { allRows, exact, fullText, parquet, prefix } from "./parquet.js";
 import type { SourceTable } from "./sources/source.js";
-import type { Target } from "./target.js";
+import { prefix as prefixOf, type Target } from "./target.js";
 
 const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const reserved = new Set(["then", "assets", "constructor", "__proto__", "prototype"]);
 
-/** Config files that name columns by string, without a declaration in application code. */
+/** Config files that name columns by string. Declarations in code hold functions instead. */
 export function isProject(config: object): config is Config {
-  const { indexes } = config as { indexes?: Record<string, Record<string, unknown>> };
+  const groups = Object.values((config as { indexes?: object }).indexes ?? {});
   return (
-    !!indexes &&
-    Object.values(indexes).some((group) =>
-      Object.values(group ?? {}).some(
-        (i) => !!i && typeof i === "object" && "type" in i && typeof i.type === "string",
-      ),
+    groups.length > 0 &&
+    groups.every(
+      (group) =>
+        !!group &&
+        typeof group === "object" &&
+        !Object.values(group).some((value) => typeof value === "function"),
     )
   );
 }
 
 function validate(config: Config) {
+  const files = new Map<string, string>();
   for (const [name, group] of Object.entries(config.indexes)) {
     if (!Object.keys(group).length) throw Error("Declare a search for " + name);
     for (const id of [name, ...Object.keys(group)])
       if (!word.test(id) || reserved.has(id))
         throw Error(`Rename ${JSON.stringify(id)} in indexes. Use ASCII letters, digits and _.`);
+    for (const id of Object.keys(group)) {
+      const file = name + "_" + id;
+      const label = `indexes.${name}.${id}`;
+      if (files.has(file))
+        throw Error(`${files.get(file)} and ${label} use the same file name. Rename one of them.`);
+      files.set(file, label);
+    }
   }
   for (const name of Object.keys(config.select ?? {}))
     if (!Object.hasOwn(config.indexes, name)) throw Error("select names an unknown table " + name);
+}
+
+/** Row order within a file. Only the build uses it, so the generated code omits it. */
+function ordered<I extends { tables(name: string): Record<string, Access> }>(
+  index: I,
+  order: readonly string[] | undefined,
+): I {
+  if (!order) return index;
+  const tables = (name: string) =>
+    Object.fromEntries(
+      Object.entries(index.tables(name)).map(([key, access]) => [
+        key,
+        access.by === "key" && access.distinct ? access : { ...access, order },
+      ]),
+    );
+  return { ...index, tables };
 }
 
 function indexOf(name: string, schema: LogicalSchema, id: string, setting: IndexSetting) {
@@ -53,11 +80,7 @@ function indexOf(name: string, schema: LogicalSchema, id: string, setting: Index
     return exact(column(setting.column, keys) as Key, { order: setting.order });
   if (setting.type === "prefix") {
     const index = prefix(column(setting.column, ["text"]) as Text);
-    const { order } = setting;
-    if (!order) return index;
-    const tables: typeof index.tables = (key) =>
-      Object.fromEntries(Object.entries(index.tables(key)).map(([k, t]) => [k, { ...t, order }]));
-    return { ...index, tables };
+    return ordered(index, setting.order);
   }
   if (setting.type === "all") return allRows(columns, { order: setting.order });
   if (setting.type === "fullText") {
@@ -67,9 +90,10 @@ function indexOf(name: string, schema: LogicalSchema, id: string, setting: Index
       ...(refs.filterBy ? { filterBy: column(refs.filterBy, ["text"]) as Text } : {}),
     };
     const ref = column(setting.column, ["text"]) as Text;
-    if (setting.match === undefined || setting.match === "contains") return fullText(ref, options);
+    if (setting.match === undefined || setting.match === "contains")
+      return ordered(fullText(ref, options), setting.order);
     if (values.match !== "partial") throw Error(label + ": match must be contains or partial");
-    return fullText(ref, { ...options, ...values });
+    return ordered(fullText(ref, { ...options, ...values }), setting.order);
   }
   throw Error(label + ": unknown search " + JSON.stringify(setting));
 }
@@ -171,6 +195,7 @@ export async function buildProject(config: Config, { update = false } = {}) {
           ].join("\n"),
         );
       const { compiled, client } = compile(config, schemas, relations, input.version);
+      const staged = await stageGenerated(output, render(config.indexes, schemas, client));
       const result = await configuredOn(
         {
           ...ctx,
@@ -186,9 +211,11 @@ export async function buildProject(config: Config, { update = false } = {}) {
               `warning: larger files for ${names.join(", ")} to stay within ${limit} files, so each search reads more`,
             );
         },
-      );
-      const code = render(config.indexes, schemas, client);
-      await writeGenerated(output, code);
+      ).catch(async (error) => {
+        await staged.discard();
+        throw error;
+      });
+      await staged.commit();
       return { ...result, output };
     },
     names.slice(1),
@@ -199,6 +226,9 @@ export async function checkProject(config: Config) {
   validate(config);
   const schemas = await readGenerated(outputOf(config));
   if (!schemas) throw Error("Run sdb build first");
-  const { compiled } = compile(config, schemas, {}, "");
+  const first = compile(config, schemas, {}, "unknown").compiled;
+  const directory = resolve(first.outDir, prefixOf(first.destination));
+  const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
+  const { compiled } = compile(config, schemas, {}, JSON.parse(manifest).version);
   await checkBuilt({ ...compiled, source: config.source });
 }

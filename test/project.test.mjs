@@ -210,6 +210,20 @@ test("config mistakes name the setting and the available columns", async (t) => 
   assert.match(await attempt(`c.prefix("price")`), /price is integer, expected text/);
   assert.match(await attempt(`c.fullText("title", { match: "fuzzy" })`), /match must be/);
   assert.match(await attempt(`c.exact("id")`, `select: { other: ["id"] }`), /unknown table other/);
+  for (const [indexes, error] of [
+    ["{ items: {} }", /Declare a search for items/],
+    [
+      `{ a: { b_c: c.exact("id") }, a_b: { c: c.exact("id") } }`,
+      /indexes\.a\.b_c and indexes\.a_b\.c/,
+    ],
+  ]) {
+    await p.write(
+      "sdb.config.ts",
+      `import * as c from "static-db-builder/config";
+       export default { source: c.csv("./items.csv"), indexes: ${indexes} };`,
+    );
+    assert.match(p.run("build").err, error);
+  }
 });
 
 test("column names may use Japanese letters", async (t) => {
@@ -273,6 +287,9 @@ test("several catalog tables share search names, partial matches and all rows", 
     ["旧東京", "東京工業"].sort(),
   );
   assert.deepEqual(await db.companies.byText("無関係"), { matches: [], queryScore: null });
+  reads.length = 0;
+  await db.companies.byText.preload("東京商事");
+  assert.ok(reads.every((path) => path.includes("byText_terms")));
   // Parallel searches read a shared file once.
   reads.length = 0;
   await Promise.all([
@@ -291,6 +308,69 @@ test("check replays queries against the generated declaration", async (t) => {
   p.built();
   const r = p.run("check");
   assert.ok(r.ok, r.err);
+});
+
+test("full text without filterBy, blank filter values and larger data", async (t) => {
+  const rows = Array.from(
+    { length: 30000 },
+    (_, i) => `${i},防水木製スピーカー ${(i * 7919) % 99991}型,${i % 50 ? "c" + (i % 5) : '" "'}`,
+  );
+  const p = await project(
+    t,
+    `import { csv, fullText } from "static-db-builder/config";
+     export default { source: csv("./items.csv"), indexes: { items: {
+       a: fullText("title"), b: fullText("title", { match: "partial" }),
+       c: fullText("title", { filterBy: "category" }) } } };`,
+    { "items.csv": "id,title,category\n" + rows.join("\n") },
+  );
+  p.built();
+  const db = await p.open();
+  assert.equal((await db.items.a("スピーカー")).length, 30000);
+  assert.equal((await db.items.b("スピーカー")).matches.length, 30000);
+  assert.equal((await db.items.c("スピーカー")).length, 30000);
+  assert.equal((await db.items.c("スピーカー", { where: { category: " " } })).length, 600);
+  assert.equal((await db.items.c("スピーカー", { where: { category: "" } })).length, 0);
+});
+
+test("R2 projects publish a current pointer and can be checked", async (t) => {
+  const p = await project(
+    t,
+    config(`target: { host: "r2" }, check: { reference: null,
+      inputs: [new URL("./q.jsonl", import.meta.url)], answer: (db, q) => db.items.byId(q.id) },`),
+    {
+      "items.csv": items,
+      "q.jsonl": '{"id":1}\n',
+      "publish.mjs": `import { buildProject } from "static-db-builder/build";
+        import { createClient } from "static-db-builder/client";
+        import config from "./sdb.config.ts";
+        const store = new Map();
+        const built = await buildProject(config);
+        await built.publish(async (key, data) => store.set(key, data));
+        const { search } = await import("./src/sdb.generated.ts");
+        const files = async (path) => {
+          const data = store.get(path);
+          return data ? new Uint8Array(data).buffer : null;
+        };
+        const db = await createClient(search, { files });
+        console.log("found", (await db.items.byId(1)).length);`,
+    },
+  );
+  p.built();
+  const r = p.run("check");
+  assert.ok(r.ok, r.err);
+  const published = spawnSync(process.execPath, ["publish.mjs"], { cwd: p.cwd, encoding: "utf8" });
+  assert.match(published.stdout, /found 1/, published.stderr);
+});
+
+test("a generated file that cannot be written leaves the index unchanged", async (t) => {
+  const p = await project(t, config(), { "items.csv": items });
+  p.built();
+  const manifest = () => readFile(join(p.cwd, "public/data/manifest.json"), "utf8");
+  const before = await manifest();
+  await p.write("items.csv", items.replace("price", "cost"));
+  await mkdir(join(p.cwd, "src/sdb.generated.ts.tmp"));
+  assert.ok(!p.run("build", "--update").ok);
+  assert.equal(await manifest(), before);
 });
 
 test("httpFiles reads from a base path and reports missing files as null", async () => {

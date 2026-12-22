@@ -14,6 +14,7 @@ export type Partition =
       group: string;
       column: string;
       nullBucket?: boolean;
+      blankValues?: true;
       buckets: number;
     }
   | { kind: "plain" };
@@ -237,7 +238,8 @@ export function filteredReader(tables: Parts, suffix: string) {
     return t;
   }
   function partition(code: string, t: ReturnType<typeof filteredPart>) {
-    if (!code?.trim()) throw Error("empty filter value");
+    if (typeof code !== "string" || (!t.blankValues && !code.trim()))
+      throw Error("empty filter value");
     return hash(code, t.buckets);
   }
   function groups<T>(read: Read, name: string, group: number, codes?: ReadonlySet<string>) {

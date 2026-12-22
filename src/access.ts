@@ -11,6 +11,8 @@ export type Access =
       logical?: import("./logical.js").LogicalSchema;
       keysPerQuery?: number;
       filterBy?: string;
+      /** Accept blank text as a filter value. Rejected by default. */
+      blankValues?: true;
       unfiltered?: { table: string; column: string; max: number };
     };
 export type Index = { tables(name: string): Record<string, Access> };

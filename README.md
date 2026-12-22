@@ -62,7 +62,8 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
 - 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
-- `exact`、`prefix`、`all` の `order` には、並べ替えに使う列名か DuckDB の式を指定します。
+- `order` には、行の並べ替えに使う列名か DuckDB の式を指定します。
+- 完全一致で見つからないときだけ全文検索する場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
 - 1 つの表に検索をいくつでも付けられます。検索ごとに専用のファイルを作るので、検索を足すと索引の容量が増えます。
 
 ### 列の型
@@ -98,7 +99,15 @@ export default {
 }
 ```
 
-`output` に別のファイルがある場合は、上書きせずに止まります。R2 に置く場合は `target: { host: "r2" }` とします。
+`output` に別のファイルがある場合は、上書きせずに止まります。R2 に置く場合は `target: { host: "r2" }` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[配布先を選ぶ](#配布先を選ぶ)にあります。
+
+```ts
+import { buildProject } from "static-db-builder/build"
+import config from "./sdb.config.ts"
+
+const built = await buildProject(config)
+await built.publish?.(put)
+```
 
 ### 複数の表
 

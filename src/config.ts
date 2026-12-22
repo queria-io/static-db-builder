@@ -7,25 +7,25 @@ export { httpPublished } from "./queries.js";
 
 /** DuckDB sort expressions, such as a column name or "length(title)". */
 type Order = { order?: readonly string[] };
-export type TextSettings = {
+export type TextSettings = Order & {
   /** Text column whose values can be passed as where when searching. */
   filterBy?: string;
   /** Column that identifies one document when several rows describe the same one. */
   document?: string;
 } & (
-  | { match?: "contains" }
-  | {
-      /** Return rows sharing some of the two-character terms, with a score. */
-      match: "partial";
-      /** Rarest terms to read per search. Default 8. */
-      maxTerms?: number;
-      /**
-       * Documents to read without where, added up from the rarest term. Terms beyond it are
-       * searched only within where. Requires filterBy.
-       */
-      unfilteredDfLimit?: number;
-    }
-);
+    | { match?: "contains" }
+    | {
+        /** Return rows sharing some of the two-character terms, with a score. */
+        match: "partial";
+        /** Rarest terms to read per search. Default 8. */
+        maxTerms?: number;
+        /**
+         * Documents to read without where, added up from the rarest term. Terms beyond it are
+         * searched only within where. Requires filterBy.
+         */
+        unfilteredDfLimit?: number;
+      }
+  );
 export type IndexSetting =
   | ({ type: "exact"; column: string } & Order)
   | ({ type: "prefix"; column: string } & Order)

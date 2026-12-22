@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { IndexSetting } from "./config.js";
 import * as kinds from "./logical.js";
@@ -140,9 +140,10 @@ export async function readGenerated(path: string) {
   return schemas;
 }
 
-export async function writeGenerated(path: string, code: string) {
+/** Write next to the target first, so that switching the index is followed only by a rename. */
+export async function stageGenerated(path: string, code: string) {
   await mkdir(dirname(path), { recursive: true });
   const temp = path + ".tmp";
   await writeFile(temp, code);
-  await rename(temp, path);
+  return { commit: () => rename(temp, path), discard: () => rm(temp, { force: true }) };
 }

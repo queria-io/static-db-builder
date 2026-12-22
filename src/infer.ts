@@ -117,7 +117,7 @@ export async function resolveColumns(
         notes.push(
           `kept as text because numbers would change ${JSON.stringify(stats.sample)}. Set types in csv() to convert it`,
         );
-      if (!stats.filled) notes.push("no values, so read as text");
+      if (!stats.filled && !before) notes.push("no values, so read as text");
     }
     field.nullable = stats.missing > 0 || !!before?.nullable;
     if (before && expression(before) !== expression(field)) {

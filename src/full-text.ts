@@ -161,12 +161,20 @@ function typedIndex<S extends LogicalSchema, F extends keyof S & string>(
             access.logical = access.distinct
               ? { g: text(), df: bigint(), idf: real() }
               : { g: text(), ...logical };
+          if (access.by === "key" && access.filterBy) access.blankValues = true;
         }
         return tables;
       },
     },
   };
 }
+
+/** Read the term dictionary ahead of a search that may follow. The client keeps it. */
+const preloader =
+  <S extends LogicalSchema>(prepare: TextOperations<TypedQuery, Row<S>>["prepare"]) =>
+  async (text: string) => {
+    await prepare({ text, values: new Set() });
+  };
 
 // A single rare bigram gives a candidate superset. Verify the full substring and filter.
 function containedText<S extends LogicalSchema, F extends keyof S & string>(
@@ -191,10 +199,11 @@ function containedText<S extends LogicalSchema, F extends keyof S & string>(
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
       const { prepare } = index.operations(db, name, read, stream);
-      return async (text: string, options?: Where<S, F>): Promise<TextMatch<Row<S>>[]> => {
+      const search = async (text: string, options?: Where<S, F>): Promise<TextMatch<Row<S>>[]> => {
         const q = query(text, options);
         return q ? (await prepare(q)).execute(false) : [];
       };
+      return Object.assign(search, { preload: preloader(prepare) });
     },
   };
 }
@@ -216,12 +225,16 @@ function partialText<S extends LogicalSchema, F extends keyof S & string>(
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
       const { prepare } = index.operations(db, name, read, stream);
-      return async (text: string, options?: Where<S, F>): Promise<PartialResult<Row<S>>> => {
+      const search = async (
+        text: string,
+        options?: Where<S, F>,
+      ): Promise<PartialResult<Row<S>>> => {
         const q = query(text, options);
         if (!q) return { matches: [], queryScore: null };
         const { queryScore, execute } = await prepare(q);
         return { matches: await execute(false), queryScore };
       };
+      return Object.assign(search, { preload: preloader(prepare) });
     },
   };
 }
@@ -255,6 +268,8 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
           by: "key",
           key: "g",
           rows: opts.rows,
+          // Rows repeat per term, so size this table from its own rows.
+          keysPerQuery: 1,
           ...(filterBy && {
             filterBy,
             // Split every oversized term by the filter value unless a limit keeps some whole.
