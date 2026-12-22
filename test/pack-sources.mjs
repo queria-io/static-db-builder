@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const { peerDependencies } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const cwd = await mkdtemp(join(tmpdir(), "sdb-consumer-"));
 const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 const write = (name, text) => writeFile(join(cwd, name), text);
@@ -26,7 +25,6 @@ try {
     "--no-audit",
     "--no-fund",
     "./" + filename,
-    "@duckdb/node-api@" + peerDependencies["@duckdb/node-api"],
   );
   await write("items.csv", "id,title\nc,Other\nb,Alpine\na,Alpha\n");
   run(
