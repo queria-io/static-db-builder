@@ -7,6 +7,7 @@ import type { Read, open } from "./planner/reader.js";
 export { exact } from "./exact.js";
 export { fullText } from "./full-text.js";
 export { prefix } from "./prefix.js";
+export { query, type Query, type Where, type OrderBy } from "./query.js";
 
 /** Every row of the table, as a search inside parquet(). */
 export function allRows<S extends LogicalSchema>(

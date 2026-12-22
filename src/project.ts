@@ -6,7 +6,7 @@ import type { Config, IndexSetting } from "./config.js";
 import { readGenerated, render, stageGenerated, textOptions } from "./generate.js";
 import { resolveColumns } from "./infer.js";
 import { table, type Column, type LogicalSchema } from "./logical.js";
-import { allRows, exact, fullText, parquet, prefix } from "./parquet.js";
+import { allRows, exact, fullText, parquet, prefix, query } from "./parquet.js";
 import type { SourceTable } from "./sources/source.js";
 import { prefix as prefixOf, type Target } from "./target.js";
 
@@ -83,6 +83,7 @@ function indexOf(name: string, schema: LogicalSchema, id: string, setting: Index
     return ordered(index, setting.order);
   }
   if (setting.type === "all") return allRows(columns, { order: setting.order });
+  if (setting.type === "query") return query(columns, { order: setting.order });
   if (setting.type === "fullText") {
     const { columns: refs, values } = textOptions(setting);
     const options = {

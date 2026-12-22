@@ -43,7 +43,8 @@ export function render(
     const lines = Object.entries(indexes).map(([id, setting]) => {
       const plugin = setting.type === "all" ? "allRows" : setting.type;
       plugins.add(plugin);
-      if (setting.type === "all") return `        ${id}: allRows(columns.${name}),`;
+      if (setting.type === "all" || setting.type === "query")
+        return `        ${id}: ${plugin}(columns.${name}),`;
       const args = [column(setting.column)];
       if (setting.type === "fullText") {
         const { columns, values } = textOptions(setting);

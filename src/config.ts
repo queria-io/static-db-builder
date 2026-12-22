@@ -30,6 +30,7 @@ export type IndexSetting =
   | ({ type: "exact"; column: string } & Order)
   | ({ type: "prefix"; column: string } & Order)
   | ({ type: "all" } & Order)
+  | ({ type: "query" } & Order)
   | ({ type: "fullText"; column: string } & TextSettings);
 
 /** Rows whose column equals the value. */
@@ -52,6 +53,8 @@ export const fullText = (column: string, options: TextSettings = {}): IndexSetti
 });
 /** Every row, in one file. */
 export const all = (options: Order = {}): IndexSetting => ({ type: "all", ...options });
+/** Rows chosen by conditions passed at call time. The client reads the whole table once. */
+export const query = (options: Order = {}): IndexSetting => ({ type: "query", ...options });
 
 export type Config<Q = unknown> = {
   source: SourcePlugin;

@@ -58,6 +58,7 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 | `fullText("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
 | `fullText("title", { match: "partial" })` | 入力と 2 文字の並びを共有する行と、その一致度 |
 | `all()` | すべての行 |
+| `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](#自由な条件で検索する)を参照 |
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
@@ -65,6 +66,40 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 - `order` には、行の並べ替えに使う列名か DuckDB の式を指定します。
 - 完全一致で見つからないときだけ全文検索する場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
 - 1 つの表に検索をいくつでも付けられます。検索ごとに専用のファイルを作るので、検索を足すと索引の容量が増えます。
+
+### 自由な条件で検索する
+
+`query()` を付けた表は、絞り込み、並べ替え、件数、返す列を呼び出すときに指定できます。
+
+```ts
+// sdb.config.ts
+indexes: { items: { query: query() } }
+```
+
+```ts
+await db.items.query({
+  where: { category: "音響", price: { lt: 5000 } },
+  orderBy: { price: "asc" },
+  limit: 20,
+  select: ["id", "title", "price"],
+})
+```
+
+初回に表の全行を読み、2 回目からは読み込んだ行を使います。行が多い表を `id` などの決まった列で引く場合は、`exact` などを使うと読取量が減ります。
+
+| 条件 | 書き方 |
+|---|---|
+| 一致、空欄 | `category: "音響"`、`note: null` |
+| 不一致、空欄以外 | `{ not: "音響" }`、`{ not: null }` |
+| いずれかに一致 | `{ in: ["音響", "小物"] }` |
+| 大小 | `{ gte: 100, lt: 500 }`（`lt`、`lte`、`gt`、`gte`） |
+| 文字列 | `{ contains: "防水" }`、`{ startsWith: "防水" }`。大文字と小文字、全角と半角を区別する |
+| どれかの条件に合う | `OR: [{ category: "音響" }, { price: { lt: 500 } }]` |
+
+- 並べた条件は、すべてに合う行を返します。空欄の行は、`null` と `{ not: null }` 以外の条件には合いません。
+- `orderBy` は、昇順でも降順でも空欄を最後に並べます。複数の列で並べる場合は `[{ category: "asc" }, { price: "desc" }]` と書きます。`orderBy` がない場合は、設定の `order` の順に返します。
+- 値が `undefined` の条件はエラーになります。条件を付けない場合は、その列を `where` に書かないでください。
+- リストの列は、絞り込みと並べ替えに使えません。
 
 ### 列の型
 
