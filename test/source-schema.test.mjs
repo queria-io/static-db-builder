@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -10,7 +8,7 @@ import { all, integer, list, prefix, table, text } from "static-db-builder";
 import { build } from "static-db-builder/build";
 
 async function fixture(t) {
-  const cwd = await mkdtemp(join(tmpdir(), "sdb pull-"));
+  const cwd = await mkdtemp(join(tmpdir(), "sdb schema-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const instance = await DuckDBInstance.create(join(cwd, "data.db"));
   const db = await instance.connect();
@@ -28,33 +26,6 @@ async function fixture(t) {
     instance.closeSync();
   }
   return cwd;
-}
-
-for (const catalog of [true, false]) {
-  test(
-    "pull writes only initial logical columns from " + (catalog ? "catalog" : "Parquet"),
-    async (t) => {
-      const cwd = await fixture(t);
-      const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
-      const config = catalog
-        ? { source: { catalog: "data.db", version: "v1" }, schema: "main", table: "articles" }
-        : { source: { files: ["one.parquet"], version: "v1" } };
-      await writeFile(join(cwd, "sdb.config.ts"), "export default " + JSON.stringify(config));
-      const run = () => spawnSync(process.execPath, [cli, "pull"], { cwd, encoding: "utf8" });
-      const ok = run();
-      assert.equal(ok.status, 0, ok.stderr);
-      const schema = join(cwd, "sdb.schema.ts");
-      const code = await readFile(schema, "utf8");
-      assert.ok(code.includes(catalog ? "id: integer()" : "id: nullable(integer())"));
-      assert.match(code, /tags: nullable\(list\(nullable\(text\(\)\)\)\)/);
-      assert.doesNotMatch(code, /v1|BYTE_ARRAY|parquet|indexes/);
-      await writeFile(schema, code + "// user edit\n");
-      const twice = run();
-      assert.notEqual(twice.status, 0);
-      assert.match(twice.stderr, /already exists/);
-      assert.equal(await readFile(schema, "utf8"), code + "// user edit\n");
-    },
-  );
 }
 
 test("input drift stops a build before the previous release is replaced", async (t) => {
@@ -90,7 +61,7 @@ test("input drift stops a build before the previous release is replaced", async 
 });
 
 test("reject values not representable by JavaScript Date or JSON numbers", async () => {
-  const { verifySource } = await import("../dist/pull.js");
+  const { verifySource } = await import("../dist/source-schema.js");
   const { timestamp, real, date, nullable } = await import("static-db-builder");
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();

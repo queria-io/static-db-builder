@@ -18,6 +18,7 @@ export type Tables = Record<
     batchSize?: number;
     secondary?: boolean;
     unfiltered?: { table: string; column: string; max: number };
+    blankValues?: true;
     filterBy?: string;
   }
 >;
@@ -107,11 +108,11 @@ export { open, type Read, type Target };
 export function physical(a: Access): Tables[string] {
   if (a.by === "all") return { kind: "plain", order: a.order };
   if (a.by === "prefix") return { kind: "sorted", key: a.key, order: a.order };
-  const { key, rows, filterBy, unfiltered } = a;
+  const { key, rows, filterBy, unfiltered, blankValues } = a;
   const batchSize = filterBy ? 1 : a.keysPerQuery;
   const hints = {
     ...(batchSize ? { batchSize } : {}),
-    ...(filterBy ? { filterBy, unfiltered } : {}),
+    ...(filterBy ? { filterBy, unfiltered, ...(blankValues ? { blankValues } : {}) } : {}),
   };
   const order = a.stable ? [...a.order, "row_number() over ()"] : a.order;
   if (rows !== undefined)
@@ -140,6 +141,7 @@ export function plan(indexes: Record<string, Index>, other: Tables = {}) {
           column: t.filterBy,
           group: "__sdb_group",
           nullBucket: true,
+          ...(t.blankValues ? { blankValues: true } : {}),
           buckets: "auto",
           order: t.order,
         };

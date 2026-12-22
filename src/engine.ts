@@ -1,4 +1,4 @@
-import { identifier } from "./planner/layout.js";
+import { fileName } from "./planner/layout.js";
 import { assertReadable } from "./target.js";
 
 import {
@@ -57,7 +57,7 @@ export async function openAssets(
       throw Error("duplicate or reserved client member " + name);
     if (JSON.stringify(manifest.assets?.[name]) !== JSON.stringify(assetContract(index)))
       throw Error("incompatible engine declaration " + name);
-    const root = destination.path + "/assets/" + identifier(name) + "/";
+    const root = destination.path + "/assets/" + fileName(name) + "/";
     const files = "files" in pinned ? pinned.files : pinned.assets;
     if (!files) throw Error("missing asset transport");
     result[name] = index.bindAssets({

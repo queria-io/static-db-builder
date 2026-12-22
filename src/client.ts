@@ -72,3 +72,17 @@ async function bindClient<
   if (!state) throw Error("missing indexes");
   return state.result as Client<I, A, C>;
 }
+
+/** Read index files over HTTP. Pass a binding's fetch to read Workers static assets. */
+export function httpFiles(
+  base: string | URL = "/",
+  fetcher: (url: string) => Promise<Response> = (url) => fetch(url),
+) {
+  const root = String(base).replace(/\/?$/, "/");
+  return async (path: string) => {
+    const response = await fetcher(root + path);
+    if (response.status === 404) return null;
+    if (!response.ok) throw Error(response.status + " " + path);
+    return response.arrayBuffer();
+  };
+}

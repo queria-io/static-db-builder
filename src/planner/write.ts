@@ -179,7 +179,7 @@ export function defaultPlanner({
             countif(trim(cast(${col} as varchar))='') as bad from ${from}`)
         ).getRowObjects();
         if (Number(missing) && !hot.nullBucket) throw Error("missing filter value in " + table);
-        if (Number(bad)) throw Error("invalid or empty filter value");
+        if (Number(bad) && !hot.blankValues) throw Error("invalid or empty filter value");
       }
       if (
         key &&

@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { identifier } from "../planner/layout.js";
-import { describe } from "../pull.js";
+import { describe } from "../source-schema.js";
 import { legacyFiles } from "./files.js";
 
 type Version = { version: string; createdAt?: string | null };
@@ -10,6 +10,8 @@ export type SourceTable = {
   /** Trusted DuckDB relation with deletes and column mapping already applied. */
   relation: string;
   schema: Awaited<ReturnType<typeof describe>>;
+  /** Columns read as raw text, whose type is still to be decided. */
+  untyped?: readonly string[];
   reusableFiles?: readonly { path: string; hash: string; bytes: number }[];
   bytes?: number;
 };

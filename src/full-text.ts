@@ -30,6 +30,7 @@ export type TextCandidates<R> = {
 };
 export type TextOperations<Q, R> = {
   prepare(q: Q): Promise<{
+    queryScore: number | null;
     execute<Both extends boolean>(includeUnfiltered: Both): Promise<TextResult<R, Both>>;
   }>;
 };
@@ -46,8 +47,8 @@ export function bigram(value: string) {
 }
 type Options<Q, R> = Match<Q, R> & {
   rows?: number;
-  document: string;
-  filterBy: string;
+  document?: string;
+  filterBy?: string;
   filterValues: (q: Q) => ReadonlySet<string>;
   /** Required. Higher values consider more bigrams and may fetch more files. */
   maxTerms: number;
@@ -57,67 +58,183 @@ type Options<Q, R> = Match<Q, R> & {
   projection?: readonly string[];
 };
 type TextOptions<S extends LogicalSchema, F extends keyof S & string> = {
-  document: Column<S> & { kind: "integer" | "bigint" | "text" };
-  filterBy: Column<S, F> & { kind: "text" };
+  /** Column that identifies one document when several rows describe the same one. */
+  document?: Column<S> & { kind: "integer" | "bigint" | "text" };
+  filterBy?: Column<S, F> & { kind: "text" };
 };
+type PartialOptions = {
+  match: "partial";
+  /** Rarest terms to read per search. Default 8. */
+  maxTerms?: number;
+  /**
+   * Documents to read without where, added up from the rarest term. Terms beyond it are
+   * searched only within where. Requires filterBy.
+   */
+  unfilteredDfLimit?: number;
+};
+type Where<S extends LogicalSchema, F extends keyof S & string> = {
+  /** Several values match any of them. An empty list matches nothing. */
+  where?: { [K in F]: NonNullable<Value<S[K]>> | readonly NonNullable<Value<S[K]>>[] };
+};
+export type PartialResult<R> = {
+  matches: TextMatch<R>[];
+  /** Score of a row containing every selected term. Null if no term is known. */
+  queryScore: number | null;
+};
+type TextColumn<S extends LogicalSchema> = Column<S> & { kind: "text" };
 export function fullText<
   S extends LogicalSchema,
-  F extends keyof S & string,
-  C extends Column<S> & { kind: "text" },
->(column: C & Column<S>, opts: TextOptions<NoInfer<S>, F>): ReturnType<typeof typedText<S, F>>;
+  F extends keyof S & string = never,
+  C extends TextColumn<S> = TextColumn<S>,
+>(
+  column: C & Column<S>,
+  opts: TextOptions<NoInfer<S>, F> & PartialOptions,
+): ReturnType<typeof partialText<S, F>>;
+export function fullText<
+  S extends LogicalSchema,
+  F extends keyof S & string = never,
+  C extends TextColumn<S> = TextColumn<S>,
+>(
+  column: C & Column<S>,
+  opts?: TextOptions<NoInfer<S>, F> & { match?: "contains" },
+): ReturnType<typeof containedText<S, F>>;
 export function fullText<Q, R>(
   key: string,
   opts: Options<Q, R>,
 ): ReturnType<typeof termsIndex<Q, R>>;
 export function fullText<Q, R>(
   key: string | Column<LogicalSchema>,
-  opts: Options<Q, R> | TextOptions<LogicalSchema, string>,
+  opts: Options<Q, R> | (TextOptions<LogicalSchema, string> & { match?: string }) = {},
 ) {
   if (typeof key === "string") return termsIndex(key, opts as Options<Q, R>);
-  return typedText(key, opts as TextOptions<LogicalSchema, string>);
+  const options = opts as TextOptions<LogicalSchema, string> & { match?: string };
+  const { match = "contains" } = options;
+  if (match === "partial") return partialText(key, options as typeof options & PartialOptions);
+  if (match !== "contains") throw Error("fullText match must be contains or partial");
+  return containedText(key, options);
 }
 
-// A single rare bigram gives a candidate superset. Verify the full substring and filter.
-function typedText<S extends LogicalSchema, F extends keyof S & string>(
+type TypedQuery = { text: string; values: ReadonlySet<string> };
+function typedIndex<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
   opts: TextOptions<S, F>,
+  terms: Pick<Options<TypedQuery, Row<S>>, "key" | "accept" | "maxTerms" | "unfilteredDfLimit">,
+  substring: boolean,
 ) {
-  type Query = { text: string; where?: Record<F, NonNullable<Value<S[F]>>> };
   const { logical, name } = column;
   if (Object.keys(logical).some((k) => k.toLowerCase() === "g"))
     throw Error('Column "g" is reserved by the bigram index');
-  const field = opts.filterBy.name;
-  const index = termsIndex<Query, Row<S>>(
+  const field = opts.filterBy && columnName(logical, opts.filterBy);
+  const index = termsIndex<TypedQuery, Row<S>>(
     name,
     {
-      document: columnName(logical, opts.document),
-      filterBy: columnName(logical, opts.filterBy),
+      document: opts.document && columnName(logical, opts.document),
+      filterBy: field,
       projection: Object.keys(logical),
       order: [],
       tokenize: "bigram",
+      filterValues: (q) => q.values,
+      ...terms,
+    },
+    substring,
+  );
+  // Null means that no row can match.
+  function query(text: string, { where }: Where<S, F> = {}): TypedQuery | null {
+    if (!where) return { text, values: new Set() };
+    const keys = Object.keys(where);
+    if (!field || keys.length !== 1 || keys[0] !== field)
+      throw Error(field ? "where accepts only " + field : "where requires filterBy");
+    const value = where[field as F] as unknown;
+    if (value == null) throw Error("missing where value for " + field);
+    const values = new Set((Array.isArray(value) ? value : [value]).map(String));
+    return values.size ? { text, values } : null;
+  }
+  return {
+    query,
+    index: {
+      ...index,
+      logical,
+      tables(name: string) {
+        const tables = index.tables(name);
+        for (const access of Object.values(tables)) {
+          if (access.by === "key")
+            access.logical = access.distinct
+              ? { g: text(), df: bigint(), idf: real() }
+              : { g: text(), ...logical };
+          if (access.by === "key" && access.filterBy) access.blankValues = true;
+        }
+        return tables;
+      },
+    },
+  };
+}
+
+/** Read the term dictionary ahead of a search that may follow. The client keeps it. */
+const preloader =
+  <S extends LogicalSchema>(prepare: TextOperations<TypedQuery, Row<S>>["prepare"]) =>
+  async (text: string) => {
+    await prepare({ text, values: new Set() });
+  };
+
+// A single rare bigram gives a candidate superset. Verify the full substring and filter.
+function containedText<S extends LogicalSchema, F extends keyof S & string>(
+  column: Column<S>,
+  opts: TextOptions<S, F>,
+) {
+  const { index, query } = typedIndex(
+    column,
+    opts,
+    {
       unfilteredDfLimit: Number.MAX_SAFE_INTEGER,
       maxTerms: Number.MAX_SAFE_INTEGER,
       key: (q) => {
         if (Array.from(q.text).length < 2) throw Error("fullText requires at least two characters");
         return q.text;
       },
-      filterValues: (q) => new Set(q.where ? [String(q.where[field])] : []),
-      accept: (q, row) => row[name] != null && String(row[name]).includes(q.text),
+      accept: (q, row) => row[column.name] != null && String(row[column.name]).includes(q.text),
     },
     true,
   );
   return {
     ...index,
-    logical,
-    tables(name: string) {
-      const tables = index.tables(name);
-      for (const access of Object.values(tables)) {
-        if (access.by === "key")
-          access.logical = access.distinct
-            ? { g: text(), df: bigint(), idf: real() }
-            : { g: text(), ...logical };
-      }
-      return tables;
+    bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
+      const { prepare } = index.operations(db, name, read, stream);
+      const search = async (text: string, options?: Where<S, F>): Promise<TextMatch<Row<S>>[]> => {
+        const q = query(text, options);
+        return q ? (await prepare(q)).execute(false) : [];
+      };
+      return Object.assign(search, { preload: preloader(prepare) });
+    },
+  };
+}
+
+function partialText<S extends LogicalSchema, F extends keyof S & string>(
+  column: Column<S>,
+  opts: TextOptions<S, F> & PartialOptions,
+) {
+  const { maxTerms = 8, unfilteredDfLimit = Number.MAX_SAFE_INTEGER } = opts;
+  if (opts.unfilteredDfLimit !== undefined && !opts.filterBy)
+    throw Error("unfilteredDfLimit requires filterBy");
+  const { index, query } = typedIndex(
+    column,
+    opts,
+    { maxTerms, unfilteredDfLimit, key: (q) => q.text, accept: () => true },
+    false,
+  );
+  return {
+    ...index,
+    bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
+      const { prepare } = index.operations(db, name, read, stream);
+      const search = async (
+        text: string,
+        options?: Where<S, F>,
+      ): Promise<PartialResult<Row<S>>> => {
+        const q = query(text, options);
+        if (!q) return { matches: [], queryScore: null };
+        const { queryScore, execute } = await prepare(q);
+        return { matches: await execute(false), queryScore };
+      };
+      return Object.assign(search, { preload: preloader(prepare) });
     },
   };
 }
@@ -125,7 +242,7 @@ function typedText<S extends LogicalSchema, F extends keyof S & string>(
 function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
   if (
     opts.tokenize !== "bigram" ||
-    !opts.filterBy?.trim() ||
+    (opts.filterBy !== undefined && !opts.filterBy.trim()) ||
     ![opts.unfilteredDfLimit, opts.maxTerms].every((n) => Number.isSafeInteger(n) && n >= 1)
   )
     throw Error("invalid term options");
@@ -135,7 +252,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
     postings: name + "_rare",
   });
   return {
-    features: { filtered: filteredReader },
+    features: filterBy ? { filtered: filteredReader } : {},
     tables(name: string): Record<string, Access> {
       const n = namesOf(name);
       return {
@@ -151,8 +268,18 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
           by: "key",
           key: "g",
           rows: opts.rows,
-          filterBy,
-          unfiltered: { table: n.dictionary, column: "df", max: opts.unfilteredDfLimit },
+          // Rows repeat per term, so size this table from its own rows.
+          keysPerQuery: 1,
+          ...(filterBy && {
+            filterBy,
+            // Split every oversized term by the filter value unless a limit keeps some whole.
+            // A search without where still reads all of its parts.
+            unfiltered: {
+              table: n.dictionary,
+              column: "df",
+              max: opts.unfilteredDfLimit === Number.MAX_SAFE_INTEGER ? 1 : opts.unfilteredDfLimit,
+            },
+          }),
           order: opts.order,
         },
       };
@@ -179,6 +306,8 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
       stream: Read = read,
     ): TextOperations<Q, R> {
       const names = namesOf(name);
+      const scoreOf = (chosen: readonly Choice[]) =>
+        chosen.length ? chosen.reduce((n, t) => n + t.idf, 0) : null;
       async function terms(q: Q) {
         const entries = await db.getMany<Entry>(read, names.dictionary, bigram(opts.key(q)));
         let total = 0;
@@ -216,10 +345,10 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
 
       async function score(q: Q, chosen: readonly Choice[], both: boolean) {
         const codes = opts.filterValues(q);
-        const queryScore = chosen.length ? chosen.reduce((n, t) => n + t.idf, 0) : null;
+        const queryScore = scoreOf(chosen);
 
         const inScope = (row: R) =>
-          !codes.size || codes.has((row as Record<string, string>)[filterBy]);
+          !codes.size || !filterBy || codes.has((row as Record<string, string>)[filterBy]);
         // A substring check proves every selected bigram matched. Read only the
         // rarest posting and keep repeated source rows in their original order.
         if (substring) {
@@ -261,6 +390,7 @@ function termsIndex<Q, R>(key: string, opts: Options<Q, R>, substring = false) {
         async prepare(q) {
           const chosen = await terms(q);
           return {
+            queryScore: scoreOf(chosen),
             async execute<Both extends boolean>(both: Both) {
               const result = await score(q, chosen, both);
               return (both ? result : result.filtered) as TextResult<R, Both>;

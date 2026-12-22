@@ -34,9 +34,11 @@ export const destination = {
 export async function candidates(io: Transport, query: string, city: string) {
   const db = await createClient({ indexes, destination }, io);
   if (!query) return [];
-  const matches = (await db.companies.byName(query)).filter((row) => row.local_government_code === city);
+  const matches = (await db.companies.byName(query)).filter(
+    (row) => row.local_government_code === city,
+  );
   if (matches.length || Array.from(query).length < 2) return matches;
-  return (await db.companies.byText({ text: query, where: { local_government_code: city } })).map(
+  return (await db.companies.byText(query, { where: { local_government_code: city } })).map(
     (hit) => hit.row,
   );
 }

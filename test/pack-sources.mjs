@@ -73,10 +73,6 @@ try {
       };
     `,
     );
-    run(join(cwd, "node_modules/.bin/sdb"), "pull");
-    const declaration = await readFile(join(cwd, "sdb.schema.ts"), "utf8");
-    if (!declaration.includes("title: nullable(text())")) throw Error("unexpected schema");
-    await rm(join(cwd, "sdb.schema.ts"));
     run(join(cwd, "node_modules/.bin/sdb"), "build");
     run(process.execPath, "verify.mjs");
     console.log(kind, "exact and prefix passed");

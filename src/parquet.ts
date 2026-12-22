@@ -1,12 +1,28 @@
 import type { BuildIndex, PrepareContext } from "./prepare.js";
 import { schemaKey, type LogicalSchema, type Table, type Row } from "./logical.js";
-import { identifier } from "./planner/layout.js";
+import { fileName } from "./planner/layout.js";
 import type { Access } from "./access.js";
 import { openTables, type Binding } from "./parquet-client.js";
 import type { Read, open } from "./planner/reader.js";
 export { exact } from "./exact.js";
 export { fullText } from "./full-text.js";
 export { prefix } from "./prefix.js";
+
+/** Every row of the table, as a search inside parquet(). */
+export function allRows<S extends LogicalSchema>(
+  table: Table<S>,
+  options: { order?: readonly string[] } = {},
+) {
+  return {
+    logical: table[schemaKey],
+    prepare: (name: string, { rows }: PrepareContext) => ({ [name]: rows }),
+    tables: (name: string): Record<string, Access> => ({
+      [name]: { by: "all", order: options.order ?? [] },
+    }),
+    bind: (db: ReturnType<typeof open>, name: string, read: Read) => () =>
+      db.all<Row<S>>(read, name),
+  };
+}
 
 type Declaration = Binding & BuildIndex & { logical?: LogicalSchema };
 type Bound<I extends Record<string, Declaration>, S extends LogicalSchema> = keyof I extends never
@@ -16,11 +32,14 @@ type Bound<I extends Record<string, Declaration>, S extends LogicalSchema> = key
 export function parquet<S extends LogicalSchema, I extends Record<string, Declaration> = {}>(
   table: Table<S>,
   indexes: I = {} as I,
+  /** Prefix for file names, so that two tables can use the same search name. */
+  { namespace }: { namespace?: string } = {},
 ) {
+  const physical = (key: string) => (namespace ? fileName(namespace) + "_" + key : key);
   const logical = table[schemaKey];
   const entries = Object.entries(indexes);
   for (const [key, index] of entries) {
-    identifier(key);
+    fileName(key);
     if (index.logical && index.logical !== logical)
       throw Error("Index belongs to a different table: " + key);
   }
@@ -36,7 +55,7 @@ export function parquet<S extends LogicalSchema, I extends Record<string, Declar
       const tables: Record<string, Access> = Object.create(null);
       if (!entries.length) tables[name] = { by: "all", order: [] };
       for (const [key, index] of entries) {
-        for (const [id, access] of Object.entries(index.tables(key))) {
+        for (const [id, access] of Object.entries(index.tables(physical(key)))) {
           if (Object.hasOwn(tables, id)) throw Error("duplicate table " + id);
           tables[id] = access;
         }
@@ -46,14 +65,15 @@ export function parquet<S extends LogicalSchema, I extends Record<string, Declar
     async prepare(name: string, ctx: PrepareContext) {
       if (!entries.length) return { [name]: ctx.rows };
       const result: Record<string, string> = Object.create(null);
-      for (const [key, index] of entries) Object.assign(result, await index.prepare(key, ctx));
+      for (const [key, index] of entries)
+        Object.assign(result, await index.prepare(physical(key), ctx));
       return result;
     },
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read): Bound<I, S> {
       return (
         entries.length
           ? Object.fromEntries(
-              entries.map(([key, index]) => [key, index.bind(db, key, read, stream)]),
+              entries.map(([key, index]) => [key, index.bind(db, physical(key), read, stream)]),
             )
           : { all: () => db.all(read, name) }
       ) as Bound<I, S>;

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { build, check, pull } from "./build.js";
+import { build, check } from "./build.js";
+import { buildProject, checkProject, isProject } from "./project.js";
 
-if (
-  process.argv.length !== 3 ||
-  !["build", "check", "pull", "benchmark"].includes(process.argv[2])
-) {
-  console.error("Usage: sdb build | sdb check | sdb pull | sdb benchmark");
+const [command, ...options] = process.argv.slice(2);
+const update = command === "build" && options[0] === "--update";
+if (!["build", "check", "benchmark"].includes(command) || options.length !== (update ? 1 : 0)) {
+  console.error("Usage: sdb build [--update] | sdb check | sdb benchmark");
   process.exitCode = 1;
 } else {
   const config = pathToFileURL("sdb.config.ts");
@@ -20,14 +20,20 @@ if (
   }
   if (loader) await import(pathToFileURL(loader).href);
   const { default: settings, benchmark: comparison } = await import(config.href);
-  if (process.argv[2] === "benchmark") {
+  const project = isProject(settings);
+  if (command === "benchmark") {
+    if (project)
+      throw Error("sdb benchmark compares text engines declared in code. See the README.");
     const { benchmark } = await import("./benchmark.js");
     const report = await benchmark(settings, comparison);
     console.log(JSON.stringify(report));
     if (!report.candidates.every((c) => c.passed)) process.exitCode = 1;
-  } else if (process.argv[2] === "pull") await pull(settings);
-  else if (process.argv[2] === "check") await check(settings);
-  else {
+  } else if (command === "check") await (project ? checkProject(settings) : check(settings));
+  else if (project) {
+    const { count, bytes, output } = await buildProject(settings, { update });
+    console.log(`${count} files, ${bytes} bytes\n${output}`);
+  } else {
+    if (update) throw Error("--update applies to configs that name columns by string");
     const { count, bytes } = await build(settings);
     console.log(`${count} files, ${bytes} bytes`);
   }
