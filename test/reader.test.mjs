@@ -9,10 +9,10 @@ const tables = {
   names: { kind: "hash", path: "data/names", key: "name", buckets: 17, hash: "bucket[17]" },
   words: { kind: "hash", path: "data/words", key: "word", buckets: 8, hash: "bucket[8]" },
   hot: {
-    kind: "region",
+    kind: "filtered",
     path: "data/hot",
     group: "group_id",
-    region: "city",
+    column: "city",
     buckets: 4,
     hash: "bucket[4]",
   },
@@ -92,12 +92,12 @@ test("overlap independent lookups to save one round trip without changing file c
   }
 });
 
-test("region returns a complete bucket, leaving exact city filters to the caller", async () => {
+test("filterValue returns a complete bucket, leaving exact city filters to the caller", async () => {
   const index = open(manifest, target);
   const rows = [{ city: "001" }, { city: "006" }];
   assert.equal(index.bucket("hot", "001"), 0);
   assert.equal(index.bucket("hot", "006"), 0);
-  const found = await index.region(
+  const found = await index.filterValue(
     async (path) => {
       assert.equal(path, "data/hot/7/0.parquet");
       return rows;

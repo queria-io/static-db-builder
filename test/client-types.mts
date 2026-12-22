@@ -13,9 +13,9 @@ const indexes = {
     ...match,
     document: "id",
     filterBy: "zone",
-    regions: () => new Set<string>(),
+    filterValues: () => new Set<string>(),
     maxTerms: 8,
-    nationalDfLimit: 1,
+    unfilteredDfLimit: 1,
     tokenize: "bigram",
   }),
 };
@@ -52,9 +52,9 @@ fullText("label", {
   ...match,
   document: "id",
   filterBy: "zone",
-  regions: () => new Set<string>(),
+  filterValues: () => new Set<string>(),
   tokenize: "bigram",
-  nationalDfLimit: 1,
+  unfilteredDfLimit: 1,
   maxTerms: 1,
   hotDf: 2,
 });
@@ -151,7 +151,7 @@ scored.idf;
 scored.row.g;
 
 const both = await db.byText(q, { includeUnfiltered: true });
-const regional: Item = both.filtered[0].row;
+const filteredRow: Item = both.filtered[0].row;
 const global: Item = both.unfiltered[0].row;
 const result: number[] = await db.search([q], {
   includeUnfiltered: true,

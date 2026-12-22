@@ -19,10 +19,10 @@ const match = {
   key: (q) => q,
   rows: 10,
   accept: () => true,
-  regions: () => new Set(["west"]),
+  filterValues: () => new Set(["west"]),
   tokenize: "bigram",
   maxTerms: 8,
-  nationalDfLimit: 1,
+  unfilteredDfLimit: 1,
 };
 const destination = {
   host: "r2",
@@ -30,7 +30,7 @@ const destination = {
   manifest: "meta.json",
   pin: { version: "r1" },
 };
-test("compile and read a non-numeric regional index and two exact indexes", async (t) => {
+test("compile and read a non-numeric filtered index and two exact indexes", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-plugin-"));
   const instance = await DuckDBInstance.create(":memory:");
   const con = await instance.connect();
@@ -54,7 +54,7 @@ test("compile and read a non-numeric regional index and two exact indexes", asyn
   });
   const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
   for (const table of Object.values(manifest.tables)) {
-    if (table.kind === "hash" || table.kind === "region")
+    if (table.kind === "hash" || table.kind === "filtered")
       assert.equal(table.hash, `bucket[${table.buckets}]`);
   }
   assert.equal(verifyLayout(tables, manifest, destination), "r1");
@@ -91,8 +91,8 @@ test("compile and read a non-numeric regional index and two exact indexes", asyn
 test("unrestricted hot term fan-out trips the individual budget", async () => {
   assert.deepEqual(bigram("ABAB"), ["AB", "BA"]);
   assert.deepEqual(bigram(""), []);
-  const query = async (nationalDfLimit) => {
-    const words = fullText("label", { ...match, nationalDfLimit });
+  const query = async (unfilteredDfLimit) => {
+    const words = fullText("label", { ...match, unfilteredDfLimit });
     const db = open(
       { ...layoutOf(plan({ words }), "r1", destination, () => 64), filtered: { words_rare: { AB: 1 } } },
       destination,
@@ -114,7 +114,7 @@ test("unrestricted hot term fan-out trips the individual budget", async () => {
   assert.throws(() => checkReads(Array(641).fill(a), [b, ...Array(640).fill(a)], [0]), /sentinel/);
 });
 
-test("missing region uses a dedicated bucket when enabled, blank text always fails", async (t) => {
+test("missing filter value uses a dedicated bucket when enabled, blank text always fails", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   async function write(value, nullBucket = false) {
@@ -130,9 +130,9 @@ test("missing region uses a dedicated bucket when enabled, blank text always fai
         con,
         {
           segments: {
-            kind: "region",
+            kind: "filtered",
             group: "tag",
-            region: "zone",
+            column: "zone",
             nullBucket,
             buckets: 3,
             order: [],
@@ -149,8 +149,8 @@ test("missing region uses a dedicated bucket when enabled, blank text always fai
       d.closeSync();
     }
   }
-  await assert.rejects(write("NULL"), /missing region/);
-  await assert.rejects(write("''", true), /empty region/);
+  await assert.rejects(write("NULL"), /missing filter value/);
+  await assert.rejects(write("''", true), /empty filter value/);
   assert.equal(
     (await write("NULL", true)).checked.segments,
     process.env.CI === "true" && process.env.SDB_CI_REPRODUCE === "1" ? 1 : undefined,
@@ -191,7 +191,7 @@ test("reuse token lists only within one pass and preserve projected column names
   }
 });
 
-test("automatic text preserves selection order and regional scope on hash collisions", async (t) => {
+test("automatic text preserves selection order and filter scope on hash collisions", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-terms-"));
   const instance = await DuckDBInstance.create(":memory:", { threads: "1" });
   const db = await instance.connect();
@@ -204,7 +204,7 @@ test("automatic text preserves selection order and regional scope on hash collis
   await db.run(
     `copy (select * from (values ('2','AB','west'),('1','AB','east'),('3','BC','west')) x(id,label,zone)) to '${source.replaceAll("'", "''")}' (format parquet)`,
   );
-  const words = fullText("label", { ...match, rows: undefined, nationalDfLimit: 1 });
+  const words = fullText("label", { ...match, rows: undefined, unfilteredDfLimit: 1 });
   const indexes = { words };
   const { build: generate } = await import("static-db-builder/build");
   await generate({

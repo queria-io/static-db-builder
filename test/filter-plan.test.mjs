@@ -31,6 +31,6 @@ test("the same declaration can read both fixed and automatically sized filter ta
     const manifest = layoutOf(tables, "v1", destination, (name) => name === "tags_hot" ? buckets : 1);
     assert.equal(verifyLayout(tables, manifest, destination), "v1");
     manifest.tables.tags_hot.buckets *= 2;
-    assert.throws(() => verifyLayout(tables, manifest, destination), /unknown region hash/);
+    assert.throws(() => verifyLayout(tables, manifest, destination), /unknown filtered hash/);
   }
 });

@@ -7,9 +7,9 @@ const spec = {
   key: (q) => q,
   accept: () => true,
   filterBy: "zone",
-  regions: () => new Set(),
+  filterValues: () => new Set(),
   maxTerms: 1,
-  nationalDfLimit: 100,
+  unfilteredDfLimit: 100,
   tokenize: "bigram",
 };
 const indexes = { id: exact("label", spec), words: fullText("label", spec) };
@@ -136,9 +136,9 @@ test("direct and composed searches score every selected term once and filter by 
   const words = fullText("label", {
     ...spec,
     document: "id",
-    regions: () => new Set(["west"]),
+    filterValues: () => new Set(["west"]),
     maxTerms: 2,
-    nationalDfLimit: 1,
+    unfilteredDfLimit: 1,
   });
   const hit = (row, score, ...matchedTerms) => ({ row, score, matchedTerms });
   const search = words.bind(db, "words", null);
@@ -157,7 +157,7 @@ test("direct and composed searches score every selected term once and filter by 
 });
 
 test("a recognized term without a posting is distinct from an unknown term", async () => {
-  const words = fullText("label", { ...spec, document: "id", nationalDfLimit: 1 });
+  const words = fullText("label", { ...spec, document: "id", unfilteredDfLimit: 1 });
   const db = {
     async getMany(_, name, [g]) {
       return g === "AB" ? [{ g, df: 2, idf: 0 }] : [];

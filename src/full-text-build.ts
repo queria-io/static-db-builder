@@ -21,12 +21,12 @@ export async function prepareText(
   const quote = (name: string) => '"' + identifier(name) + '"';
   const key = quote(options.key);
   const id = quote(options.id);
-  const region = quote(options.filterBy);
+  const filter = quote(options.filterBy);
   const { documents, projection } = options;
   if (documents !== undefined && (!Number.isSafeInteger(documents) || documents < 0))
     throw Error("invalid document count");
   const fields = projection?.map(quote);
-  if (fields && ![key, id, region].every((name) => fields.includes(name)))
+  if (fields && ![key, id, filter].every((name) => fields.includes(name)))
     throw Error("missing full-text column");
   const dictionary = quote(names.dictionary);
   const postings = quote(names.postings);

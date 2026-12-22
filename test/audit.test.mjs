@@ -48,7 +48,7 @@ test("a single fan-out cannot hide in aggregate totals", async () => {
   const expanded = await waves(
     async (read) => {
       await read("dictionary");
-      await Promise.all(Array.from({ length: 64 }, (_, i) => read("regional/" + i)));
+      await Promise.all(Array.from({ length: 64 }, (_, i) => read("filtered/" + i)));
       return "ok";
     },
     async () => [],

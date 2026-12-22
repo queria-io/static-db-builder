@@ -10,9 +10,9 @@ export type Partition =
   | { kind: "sorted"; key: string }
   | { kind: "hash"; key: string; buckets: number }
   | {
-      kind: "region";
+      kind: "filtered";
       group: string;
-      region: string;
+      column: string;
       nullBucket?: boolean;
       buckets: number;
     }
@@ -40,10 +40,10 @@ export type Layout = {
 
 type Part = Layout["tables"][string];
 type Parts = Map<string, Part>;
-type Features = { sorted?: typeof sortedReader; regional?: typeof regionReader };
+type Features = { sorted?: typeof sortedReader; filtered?: typeof filteredReader };
 
 export function open(layout: Layout, target: Target, range?: RangeRead, load?: DirectoryFiles) {
-  return openWith({ sorted: sortedReader, regional: regionReader }, layout, target, range, load);
+  return openWith({ sorted: sortedReader, filtered: filteredReader }, layout, target, range, load);
 }
 export function openWith(
   features: Features,
@@ -75,11 +75,11 @@ export function openWith(
         if (t.hash !== bucketTransform(t.buckets)) throw Error("unknown hash");
       } else if (t.kind === "sorted") {
         identifier(t.key);
-      } else if (t.kind === "region") {
+      } else if (t.kind === "filtered") {
         identifier(t.group);
-        identifier(t.region);
+        identifier(t.column);
         size(t.buckets);
-        if (t.hash !== bucketTransform(t.buckets)) throw Error("unknown region hash");
+        if (t.hash !== bucketTransform(t.buckets)) throw Error("unknown filtered hash");
       } else if (t.kind !== "plain") throw Error("unknown partition");
       return [name, { ...t }] as const;
     }),
@@ -92,7 +92,7 @@ export function openWith(
     identifier(t.filterBy);
     const sub = tables.get(filteredTable(name));
     const routes = layout.filtered?.[name];
-    if (t.kind !== "hash" || sub?.kind !== "region" || sub.region !== t.filterBy || !routes)
+    if (t.kind !== "hash" || sub?.kind !== "filtered" || sub.column !== t.filterBy || !routes)
       throw Error("invalid filter layout " + name);
     const groups = Object.values(routes);
     if (
@@ -112,7 +112,7 @@ export function openWith(
     )
       throw Error("invalid dedicated partition");
   }
-  const region = features.regional?.(tables, suffix);
+  const filtered = features.filtered?.(tables, suffix);
   const sorted = features.sorted?.(tables, suffix, layout, target, range, load);
   function unavailable(): never {
     throw Error("undeclared table operation");
@@ -137,8 +137,8 @@ export function openWith(
     for (const key of wanted) {
       const groupId = layout.filtered?.[name]?.[key];
       if (typeof groupId === "number") {
-        if (!region) unavailable();
-        selected.push(...region.groups<T>(read, filteredTable(name), groupId, filters));
+        if (!filtered) unavailable();
+        selected.push(...filtered.groups<T>(read, filteredTable(name), groupId, filters));
         continue;
       }
       const file = layout.large?.[name]?.[key];
@@ -186,10 +186,10 @@ export function openWith(
     get<T>(read: Read, name: string, key: string, filters?: ReadonlySet<string>) {
       return getMany<T>(read, name, [key], filters);
     },
-    groups: region?.groups ?? unavailable,
-    group: region?.group ?? unavailable,
-    bucket: region?.bucket ?? unavailable,
-    region: region?.region ?? unavailable,
+    groups: filtered?.groups ?? unavailable,
+    group: filtered?.group ?? unavailable,
+    bucket: filtered?.bucket ?? unavailable,
+    filterValue: filtered?.filterValue ?? unavailable,
   };
 }
 export function sortedReader(
@@ -230,25 +230,25 @@ export function sortedReader(
     },
   };
 }
-export function regionReader(tables: Parts, suffix: string) {
-  function regional(name: string) {
+export function filteredReader(tables: Parts, suffix: string) {
+  function filteredPart(name: string) {
     const t = tables.get(name);
-    if (t?.kind !== "region") throw Error("expected region table " + name);
+    if (t?.kind !== "filtered") throw Error("expected filtered table " + name);
     return t;
   }
-  function partition(code: string, t: ReturnType<typeof regional>) {
-    if (!code?.trim()) throw Error("empty region");
+  function partition(code: string, t: ReturnType<typeof filteredPart>) {
+    if (!code?.trim()) throw Error("empty filter value");
     return hash(code, t.buckets);
   }
   function groups<T>(read: Read, name: string, group: number, codes?: ReadonlySet<string>) {
-    const t = regional(name);
+    const t = filteredPart(name);
     const ids = codes
       ? new Set([...codes].map((c) => partition(c, t)))
       : Array.from({ length: t.buckets + Number(!!t.nullBucket) }, (_, i) => i);
     return Array.from(ids, (i) => groupFile<T>(read, name, group, i));
   }
   function groupFile<T>(read: Read, name: string, group: number, bucket: number) {
-    const t = regional(name);
+    const t = filteredPart(name);
     if (
       !Number.isSafeInteger(group) ||
       group < 0 ||
@@ -263,11 +263,11 @@ export function regionReader(tables: Parts, suffix: string) {
     groups,
     group: groupFile,
     bucket(name: string, code: string) {
-      const t = regional(name);
+      const t = filteredPart(name);
       return partition(code, t);
     },
-    async region<T>(read: Read, name: string, group: number, code: string) {
-      const t = regional(name);
+    async filterValue<T>(read: Read, name: string, group: number, code: string) {
+      const t = filteredPart(name);
       if (!Number.isSafeInteger(group) || group < 0) throw Error("invalid group");
       return read<T>(t.path + "/" + group + "/" + partition(code, t) + suffix);
     },
