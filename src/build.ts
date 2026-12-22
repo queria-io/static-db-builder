@@ -25,7 +25,12 @@ export { csv, parquet } from "./sources/files.js";
 export type { Source, SourcePlugin, SourceSnapshot, SourceTable } from "./sources/source.js";
 
 type Columns = Record<string, readonly (readonly string[])[]>;
-export type BuildConfig<Q> = {
+/**
+ * In sdb.config.ts, export `search` for the app and default-export a function
+ * returning these settings. Bundlers then drop the source, paths and environment
+ * variables from the app, and the app never evaluates them.
+ */
+export type BuildConfig<Q = unknown> = {
   indexes: Record<string, (BuildIndex & { logical?: LogicalSchema }) | AssetEngine>;
   format?: "json" | "parquet";
   tables?: import("./planner/write.js").Overrides;

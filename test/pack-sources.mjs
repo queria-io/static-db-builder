@@ -48,10 +48,10 @@ try {
     import assert from "node:assert/strict";
     import { readFile } from "node:fs/promises";
     import { createClient } from "static-db-builder/client";
-    import config from "./sdb.config.ts";
+    import config, { search } from "./sdb.config.ts";
     assert.throws(() => import.meta.resolve("@queria-io/fdl"), { code: "ERR_MODULE_NOT_FOUND" });
-    const db = await createClient(config, {
-      files: async path => Uint8Array.from(await readFile(config.outDir + "/" + path)).buffer,
+    const db = await createClient(search, {
+      files: async path => Uint8Array.from(await readFile(config().outDir + "/" + path)).buffer,
     });
     const a = { id: "a", title: "Alpha" };
     const b = { id: "b", title: "Alpine" };
@@ -67,12 +67,11 @@ try {
       import { table, text } from "static-db-builder";
       import { ${kind} } from "static-db-builder/build";
       const items = table({ id: text(), title: text() });
-      export default {
-        source: ${kind}("./items.${kind}"),
+      export const search = {
         indexes: { items: engine(items,{ byId: exact(items.id), suggest: prefix(items.title) }) },
         destination: { host: "workers-assets", path: "data", manifest: "manifest.json", pin: { bundled: true } },
-        outDir: "./out-${kind}",
       };
+      export default () => ({ ...search, source: ${kind}("./items.${kind}"), outDir: "./out-${kind}" });
     `,
     );
     run(join(cwd, "node_modules/.bin/sdb"), "pull");

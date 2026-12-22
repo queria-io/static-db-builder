@@ -19,7 +19,8 @@ if (
     if ((error as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND") throw error;
   }
   if (loader) await import(pathToFileURL(loader).href);
-  const { default: settings, benchmark: comparison } = await import(config.href);
+  const { default: declared, benchmark: comparison } = await import(config.href);
+  const settings = typeof declared === "function" ? await declared() : declared;
   if (process.argv[2] === "benchmark") {
     const { benchmark } = await import("./benchmark.js");
     const report = await benchmark(settings, comparison);

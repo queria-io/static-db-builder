@@ -4,16 +4,20 @@ CSV、Parquet、DuckDB や FDL の表から検索用の索引を作り、同じ�
 
 ## 列を宣言して検索する
 
-`search-spec.ts` に列と検索を書き、ビルドとアプリで共有します。
+`sdb.config.ts` に、列、検索のしかた、元データをまとめて書きます。
 
 ```ts
+// sdb.config.ts
 import { all, integer, table, text } from "static-db-builder"
-import { parquet, exact, prefix } from "static-db-builder/parquet"
+import { parquet as index, exact, prefix } from "static-db-builder/parquet"
+import { parquet, type BuildConfig } from "static-db-builder/build"
 
 const articles = table({ id: integer(), title: text() })
-export const spec = {
+
+// アプリも使う検索の宣言
+export const search = {
   indexes: {
-    catalog: parquet(articles, {
+    catalog: index(articles, {
       byId: exact(articles.id),
       suggest: prefix(articles.title),
     }),
@@ -24,27 +28,22 @@ export const spec = {
     path: "data", manifest: "manifest.json",
   },
 } as const
-```
 
-```ts
-// sdb.config.ts
-import { parquet } from "static-db-builder/build"
-import { spec } from "./search-spec.ts"
-
-export default {
-  ...spec,
+// sdb build だけが使う設定
+export default (): BuildConfig => ({
+  ...search,
   source: parquet("./articles.parquet"),
   outDir: "./dist",
-}
+})
 ```
 
-`sdb build` で作った `dist/data` をサイトに置きます。ブラウザでは次のように呼びます。
+`sdb build` で作った `dist/data` をサイトに置きます。ブラウザでは `search` を読み込んで次のように呼びます。
 
 ```ts
 import { createClient } from "static-db-builder/client"
-import { spec } from "./search-spec.ts"
+import { search } from "./sdb.config.ts"
 
-const db = await createClient(spec, {
+const db = await createClient(search, {
   async files(path) {
     const res = await fetch("/" + path)
     if (res.status === 404) return null
@@ -55,6 +54,14 @@ const db = await createClient(spec, {
 const hits = await db.catalog.suggest("地図") // { id: number, title: string }[]
 const rows = await db.catalog.byId(42)       // 文字列を渡すと型エラー
 const list = await db.articles.all()
+```
+
+元データの場所、環境変数、ビルドの処理は、default export の関数の中に書きます。アプリが読み込むのは `search` だけなので、バンドラーは使われない関数を取り除き、DuckDB も含めません。default export を値で書くこともできますが、その場合は元データの場所がアプリに残ることがあります。`search` の中には公開できない値を書かないでください。
+
+検索の宣言を変えたら `sdb build` を流してください。アプリのビルドの前に毎回流すと、宣言と索引がずれません。
+
+```json
+{ "scripts": { "build": "sdb build && vite build" } }
 ```
 
 最初に列を取り込みたい場合は、先に `sdb.config.ts` に `source` だけを書きます。カタログの場合は `schema` と `table` も指定します。`sdb pull` が作る `sdb.schema.ts` の `columns` を import し、上の例の `articles` として使えます。このファイルは利用者が管理します。再実行時は上書きを拒否し、ビルドからも変更しません。
@@ -276,23 +283,22 @@ const destination = {
 
 Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git 依存はアクセス権のあるコミットに固定し、prepare で dist を生成します。ビルドには @duckdb/node-api が必要です。
 
-ビルド用の設定は Node から読みます。Worker と共有する検索定義は上の例のように別ファイルに置きます。
+FDL のカタログから作る場合は、`source` に `fdl` を渡します。`indexes`、`destination`、`auxiliary` は上の例の `search` と同じように書きます。
 
 ```ts
 // sdb.config.ts
 import * as client from "@queria-io/fdl"
-import { fdl } from "static-db-builder/build"
-import { indexes, destination, auxiliary } from "./search-spec.ts"
+import { fdl, type BuildConfig } from "static-db-builder/build"
 
-export default {
+export const search = { indexes, destination, auxiliary } as const
+
+export default (): BuildConfig => ({
+  ...search,
   source: fdl("https://example.org/items/", client),
   schema: "main",
   table: "items",
-  indexes,
-  destination,
   outDir: "out",
-  auxiliary,
-}
+})
 ```
 
 ### sdb build
@@ -303,7 +309,7 @@ export default {
 pnpm exec sdb build
 ```
 
-設定の default export をそのまま `build(config)` に渡します。成功するとファイル数とバイト数を表示します。検査に失敗すると前の出力を残して異常終了します。デプロイは行いません。
+設定の default export を `build(config)` に渡します。関数の場合は、呼び出した結果を渡します。成功するとファイル数とバイト数を表示します。検査に失敗すると前の出力を残して異常終了します。デプロイは行いません。
 
 既存のスクリプトからも同じ処理を呼べます。
 
@@ -311,7 +317,7 @@ pnpm exec sdb build
 import { build } from "static-db-builder/build"
 import config from "./sdb.config.ts"
 
-await build(config)
+await build(config())
 ```
 
 - `fdl(url, client)` は FDL.js で main の最新バージョンを一度解決します。`fdl(url, client, { version })` でバージョン ID を指定すると、main を参照せずにそのバージョンを検査します。期限切れや取り下げの場合は処理を止めます。ビルドと列の取り込みには期限切れ・取り下げを検査する readVersion が必要です。版固定先の指定があれば、その版と一致する必要があります。手元の入力は `{ catalog: "./items.db", version: "local" }` でも指定できます。
@@ -327,11 +333,10 @@ await build(config)
 // sdb.config.ts
 import { table, text } from "static-db-builder"
 import { parquet, exact, fullText, prefix } from "static-db-builder/parquet"
-import { csv } from "static-db-builder/build"
+import { csv, type BuildConfig } from "static-db-builder/build"
 
 const items = table({ id: text(), title: text(), category: text() })
-export default {
-  source: csv("./items.csv"),
+export const search = {
   indexes: { items: parquet(items, {
     byId: exact(items.id),
     suggest: prefix(items.title),
@@ -340,11 +345,16 @@ export default {
   destination: {
     host: "workers-assets", path: "data", manifest: "manifest.json", pin: { bundled: true },
   },
-  outDir: "./dist",
 } as const
+
+export default (): BuildConfig => ({
+  ...search,
+  source: csv("./items.csv"),
+  outDir: "./dist",
+})
 ```
 
-同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/build"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。最初に `sdb pull` で列を確認できます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と配布先の宣言だけを共有し、ビルド用のインポートを含めません。
+同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/build"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。最初に `sdb pull` で列を確認できます。`sdb build` 後の呼び方は同じです。ブラウザでは `search` だけを読み込みます。
 
 ```ts
 await db.items.byId("001")
