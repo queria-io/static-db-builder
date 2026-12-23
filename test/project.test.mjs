@@ -982,6 +982,8 @@ test("check.expect stops the build before the switch and says what differed", as
 
   // Both kinds of checks run when both are set.
   const compare = 'reference: null, inputs: ["q.jsonl"], answer: (db, q) => db.items.search(q),';
+  await write("reference: undefined, inputs: undefined, expect: () => {}");
+  assert.match(p.built(), /SDB expectations passed/);
   await write("expect: () => {}", compare);
   assert.match(p.built(), /SDB search checked 1[^]*SDB expectations passed/);
   for (const [body, error] of [
@@ -997,21 +999,39 @@ test("check.expect stops the build before the switch and says what differed", as
 });
 
 test("rows with the same key keep the order of the source", async (t) => {
-  const rows = Array.from({ length: 3000 }, (_, i) => `${i},k${(i * 7919) % 5},same ${i % 3}`);
-  const p = await project(
-    t,
-    `import { csv } from "static-db-builder/config";
-     import { exact, fullText } from "static-db-builder/parquet";
-     export default { source: csv("./items.csv"), indexes: { items: {
-       byKey: exact("k"), search: fullText("title") } } };`,
-    { "items.csv": "id,k,title\n" + rows.join("\n") + "\n" },
+  const rows = Array.from(
+    { length: 3000 },
+    (_, i) => `${i},k${(i * 7919) % 5},same ${i % 3},${i % 2 ? "a" : "b"},${(i * 7) % 3}`,
   );
-  p.built();
-  const db = await p.open();
-  const sorted = (ids) => ids.toSorted((a, b) => a - b);
-  const keyed = (await db.items.byKey("k1")).map((row) => row.id);
-  const found = (await db.items.search("same")).map((hit) => hit.row.id);
-  assert.deepEqual([keyed.length, found.length], [600, 3000]);
-  assert.deepEqual(keyed, sorted(keyed));
-  assert.deepEqual(found, sorted(found));
+  // A source column can hide DuckDB's own rowid, in any case.
+  for (const last of ["other", "rowid", "ROWID"]) {
+    const p = await project(
+      t,
+      `import { csv } from "static-db-builder/config";
+       import { all, exact, fullText, prefix, query } from "static-db-builder/parquet";
+       export default { source: csv("./items.csv"), indexes: { items: {
+         byKey: exact("k"), start: prefix("k"), all: all(), query: query(),
+         search: fullText("title", { filterBy: "kind" }) } } };`,
+      { "items.csv": `id,k,title,kind,${last}\n` + rows.join("\n") + "\n" },
+    );
+    p.built();
+    const { items } = await p.open();
+    const results = {
+      byKey: [600, await items.byKey("k1")],
+      start: [600, await items.start("k1")],
+      all: [3000, await items.all()],
+      query: [3000, await items.query()],
+      search: [3000, (await items.search("same")).map((hit) => hit.row)],
+    };
+    for (const [name, [count, found]] of Object.entries(results)) {
+      const ids = found.map((row) => row.id);
+      assert.equal(ids.length, count, name);
+      assert.deepEqual(
+        ids,
+        ids.toSorted((a, b) => a - b),
+        last + " " + name,
+      );
+      assert.deepEqual(Object.keys(found[0]).sort(), ["id", "k", "title", "kind", last].sort());
+    }
+  }
 });

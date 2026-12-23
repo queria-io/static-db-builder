@@ -90,7 +90,7 @@ export function assertCheck<Q, D, P>(check: Check<Q, D, P>) {
   const { expect, inputs, answer } = check;
   if (expect !== undefined && typeof expect !== "function")
     throw Error("check.expect must be a function, such as async expect(db) { ... }");
-  const compares = Object.keys(check).some((key) => key !== "expect");
+  const compares = Object.entries(check).some(([k, v]) => k !== "expect" && v !== undefined);
   if (!expect && !compares) throw Error("check needs expect(db), or reference, inputs and answer");
   if (compares && !inputs?.length)
     throw Error("missing search inputs. Set check.inputs, or use only check.expect");
