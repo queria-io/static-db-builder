@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -169,55 +170,30 @@ test("do not put the source cache in the output directory", async (t) => {
   );
 });
 
-test("FDL propagates the client's withdrawn version error without bypassing it", async () => {
-  const { fdl } = await import("static-db-builder/build");
-  const source = fdl("https://example.invalid/", {
-    httpStore: () => ({ text: () => assert.fail("unexpected fallback") }),
-    resolve: async () => "v1",
-    readVersion: async () => {
-      throw Error("withdrawn");
-    },
-  });
-  await assert.rejects(source(), /withdrawn/);
-});
-
-test("do not bypass retention checks with an older FDL resolver", async (t) => {
-  const { config } = await setup(t);
-  const { fdl } = await import("static-db-builder/build");
-  const source = fdl("https://example.invalid/", {
-    resolve: async () => "v1",
-    httpStore: () => ({ text: async () => null }),
-  });
-  await assert.rejects(build({ ...config, source }), /requires readVersion/);
-});
-
-test("FDL pins an explicit version and never falls back to main", async (t) => {
+test("FDL stops at expired and unknown versions before attaching anything", async (t) => {
   const { fdl } = await import("static-db-builder/build");
   const { config } = await setup(t);
-  const client = {
-    httpStore: () => ({ text: async () => assert.fail("unexpected fallback") }),
-    resolve: async () => assert.fail("unexpected main lookup"),
-    readVersion: async (_, id) => {
-      if (id === "expired" || id === "withdrawn") throw Error(id);
-      return { record: { id, created_at: "2026-12-01" } };
-    },
+  const id = (n) => `019a2f10-0c4d-7e88-a1b2-${String(n).padStart(12, "0")}`;
+  const files = {
+    "fdl.json": '{"fdl":"0.1"}',
+    HEAD: "ref: refs/heads/main",
+    "refs/heads/main": id(1),
+    [`versions/${id(1)}/version.json`]: JSON.stringify({ fdl: "0.1", id: id(1), parents: [] }),
+    [`versions/${id(1)}/expired.json`]: "{}",
   };
-  const url = "https://example.invalid/";
-  assert.deepEqual(await fdl(url, client, { version: "v2" })(), {
-    version: "v2",
-    catalog: "ducklake:https://example.invalid/versions/v2/metadata.db",
-    createdAt: "2026-12-01",
+  const server = createServer(({ url }, response) => {
+    const body = files[url.slice("/items/".length)];
+    response.writeHead(body ? 200 : 404).end(body);
   });
-  for (const version of ["expired", "withdrawn"]) {
-    await assert.rejects(build({ ...config, source: fdl(url, client, { version }) }), {
-      message: version,
-    });
-  }
-  await assert.rejects(fdl(url, client, { version: "" })(), /Missing FDL version/);
-  await assert.rejects(
-    fdl(url, { ...client, readVersion: undefined }, { version: "v2" })(),
-    /requires readVersion/,
-  );
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => server.close());
+  const root = `http://127.0.0.1:${server.address().port}/items/`;
+  const attempt = (options) => build({ ...config, schema: "main", source: fdl(root, options) });
+  await assert.rejects(attempt(), /past retention or withdrawn/);
+  await assert.rejects(attempt({ version: id(1) }), /past retention or withdrawn/);
+  await assert.rejects(attempt({ version: "2025-final" }), /no ref 2025-final/);
+  await assert.rejects(attempt({ version: "" }), /Missing FDL version/);
+  assert.throws(() => fdl(root, { httpStore() {} }, { version: id(1) }), /takes a URL and/);
 });
 
 test("CSV typed columns support numeric ranges and ordering while preserving text IDs", async (t) => {

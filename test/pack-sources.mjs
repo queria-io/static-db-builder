@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build as bundle } from "esbuild";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const cwd = await mkdtemp(join(tmpdir(), "sdb-consumer-"));
@@ -27,6 +28,16 @@ try {
     "./" + filename,
   );
   await write("items.csv", "id,title\nc,Other\nb,Alpine\na,Alpha\n");
+  // A bundler must accept a project without the packages that only other sources need.
+  await write("bundle.ts", 'export { csv } from "static-db-builder/config";');
+  await bundle({
+    absWorkingDir: cwd,
+    entryPoints: ["bundle.ts"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    write: false,
+  });
   run(
     process.execPath,
     "--input-type=module",
@@ -48,6 +59,8 @@ try {
     import { createClient } from "static-db-builder/client";
     import config from "./sdb.config.ts";
     assert.throws(() => import.meta.resolve("@queria-io/fdl"), { code: "ERR_MODULE_NOT_FOUND" });
+    const { fdl } = await import("static-db-builder/build");
+    await assert.rejects(fdl("https://example.org/items/").snapshot({}), /npm install -D @queria-io.fdl/);
     const db = await createClient(config, {
       files: async path => Uint8Array.from(await readFile(config.outDir + "/" + path)).buffer,
     });

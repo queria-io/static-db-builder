@@ -285,7 +285,7 @@ indexes: {
 }
 ```
 
-FDL の表を使う場合は、`source` を `fdl(url, client)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
+FDL の表を使う場合は、`source` を `fdl(url)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
 
 ## コードで列を宣言する
 
@@ -599,12 +599,11 @@ Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git �
 
 ```ts
 // sdb.config.ts
-import * as client from "@queria-io/fdl"
 import { fdl } from "static-db-builder/build"
 import { indexes, destination, auxiliary } from "./search-spec.ts"
 
 export default {
-  source: fdl("https://example.org/items/", client),
+  source: fdl("https://example.org/items/"),
   schema: "main",
   table: "items",
   indexes,
@@ -633,7 +632,7 @@ import config from "./sdb.config.ts"
 await build(config)
 ```
 
-- `fdl(url, client)` は FDL.js で main の最新バージョンを一度解決します。`fdl(url, client, { version })` でバージョン ID を指定すると、main を参照せずにそのバージョンを検査します。期限切れや取り下げの場合は処理を止めます。ビルドと列の取り込みには期限切れ・取り下げを検査する readVersion が必要です。版固定先の指定があれば、その版と一致する必要があります。手元の入力は `{ catalog: "./items.db", version: "local" }` でも指定できます。
+- `fdl(url)` は、データセットの既定のブランチの最新バージョンを読みます。`fdl(url, { version })` でバージョン ID かタグを指定すると、そのバージョンを読みます。`npm install -D @queria-io/fdl` で FDL.js を入れておきます。期限切れや取り下げの場合は処理を止めます。ビューが別のデータセットを参照している場合は、そのデータセットも読みます。版固定先の指定があれば、その版と一致する必要があります。手元の入力は `{ catalog: "./items.db", version: "local" }` でも指定できます。
 - table は全索引に共有する入力表です。全文検索の文書数には文書 ID の異なり数を使います。別の表の行数を使う場合は documents に表名を指定します。既存の出力用の表は auxiliary に渡せます。
 - 毎回、配布先の上限と列の型を確認します。Workers 用は目録を含めて 95,000 ファイル、各 25 MiB までです。出力ファイルの型とハッシュを読み、目録に記録します。容量の増加率と分割の偏りで停止する処理はありません。
 - 全行の照合と再現性の確認は SDB のテスト用 CI（`CI=true SDB_CI_REPRODUCE=1`）で行います。通常は 1 回生成します。ファイル枠による影響を測る場合に限り、下記の比較用出力も作ります。

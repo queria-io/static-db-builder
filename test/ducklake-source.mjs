@@ -1,6 +1,7 @@
-// Run separately with the DuckLake extension installed for this DuckDB version.
+// Reads FDL datasets over HTTP. DuckDB downloads its ducklake and httpfs extensions.
 import { DuckDBInstance } from "@duckdb/node-api";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
@@ -9,20 +10,70 @@ import { exact, table, text } from "static-db-builder";
 import { createTableClient as createClient } from "static-db-builder/client";
 
 const root = await mkdtemp(join(tmpdir(), "sdb-lake-"));
-try {
-  const base = join(root, "versions/v1");
+const id = "019a2f10-0c4d-7e88-a1b2-000000000001";
+const server = createServer(async (request, response) => {
+  try {
+    const path = join(root, new URL(request.url, "http://localhost").pathname);
+    const { size } = await stat(path);
+    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "") ?? [];
+    const end = to ? Math.min(Number(to) + 1, size) : size;
+    const part = from !== undefined;
+    response.writeHead(part ? 206 : 200, {
+      "accept-ranges": "bytes",
+      "content-length": end - Number(from ?? 0),
+      ...(part ? { "content-range": `bytes ${from}-${end - 1}/${size}` } : {}),
+    });
+    response.end(
+      request.method === "HEAD" ? undefined : (await readFile(path)).subarray(Number(from ?? 0), end),
+    );
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+const url = (name) => `http://127.0.0.1:${server.address().port}/${name}/`;
+
+/** Writes one version of a dataset. DuckLake keeps the data path it was made with. */
+async function dataset(db, name, dependencies, statements) {
+  const base = join(root, name, "versions", id);
   await mkdir(base, { recursive: true });
+  await mkdir(join(root, name, "refs/heads"), { recursive: true });
+  await db.run(
+    `ATTACH 'ducklake:${base}/metadata.db' AS ${name} (DATA_PATH '${root}/${name}/tables/', DATA_INLINING_ROW_LIMIT 0)`,
+  );
+  for (const statement of statements) await db.run(statement);
+  const write = (path, value) =>
+    writeFile(
+      join(root, name, path),
+      typeof value === "string" ? value : JSON.stringify(value),
+    );
+  await write("fdl.json", { fdl: "0.1" });
+  await write("HEAD", "ref: refs/heads/main");
+  await write("refs/heads/main", id);
+  await write(`versions/${id}/version.json`, {
+    fdl: "0.1",
+    id,
+    parents: [],
+    created_at: "2026-12-21",
+  });
+  await write(`versions/${id}/tables.json`, { tables: {}, dependencies });
+}
+
+try {
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();
   try {
-    await db.run("LOAD ducklake");
-    await db.run(
-      `ATTACH 'ducklake:${base.replaceAll("'", "''")}/metadata.db' AS lake (DATA_INLINING_ROW_LIMIT 0)`,
-    );
-    await db.run("CREATE TABLE lake.items (id VARCHAR, old_name VARCHAR)");
-    await db.run("INSERT INTO lake.items VALUES ('001','removed'), ('002','kept')");
-    await db.run("DELETE FROM lake.items WHERE id='001'");
-    await db.run("ALTER TABLE lake.items RENAME COLUMN old_name TO title");
+    await db.run("INSTALL ducklake; LOAD ducklake");
+    await dataset(db, "lake", {}, [
+      "CREATE TABLE lake.items (id VARCHAR, old_name VARCHAR)",
+      "INSERT INTO lake.items VALUES ('001','removed'), ('002','kept')",
+      "DELETE FROM lake.items WHERE id='001'",
+      "ALTER TABLE lake.items RENAME COLUMN old_name TO title",
+    ]);
+    // The rows of this dataset come from the other one.
+    await dataset(db, "views", { lake: { url: url("lake"), version: id } }, [
+      "CREATE VIEW views.items AS SELECT id, upper(title) AS title FROM lake.items",
+    ]);
     const paths = (
       await db.runAndReadAll(
         "select data_file, delete_file from ducklake_list_files('lake', 'items')",
@@ -41,23 +92,9 @@ try {
     db.closeSync();
     instance.closeSync();
   }
-  let expired = false;
-  const resolver = {
-    httpStore: () => ({ text: async () => null }),
-    resolve: async () => "v1",
-    readVersion: async (_, id) => {
-      if (expired) throw Error("version expired");
-      return { record: { id, created_at: "2026-12-21" } };
-    },
-  };
-  const source = fdl(
-    root,
-    { ...resolver, resolve: async () => assert.fail("unexpected main lookup") },
-    { version: "v1" },
-  );
   const items = table({ id: text(), title: text() });
   const config = {
-    source,
+    source: fdl(url("lake"), { version: id }),
     table: "items",
     schema: "main",
     indexes: { byId: exact(items.id) },
@@ -75,11 +112,19 @@ try {
   assert.deepEqual(await client.byId("001"), []);
   assert.deepEqual(await client.byId("002"), [{ id: "002", title: "kept" }]);
   const before = await files("data/manifest.json");
-  expired = true;
-  await assert.rejects(build(config), /version expired/);
-  await assert.rejects(build({ ...config, source: fdl(root, resolver) }), /version expired/);
+  const manifest = JSON.parse(new TextDecoder().decode(before));
+  assert.equal(manifest.version, id);
+  assert.equal(manifest.created_at, "2026-12-21");
+  await writeFile(join(root, "lake/versions", id, "expired.json"), "{}");
+  await assert.rejects(build(config), /past retention or withdrawn/);
+  await assert.rejects(build({ ...config, source: fdl(url("lake")) }), /past retention/);
   assert.deepEqual(await files("data/manifest.json"), before);
-  console.log("PASS: raw 2, indexed 1, renamed title, expired update rejected");
+  await rm(join(root, "lake/versions", id, "expired.json"));
+  await build({ ...config, source: fdl(url("views")) });
+  const viewed = await createClient(config, { files });
+  assert.deepEqual(await viewed.byId("002"), [{ id: "002", title: "KEPT" }]);
+  console.log("PASS: deletes, renamed column, expired version, view over another dataset");
 } finally {
+  server.close();
   await rm(root, { recursive: true, force: true });
 }

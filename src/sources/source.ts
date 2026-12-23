@@ -37,24 +37,34 @@ export type SourceConfig =
   | { source: Provider<Files>; schema?: never; table?: never; documents?: never };
 export type Source = SourceConfig["source"];
 
+type Context = Parameters<SourcePlugin["snapshot"]>[0];
+
+/** The requested tables of a catalog that is already attached under `catalog`. */
+export async function catalogTables({ db, schema, table, requested }: Context, catalog: string) {
+  if (!table) throw Error("missing table or schema");
+  const found = await db.runAndReadAll(
+    `select table_name from information_schema.tables where table_catalog='${catalog}' and table_schema='${identifier(schema)}'`,
+  );
+  const available = new Set(found.getRows().map(([name]) => String(name)));
+  const tables: Record<string, SourceTable> = Object.create(null);
+  for (const name of new Set([table, ...requested])) {
+    if (!available.has(name)) continue;
+    const relation = `${catalog}."${schema}"."${identifier(name)}"`;
+    tables[name] = { relation, schema: await describe(db, relation) };
+  }
+  return { primary: table, tables };
+}
+
 export function catalogSource(input: Catalog): SourcePlugin {
   return {
-    async snapshot({ db, schema, table, requested }) {
-      if (!table) throw Error("missing table or schema");
+    async snapshot(context) {
+      const { db } = context;
+      if (!context.table) throw Error("missing table or schema");
       if (/^ducklake:https?:/i.test(input.catalog))
         await db.run("INSTALL ducklake; LOAD ducklake; INSTALL httpfs; LOAD httpfs");
       await db.run(`ATTACH '${input.catalog.replaceAll("'", "''")}' AS c (READ_ONLY)`);
-      const found = await db.runAndReadAll(
-        `select table_name from information_schema.tables where table_catalog='c' and table_schema='${identifier(schema)}'`,
-      );
-      const available = new Set(found.getRows().map(([name]) => String(name)));
-      const tables: Record<string, SourceTable> = Object.create(null);
-      for (const name of new Set([table, ...requested])) {
-        if (!available.has(name)) continue;
-        const relation = `c."${schema}"."${identifier(name)}"`;
-        tables[name] = { relation, schema: await describe(db, relation) };
-      }
-      return { version: input.version, createdAt: input.createdAt, primary: table, tables };
+      const tables = await catalogTables(context, "c");
+      return { version: input.version, createdAt: input.createdAt, ...tables };
     },
   };
 }

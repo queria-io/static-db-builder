@@ -4,35 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { build, fdl, httpPublished } from "static-db-builder/build";
+import { build, httpPublished } from "static-db-builder/build";
 import { exact } from "static-db-builder";
-
-test("FDL resolves main once and checks the version record", async () => {
-  const client = {
-    httpStore: (root) => ({
-      text: async (key) => {
-        assert.equal(root + key, "https://example.com/x/versions/v1/version.json");
-        return JSON.stringify({ id: "v1", created_at: "2026-12-01" });
-      },
-    }),
-    resolve: async (_, ref) => {
-      assert.equal(ref, "refs/heads/main");
-      return "v1";
-    },
-  };
-  assert.deepEqual(await fdl("https://example.com/x", client)(), {
-    catalog: "ducklake:https://example.com/x/versions/v1/metadata.db",
-    version: "v1",
-    createdAt: "2026-12-01",
-  });
-  await assert.rejects(
-    fdl("https://example.com/x", {
-      ...client,
-      httpStore: () => ({ text: async () => '{"id":"v2"}' }),
-    }),
-    /version mismatch/,
-  );
-});
 
 test("config pins the source once and rejects changed answers before replacing the previous version", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "sdb-config-"));

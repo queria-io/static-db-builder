@@ -57,11 +57,15 @@
     "prepublishOnly": "npm test"
   },
   "peerDependencies": {
+    "@queria-io/fdl": "^0.32.0",
     "kuromojin": "^3.1.0",
     "pagefind": "^1.6.0",
     "squirreling": "0.17.17"
   },
   "peerDependenciesMeta": {
+    "@queria-io/fdl": {
+      "optional": true
+    },
     "kuromojin": {
       "optional": true
     },
@@ -73,6 +77,7 @@
     }
   },
   "devDependencies": {
+    "@queria-io/fdl": "0.32.0",
     "@types/node": "22.20.8",
     "esbuild": "0.27.2",
     "kuromojin": "3.1.0",
