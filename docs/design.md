@@ -53,6 +53,7 @@ export default {
 
 - Parquet は、データソースとエンジンの両方にあります。`source/parquet` は元データの Parquet を読み、`engine/parquet` は索引を Parquet で作ります。CSV から読んで Parquet のエンジンで索引を作ることもできます。
 - エンジンは、DuckDB などの SQL エンジンとは別のものです。
+- `manifest.json` は SDB の形式です。Iceberg のマニフェストと役割は似ていますが、互換性はありません。
 - `outDir` は、ビルドしたファイルを書き出す手元のフォルダです。`host` は、それを配信する場所です。
 
 ## 判断の基準
