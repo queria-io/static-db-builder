@@ -60,7 +60,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
   const outDir = await mkdtemp(join(tmpdir(), "sdb-replay-"));
   t.after(() => rm(outDir, { recursive: true, force: true }));
   const { mkdir, readFile, cp } = await import("node:fs/promises");
-  const { checkSearch } = await import("../dist/core/queries.js");
+  const { checkSearch, local } = await import("../dist/core/queries.js");
   const { plan } = await import("static-db-builder");
   const source = join(outDir, "input.parquet"),
     work = join(outDir, "q.jsonl");
@@ -107,7 +107,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
   const engine = parquetEngine();
   const builder = parquetBuilder({ tables: plan(indexes) });
   const replay = (reference) =>
-    checkSearch({ reference, inputs: [work], answer: (db, q) => db.suggest(q) }, dir, {
+    checkSearch({ reference, inputs: [work], answer: (db, q) => db.suggest(q) }, local(dir, destination), {
       indexes,
       destination,
       engines: [{ engine, builder }],

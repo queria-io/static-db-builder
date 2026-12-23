@@ -1,0 +1,226 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createClient } from "static-db-builder/client";
+import { r2 } from "static-db-builder/host/r2";
+import { s3 } from "static-db-builder/host/s3";
+import { s3Server } from "./s3-server.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const cli = join(root, "dist/cli/main.js");
+const bucket = "sdb-test";
+// Set SDB_S3_ENDPOINT to run the first test against a real server that has the bucket.
+const real = process.env.SDB_S3_ENDPOINT;
+const credentials = {
+  AWS_ACCESS_KEY_ID: "sdbtest",
+  AWS_SECRET_ACCESS_KEY: "sdbtest-secret",
+};
+
+const config = (endpoint, { prefix = "", title = "", check = "" } = {}) => `
+import { csv } from "static-db-builder/source/csv";
+import { exact, query } from "static-db-builder/engine/parquet";
+import { s3 } from "static-db-builder/host/s3";
+export default {
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id"), ${title} } },
+  host: s3({ endpoint: "${endpoint}", region: "us-east-1", bucket: "${bucket}", prefix: "${prefix}" }),
+  ${check}
+};`;
+const items = (...titles) =>
+  "id,title\n" + titles.map((title, i) => `${i + 1},${title}\n`).join("");
+
+async function project(t, endpoint) {
+  const cwd = await mkdtemp(join(tmpdir(), "sdb deploy-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "node_modules"));
+  await symlink(root, join(cwd, "node_modules/static-db-builder"));
+  await writeFile(join(cwd, "package.json"), '{"type":"module"}');
+  const env = { ...process.env, ...credentials, NO_COLOR: "1" };
+  delete env.FORCE_COLOR;
+  const run = (args, extra = {}) =>
+    new Promise((resolve) =>
+      execFile(process.execPath, [cli, ...args], { cwd, env: { ...env, ...extra } }, (error, out, err) =>
+        resolve({ ok: !error, out, err }),
+      ),
+    );
+  const sdb = async (...args) => {
+    const { ok, out, err } = await run(args);
+    assert.ok(ok, err);
+    return out;
+  };
+  let n = 0;
+  /** Opens the index like an app deployed with a copy of the current generated file. */
+  async function app(prefix = "") {
+    const path = join(cwd, `app${n++}.ts`);
+    await cp(join(cwd, "src/sdb.generated.ts"), path);
+    const { search } = await import(pathToFileURL(path).href);
+    const previous = { ...process.env };
+    Object.assign(process.env, credentials);
+    const storage = s3({ endpoint, region: "us-east-1", bucket, prefix }).storage();
+    process.env = previous;
+    const read = async (path, range) => (await storage.read(path, range))?.data ?? null;
+    return () =>
+      createClient(search, {
+        files: read,
+        range: (path, offset, length) => read(path, { offset, length }),
+      });
+  }
+  return { cwd, run, sdb, app, write: (name, body) => writeFile(join(cwd, name), body) };
+}
+const idIn = (out) => /(?:uploaded|switched to) ([0-9a-f]{12})/.exec(out)[1];
+
+test("deploy uploads, checks and switches, and apps keep a version that they can read", async (t) => {
+  const server = real ? { endpoint: real, close() {} } : await s3Server(bucket);
+  t.after(server.close);
+  const prefix = `run-${randomUUID()}/`;
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint, { prefix }));
+  await p.write("items.csv", items("apple"));
+  const first = await p.sdb("deploy");
+  assert.match(first, /switched to [0-9a-f]{12}\nDeploy the app with .*sdb\.generated\.ts/);
+  const generated = await readFile(join(p.cwd, "src/sdb.generated.ts"), "utf8");
+  assert.doesNotMatch(generated, /sdb-test|sdbtest|127\.0\.0\.1/);
+  const app = await p.app(prefix);
+  const titleOf = async (open) => (await (await open()).items.byId(1))[0].title;
+  assert.equal(await titleOf(app), "apple");
+
+  // New data reaches the deployed app only after the switch. The generated file is the same.
+  await p.write("items.csv", items("banana", "cherry"));
+  const second = await p.sdb("versions", "upload");
+  assert.match(second, /To switch, run sdb versions deploy/);
+  assert.doesNotMatch(second, /Deploy the app/);
+  assert.equal(await readFile(join(p.cwd, "src/sdb.generated.ts"), "utf8"), generated);
+  assert.equal(await titleOf(app), "apple");
+  const opened = await app();
+  await p.sdb("versions", "deploy", idIn(second));
+  assert.equal(await titleOf(app), "banana");
+  assert.equal((await opened.items.byId(1))[0].title, "apple");
+
+  // Going back is the same command.
+  await p.sdb("versions", "deploy", idIn(first));
+  assert.equal(await titleOf(app), "apple");
+  await p.sdb("versions", "deploy", idIn(second));
+
+  // Another search needs a new app. The deployed one stays on what it can read.
+  await p.write("sdb.config.ts", config(server.endpoint, { prefix, title: "find: query()" }));
+  await p.write("items.csv", items("durian"));
+  const third = await p.sdb("deploy");
+  assert.match(third, /Deploy the app with/);
+  assert.equal(await titleOf(app), "banana");
+  const newer = await p.app(prefix);
+  assert.equal(await titleOf(newer), "durian");
+  assert.equal((await (await newer()).items.find({ where: { title: "durian" } })).length, 1);
+
+  const lines = (await p.sdb("versions", "list")).trim().split("\n");
+  assert.deepEqual(
+    lines.map((line) => [line.slice(0, 12), line.includes("in use"), line.includes("other searches")]),
+    [
+      [idIn(third), true, false],
+      [idIn(second), true, true],
+      [idIn(first), false, true],
+    ],
+  );
+  const back = await p.sdb("versions", "deploy", idIn(first));
+  assert.match(back, /Only apps built with/);
+  assert.equal(await titleOf(app), "apple");
+  assert.equal(await titleOf(newer), "durian");
+});
+
+test("a failed upload or check leaves the version in use, and the next run resumes", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  await p.write("items.csv", items("apple"));
+  await p.sdb("deploy");
+  const pointer = [...server.objects.keys()].find((key) => key.startsWith("current/"));
+  const before = server.objects.get(pointer).body.toString();
+  assert.equal(server.objects.get(pointer).cache, "no-cache");
+
+  await p.write("items.csv", items("banana"));
+  server.before = async (method, key) =>
+    method === "PUT" && key.endsWith("manifest.json") ? 400 : undefined;
+  const failed = await p.run(["deploy"]);
+  assert.match(failed.err, /Cannot write builds.*400 Injected/);
+  assert.equal(server.objects.get(pointer).body.toString(), before);
+  assert.equal((await p.sdb("versions", "list")).trim().split("\n").length, 1);
+
+  // Files that arrived are not sent again.
+  server.before = async () => {};
+  server.requests.length = 0;
+  await p.sdb("versions", "upload");
+  const sent = server.requests.filter((r) => r.startsWith("PUT builds/"));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /manifest\.json$/);
+
+  // The search runs against the uploaded files.
+  await p.write(
+    "sdb.config.ts",
+    config(server.endpoint, {
+      check: `check: { async expect(db) { if ((await db.items.byId(1))[0].title !== "cherry") throw Error("wrong title"); } }`,
+    }),
+  );
+  await p.write("items.csv", items("cherry"));
+  server.requests.length = 0;
+  await p.sdb("versions", "upload");
+  assert.ok(server.requests.some((r) => /^GET builds\/.*\.parquet$/.test(r)));
+  server.before = async (method, key) => {
+    if (method === "GET" && key.endsWith(".parquet")) return 404;
+  };
+  await p.write("items.csv", items("cherry", "durian"));
+  assert.equal((await p.run(["deploy"])).ok, false);
+  assert.equal(server.objects.get(pointer).body.toString(), before);
+});
+
+test("deploy does not replace a version that another deploy switched to", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  await p.write("items.csv", items("apple"));
+  await p.sdb("deploy");
+  const pointer = [...server.objects.keys()].find((key) => key.startsWith("current/"));
+  const other = JSON.parse(server.objects.get(pointer).body);
+  other.versions[0].revision = "f".repeat(64);
+  await p.write("items.csv", items("banana"));
+  // The other deploy finishes while this one uploads.
+  server.before = async (method, key) => {
+    if (method === "PUT" && key.startsWith("versions/"))
+      server.objects.get(pointer).body = Buffer.from(JSON.stringify(other));
+  };
+  const { ok, err } = await p.run(["deploy"]);
+  assert.equal(ok, false);
+  assert.match(err, /Another deploy changed the version in use to ffffffffffff/);
+  assert.equal(JSON.parse(server.objects.get(pointer).body).versions[0].revision, "f".repeat(64));
+});
+
+test("deploy explains missing keys, buckets and hosts before it builds", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  const settings = config(server.endpoint);
+  await p.write("items.csv", items("apple"));
+  await p.write("sdb.config.ts", settings);
+  const fails = async (pattern, args = ["deploy"], env) => {
+    const { ok, err } = await p.run(args, env);
+    assert.equal(ok, false);
+    assert.match(err, pattern);
+    assert.doesNotMatch(err, /sdbtest-secret/);
+  };
+  await fails(/Set the environment variables AWS_ACCESS_KEY_ID/, ["deploy"], { AWS_ACCESS_KEY_ID: "" });
+  await fails(/403 AccessDenied.*permission/, ["deploy"], { AWS_ACCESS_KEY_ID: "wrong" });
+  await fails(/No version abcd/, ["versions", "deploy", "abcd"]);
+  await fails(/Usage/, ["versions"]);
+  await fails(/Usage/, ["versions", "deploy"]);
+  await p.write("sdb.config.ts", settings.replace(`"${bucket}"`, '"missing"'));
+  await fails(/There is no bucket missing/);
+  await p.write("sdb.config.ts", settings.replace(/host: .*/, ""));
+  await fails(/part of the app/);
+  await assert.rejects(readFile(join(p.cwd, "src/sdb.generated.ts")), { code: "ENOENT" });
+  assert.throws(() => r2({ accountId: "name", bucket: "b" }).storage(), /32 characters/);
+});

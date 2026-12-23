@@ -302,7 +302,7 @@ select: { items: ["id", "title", "category"] }
 ```ts
 export default {
   source, indexes,
-  outDir: "./apps/web/public",               // 既定は ./public
+  outDir: "./apps/web/public",               // 既定は ./public（r2() と s3() では ./.sdb/build）
   output: "./apps/web/src/sdb.generated.ts", // 既定は ./src/sdb.generated.ts
   path: "search",                            // outDir の中の置き場所。既定は data
 }
@@ -310,15 +310,7 @@ export default {
 
 ファイルを置く場所は `host` に書きます。省略すると、Workers の静的アセット用に作ります。項目は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
 
-`output` に別のファイルがある場合は、上書きせずに止まります。R2 や S3 などのオブジェクトストレージに置く場合は `static-db-builder/host/object-storage` の `objectStorage()` を使って `host: objectStorage()` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
-
-```ts
-import { buildProject } from "static-db-builder/build"
-import config from "./sdb.config.ts"
-
-const built = await buildProject(config)
-await built.publish?.(put)
-```
+`output` に別のファイルがある場合は、上書きせずに止まります。R2 や S3 に置く場合は、[R2 や S3 にデプロイする](#r2-や-s3-にデプロイする)を参照してください。
 
 ### 複数の表
 
@@ -564,7 +556,7 @@ const rows = await db.suggest("東");
 
 静的アセットでは同じ配備の manifest の `directories` から先読みする表を決めます。上の例では manifest を同梱し、外部範囲一覧がある場合だけ先頭ページを取得します。`{ files }` だけを渡すと、最初に manifest を取得するため 1 段増えます。
 
-オブジェクトストレージでは、検査済みのビルド結果の `publish` に保存関数を渡します。失敗時は必ず例外を投げる関数を使ってください。1 データベースにつき専用のルートと単一の公開者を使います。
+列をコードで宣言する場合や、`sdb deploy` が対応していないオブジェクトストレージを使う場合は、検査済みのビルド結果の `publish` に保存関数を渡します。失敗時は必ず例外を投げる関数を使ってください。1 データベースにつき専用のルートと単一の公開者を使います。
 
 ```ts
 import { objectStorage } from "static-db-builder/host/object-storage"
@@ -580,7 +572,7 @@ const db = await createClient({
 }, { files });
 ```
 
-`builds/<revision>/` に全ファイルを書いた後、`current.json` に版と先読み対象を記録します。クライアントは起動時に一度だけこれを読み、同じ版の manifest と先頭ページを並列取得します。先読みの一覧が manifest と違えば警告し、余分な先読みは無視し、不足分は検索時に読みます。必要な範囲一覧の破損や版の不一致はエラーです。既存の固定版を直接読む `pin: { version }` では current.json を使いません。
+`builds/<revision>/` に全ファイルを書いた後、`current.json` に版と先読み対象を記録します。`buildProject()` でビルドした場合は、`current.json` の代わりに `current/<番号>.json` に書きます。クライアントは起動時に一度だけこれを読み、同じ版の manifest と先頭ページを並列取得します。先読みの一覧が manifest と違えば警告し、余分な先読みは無視し、不足分は検索時に読みます。必要な範囲一覧の破損や版の不一致はエラーです。既存の固定版を直接読む `pin: { version }` では current.json を使いません。
 
 各 Parquet の最小・最大は出力した鍵列から求めます。範囲一覧を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `engines.parquet.metadata.directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
 
@@ -612,9 +604,82 @@ tables: { labels: { layout: { zstdLevel: 9 } } }
 
 指定できるのは整数の 1〜22 です。manifest の `zstd` に各表の既定値と採用値を残します。Snappy による一部読みの表への指定はエラーになります。
 
+## R2 や S3 にデプロイする
+
+`sdb deploy` は、索引をビルドし、アップロードし、配信先から読んで検査し、新しいバージョンに切り替えます。
+
+```ts
+// sdb.config.ts
+import { csv } from "static-db-builder/source/csv"
+import { exact } from "static-db-builder/engine/parquet"
+import { r2 } from "static-db-builder/host/r2"
+
+export default {
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id") } },
+  host: r2({ accountId: "0123456789abcdef0123456789abcdef", bucket: "my-data" }),
+}
+```
+
+バケットは先に作っておきます。バケットの読み書きができる API トークンを作り、アクセスキーを環境変数に設定してください。設定ファイルと生成コードには、キーもバケット名も書き込みません。
+
+| 配信先 | 書き方 | 環境変数 |
+|---|---|---|
+| Cloudflare R2 | `static-db-builder/host/r2` の `r2({ accountId, bucket })` | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` |
+| Amazon S3 | `static-db-builder/host/s3` の `s3({ region, bucket })` | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN`（一時的な認証情報の場合） |
+| S3 と同じ API を持つサービス | `s3({ endpoint, region, bucket })`。`If-Match` と `If-None-Match` を付けた書き込みに対応している必要があります | S3 と同じ |
+
+- 1 つのバケットに複数の索引を置く場合は、`prefix: "items/"` のようにフォルダを分けます。
+- R2 で管轄区域を指定したバケットには、`jurisdiction: "eu"` のように書きます。
+- 1 ファイルの上限は 1 GiB です。
+- `outDir` を省略すると、手元の索引は `./.sdb/build` に書きます。`.sdb/` を `.gitignore` に加えてください。
+
+アプリは、同じ場所からファイルを読みます。次は R2 のバケットを `BUCKET` としてつないだ Worker の例です。`prefix` を指定した場合は、パスの前に付けてください。
+
+```ts
+import { createClient } from "static-db-builder/client"
+import { search } from "./sdb.generated"
+
+const db = await createClient(search, {
+  files: async (path) => (await env.BUCKET.get(path))?.arrayBuffer() ?? null,
+  range: async (path, offset, length) => {
+    const object = await env.BUCKET.get(path, { range: { offset, length } })
+    if (!object) throw Error("missing " + path)
+    return object.arrayBuffer()
+  },
+})
+```
+
+クライアントは、作ったときに使用中だったバージョンを読み続けます。
+
+### アップロードと切り替えを分ける
+
+| コマンド | 動作 |
+|---|---|
+| `sdb deploy` | ビルド、アップロード、検査、切り替えを続けて行う |
+| `sdb versions upload` | ビルド、アップロード、検査を行う。使用中のバージョンは変わらない |
+| `sdb versions deploy <id>` | アップロード済みのバージョンに切り替える。前のバージョンに戻すときも使う |
+| `sdb versions list` | アップロード済みのバージョンを、新しい順に表示する |
+
+- アップロードや検査に失敗したときは切り替えません。もう一度実行すると、届いていないファイルだけを送ります。
+- 検査では、ファイルの数と合計の大きさを確かめ、`check` に書いた検索を配信先のファイルで実行します。前の索引との比較は、アップロードの前に行います。
+- アップロードの間に別のデプロイが切り替えていた場合は、上書きせずに止まります。
+- 過去のバージョンは消しません。不要になったら、`builds/` の中のフォルダと、`versions/` の中の同じ名前の JSON を消してください。
+
+### 検索や列を変えたとき
+
+使用中のバージョンは、検索の設定、列の型、ファイルの形式の組み合わせごとに記録します。`sdb build` は、その組み合わせの番号を生成コードに書きます。アプリは、自分の番号のバージョンだけを読みます。
+
+| 変えたもの | 公開中のアプリ | 必要な作業 |
+|---|---|---|
+| データだけ | 新しい索引を読む | `sdb deploy` |
+| 検索の設定、列の型 | 前の索引を読み続ける | `sdb deploy` の後に、新しい生成コードでアプリをデプロイする |
+
+アプリのデプロイが必要なときは、`sdb deploy` がそのことを表示します。前の組み合わせのアプリが読むデータは、その後の `sdb deploy` では更新されません。
+
 ## 置き場所を選ぶ
 
-`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。アップロードは行いません。次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
+`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。`sdb deploy` でアップロードできるのは `r2()` と `s3()` です。`workersAssets()` のファイルは、アプリと一緒にデプロイします。次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
 
 ```ts
 // sdb.config.ts
@@ -667,7 +732,7 @@ export default {
 pnpm exec sdb build
 ```
 
-設定の default export をそのまま `build(config)` に渡します。成功するとファイル数とバイト数を表示します。検査に失敗すると前の出力を残して異常終了します。デプロイは行いません。
+設定の default export をそのまま `build(config)` に渡します。成功するとファイル数とバイト数を表示します。検査に失敗すると前の出力を残して異常終了します。アップロードは `sdb deploy` が行います。
 
 既存のスクリプトからも同じ処理を呼べます。
 

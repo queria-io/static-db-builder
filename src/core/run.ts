@@ -7,8 +7,10 @@ import {
   assertCheck,
   checkExpectations,
   checkSearch,
+  local,
   type Check,
   type CheckTarget,
+  type Files,
 } from "./queries.js";
 import { release, type Report } from "./release.js";
 import { verifySource } from "./source-schema.js";
@@ -110,12 +112,23 @@ export async function buildOn<Q>(
     replay:
       check && check.inputs
         ? (dir, unlimited) =>
-            checkSearch(unlimited ? { ...check, reference: null } : check, dir, config, unlimited)
+            checkSearch(
+              unlimited ? { ...check, reference: null } : check,
+              local(dir, destination),
+              config,
+              unlimited,
+            )
         : undefined,
     beforeSwitch: async (dir) => {
-      if (check && check.expect) await checkExpectations({ expect: check.expect }, dir, config);
+      if (check && check.expect) await checkExpectations({ expect: check.expect }, local(dir, destination), config);
     },
   });
+}
+
+/** Replays the configured queries against an index, wherever its files are. */
+export async function checkFiles<Q>(config: Build<Q>, check: Check<Q>, files: Files) {
+  if (check.inputs) await checkSearch(check, files, config);
+  if (check.expect) await checkExpectations({ expect: check.expect }, files, config);
 }
 
 // Replay configured queries against the existing output without resolving the source or writing.
@@ -124,7 +137,5 @@ export async function checkOutput<Q>(config: Build<Q>) {
   if (!check) throw Error("sdb check needs check in the config, such as check.expect");
   assertCheck(check);
   if (!outDir?.trim()) throw Error("missing output");
-  const directory = resolve(outDir, prefix(destination));
-  if (check.inputs) await checkSearch(check, directory, config);
-  if (check.expect) await checkExpectations({ expect: check.expect }, directory, config);
+  await checkFiles(config, check, local(resolve(outDir, prefix(destination)), destination));
 }

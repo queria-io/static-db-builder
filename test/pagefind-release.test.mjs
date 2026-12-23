@@ -184,7 +184,7 @@ test(
     async function publish(version) {
       const built = await build(await config(t, version));
       await built.publish(async (path, bytes) => files.set(path, Buffer.from(bytes)));
-      return JSON.parse(files.get("current.json")).revision;
+      return JSON.parse(files.get("current.json")).versions[0].revision;
     }
     const old = await publish("old");
     const entry = await bundle({

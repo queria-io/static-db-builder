@@ -32,7 +32,7 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   queries?: Record<string, SearchSetting>;
   /** Columns to publish, by table. Default: every column. */
   select?: Record<string, readonly string[]>;
-  /** Directory served by the site. Default "./public". */
+  /** Where the index is written. Default "./public", or "./.sdb/build" for a host that sdb deploy uploads to. */
   outDir?: string;
   /** Generated TypeScript for the app. Default "./src/sdb.generated.ts". */
   output?: string;

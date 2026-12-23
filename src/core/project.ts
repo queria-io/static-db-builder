@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { byEngine, type SearchIndex, type SearchQuery, type SeparateIndex } from "./engine.js";
@@ -17,9 +18,13 @@ import { resolveColumns } from "./infer.js";
 import type { LogicalSchema } from "./logical.js";
 import type { PluginOutput, PluginSettings, EnginePlugin, SearchSetting } from "./plugin.js";
 import type { SourceTable } from "./source.js";
-import { prefix as prefixOf, checkHost, type Destination } from "./host.js";
+import { prefix as prefixOf, checkHost } from "./host.js";
+import { manifestFormat } from "./transport.js";
 
-const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
+export const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
+/** Files that sdb deploy uploads stay out of the directory that the app is served from. */
+const outDirOf = ({ outDir, host }: Config) =>
+  outDir ?? (host?.storage ? "./.sdb/build" : "./public");
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const reserved = new Set(["then", "assets", "constructor", "__proto__", "prototype"]);
 
@@ -145,24 +150,33 @@ async function compile(
   const host = config.host!;
   const place = { host, path, manifest };
   const versioned = checkHost(host).delivery === "versioned";
+  const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
+  const generate = (destination: object) =>
+    render(
+      schemas,
+      destination as Parameters<typeof render>[1],
+      outputs.map((o) => o.code),
+      lines(),
+      rules,
+    );
+  const formats = [...engines.values()].map(({ engine: { name, format } }) => [name, format]);
+  const contract = createHash("sha256")
+    .update(generate({ path, manifest }) + JSON.stringify([manifestFormat, formats]))
+    .digest("hex")
+    .slice(0, 16);
   const build: Build<unknown> = {
     indexes,
     queries,
     engines: [...engines.values()],
-    destination: { ...place, pin: versioned ? { version } : { bundled: true } } as Destination,
-    outDir: config.outDir ?? "./public",
+    destination: { ...place, pin: versioned ? { version, contract } : { bundled: true } },
+    outDir: outDirOf(config),
     check: config.check,
   };
-  const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
   // Versioned readers follow the current version, so data updates need no redeploy.
-  const client = { ...place, pin: versioned ? { current: true } : { bundled: true } };
-  const code = render(
-    schemas,
-    client as Parameters<typeof render>[1],
-    outputs.map((o) => o.code),
-    lines(),
-    rules,
-  );
+  const code = generate({
+    ...place,
+    pin: versioned ? { current: contract } : { bundled: true },
+  });
   return { build, code, rules };
 }
 
@@ -187,7 +201,7 @@ function withTables<T>(
       source: config.source,
       schema: config.schema,
       table: names[0],
-      outDir: config.outDir ?? "./public",
+      outDir: outDirOf(config),
     },
     async (ctx) => {
       const { db, input } = ctx;
@@ -238,7 +252,13 @@ function withTables<T>(
   );
 }
 
-export async function buildProject(config: Config, { update = false } = {}) {
+export async function buildProject(config: Config, options?: { update?: boolean }) {
+  const { result, output } = await buildTarget(config, options);
+  return { ...result, output };
+}
+
+/** Also returns the declarations, to search the files after they are uploaded. */
+export async function buildTarget(config: Config, { update = false } = {}) {
   const plugins = await validate(config);
   const output = outputOf(config);
   const generated = await readGenerated(output).catch((error) => {
@@ -271,7 +291,7 @@ export async function buildProject(config: Config, { update = false } = {}) {
         throw error;
       });
       await staged.commit();
-      return { ...result, output };
+      return { result, output, build };
     },
   );
 }

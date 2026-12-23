@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { layoutOf } from "../dist/search.js";
 import { checkExact } from "../dist/core/check.js";
-import { checkSearch } from "../dist/core/queries.js";
+import { checkSearch, local } from "../dist/core/queries.js";
 import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";
 import { parquetEngine } from "../dist/plugins/engine/parquet/engine.js";
 
@@ -73,7 +73,7 @@ async function fixture(t) {
       return found;
     },
   };
-  const run = () => checkSearch(check, directory, release(tables));
+  const run = () => checkSearch(check, local(directory, release(tables).destination), release(tables));
   return { reference, file, check, run };
 }
 
@@ -132,5 +132,5 @@ test("automatic batch keeps the sentinel guard when total and p95 are unchanged"
     return found;
   };
   await writeFile(check.inputs[0], "0\n2\n");
-  await assert.rejects(checkSearch(check, dir, release(indexes)), /sentinel 2/);
+  await assert.rejects(checkSearch(check, local(dir, release(indexes).destination), release(indexes)), /sentinel 2/);
 });

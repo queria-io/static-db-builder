@@ -1,0 +1,191 @@
+import { extname } from "node:path";
+import type { Config } from "./config.js";
+import { readContract } from "./generate.js";
+import { currentKey, revisionRoot, type Storage } from "./host.js";
+import { buildTarget, outputOf } from "./project.js";
+import type { Files } from "./queries.js";
+import type { Publication } from "./release.js";
+import { checkFiles, type Build } from "./run.js";
+import {
+  assertManifest,
+  decodePointer,
+  encodePointer,
+  loadManifest,
+  type Selected,
+} from "./transport.js";
+
+/** Written after every file of a version is uploaded and checked. Others are incomplete. */
+type Version = Selected & { contract: string; count: number; bytes: number; uploadedAt: string };
+const directory = "versions/";
+const recordKey = ({ contract, revision }: Pick<Version, "contract" | "revision">) =>
+  `${directory}${contract}/${revision}.json`;
+/** Names a version in commands. */
+export const idOf = ({ revision }: { revision: string }) => revision.slice(0, 12);
+
+const types: Record<string, string> = {
+  ".json": "application/json",
+  ".js": "text/javascript",
+  ".wasm": "application/wasm",
+};
+const fixed = { cache: "public, max-age=31536000, immutable" };
+const changing = { type: types[".json"], cache: "no-cache" };
+
+async function connect({ host }: Config): Promise<Storage> {
+  if (!host?.storage)
+    throw Error(
+      host?.delivery === "bundled"
+        ? "These files are part of the app. Run sdb build, then deploy the app"
+        : "This host has no upload. Use r2() or s3() from static-db-builder/host",
+    );
+  const storage = host.storage();
+  // Finds a wrong bucket or key before a long build.
+  await storage.read(currentKey());
+  return storage;
+}
+
+/** Runs a job for each item, a limited number at a time. Stops at the first error. */
+async function each<T>(items: readonly T[], run: (item: T) => Promise<unknown>, limit = 32) {
+  const rest = items.values();
+  let failed = false;
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      for (const item of rest) {
+        if (failed) return;
+        await run(item).catch((error) => {
+          failed = true;
+          throw error;
+        });
+      }
+    }),
+  );
+}
+
+async function uploadFiles(storage: Storage, publication: Publication) {
+  const { paths, revision, count, bytes } = publication;
+  const root = revisionRoot(revision);
+  // The directory is named after its content, so a file that is there needs no second upload.
+  const existing = new Set((await storage.list(root)).map(({ path }) => path));
+  const missing = paths.filter((path) => !existing.has(path));
+  console.log(`uploading ${missing.length} of ${count} files`);
+  let done = 0;
+  const step = Math.max(1000, Math.ceil(missing.length / 10));
+  await each(missing, async (path) => {
+    const type = types[extname(path)] ?? "application/octet-stream";
+    await storage.write(path, await publication.read(path), { type, ...fixed });
+    if (++done % step === 0) console.log(`  ${done} files`);
+  });
+  const uploaded = await storage.list(root);
+  const total = uploaded.reduce((sum, file) => sum + file.bytes, 0);
+  if (uploaded.length !== count || total !== bytes)
+    throw Error(
+      `The destination has ${uploaded.length} files, ${total} bytes in ${root}, not ${count} files, ${bytes} bytes. Delete that directory and run the command again`,
+    );
+}
+
+/** Files of an uploaded version, under the paths a client asks for. */
+function remote(storage: Storage, revision: string): Files {
+  const root = revisionRoot(revision);
+  const files: Files = async (path) => (await storage.read(root + path))?.data ?? null;
+  files.range = async (path, offset, length) => {
+    const found = await storage.read(root + path, { offset, length });
+    if (!found) throw Error("missing " + path);
+    return found.data;
+  };
+  return files;
+}
+
+async function checkUploaded(build: Build<unknown>, files: Files, revision: string) {
+  const { destination, check } = build;
+  assertManifest(destination, await loadManifest(destination, files), revision);
+  // The build has already compared the answers with the reference.
+  if (check) await checkFiles(build, check.inputs ? { ...check, reference: null } : check, files);
+}
+
+/** The pointer of a contract, with what is needed to replace only this one. */
+async function readPointer(storage: Storage, contract: string) {
+  const found = await storage.read(currentKey(contract));
+  return { selected: found && decodePointer(found.data), etag: found?.etag ?? null };
+}
+
+async function select(storage: Storage, version: Version, before: { etag: string | null }) {
+  const key = currentKey(version.contract);
+  const body = encodePointer(version);
+  if (await storage.write(key, body, { ...changing, expected: before.etag })) return;
+  // A repeated request can find its own first write.
+  const now = await readPointer(storage, version.contract);
+  if (now.selected?.revision !== version.revision)
+    throw Error(
+      `Another deploy changed the version in use to ${now.selected ? idOf(now.selected) : "none"}. Nothing was switched. Run sdb versions list, then sdb versions deploy ${idOf(version)}`,
+    );
+}
+
+/** Builds, uploads and checks a new version. Apps keep reading the version in use. */
+export async function uploadProject(config: Config, options?: { update?: boolean }) {
+  const storage = await connect(config);
+  const { result, build, output } = await buildTarget(config, options);
+  const { publication } = result;
+  const { pin } = build.destination;
+  if (!publication || !("version" in pin) || !pin.contract) throw Error("missing publication");
+  const { contract } = pin;
+  const before = await readPointer(storage, contract);
+  await uploadFiles(storage, publication);
+  const { version, revision, preload, count, bytes } = publication;
+  await checkUploaded(build, remote(storage, revision), revision);
+  const uploadedAt = new Date().toISOString();
+  const record: Version = { version, revision, preload, contract, count, bytes, uploadedAt };
+  // Uploading the same content again keeps the first time.
+  const body = new TextEncoder().encode(JSON.stringify(record));
+  await storage.write(recordKey(record), body, { ...changing, expected: null });
+  return {
+    id: idOf(record),
+    count,
+    bytes,
+    output,
+    /** The app has to be deployed with the generated file before it reads this version. */
+    needsApp: !before.selected,
+    deploy: () => select(storage, record, before),
+  };
+}
+
+async function versionsIn(storage: Storage) {
+  const versions: Version[] = [];
+  await each(await storage.list(directory), async ({ path }) => {
+    const found = await storage.read(path);
+    if (found) versions.push(JSON.parse(new TextDecoder().decode(found.data)));
+  });
+  return versions.sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : -1));
+}
+
+/** Uploaded versions, newest first. */
+export async function listVersions(config: Config) {
+  const storage = await connect(config);
+  const own = await readContract(outputOf(config));
+  const versions = await versionsIn(storage);
+  const used = new Map<string, string | undefined>();
+  await each([...new Set(versions.map((v) => v.contract))], async (contract) =>
+    used.set(contract, (await readPointer(storage, contract)).selected?.revision),
+  );
+  return versions.map((version) => ({
+    id: idOf(version),
+    uploadedAt: version.uploadedAt,
+    count: version.count,
+    bytes: version.bytes,
+    inUse: used.get(version.contract) === version.revision,
+    /** Whether the app with the current generated file can read it. */
+    readable: version.contract === own,
+  }));
+}
+
+/** Switches to a version that was uploaded before. Also used to go back. */
+export async function deployVersion(config: Config, id: string) {
+  const storage = await connect(config);
+  const found = (await versionsIn(storage)).filter(({ revision }) => revision.startsWith(id));
+  if (!found.length) throw Error(`No version ${id}. Run sdb versions list`);
+  if (new Set(found.map(({ revision }) => revision)).size > 1)
+    throw Error(`Several versions start with ${id}. Write more characters`);
+  const own = await readContract(outputOf(config));
+  // The same files can serve apps with different searches. Prefer the app of this config.
+  const version = found.find(({ contract }) => contract === own) ?? found[0];
+  await select(storage, version, await readPointer(storage, version.contract));
+  return { id: idOf(version), readable: version.contract === own };
+}

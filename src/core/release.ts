@@ -5,8 +5,18 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import { compare, enforce, scan } from "./audit.js";
 import { destinationOf, type Engine, type EngineBuilder, type Limits, type Written } from "./engine.js";
 import { limitsOf } from "./limits.js";
-import { manifestFormat, type Manifest } from "./transport.js";
+import { encodePointer, manifestFormat, type Manifest, type Selected } from "./transport.js";
 import { currentKey, prefix, revisionRoot, checkHost, type Destination } from "./host.js";
+
+/** A checked build, and what is needed to copy it to its destination. */
+export type Publication = Selected & {
+  count: number;
+  bytes: number;
+  /** Paths at the destination. */
+  paths: readonly string[];
+  /** Throws when the file is no longer the one that was checked. */
+  read(path: string): Promise<Uint8Array>;
+};
 
 export type EngineBuild = { engine: Pick<Engine, "name" | "format">; builder: EngineBuilder };
 type Constrained = NonNullable<Written["constrained"]>;
@@ -198,26 +208,36 @@ export async function release(
       throw e;
     }
     if (moved) await rm(backup, { recursive: true });
+    const { revision, preload, inventory } = first;
+    const base = revisionRoot(revision) + folder + "/";
+    const publication: Publication = {
+      version,
+      revision,
+      preload,
+      count: first.count,
+      bytes: first.bytes,
+      paths: [...inventory.keys()].map((name) => base + name),
+      async read(path) {
+        const name = path.slice(base.length);
+        const bytes = await readFile(resolve(current, name));
+        if (createHash("sha256").update(bytes).digest("hex") !== inventory.get(name))
+          throw Error("build changed before publication: " + name);
+        return bytes;
+      },
+    };
     type Put = (key: string, data: Uint8Array) => Promise<unknown>;
     async function publish(put: Put) {
       if (!("version" in destination.pin) || destination.pin.version !== version)
         throw Error("invalid publication version");
-      const { revision, preload, inventory } = first;
-      const base = revisionRoot(revision) + folder + "/";
-      for (const [name, digest] of inventory) {
-        const bytes = await readFile(resolve(current, name));
-        if (createHash("sha256").update(bytes).digest("hex") !== digest)
-          throw Error("build changed before publication: " + name);
-        await put(base + name, bytes);
-      }
-      const pointer = Buffer.from(JSON.stringify({ version, revision, preload }));
+      for (const path of publication.paths) await put(path, await publication.read(path));
+      const pointer = encodePointer(publication);
       if (pointer.length > limits.maxFile) throw Error("current.json exceeds file size limit");
-      await put(currentKey, pointer);
+      await put(currentKey(destination.pin.contract), pointer);
     }
     return {
       count: first.count,
       bytes: first.bytes,
-      ...(checkHost(destination.host).delivery === "versioned" && { publish }),
+      ...(checkHost(destination.host).delivery === "versioned" && { publish, publication }),
       ...summary,
     };
   } finally {
