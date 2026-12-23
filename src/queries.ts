@@ -255,7 +255,7 @@ export async function checkSearch<Q, D, P>(
     if (baseline) checkReads(baseline, result, sentinels, maxGrowth);
   }
   if (!baseline) console.log("Initial build: no previous answers to compare");
-  console.log("SDB search checked", lines.length);
+  console.log(`SDB search checked ${lines.length}`);
   return result;
 }
 
