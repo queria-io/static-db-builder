@@ -58,6 +58,8 @@ async function validate(config: Config) {
     if (!Object.hasOwn(settings, key))
       throw Error(`Unknown setting ${key}. Use one of: ${Object.keys(settings).join(", ")}`);
   if (!config.source) throw Error('Set source, such as csv("./items.csv")');
+  if (!config.host) throw Error("Set host, such as workersAssets()");
+  checkHost(config.host);
   const usable = (id: string, place: string) => {
     if (!word.test(id) || reserved.has(id))
       throw Error(`Rename ${JSON.stringify(id)} in ${place}. Use ASCII letters, digits and _.`);
@@ -139,8 +141,8 @@ async function compile(
     for (const [name, index] of Object.entries(output.indexes)) (indexes[name] ??= []).push(index);
     Object.assign(queries, output.queries);
   }
-  const { host, path = "data", manifest = "manifest.json" } = config;
-  if (!host) throw Error("Set host, such as workersAssets()");
+  const { path = "data", manifest = "manifest.json" } = config;
+  const host = config.host!;
   const place = { host, path, manifest };
   const versioned = checkHost(host).delivery === "versioned";
   const build: Build<unknown> = {

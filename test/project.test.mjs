@@ -212,6 +212,12 @@ test("output locations are configurable and foreign files are never overwritten"
 test("config mistakes name the setting and the available columns", async (t) => {
   const p = await project(t, "", { "items.csv": items, q: "1\n" });
   assert.match(p.run("build").err, /must export the settings/);
+  // Found before the source is read, which does not exist here.
+  await p.write(
+    "sdb.config.ts",
+    config(`host: "r2",`).replace("./items.csv", "./missing.csv"),
+  );
+  assert.match(p.run("build").err, /Invalid host\. Use a host plugin, such as r2\(\)/);
   await p.write("sdb.config.ts", "export default { index: {} };");
   assert.match(p.run("build").err, /needs indexes .*Found: index/);
   const attempt = async (index, extra = "") => {
