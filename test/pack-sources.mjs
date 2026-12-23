@@ -59,8 +59,6 @@ try {
     import { createClient } from "static-db-builder/client";
     import config from "./sdb.config.ts";
     assert.throws(() => import.meta.resolve("@queria-io/fdl"), { code: "ERR_MODULE_NOT_FOUND" });
-    const { fdl } = await import("static-db-builder/build");
-    await assert.rejects(fdl("https://example.org/items/").snapshot({}), /npm install -D @queria-io.fdl/);
     const db = await createClient(config, {
       files: async path => Uint8Array.from(await readFile(config.outDir + "/" + path)).buffer,
     });

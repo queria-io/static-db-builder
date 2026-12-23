@@ -171,7 +171,7 @@ test("do not put the source cache in the output directory", async (t) => {
 });
 
 test("FDL stops at expired and unknown versions before attaching anything", async (t) => {
-  const { fdl } = await import("static-db-builder/build");
+  const { fdl } = await import("static-db-builder/fdl");
   const { config } = await setup(t);
   const id = (n) => `019a2f10-0c4d-7e88-a1b2-${String(n).padStart(12, "0")}`;
   const files = {
@@ -192,7 +192,7 @@ test("FDL stops at expired and unknown versions before attaching anything", asyn
   await assert.rejects(attempt(), /past retention or withdrawn/);
   await assert.rejects(attempt({ version: id(1) }), /past retention or withdrawn/);
   await assert.rejects(attempt({ version: "2025-final" }), /no ref 2025-final/);
-  await assert.rejects(attempt({ version: "" }), /Missing FDL version/);
+  assert.throws(() => fdl(root, { version: "" }), /Missing FDL version/);
   assert.throws(() => fdl(root, { httpStore() {} }, { version: id(1) }), /takes a URL and/);
 });
 

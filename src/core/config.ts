@@ -5,7 +5,6 @@ import type { Overrides } from "./overrides.js";
 import type { Target } from "./target.js";
 export type { TargetPlugin } from "./target.js";
 export { csv, parquet } from "../sources/files.js";
-export { fdl } from "../sources/fdl.js";
 export { httpPublished } from "./queries.js";
 export type { SearchPlugin, SearchSetting } from "./plugin.js";
 

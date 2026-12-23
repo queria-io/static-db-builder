@@ -285,7 +285,7 @@ indexes: {
 }
 ```
 
-FDL の表を使う場合は、`source` を `fdl(url)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
+FDL の表を使う場合は、`source` を `static-db-builder/fdl` の `fdl(url)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
 
 ## コードで列を宣言する
 
@@ -599,7 +599,7 @@ Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git �
 
 ```ts
 // sdb.config.ts
-import { fdl } from "static-db-builder/build"
+import { fdl } from "static-db-builder/fdl"
 import { indexes, destination, auxiliary } from "./search-spec.ts"
 
 export default {

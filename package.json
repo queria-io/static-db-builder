@@ -45,6 +45,7 @@
     "./parquet": "./dist/plugins/parquet/plugin.js",
     "./parquet/client": "./dist/plugins/parquet/client.js",
     "./parquet/sql": "./dist/plugins/parquet/sql.js",
+    "./fdl": "./dist/plugins/fdl/plugin.js",
     "./pagefind": "./dist/plugins/pagefind/plugin.js",
     "./pagefind/client": "./dist/plugins/pagefind/client.js",
     "./pagefind/japanese": "./dist/plugins/pagefind/japanese.js"

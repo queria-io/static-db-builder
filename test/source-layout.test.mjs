@@ -18,7 +18,9 @@ const areaOf = (file) => {
 /** What each area may import besides itself. Areas not listed here fail the test. */
 const allowed = (area) =>
   area.startsWith("plugins/")
-    ? ["core"]
+    ? area === "plugins/fdl"
+      ? ["sources"]
+      : ["core"]
     : {
         core: ["sources"],
         sources: ["core"],
