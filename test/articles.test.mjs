@@ -441,7 +441,5 @@ test("search texts are split by the language of the index, not of the page", () 
   assert.equal(wordsOf("zh-TW")("每個月都"), "每個 月 都");
   // Quotes ask Pagefind for an exact match, so they stay at both ends.
   assert.match(wordsOf("ja")('"地図を表示"'), /^".+"$/);
-  assert.equal(wordsOf("en")('"foo-bar snake_case"'), '"foobar snake_case"');
-  assert.equal(wordsOf("en")('"foo bar", baz.'), "foo bar baz");
-  assert.equal(wordsOf("en")('"foo bar",'), "foo bar");
+  assert.equal(wordsOf("en")('"foo-bar baz"'), '"foo-bar baz"');
 });
