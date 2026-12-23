@@ -1,59 +1,10 @@
-import type { DuckDBConnection } from "@duckdb/node-api";
 import { createHash } from "node:crypto";
 import { existsSync, createReadStream } from "node:fs";
 import { copyFile, link, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import { identifier } from "../core/names.js";
-import { describe } from "../core/source-schema.js";
-import type { Files, SourcePlugin, SourceTable } from "./source.js";
-
-// Reject implicit casts between files. DuckDB carries the full logical types,
-// including nested values, through the build without a JS type mapping.
-async function parquetSource(db: DuckDBConnection, files: readonly string[]) {
-  if (!Array.isArray(files) || !files.length) throw Error("missing Parquet files");
-  let schema: string | undefined;
-  const paths = [];
-  for (const file of files) {
-    if (typeof file !== "string" || !file || /[?*\[\]]/.test(file))
-      throw Error("expected explicit Parquet paths");
-    const path = "'" + file.replaceAll("'", "''") + "'";
-    const fields = await db.runAndReadAll(
-      `describe select * from read_parquet(${path}, hive_partitioning=false)`,
-    );
-    const signature = JSON.stringify(fields.getRows());
-    if (schema !== undefined && schema !== signature)
-      throw Error(
-        "incompatible Parquet columns: " +
-          file +
-          ". Match column order and types to " +
-          files[0] +
-          " before building.",
-      );
-    schema = signature;
-    paths.push(path);
-  }
-  return `[${paths.join(",")}]`;
-}
-
-export function legacyFiles(input: Files): SourcePlugin {
-  return {
-    async snapshot({ db }) {
-      const list = await parquetSource(db, input.files);
-      const relation = `read_parquet(${list}, hive_partitioning=false)`;
-      const stats = await db.runAndReadAll(
-        `select sum(file_size_bytes) from parquet_file_metadata(${list})`,
-      );
-      const bytes = Number(stats.value(0, 0));
-      return {
-        version: input.version,
-        createdAt: input.createdAt,
-        primary: "input",
-        unnamed: true,
-        tables: { input: { relation, schema: await describe(db, relation), bytes } },
-      };
-    },
-  };
-}
+import { identifier } from "../../core/names.js";
+import { describe } from "../../core/source-schema.js";
+import { parquetFiles, type SourcePlugin, type SourceTable } from "../../core/source.js";
 
 type Paths = string | readonly string[];
 type LocalInput = Paths | Record<string, Paths>;
@@ -120,7 +71,7 @@ function local(input: LocalInput, format: "csv" | "parquet", options: CsvOptions
             } else await copyFile(path, temp);
             files.push(await freeze(temp, root, ".parquet"));
           }
-          const list = await parquetSource(
+          const list = await parquetFiles(
             db,
             files.map((f) => f.path),
           );

@@ -1,7 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { identifier } from "../core/names.js";
-import { describe } from "../core/source-schema.js";
-import { legacyFiles } from "./files.js";
+import { identifier } from "./names.js";
+import { describe } from "./source-schema.js";
 
 type Version = { version: string; createdAt?: string | null };
 export type Catalog = Version & { catalog: string };
@@ -69,11 +68,59 @@ export function catalogSource(input: Catalog): SourcePlugin {
   };
 }
 
+// Reject implicit casts between files. DuckDB carries the full logical types,
+// including nested values, through the build without a JS type mapping.
+export async function parquetFiles(db: DuckDBConnection, files: readonly string[]) {
+  if (!Array.isArray(files) || !files.length) throw Error("missing Parquet files");
+  let schema: string | undefined;
+  const paths = [];
+  for (const file of files) {
+    if (typeof file !== "string" || !file || /[?*\[\]]/.test(file))
+      throw Error("expected explicit Parquet paths");
+    const path = "'" + file.replaceAll("'", "''") + "'";
+    const fields = await db.runAndReadAll(
+      `describe select * from read_parquet(${path}, hive_partitioning=false)`,
+    );
+    const signature = JSON.stringify(fields.getRows());
+    if (schema !== undefined && schema !== signature)
+      throw Error(
+        "incompatible Parquet columns: " +
+          file +
+          ". Match column order and types to " +
+          files[0] +
+          " before building.",
+      );
+    schema = signature;
+    paths.push(path);
+  }
+  return `[${paths.join(",")}]`;
+}
+
+function fileSource(input: Files): SourcePlugin {
+  return {
+    async snapshot({ db }) {
+      const list = await parquetFiles(db, input.files);
+      const relation = `read_parquet(${list}, hive_partitioning=false)`;
+      const stats = await db.runAndReadAll(
+        `select sum(file_size_bytes) from parquet_file_metadata(${list})`,
+      );
+      const bytes = Number(stats.value(0, 0));
+      return {
+        version: input.version,
+        createdAt: input.createdAt,
+        primary: "input",
+        unnamed: true,
+        tables: { input: { relation, schema: await describe(db, relation), bytes } },
+      };
+    },
+  };
+}
+
 // The catalog and explicit-version file APIs predate the plugin contract.
 export async function plugin(source: Source): Promise<SourcePlugin> {
   if ("snapshot" in source) return source;
   const input = typeof source === "function" ? await source() : source;
   if (!input.version || ("catalog" in input && !input.catalog))
     throw Error("missing catalog or version");
-  return "files" in input ? legacyFiles(input) : catalogSource(input);
+  return "files" in input ? fileSource(input) : catalogSource(input);
 }

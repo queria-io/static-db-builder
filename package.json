@@ -34,7 +34,7 @@
   },
   "exports": {
     ".": "./dist/search.js",
-    "./config": "./dist/core/config.js",
+    "./config": "./dist/config.js",
     "./client": "./dist/client.js",
     "./reader": "./dist/plugins/parquet/planner/reader.js",
     "./build": "./dist/build.js",

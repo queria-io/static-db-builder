@@ -441,7 +441,7 @@ test("a catalog keeps its own column types and rejects unsupported ones clearly"
   const p = await project(
     t,
     `import { exact } from "static-db-builder/parquet";
-     import { catalogSource } from "./node_modules/static-db-builder/dist/sources/source.js";
+     import { catalogSource } from "./node_modules/static-db-builder/dist/core/source.js";
      export default { source: catalogSource({ catalog: "data.db", version: "v1" }),
        indexes: { items: { byId: exact("id") } }, ...(process.env.PICK && { select: { items: ["id", "size"] } }) };`,
   );

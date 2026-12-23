@@ -1,10 +1,9 @@
 import type { Check } from "./queries.js";
 import type { RunSdbBuild, SearchSetting } from "./plugin.js";
-import type { SourcePlugin } from "../sources/source.js";
+import type { SourcePlugin } from "./source.js";
 import type { Overrides } from "./overrides.js";
 import type { Target } from "./target.js";
 export type { TargetPlugin } from "./target.js";
-export { csv, parquet } from "../sources/files.js";
 export { httpPublished } from "./queries.js";
 export type { SearchPlugin, SearchSetting } from "./plugin.js";
 

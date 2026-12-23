@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const src = join(root, "src");
 const { imports, name: self } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 
-/** core, sources, cli, plugins/<name> and so on. Files directly in src are entries. */
+/** core, cli, plugins/<name> and so on. Files directly in src are entries. */
 const areaOf = (file) => {
   const parts = relative(src, file).split(sep);
   if (parts.length === 1) return "entry";
@@ -18,14 +18,11 @@ const areaOf = (file) => {
 /** What each area may import besides itself. Areas not listed here fail the test. */
 const allowed = (area) =>
   area.startsWith("plugins/")
-    ? area === "plugins/fdl"
-      ? ["sources"]
-      : ["core"]
+    ? ["core"]
     : {
-        core: ["sources"],
-        sources: ["core"],
+        core: [],
         cli: ["core", "entry"],
-        entry: ["core", "sources", "plugins/parquet"],
+        entry: ["core", "plugins/files", "plugins/parquet"],
       }[area];
 
 /** Imports in the file that break the rules. Covers import types and import() too. */
@@ -55,6 +52,7 @@ test("source folders import only what they may depend on", async () => {
   assert.deepEqual(names.filter((name) => !name.includes(sep)).sort(), [
     "build.ts",
     "client.ts",
+    "config.ts",
     "search.ts",
   ]);
 });

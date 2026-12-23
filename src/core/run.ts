@@ -16,7 +16,7 @@ import {
   plugin,
   type SourceConfig as InputConfig,
   type SourceSnapshot,
-} from "../sources/source.js";
+} from "./source.js";
 import { prefix } from "./target.js";
 export type { InputConfig };
 

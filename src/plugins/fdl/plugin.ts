@@ -1,6 +1,6 @@
 import { httpStore, readRecord } from "@queria-io/fdl";
 import { attachSql, planAttach } from "@queria-io/fdl/duckdb";
-import { catalogTables, type SourcePlugin } from "../../sources/source.js";
+import { catalogTables, type SourcePlugin } from "../../core/source.js";
 
 const name = "sdb_source";
 const open = (root: string) => httpStore(root);

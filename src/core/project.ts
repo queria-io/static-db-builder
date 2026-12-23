@@ -16,7 +16,7 @@ import {
 import { resolveColumns } from "./infer.js";
 import type { LogicalSchema } from "./logical.js";
 import type { PluginOutput, PluginSettings, SearchPlugin, SearchSetting } from "./plugin.js";
-import type { SourceTable } from "../sources/source.js";
+import type { SourceTable } from "./source.js";
 import { prefix as prefixOf, targetPlugin, type Target } from "./target.js";
 
 const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
