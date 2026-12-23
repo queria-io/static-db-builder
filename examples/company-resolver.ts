@@ -1,5 +1,5 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { exact, fullText, parquet } from "static-db-builder/engine/parquet/client";
+import { contains, exact, parquet } from "static-db-builder/engine/parquet/client";
 import { integer, nullable, table, text } from "static-db-builder";
 import { createClient, type Transport } from "static-db-builder/client";
 
@@ -18,7 +18,7 @@ export const indexes = {
   companies: parquet(companies, {
     byNumber: exact(companies.legal_entity_number),
     byName: exact(companies.core),
-    byText: fullText(companies.core, {
+    byText: contains(companies.core, {
       document: companies.legal_entity_number,
       filterBy: companies.local_government_code,
     }),
@@ -39,7 +39,5 @@ export async function candidates(io: Transport, query: string, city: string) {
     (row) => row.local_government_code === city,
   );
   if (matches.length || Array.from(query).length < 2) return matches;
-  return (await db.companies.byText(query, { where: { local_government_code: city } })).map(
-    (hit) => hit.row,
-  );
+  return db.companies.byText(query, { where: { local_government_code: city } });
 }

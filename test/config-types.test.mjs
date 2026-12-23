@@ -15,7 +15,7 @@ function open(indexes, { generated = rows, type = "<Rows>", rest = "" } = {}) {
       config,
       `import { defineBenchmark, defineConfig, type EnginePlugin } from "static-db-builder/config";
 import { csv } from "static-db-builder/source/csv";
-import { all, exact, fullText, prefix } from "static-db-builder/engine/parquet";
+import { all, contains, exact, inverted, prefix } from "static-db-builder/engine/parquet";
 import { pagefind } from "static-db-builder/engine/pagefind";
 import { japanese } from "static-db-builder/engine/pagefind/japanese";
 import type { Rows } from "./src/sdb.generated.ts";
@@ -71,7 +71,8 @@ ${rest}`,
 const valid = `items: {
   byId: exact("id", { order: ["length(title)"] }),
   suggest: prefix("title"),
-  search: fullText("title", { filterBy: "category", document: "id" }),
+  search: contains("title", { filterBy: "category", document: "id" }),
+  terms: inverted("title", { filterBy: "category", tokenize: "trigram", access: { termsPerQuery: 4 } }),
   list: all(),
   words: pagefind({ fields: ["title", "category"], select: ["id"], filterBy: ["category"], language: "ja" }),
   kana: pagefind({ fields: ["title"], select: ["id"], language: japanese({ aliases: { a: ["b"] } }) }),
@@ -84,7 +85,7 @@ test("editors complete table and column names in the config", () => {
   for (const before of [
     'exact("',
     'prefix("',
-    'fullText("',
+    'contains("',
     'filterBy: "',
     'document: "',
     'fields: ["',
@@ -100,7 +101,7 @@ test("editors mark a column missing from the generated file and say how to refre
   for (const [search, wrong] of [
     ['exact("nme")', '"nme"'],
     ['prefix("nme")', '"nme"'],
-    ['fullText("title", { filterBy: "nme" })', "filterBy"],
+    ['contains("title", { filterBy: "nme" })', "filterBy"],
     ['pagefind({ fields: ["title", "nme"], select: ["id"], language: "ja" })', '"nme"'],
   ]) {
     const errors = open(`items: { a: ${search} }`).errors();

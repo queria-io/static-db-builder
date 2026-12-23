@@ -9,7 +9,7 @@ import { build, describeSource } from "static-db-builder/build";
 import { csv } from "static-db-builder/source/csv";
 import { parquet } from "static-db-builder/source/parquet";
 import { createTableClient as createClient } from "static-db-builder/client";
-import { all, bigint, exact, fullText, prefix, table, text } from "static-db-builder";
+import { all, bigint, contains, exact, prefix, table, text } from "static-db-builder";
 
 const items = table({ id: text(), title: text(), category: text() });
 async function setup(t) {
@@ -30,7 +30,7 @@ async function setup(t) {
     indexes: {
       byId: exact(items.id),
       suggest: prefix(items.title),
-      search: fullText(items.title, { document: items.id, filterBy: items.category }),
+      search: contains(items.title, { document: items.id, filterBy: items.category }),
     },
   };
   const manifest = async () =>
@@ -49,7 +49,7 @@ async function setup(t) {
   return { root, options, file, header, config, client, manifest };
 }
 
-test("CSV, Parquet and pinned CSV rows agree on exact, prefix and filtered full text", async (t) => {
+test("CSV, Parquet and pinned CSV rows agree on exact, prefix and filtered text", async (t) => {
   const { config, file, options, manifest, client, header } = await setup(t);
   const source = csv(file, options);
   let snapshot;
@@ -79,7 +79,7 @@ test("CSV, Parquet and pinned CSV rows agree on exact, prefix and filtered full 
       ["002"],
     );
     assert.deepEqual(
-      (await db.search("地図", { where: { category: "関西" } })).map((x) => x.row.id),
+      (await db.search("地図", { where: { category: "関西" } })).map((x) => x.id),
       ["001"],
     );
   };
@@ -160,7 +160,7 @@ test("third-party source provides a logical view; deleted rows must stay out", a
   const db = await client();
   assert.deepEqual(await db.byId("x"), []);
   assert.deepEqual(
-    (await db.search("地図")).map((r) => r.row.id),
+    (await db.search("地図")).map((r) => r.id),
     ["y"],
   );
 });

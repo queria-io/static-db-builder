@@ -10,7 +10,7 @@ import {
   all,
   prefix,
   exact,
-  fullText,
+  contains,
   table,
   integer,
   text,
@@ -67,7 +67,7 @@ test("logical values survive a storage change, incompatible readers cannot publi
     indexes: {
       suggest: prefix(a.title),
       byName: exact(a.title),
-      search: fullText(a.title, { document: a.id, filterBy: a.city }),
+      search: contains(a.title, { document: a.id, filterBy: a.city }),
     },
     auxiliary: { articles: all(a) },
   };
@@ -101,11 +101,9 @@ test("logical values survive a storage change, incompatible readers cannot publi
   );
   assert.deepEqual(answers[1], [row]);
   assert.deepEqual(answers[2][0], row);
-  const [match] = await client.search("東京B", { where: { city: "東" } });
-  assert.deepEqual(match.matchedTerms, ["京B", "東京"]);
-  assert.equal(match.score, Math.log(2));
+  assert.deepEqual(await client.search("東京B", { where: { city: "東" } }), [row]);
   assert.equal((await client.search("東京")).length, 2);
-  assert.deepEqual(answers[3], [{ row, score: 0, matchedTerms: ["東京"] }]);
+  assert.deepEqual(answers[3], [row]);
   const changed = structuredClone(m);
   layoutIn(changed).logical.search_hot.num.kind = "real";
   await assert.rejects(createClient(config, { ...io, manifest: changed }), /search_hot.num/);

@@ -38,7 +38,7 @@ export type BuildConfig<Q> = {
   planner?: Planner & { write?: WritePlanner };
   destination: Destination;
   outDir: string;
-  /** Combined searches for the client, such as exactThenText. Used by check. */
+  /** Combined searches for the client. Used by check. */
   queries?: Record<string, SearchQuery | { client(...args: never[]): unknown }>;
   // The client type depends on the declarations, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

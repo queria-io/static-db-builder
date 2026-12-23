@@ -3,6 +3,8 @@ import { contracts } from "./contracts.js";
 import { table, type Column, type LogicalSchema } from "../../../core/logical.js";
 import { normalizer, type Normalize } from "../../../core/normalize.js";
 import * as client from "./client.js";
+import type { TermAccess } from "./inverted.js";
+import { termSize, type Tokenize } from "./terms.js";
 import { plan, schemas } from "./planner/plan.js";
 import { callOf } from "../../../core/plugin.js";
 import type {
@@ -15,34 +17,30 @@ import type {
 
 /** DuckDB sort expressions, such as a column name or "length(title)". */
 type Order = { order?: readonly string[] };
-export type TextSettings<C = string> = Order & {
+type TermSettings<C = string> = Order & {
   /** Text column whose values can be passed as where when searching. */
   filterBy?: C;
   /** Column that identifies one document when several rows describe the same one. */
   document?: C;
   /** Changes applied before comparing text. Rows keep their original text. Default: none. */
   normalize?: Normalize;
-} & (
-    | { match?: "contains" }
-    | {
-        /** Return rows sharing some of the two-character terms, with a score. */
-        match: "partial";
-        /** Rarest terms to read per search. Default 8. */
-        maxTerms?: number;
-        /**
-         * Documents to read without where, added up from the rarest term. Terms beyond it are
-         * searched only within where. Requires filterBy.
-         */
-        unfilteredDfLimit?: number;
-      }
-  );
+  /** Length of a term: two characters (bigram, the default) or three (trigram). */
+  tokenize?: Tokenize;
+};
+export type ContainsSettings<C = string> = TermSettings<C>;
+export type InvertedSettings<C = string> = TermSettings<C> & {
+  /** The largest usual search. It sizes the files and never limits a search. */
+  access?: TermAccess;
+};
 type Search =
   | ({ type: "exact"; column: string } & Order)
   | ({ type: "prefix"; column: string } & Order)
   | { type: "covers"; column: string; level?: number }
   | ({ type: "all" } & Order)
   | ({ type: "query" } & Order)
-  | ({ type: "fullText"; column: string } & TextSettings);
+  | ({ type: "contains"; column: string } & ContainsSettings)
+  | ({ type: "inverted"; column: string } & InvertedSettings);
+type TermSearch = Extract<Search, { type: "contains" | "inverted" }>;
 type Setting = Search | { type: "sql" };
 export type ParquetSetting<K = any> = Setting & SearchSetting<K>;
 
@@ -85,14 +83,25 @@ export const covers = <K extends string>(
   column,
 });
 /** Rows whose column contains the text. */
-export const fullText = <K extends string>(
+export const contains = <K extends string>(
   column: NoInfer<K>,
-  options: TextSettings<NoInfer<K>> = {},
+  options: ContainsSettings<NoInfer<K>> = {},
 ): ParquetSetting<K> => ({
   ...options,
   plugin,
-  code: code("fullText", column, options),
-  type: "fullText",
+  code: code("contains", column, options),
+  type: "contains",
+  column,
+});
+/** Terms of a column and the rows with them. The app picks the terms and ranks the rows. */
+export const inverted = <K extends string>(
+  column: NoInfer<K>,
+  options: InvertedSettings<NoInfer<K>> = {},
+): ParquetSetting<K> => ({
+  ...options,
+  plugin,
+  code: code("inverted", column, options),
+  type: "inverted",
   column,
 });
 /** Every row, in one file. */
@@ -132,18 +141,16 @@ function ordered<I extends { tables(name: string): Record<string, Access> }>(
   return { ...index, tables };
 }
 
+const isTermSearch = (setting: Setting): setting is TermSearch =>
+  setting.type === "contains" || setting.type === "inverted";
+
 /** Options the reader needs, as columns and plain values. */
-function textOptions(setting: Extract<Search, { type: "fullText" }>) {
+function termOptions(setting: TermSearch) {
   const columns = { document: setting.document, filterBy: setting.filterBy };
   const values = {
     ...(setting.normalize?.length ? { normalize: setting.normalize } : {}),
-    ...(setting.match === "partial"
-      ? {
-          match: setting.match,
-          maxTerms: setting.maxTerms,
-          unfilteredDfLimit: setting.unfilteredDfLimit,
-        }
-      : {}),
+    tokenize: setting.tokenize,
+    ...(setting.type === "inverted" ? { access: setting.access } : {}),
   };
   return { columns, values };
 }
@@ -176,27 +183,18 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
       return client.allRows(columns, { order });
     case "query":
       return client.query(columns, { order });
-    case "fullText": {
-      const { document, filterBy, normalize, match } = setting;
+    case "contains":
+    case "inverted": {
+      const { document, filterBy } = setting;
       const options = {
         ...(document ? { document: column(document, keys) as Key } : {}),
         ...(filterBy ? { filterBy: column(filterBy, ["text"]) as Text } : {}),
-        normalize,
+        ...termOptions(setting).values,
       };
       const text = column(setting.column, ["text"]) as Text;
-      if (match === undefined || match === "contains")
-        return ordered(client.fullText(text, options), order);
-      if (match !== "partial") throw Error(label + ": match must be contains or partial");
-      const { maxTerms, unfilteredDfLimit } = setting;
-      return ordered(
-        client.fullText(text, {
-          ...options,
-          match,
-          maxTerms,
-          unfilteredDfLimit,
-        }),
-        order,
-      );
+      return setting.type === "contains"
+        ? ordered(client.contains(text, options), order)
+        : ordered(client.inverted(text, options), order);
     }
     default:
       throw Error(label + ": unknown search " + JSON.stringify(setting));
@@ -224,9 +222,10 @@ async function validate({ tables, queries }: PluginSettings) {
       files.set(file, label);
       if (setting.type === "sql") throw Error(label + ": put sql() in queries");
       whole ||= setting.type === "query" || setting.type === "all";
-      if (setting.type !== "fullText") continue;
+      if (!isTermSearch(setting)) continue;
       try {
         normalizer(setting.normalize);
+        if (setting.tokenize !== undefined) termSize(setting.tokenize);
       } catch (error) {
         throw Error(`${label}: ${(error as Error).message}`);
       }
@@ -264,8 +263,8 @@ async function compile({
       const args = ["column" in setting ? reference(name, setting.column) : reference(name)];
       if (setting.type === "covers" && setting.level !== undefined)
         args.push(`{ level: ${JSON.stringify(setting.level)} }`);
-      if (setting.type === "fullText") {
-        const { columns, values } = textOptions(setting);
+      if (isTermSearch(setting)) {
+        const { columns, values } = termOptions(setting);
         const options = [
           ...Object.entries(columns).flatMap(([k, v]) =>
             v ? [`${k}: ${reference(name, v)}`] : [],

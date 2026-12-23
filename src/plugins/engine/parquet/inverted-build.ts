@@ -2,13 +2,15 @@ import { DuckDBScalarFunction, VARCHAR, type DuckDBConnection } from "@duckdb/no
 import { normalizer, type Normalize } from "../../../core/normalize.js";
 import { identifier } from "../../../core/names.js";
 
-type TextSource = {
+type TermSource = {
   key: string;
   id?: string;
   filterBy?: string;
   documents?: number;
   projection?: readonly string[];
   normalize?: Normalize;
+  /** Characters per term. */
+  size: number;
 };
 
 // DuckDB has no NFKC function. Running the client's own function keeps both sides equal.
@@ -40,10 +42,10 @@ function registerNormalizer(db: DuckDBConnection, steps: Normalize) {
 
 // source is a materialized relation in the current connection. The input must stay
 // pinned until both views have been written. Keep the wide postings out of JS.
-export async function prepareText(
+export async function prepareTerms(
   db: DuckDBConnection,
   source: string,
-  options: TextSource,
+  options: TermSource,
   names: { dictionary: string; postings: string },
 ) {
   identifier(source);
@@ -51,12 +53,12 @@ export async function prepareText(
   const key = quote(options.key);
   const id = options.id && quote(options.id);
   const filter = options.filterBy && quote(options.filterBy);
-  const { documents, projection } = options;
+  const { documents, projection, size } = options;
   if (documents !== undefined && (!Number.isSafeInteger(documents) || documents < 0))
     throw Error("invalid document count");
   const fields = projection?.map(quote);
   if (fields && ![key, id, filter].every((name) => !name || fields.includes(name)))
-    throw Error("missing full-text column");
+    throw Error("missing term column");
   const dictionary = quote(names.dictionary);
   const postings = quote(names.postings);
   if (dictionary === postings) throw Error("duplicate table name");
@@ -66,8 +68,8 @@ export async function prepareText(
   // Keep one list per source row. Both consumers share it only within this pass.
   const staged = quote("__sdb_tokens_" + names.dictionary);
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
-    SELECT payload, CASE WHEN length(text) = 1 THEN [text]
-    ELSE list_distinct([substr(text, i, 2) FOR i IN range(1, length(text))]) END AS tokens
+    SELECT payload, CASE WHEN length(text) BETWEEN 1 AND ${size - 1} THEN [text]
+    ELSE list_distinct([substr(text, i, ${size}) FOR i IN range(1, length(text) - ${size - 2})]) END AS tokens
     FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text
       FROM (SELECT ${fields?.join(", ") ?? "*"} FROM "${source}"))`);
 

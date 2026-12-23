@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { exact, fullText, exactThenText } from "static-db-builder";
+import { exact, inverted, table, text } from "static-db-builder";
 import { createTableClient as createClient, loadManifest } from "static-db-builder/client";
 import { build, defaultPlanner } from "static-db-builder/build";
 
@@ -17,22 +17,14 @@ const destination = {
   pin: { version: "r1" },
 };
 const match = { key: (q) => q, accept: () => true, order: ["id"] };
+const items = table({ id: text(), label: text(), zone: text() });
 const indexes = {
   byName: exact("label", match),
-  byText: fullText("label", {
-    ...match,
-    document: "id",
-    filterBy: "zone",
-    filterValues: () => new Set(["west"]),
-    maxTerms: 8,
-    unfilteredDfLimit: 1,
-    tokenize: "bigram",
-  }),
+  byText: inverted(items.label, { document: items.id, filterBy: items.zone }),
 };
-const queries = { search: exactThenText(indexes, { exact: "byName", text: "byText" }) };
 const auxiliary = { zones: { kind: "plain", order: ["zone"] } };
 
-test("configuration selects a planner, named searches and whole tables with no schema file", async (t) => {
+test("configuration selects a planner and whole tables with no schema file", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-client-"));
   t.after(() => rm(outDir, { recursive: true, force: true }));
   const catalog = join(outDir, "input.db");
@@ -64,7 +56,6 @@ test("configuration selects a planner, named searches and whole tables with no s
   };
   const config = {
     indexes,
-    queries,
     auxiliary,
     destination,
     source: { catalog, version: "r1" },
@@ -92,28 +83,16 @@ test("configuration selects a planner, named searches and whole tables with no s
   assert.deepEqual(a, b);
   assert.equal(paths.length, 2);
   assert.equal((await client.byName("ABC"))[0].id, "2");
-  assert.deepEqual(
-    (await client.byText("AB")).map((r) => r.row.id),
-    ["1"],
-  );
-  assert.deepEqual(
-    await client.search(["ABC", "AB"], {
-      resolveExact: (_, matches) => matches[0]?.id ?? null,
-      resolveText: (_q, _rows, filtered) => filtered[0]?.row.id,
-    }),
-    ["2", "1"],
-  );
-  const fallback = { resolveExact: () => null, resolveText: (_q, _rows, hits) => hits };
-  const direct = await client.byText("ABAB");
-  assert.equal(direct.length, 1);
-  assert.deepEqual(direct[0].matchedTerms, ["BA", "AB"]);
+  const { terms, matches } = client.byText;
+  const found = await terms("ABAB");
+  assert.deepEqual(found.map((term) => [term.text, term.df]).sort(), [
+    ["AB", 2],
+    ["BA", 1],
+  ]);
   // DuckDB ln and Math.log can differ by a final bit.
-  assert.ok(Math.abs(direct[0].score - (Math.log(3) + Math.log(3 / 2))) < 1e-14);
-  assert.deepEqual(await client.search(["ABAB"], fallback), [direct]);
-  const both = await client.byText("ABAB", { includeUnfiltered: true });
-  assert.deepEqual(both.filtered, direct);
-  assert.deepEqual(both.unfiltered[0].matchedTerms, ["BA"]);
-  assert.deepEqual(await client.search(["ABAB"], { ...fallback, includeUnfiltered: true }), [both]);
+  for (const { df, idf } of found) assert.ok(Math.abs(idf - Math.log(3 / df)) < 1e-14);
+  const row = { id: "1", label: "ABAB", zone: "west" };
+  assert.deepEqual(await matches(found, { where: { zone: "west" } }), [{ row, terms: found }]);
   const manifest = await loadManifest(destination, files);
   assert.equal(layoutIn(manifest).tables.byName.buckets, 7);
   // Field order participates in the published revision digest.
@@ -122,6 +101,7 @@ test("configuration selects a planner, named searches and whole tables with no s
     "column",
     "group",
     "nullBucket",
+    "blankValues",
     "buckets",
     "path",
     "hash",
