@@ -30,9 +30,25 @@ export declare enum RunSdbBuild {
  */
 export type SearchSetting<K = any> = {
   readonly plugin: SearchPlugin;
+  /** The call that made this setting, so that sdb benchmark can show how to adopt it. */
+  readonly code?: { module: string; name: string; text: string };
   /** For types only. */
   readonly columns?: (name: K) => void;
 };
+
+const literal = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(literal).join(", ")}]`;
+  if (!value || typeof value !== "object") return JSON.stringify(value) ?? "undefined";
+  const entries = Object.entries(value)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${literal(v)}`);
+  return entries.length ? `{ ${entries.join(", ")} }` : "{}";
+};
+/** Describes a call to a search function, for SearchSetting.code. Drops empty options. */
+export function callOf(module: string, name: string, ...args: unknown[]) {
+  const texts = args.map(literal).filter((text) => text !== "{}");
+  return { module, name, text: `${name}(${texts.join(", ")})` };
+}
 
 export type PluginSettings = {
   tables: Record<string, Record<string, SearchSetting>>;

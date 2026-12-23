@@ -45,3 +45,36 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check?: Check<Q, any, any> | false;
 };
+
+export type Metric =
+  | "correct"
+  | "first"
+  | "failed"
+  | "bytes"
+  | "nextBytes"
+  | "reads"
+  | "trips"
+  | "files"
+  | "size";
+
+/** Compares sdb.config.ts with other settings. Put it in benchmarks/<name>.bench.ts. */
+export type Benchmark<R extends AnyRows = AnyRows> = {
+  /** Runs one case and returns an array of values that identify the results, in order. */
+  search(db: any, query: any): readonly unknown[] | Promise<readonly unknown[]>;
+  /** expected lists values that must be returned, in any order. An empty list expects no result. */
+  cases: readonly { query: unknown; expected?: readonly unknown[] }[];
+  /** Searches that replace the ones in sdb.config.ts, by table and name. */
+  candidates: Record<string, Indexes<R>>;
+  /**
+   * How to choose. "current" is the value of the settings in sdb.config.ts.
+   * Unless require.failed says otherwise, a candidate cannot fail more searches than those.
+   */
+  pick?: { require?: Partial<Record<Metric, number | "current">> } & (
+    | { minimize: Metric; maximize?: undefined }
+    | { maximize: Metric; minimize?: undefined }
+  );
+};
+/** Checks and completes the settings of a benchmark. */
+export const defineBenchmark = <R extends AnyRows = AnyRows>(
+  benchmark: Benchmark<R>,
+): Benchmark<R> => benchmark;

@@ -21,7 +21,8 @@ export type CheckTarget = {
   fallback?: Engine;
 };
 
-function local(root: string, destination: Target): Files {
+/** Files of an index on disk, under the paths a client asks for. */
+export function local(root: string, destination: Target): Files {
   const locate = (path: string) => {
     const prefix = destination.path + "/";
     if (!path.startsWith(prefix) || path.split("/").includes("..") || path.includes("\\"))

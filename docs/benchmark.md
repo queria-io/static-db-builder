@@ -1,108 +1,98 @@
-# 記事検索をブラウザで比べる
+# 検索の設定を比べて選ぶ
 
-`sdb benchmark` は同じ入力を各候補でビルドし、各検索で実際に `db.articles.search(q, { limit, where })` を呼ぶ。指定した出力先や公開済みの索引には触れない。ビルド先は一時ディレクトリで、入力の版が途中で変われば比較を止める。
+`sdb benchmark` は、`sdb.config.ts` の現在の設定と、試したい設定の候補を、同じデータと同じ質問で比べます。Node.js で検索するので、ブラウザの用意は要りません。公開用の出力と `sdb.generated.ts` は変更しません。
 
-## 試す
+## 書き方
 
-Node.js、DuckDB、esbuild、playwright-core、Pagefind と Chromium が必要。下のファイルを同じディレクトリに置く。
-
-```csv
-id,title,kind
-a1,river river river river river river,a
-a2,river river river river river stone,a
-a3,river river river river stone stone,a
-b1,river river river stone stone stone,b
-b2,river river stone stone stone stone,b
-b3,river stone stone stone stone stone,b
-```
+`benchmarks/<名前>.bench.ts` に書きます。元データと現在の設定は `sdb.config.ts` から読むので、候補には変える検索だけを書きます。
 
 ```ts
-// articles.ts
-import { table, text } from "static-db-builder"
+// benchmarks/articles.bench.ts
+import { defineBenchmark } from "static-db-builder/config"
+import { fullText } from "static-db-builder/parquet"
+import { pagefind } from "static-db-builder/pagefind"
+import type { Database, Rows } from "../src/sdb.generated.ts"
 
-export const articles = table({ id: text(), title: text(), kind: text() })
-export const options = {
-  fields: [articles.title],
-  filterBy: [articles.kind],
-  select: [articles.id, articles.kind],
-  language: "en",
-}
-```
-
-```ts
-// words.ts
-import { pagefind } from "static-db-builder/pagefind/client"
-import { articles, options } from "./articles.ts"
-export default pagefind(articles, options)
-```
-
-```ts
-// grouped.ts
-import { pagefind } from "static-db-builder/pagefind/client"
-import { articles, options } from "./articles.ts"
-export default pagefind(articles, { ...options, projection: "grouped" })
-```
-
-```ts
-// sdb.config.ts
-import { csv } from "static-db-builder/build"
-import words from "./words.ts"
-
-export default {
-  source: csv("./articles.csv"),
-  destination: {
-    host: "workers-assets", pin: { bundled: true },
-    path: "data", manifest: "index.json",
-  },
-  indexes: { articles: words },
-  outDir: "dist/db",
-}
-
-export const benchmark = {
-  index: "articles",
-  id: "id",
-  candidates: { pagefind: "./words.ts", grouped: "./grouped.ts" },
-  delayMs: 10,
-  inputs: [
-    ...[1, 2, 3].flatMap(limit => [
-      { q: "river", limit, expected: ["a1", "a2", "a3"].slice(0, limit) },
-      { q: "river", limit, where: { kind: "b" }, expected: ["b1", "b2", "b3"].slice(0, limit) },
-    ]),
-    { q: "ive", limit: 2 },
+export default defineBenchmark<Rows>({
+  search: async (db: Database, q: string) =>
+    (await db.articles.search(q, { limit: 10 })).map((hit) => hit.row.id),
+  cases: [
+    { query: "地図", expected: ["/maps"] },
+    { query: "存在しない語", expected: [] },
   ],
-}
+  candidates: {
+    "title-only": {
+      articles: { search: pagefind({ fields: ["title"], select: ["id"], language: "ja" }) },
+    },
+    substring: { articles: { search: fullText("title") } },
+  },
+  pick: { require: { correct: "current" }, minimize: "bytes" },
+})
 ```
 
-CSV のファイル名は `articles.csv`。候補ごとに、ブラウザで使う宣言だけを default export する。パスはコマンドを実行した場所からの相対パス。通常のビルド用の indexes の代わりに、候補を 1 つずつ同じ名前で登録する。
+| 設定 | 内容 |
+|---|---|
+| `search` | 質問 1 件を検索し、結果を見分ける値の配列を順番どおりに返す関数。引数は `db` と `cases` の `query` |
+| `cases` | 質問の一覧。`query` の形は自由。`expected` には必ず返ってほしい値を書く。順番は問わない。`[]` は「何も返らない」を表す。省略した質問は正解数に含めない |
+| `candidates` | 候補の名前と、`sdb.config.ts` から変える検索。書かなかった検索は現在の設定を使う |
+| `pick` | 候補を選ぶ基準。省略すると比較だけを行う |
+
+- 検索の種類によって返り値の形が違うときは、`search` の中でそろえます。`pagefind()` と `fullText()` は `{ row }` の配列、`exact()` と `prefix()` は行の配列を返します。
+- 質問が多いときは JSON ファイルに置き、`readFileSync` で読んで `cases` に渡します。
+- 過去の設定を候補に残しておくと、実行するたびに現在のデータで測り直します。
+
+## 実行する
 
 ```sh
-CHROME=/path/to/chromium npx sdb benchmark
+npx sdb benchmark                  # benchmarks/ のすべて
+npx sdb benchmark articles         # 1 つだけ
+npx sdb benchmark articles --open  # 比較の画面をブラウザで開く
+npx sdb benchmark articles --save  # 結果を Git に残すファイルに書く
 ```
 
-## 返却列の配置を比べる
+## 選ぶ基準
 
-通常の宣言は words.ts の形でよい。ビルドの報告では `engines.pagefind.layouts.articles`、比較では各候補の `layout` に選んだ配置が出る。
+`pick` には、`minimize`（小さいほどよい）か `maximize`（大きいほどよい）のどちらかに指標を 1 つ書きます。`require` には守る条件を書きます。`"current"` は現在の設定の値、数値はその値です。正解数のように大きいほどよい指標では「以上」、読取量のように小さいほどよい指標では「以下」が条件になります。
 
-- `bytes` は返却列を1つの JSON 配列にしたときの UTF-8 バイト数。`limit` は配布先の maxReadBytes（既定 64 KiB）と maxFile の小さい方。`files` は返却列だけのファイル数。
-- `mode: "single"` は bytes が limit 以下の場合。初期化または初回検索と並行して全行の返却列を読む。
-- `mode: "grouped"` は番号順に上限までまとめる。`starts` は各ファイルの先頭の行番号で、0から始まる。1行で読取目標を超える場合だけその行を単独で置く。ファイル上限を超える行はビルドエラーになる。
-- 比較用の `projection: "grouped"` は1ファイルに収まる入力も行数でほぼ半分ずつに分ける（1行だけなら分けない）。すでに複数ファイルになる場合は自動と同じ。配布先の上限を無視する指定はない。
+- エラーになる検索が現在の設定より多い候補は選びません。許す件数は `require: { failed: 3 }` のように指定できます。
+- 同じ値の候補が複数あるときは、現在の設定を優先します。
 
-## 絞り込みと件数制限の順番を確かめる
+| 指標 | 内容 |
+|---|---|
+| `correct` | `expected` をすべて返した質問の数 |
+| `first` | 先頭の結果が `expected` に含まれた質問の数 |
+| `failed` | エラーになった検索の数 |
+| `bytes` | クライアントを作って最初に検索するときの平均読取量。検索が読み込む WASM を含む |
+| `nextBytes` | 続けて次の質問を検索するときの平均読取量。読み終えたファイルは数えない |
+| `reads` | 最初の検索の平均取得回数 |
+| `trips` | 最初の検索で、前の取得を待ってから始まる取得の段数の平均 |
+| `files`、`size` | 索引全体のファイル数と容量 |
 
-上の例では、同じ語を limit 1・2・3 のそれぞれで、絞り込みなしと区分 b 指定の両方で検索する。語の出現頻度に差をつけて、絞り込みなしの上位3件がすべて区分 a になるようにした。各上限で実際の ID 集合も検査するため、順位が変わって試験の前提が崩れた場合も分かる。
+- 読取量は圧縮して配信する前の大きさです。
+- アプリに含まれる JavaScript の大きさと、検索にかかる時間は測りません。
+- 平均には、エラーになった検索を含めません。
 
-上位を先に切ってから区分 b に絞ると、どの上限でも空になる。正しく絞ると b1、b1 と b2、b1 から b3 が順に得られる。件数の上限と区分だけを検査すると空でも通るため、ここでは expected を必ず与える。ブラウザ試験は Pagefind の2配置で各3件が合格することと、誤った空の集合を期待値に指定すると各3件とも不合格になることを確認する。
+## 選ばれた設定を採用する
 
-## 出力を読む
+現在の設定より基準に合う候補があると、`sdb.config.ts` の直す場所と、直す前後のコードを表示します。
 
-標準出力の最終行が JSON。実際の検索語と結果の ID が含まれるので、共有できる入力を使う。
+```text
+* title-only has the lowest bytes where failed <= current and correct >= current. To use it, edit sdb.config.ts:
 
-- 各候補の `passed` は空でない一意の文字列 ID、limit、where、指定した場合の expected（順不同の ID 集合）の検査結果。id と where の列は select に含める。expected を省略すると取りこぼしや未知 ID は判定しない。契約違反時は終了コード 1。
-- `differences` は返った ID の集合または順番が異なる検索と各候補の ID 列。違いだけでは失敗しない。
-- `bytes` と `reads` は初回検索に必要な HTTP 本文と回数。入口のコード、目録、別途ロードする JS・WASM、検索結果の読み込みを含む。配信時の追加圧縮はしない。各検索で新しいフレームと URL を使う。候補を動かす順番は毎回交替する。
-- `ms` は Chromium で入口の import を始めてから検索結果を得るまで。ローカル HTTP は応答ごとに delayMs ミリ秒（既定 0）待つ。`estimatedStages` は要求開始時に応答済みの最大段数に 1 を足した推定値で、因果関係を確定した段数ではない。`samples` は入力と同順。
-- `readerGzip` は esbuild で束ねたブラウザ用の入口を minify して gzip -9 したバイト数。`loadedCodeGzip` は取得した JS・WASM（圧縮済み wasm.* も含む）をファイルごとに一度ずつ数えた値。後から実行コードを取る候補は後者も比べる。
-- `files` と `indexBytes` は目録とエンジン付属の配布物を含む出力全体。`buildMs` はビルド呼び出しの実時間。
+indexes.articles.search
+- pagefind({ fields: ["title", "body"], select: ["id"], language: "ja" })
++ pagefind({ fields: ["title"], select: ["id"], language: "ja" })
+```
 
-初版は記事検索の初回実行を比べる。通常の設定の check は実行せず、上の比較専用の検査を使う。先読み、再検索、順位の評価、最適なエンジンの自動選択は行わない。リポジトリ内ではビルド後に `CHROME=/path/to/chromium node test/benchmark-browser.mjs` で2候補の成功と期待集合の誤りによる失敗を確かめられる。
+直したら `sdb build` を実行し、アプリの型検査を行います。検索の種類が変わると、アプリに返る値の形も変わることがあります。設定ファイルは自動では書き換えません。
+
+## 結果のファイル
+
+| ファイル | 内容 | Git |
+|---|---|---|
+| `benchmarks/<名前>.result.json` | 候補ごとの設定と指標、選ばれた候補、元データのバージョン、質問と `search` のハッシュ。`--save` を付けたときに上書きする | 入れる |
+| `.sdb/benchmarks/<名前>.html` | 比較の画面。質問ごとに各候補の結果を並べる | 入れない |
+
+- `result.json` には日時や所要時間を書かないので、データと設定が同じなら同じ内容になります。変化は Git の差分で確認できます。
+- HTML には質問と検索結果がそのまま入ります。公開できない質問を使ったときは、共有する相手に注意してください。
+- `workload` が変わったときは質問か `search` が変わっているので、前の結果と数値を直接比べられません。

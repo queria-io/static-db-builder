@@ -1,15 +1,70 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
+import type { Config } from "./config.js";
 import { buildProject, checkProject, isProject } from "./project.js";
+
+const usage = "Usage: sdb build [--update] | sdb check | sdb benchmark [name] [--save] [--open]";
+const folder = "benchmarks";
+const suffix = ".bench.ts";
+
+function open(path: string) {
+  const [command, ...args] =
+    process.platform === "darwin"
+      ? ["open", path]
+      : process.platform === "win32"
+        ? ["explorer", path]
+        : ["xdg-open", path];
+  spawn(command, args, { stdio: "ignore", detached: true })
+    .on("error", () => console.error("Could not start a browser. Open the file above."))
+    .unref();
+}
+
+async function runBenchmarks(config: Config, options: string[]) {
+  const names = options.filter((o) => !o.startsWith("--"));
+  const found = (existsSync(folder) ? await readdir(folder) : [])
+    .filter((file) => file.endsWith(suffix))
+    .map((file) => file.slice(0, -suffix.length))
+    .sort();
+  if (!found.length)
+    throw Error(`No benchmarks. Write ${folder}/<name>${suffix} with defineBenchmark({ ... })`);
+  if (names[0] && !found.includes(names[0]))
+    throw Error(`Unknown benchmark ${names[0]}. Found: ${found.join(", ")}`);
+  const { printed, runBenchmark, saved } = await import("./benchmark.js");
+  const { page } = await import("./benchmark-page.js");
+  const { version } = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  for (const name of names.length ? names : found) {
+    const { default: benchmark } = await import(pathToFileURL(`${folder}/${name}${suffix}`).href);
+    const report = await runBenchmark(config, benchmark, name);
+    console.log(printed(report));
+    // Queries and results can be private, so the page stays out of Git with other local files.
+    const path = `.sdb/${folder}/${name}.html`;
+    await mkdir(`.sdb/${folder}`, { recursive: true });
+    await writeFile(path, page(report));
+    console.log(`\n${path}`);
+    if (options.includes("--save")) {
+      await writeFile(`${folder}/${name}.result.json`, saved(report, version));
+      console.log(`${folder}/${name}.result.json`);
+    }
+    if (options.includes("--open")) open(path);
+  }
+}
 
 async function main() {
   const [command, ...options] = process.argv.slice(2);
   const update = command === "build" && options[0] === "--update";
-  if (!["build", "check", "benchmark"].includes(command) || options.length !== (update ? 1 : 0))
-    throw Error("Usage: sdb build [--update] | sdb check | sdb benchmark");
+  const accepted =
+    command === "benchmark"
+      ? options.every((o) => !o.startsWith("-") || o === "--save" || o === "--open") &&
+        options.filter((o) => !o.startsWith("-")).length < 2
+      : ["build", "check"].includes(command) && options.length === (update ? 1 : 0);
+  if (!accepted) throw Error(usage);
   const config = pathToFileURL("sdb.config.ts");
   if (!existsSync(config))
     throw Error(`No sdb.config.ts in ${process.cwd()}. Run sdb in the directory that has it.`);
@@ -21,21 +76,17 @@ async function main() {
     if ((error as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND") throw error;
   }
   if (loader) await import(pathToFileURL(loader).href);
-  const { default: settings, benchmark: comparison } = await import(config.href);
+  const { default: settings } = await import(config.href);
   if (!settings || typeof settings !== "object")
     throw Error("sdb.config.ts must export the settings with export default");
-  if (command !== "benchmark" && !Object.keys(settings.indexes ?? {}).length)
+  if (!Object.keys(settings.indexes ?? {}).length)
     throw Error(
       `sdb.config.ts needs indexes with at least one table. Found: ${Object.keys(settings).join(", ")}`,
     );
   const project = isProject(settings);
   if (command === "benchmark") {
-    if (project)
-      throw Error("sdb benchmark compares text engines declared in code. See the README.");
-    const { benchmark } = await import("./benchmark.js");
-    const report = await benchmark(settings, comparison);
-    console.log(JSON.stringify(report));
-    if (!report.candidates.every((c) => c.passed)) process.exitCode = 1;
+    if (!project) throw Error("sdb benchmark needs a config that names columns by string");
+    await runBenchmarks(settings, options);
   } else if (project && command === "check") await checkProject(settings);
   else if (project) {
     const { count, bytes, output } = await buildProject(settings, { update });

@@ -6,6 +6,7 @@ import type {
   SearchPlugin,
   SearchSetting,
 } from "./plugin.js";
+import { callOf } from "./plugin.js";
 import * as client from "./pagefind-client.js";
 
 export type PagefindSettings<C = string> = {
@@ -31,6 +32,7 @@ export const pagefind = <K extends string>(
 ): PagefindSetting<K> => ({
   ...settings,
   plugin,
+  code: callOf("static-db-builder/pagefind", "pagefind", settings),
 });
 
 function validate({ tables, queries }: PluginSettings) {

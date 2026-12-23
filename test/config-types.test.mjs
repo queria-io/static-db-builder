@@ -9,16 +9,17 @@ const path = (name) => fileURLToPath(new URL("virtual/" + name, import.meta.url)
 const config = path("sdb.config.ts");
 const rows = `export type Rows = { items: { id: number; title: string; category: string } };`;
 
-function open(indexes, { generated = rows, type = "<Rows>" } = {}) {
+function open(indexes, { generated = rows, type = "<Rows>", rest = "" } = {}) {
   const files = new Map([
     [
       config,
-      `import { csv, defineConfig, type SearchPlugin } from "static-db-builder/config";
+      `import { csv, defineBenchmark, defineConfig, type SearchPlugin } from "static-db-builder/config";
 import { all, exact, fullText, prefix } from "static-db-builder/parquet";
 import { pagefind } from "static-db-builder/pagefind";
 import type { Rows } from "./src/sdb.generated.ts";
 declare const plugin: SearchPlugin;
-export default defineConfig${type}({ source: csv("./items.csv"), indexes: { ${indexes} } });`,
+export default defineConfig${type}({ source: csv("./items.csv"), indexes: { ${indexes} } });
+${rest}`,
     ],
   ]);
   if (generated) files.set(path("src/sdb.generated.ts"), generated);
@@ -112,4 +113,21 @@ test("only the import is marked before the first build, and Rows is optional", (
   assert.equal(before.length, 1);
   assert.match(before[0][1], /Cannot find module '.\/src\/sdb.generated.ts'/);
   assert.deepEqual(open('any: { a: exact("x") }', { type: "" }).errors(), []);
+});
+
+test("a benchmark checks column names of candidates and the names of metrics", () => {
+  const bench = (search, pick) =>
+    open(valid, {
+      rest: `export const b = defineBenchmark<Rows>({
+        search: async (db, q) => (await db.items.search(q)).map((row: Rows["items"]) => row.id),
+        cases: [{ query: "a", expected: [1] }],
+        candidates: { other: { items: { search: ${search} } } },
+        pick: ${pick},
+      });`,
+    }).errors();
+  const pick = '{ require: { correct: "current" }, minimize: "bytes" }';
+  assert.deepEqual(bench('prefix("title")', pick), []);
+  assert.equal(bench('prefix("ttle")', pick)[0][0], '"ttle"');
+  assert.equal(bench('prefix("title")', '{ minimize: "speed" }')[0][0], "minimize");
+  assert.equal(bench('prefix("title")', "{}").length, 1);
 });
