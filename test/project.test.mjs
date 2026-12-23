@@ -237,6 +237,11 @@ test("config mistakes name the setting and the available columns", async (t) => 
     await attempt(`p.contains("title", { tokenize: "word" })`),
     /unknown tokenize word\. Found: bigram, trigram/,
   );
+  for (const [access, error] of [
+    ["termsPerQuery: 0", /indexes\.items\.x: access\.termsPerQuery must be a positive integer/],
+    ["unfilteredDf: 5", /indexes\.items\.x: access\.unfilteredDf requires filterBy/],
+  ])
+    assert.match(await attempt(`p.inverted("title", { access: { ${access} } })`), error);
   assert.match(
     await attempt(`p.contains("title", { normalize: ["kana"] })`),
     /indexes\.items\.x: unknown normalize step kana\. Found: nfkc, lowercase/,

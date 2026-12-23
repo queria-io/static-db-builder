@@ -77,7 +77,10 @@ test("invalid settings fail when the index is declared", () => {
     /unfilteredDf requires filterBy/,
   );
   for (const termsPerQuery of [0, 1.5, NaN])
-    assert.throws(() => inverted(items.label, { access: { termsPerQuery } }), /positive integers/);
+    assert.throws(
+      () => inverted(items.label, { access: { termsPerQuery } }),
+      /access.termsPerQuery must be a positive integer/,
+    );
   assert.throws(() => inverted(table({ G: text() }).G), /Column "g" is reserved/);
 });
 

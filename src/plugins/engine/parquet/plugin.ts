@@ -3,7 +3,7 @@ import { contracts } from "./contracts.js";
 import { table, type Column, type LogicalSchema } from "../../../core/logical.js";
 import { normalizer, type Normalize } from "../../../core/normalize.js";
 import * as client from "./client.js";
-import type { TermAccess } from "./inverted.js";
+import { checkAccess, type TermAccess } from "./inverted.js";
 import { termSize, type Tokenize } from "./terms.js";
 import { plan, schemas } from "./planner/plan.js";
 import { callOf } from "../../../core/plugin.js";
@@ -226,6 +226,7 @@ async function validate({ tables, queries }: PluginSettings) {
       try {
         normalizer(setting.normalize);
         if (setting.tokenize !== undefined) termSize(setting.tokenize);
+        if (setting.type === "inverted") checkAccess(setting.access, setting.filterBy);
       } catch (error) {
         throw Error(`${label}: ${(error as Error).message}`);
       }

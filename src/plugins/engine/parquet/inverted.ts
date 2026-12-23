@@ -54,6 +54,16 @@ export type TermWhere<S extends LogicalSchema, F extends keyof S & string> = {
   where?: { [K in F]: NonNullable<Value<S[K]>> | readonly NonNullable<Value<S[K]>>[] };
 };
 
+export function checkAccess(access: TermAccess = {}, filterBy?: string) {
+  if (access.unfilteredDf !== undefined && !filterBy)
+    throw Error("access.unfilteredDf requires filterBy");
+  for (const name of ["termsPerQuery", "unfilteredDf"] as const) {
+    const value = access[name];
+    if (value !== undefined && !(Number.isSafeInteger(value) && value >= 1))
+      throw Error(`access.${name} must be a positive integer`);
+  }
+}
+
 /** Term dictionary and postings shared by inverted() and contains(). */
 export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
@@ -68,9 +78,7 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
   const spell = normalizer(normalize);
   const filterBy = options.filterBy && columnName(logical, options.filterBy);
   const id = options.document && columnName(logical, options.document);
-  if (unfilteredDf !== undefined && !filterBy) throw Error("unfilteredDf requires filterBy");
-  if (![termsPerQuery, unfilteredDf ?? 1].every((n) => Number.isSafeInteger(n) && n >= 1))
-    throw Error("access needs positive integers");
+  checkAccess({ termsPerQuery, unfilteredDf }, filterBy);
   // Separate names stop a client from reading terms spelled or cut the other way.
   const suffix = [...(tokenize === "bigram" ? [] : [tokenize]), ...(normalize ?? [])]
     .map((step) => "_" + step)

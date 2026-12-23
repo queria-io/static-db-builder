@@ -84,7 +84,7 @@ export default defineConfig<Rows>({
   check: {
     async expect(db: Database) {
       const hits = await db.items.search("スピーカー")
-      assert.equal(hits[0].row.id, 1)
+      assert.equal(hits[0].id, 1)
       assert.equal((await db.items.byId(2))[0].title, "防水ケース")
     },
   },
