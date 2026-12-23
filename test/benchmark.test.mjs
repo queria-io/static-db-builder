@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { choose } from "../dist/benchmark.js";
+import { callOf } from "../dist/plugin.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -135,6 +136,66 @@ test("a candidate that does not fit the host is reported, not chosen", async (t)
      export default { source: csv("./items.csv"), indexes: { items: { byId: exact("no") } } };`,
   );
   assert.match(run().stderr, /sdb\.config\.ts itself does not build: .*unknown column no/);
+});
+
+test("the next search that fails does not lower the mean", async (t) => {
+  const { run, read } = await project(t, {
+    items: `{
+      search: async (db, q) => (await db.items.search(q)).map((hit) => (hit.row ?? hit).id),
+      cases: ["river", "r", "hill", "h"].map((query) => ({ query })),
+      candidates: { part: { items: { search: fullText("title") } } },
+      pick: { require: { failed: 2 }, minimize: "nextBytes" },
+    }`,
+  });
+  assert.equal(run("--save").status, 0);
+  const { candidates, picked } = JSON.parse(await read("benchmarks/items.result.json"));
+  // Every search that follows a successful one is too short for fullText.
+  assert.equal(candidates[1].metrics.failed, 2);
+  assert.equal(candidates[1].metrics.nextBytes, undefined);
+  assert.equal(picked, "current");
+});
+
+test("a plugin without code still says what to change, and numbers match BIGINT", async (t) => {
+  const { run, read, write } = await project(t, {});
+  await write(
+    "mini.ts",
+    `import { exact } from "static-db-builder/parquet";
+     // The same plugin and searches, without the code of the call.
+     export const mini = (order) => ({ ...exact("title", { order }), code: undefined });`,
+  );
+  await write("items.csv", "id,title,kind\n1,river,x\n2,hill,y\n");
+  await write(
+    "sdb.config.ts",
+    `import { csv } from "static-db-builder/config";
+     import { mini } from "./mini.ts";
+     export default { source: csv("./items.csv", { types: { id: "BIGINT" } }),
+       indexes: { items: { search: mini(["id"]) } } };`,
+  );
+  await write(
+    "benchmarks/a.bench.ts",
+    `import { mini } from "../mini.ts";
+     export default {
+       search: async (db, q) => (await db.items.search(q)).map((row) => row.id),
+       cases: [{ query: "river", expected: [1] }],
+       candidates: { other: { items: { search: mini(["title"]) } } },
+       pick: { require: { correct: 1 }, maximize: "correct" },
+     };`,
+  );
+  const { stdout, stderr } = run();
+  assert.match(stdout, /other +1\/1/, stderr);
+  const html = await read(".sdb/benchmarks/a.html");
+  assert.match(html, /\+ parquet\(\.\.\.\) \/\/ copy it from the benchmark file/);
+});
+
+test("the code of a call is exact or missing", () => {
+  const text = (...args) => callOf("m", "f", ...args)?.text;
+  assert.equal(
+    text("a", { n: 1n, "b-c": [true, null], d: undefined }),
+    'f("a", { n: 1n, "b-c": [true, null] })',
+  );
+  assert.equal(text({}, "x", {}), 'f({}, "x")');
+  for (const value of [() => 1, NaN, new Date(), new Set(), { f() {} }])
+    assert.equal(text(value), undefined);
 });
 
 test("a search that reads a value the candidate does not return counts as failed", async (t) => {

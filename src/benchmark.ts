@@ -19,7 +19,8 @@ export const metrics: Record<Metric, { label: string; better: "more" | "less"; a
   bytes: {
     label: "First search",
     better: "less",
-    about: "Mean bytes read by a search in a new client, including code the search loads",
+    about:
+      "Mean bytes read by the first search of a client, including code it loads but not the manifest",
   },
   nextBytes: {
     label: "Next search",
@@ -46,7 +47,8 @@ export type Answer = {
   correct: boolean | null;
   first: boolean | null;
   bytes: number;
-  nextBytes: number;
+  /** null when the next search failed. */
+  nextBytes: number | null;
   reads: number;
   trips: number;
   error?: string;
@@ -76,8 +78,14 @@ export type Report = {
 
 type Indexes = Record<string, Record<string, SearchSetting>>;
 
+// BIGINT columns return bigint, while cases usually hold numbers.
 const json = (value: unknown) =>
-  JSON.stringify(value, (_, v) => (typeof v === "bigint" ? String(v) : v)) ?? "null";
+  JSON.stringify(value, (_, v) =>
+    typeof v !== "bigint" ? v : Number.isSafeInteger(Number(v)) ? Number(v) : String(v),
+  ) ?? "null";
+/** Settings without code cannot be compared, so they count as different. */
+const same = (a: SearchSetting, b: SearchSetting) =>
+  a === b || (a.code !== undefined && a.code.text === b.code?.text && importOf(a) === importOf(b));
 const codeOf = ({ code, plugin }: SearchSetting) =>
   code?.text ?? `${plugin.name}(...) // copy it from the benchmark file`;
 const importOf = ({ code }: SearchSetting) =>
@@ -199,7 +207,10 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
         async () => [],
       );
       const first = bytes;
-      await run((i + 1) % cases.length).catch(() => null);
+      const next = await run((i + 1) % cases.length).then(
+        () => bytes - first,
+        () => null,
+      );
       const wanted = expected?.map(json);
       answers.push({
         values: answer,
@@ -210,7 +221,7 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
           : null,
         first: wanted?.length ? wanted.includes(answer[0]) : null,
         bytes: first,
-        nextBytes: bytes - first,
+        nextBytes: next,
         reads,
         trips: stages,
       });
@@ -221,7 +232,7 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
         values: [],
         ...failed,
         bytes: 0,
-        nextBytes: 0,
+        nextBytes: null,
         reads: 0,
         trips: 0,
         error: (error as Error).message,
@@ -233,10 +244,12 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
 
 function summarize(answers: Answer[], { count, bytes }: { count: number; bytes: number }) {
   const ran = answers.filter((a) => a.error === undefined);
-  const mean = (key: "bytes" | "nextBytes" | "reads" | "trips", digits = 0) =>
-    ran.length
-      ? Number((ran.reduce((sum, a) => sum + a[key], 0) / ran.length).toFixed(digits))
+  const mean = (key: "bytes" | "nextBytes" | "reads" | "trips", digits = 0) => {
+    const values = ran.map((a) => a[key]).filter((value) => value !== null);
+    return values.length
+      ? Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(digits))
       : undefined;
+  };
   const total = (key: "correct" | "first") =>
     answers.some((a) => a[key] !== null) ? answers.filter((a) => a[key]).length : undefined;
   return {
@@ -278,7 +291,7 @@ export async function runBenchmark(
         const path = `indexes.${table}.${id}`;
         const before = base[table]?.[id];
         searches[path] = codeOf(setting);
-        if (setting === before || (before && codeOf(before) === codeOf(setting))) continue;
+        if (before && same(before, setting)) continue;
         const imports = importOf(setting);
         const imported = Object.values(base).some((g) =>
           Object.values(g).some((s) => importOf(s) === imports),

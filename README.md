@@ -213,7 +213,7 @@ const rows = await db.sql<{ category: string; n: number }>`
 - 生成するコードで使う関数は、`input.use("モジュール", "関数名")` で読み込みます。返り値が、コードに書く名前です。別のプラグインが同じ名前の関数を読み込む場合は、SDB が `exact2` のような別名を付けます。
 - `write` には、1 ファイルの大きさ、1 回の読取量、残りのファイル数の上限を `limits` で渡します。Parquet の表は最後に書き、残ったファイル数の範囲で分割数を決めます。合計が配布先の上限を超えると、ビルドを止めます。
 - `bind` には、ファイル全体を読む `files(path)` を渡します。アプリが `createClient` に `range` を渡した場合は、ファイルの一部を読む `range(path, offset, length)` も渡します。どちらで読んだ量も `onRead` と検索の検査で数えます。
-- 設定に書く関数の返り値に `code: callOf("モジュール", "関数名", 引数)` を加えると、`sdb benchmark` が `sdb.config.ts` に書くコードを表示できます。`callOf` は `static-db-builder/plugin` から読み込みます。
+- 設定に書く関数の返り値に `code: callOf("モジュール", "関数名", 引数)` を加えると、`sdb benchmark` が `sdb.config.ts` に書くコードを表示できます。`callOf` は `static-db-builder/plugin` から読み込みます。`code` がない場合は、ベンチマークのファイルから写すように表示します。
 - 設定で列名を補完できるようにするには、検索の関数を `<K extends string>` とし、列名の引数を `NoInfer<K>`、返り値を `SearchSetting<K>` にします。
 - `check` の検索は Node.js で実行します。ブラウザ用のライブラリを使うプラグインは、`baseURL` が渡されないときに Node.js で動かす方法も用意してください。
 - ファイルは `data/<プラグインの engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。

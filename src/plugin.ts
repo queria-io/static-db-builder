@@ -31,23 +31,38 @@ export declare enum RunSdbBuild {
 export type SearchSetting<K = any> = {
   readonly plugin: SearchPlugin;
   /** The call that made this setting, so that sdb benchmark can show how to adopt it. */
-  readonly code?: { module: string; name: string; text: string };
+  readonly code?: { module: string; name: string; text: string } | undefined;
   /** For types only. */
   readonly columns?: (name: K) => void;
 };
 
+/** Source text of plain data. Throws for values that cannot be written as a literal. */
 const literal = (value: unknown): string => {
+  if (typeof value === "bigint") return `${value}n`;
+  if (value === undefined) return "undefined";
+  if (value === null || typeof value === "string" || typeof value === "boolean")
+    return JSON.stringify(value);
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
   if (Array.isArray(value)) return `[${value.map(literal).join(", ")}]`;
-  if (!value || typeof value !== "object") return JSON.stringify(value) ?? "undefined";
+  if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype)
+    throw TypeError("not plain data");
   const entries = Object.entries(value)
     .filter(([, v]) => v !== undefined)
     .map(([k, v]) => `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${literal(v)}`);
   return entries.length ? `{ ${entries.join(", ")} }` : "{}";
 };
-/** Describes a call to a search function, for SearchSetting.code. Drops empty options. */
+/**
+ * Describes a call to a search function, for SearchSetting.code. Drops empty options at the end.
+ * Returns undefined when an argument is not plain data, such as a function.
+ */
 export function callOf(module: string, name: string, ...args: unknown[]) {
-  const texts = args.map(literal).filter((text) => text !== "{}");
-  return { module, name, text: `${name}(${texts.join(", ")})` };
+  try {
+    const texts = args.map(literal);
+    while (["{}", "undefined"].includes(texts.at(-1)!)) texts.pop();
+    return { module, name, text: `${name}(${texts.join(", ")})` };
+  } catch {
+    return undefined;
+  }
 }
 
 export type PluginSettings = {
