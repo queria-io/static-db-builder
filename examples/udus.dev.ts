@@ -1,4 +1,4 @@
-import { allRows, parquet, prefix } from "static-db-builder/parquet/client";
+import { allRows, parquet, prefix } from "static-db-builder/search/parquet/client";
 import { table, text } from "static-db-builder";
 import { createClient, type Transport } from "static-db-builder/client";
 

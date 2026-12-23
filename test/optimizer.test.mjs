@@ -6,7 +6,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { build } from "static-db-builder/build";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lookupPlan } from "../dist/plugins/parquet/planner/optimizer.js";
+import { lookupPlan } from "../dist/plugins/search/parquet/planner/optimizer.js";
 import { exact, plan, layoutOf, verifyLayout } from "static-db-builder";
 
 test("byte planning respects the remaining slots and the individual file budget", () => {
@@ -71,7 +71,7 @@ test("equal row counts can choose different layouts, with a legacy override", as
 });
 
 test("batch targets use the derived size and fit the remaining file slots", async () => {
-  const { batchPlan } = await import("../dist/plugins/parquet/planner/optimizer.js");
+  const { batchPlan } = await import("../dist/plugins/search/parquet/planner/optimizer.js");
   const limits = { maxFile: 25 * 1024 ** 2, maxFiles: 95000, maxReadBytes: 65536 };
   assert.equal(batchPlan(65536, 32, limits, 1).buckets, 8);
   assert.equal(batchPlan(65536, 32, limits, 8).buckets, 16);

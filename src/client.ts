@@ -7,9 +7,9 @@ export {
   type Manifest,
   type Transport,
 } from "./core/client.js";
-export { readPlanner, type Planner } from "./plugins/parquet/planner/plan.js";
+export { readPlanner, type Planner } from "./plugins/search/parquet/planner/plan.js";
 export {
   createTableClient,
   type TableClient,
   type TableClientConfig,
-} from "./plugins/parquet/table-client.js";
+} from "./plugins/search/parquet/table-client.js";

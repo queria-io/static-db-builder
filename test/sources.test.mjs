@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, csv, parquet, describeSource } from "static-db-builder/build";
+import { build, describeSource } from "static-db-builder/build";
+import { csv } from "static-db-builder/sources/csv";
+import { parquet } from "static-db-builder/sources/parquet";
 import { createTableClient as createClient } from "static-db-builder/client";
 import { all, bigint, exact, fullText, prefix, table, text } from "static-db-builder";
 
@@ -171,7 +173,7 @@ test("do not put the source cache in the output directory", async (t) => {
 });
 
 test("FDL stops at expired and unknown versions before attaching anything", async (t) => {
-  const { fdl } = await import("static-db-builder/fdl");
+  const { fdl } = await import("static-db-builder/sources/fdl");
   const { config } = await setup(t);
   const id = (n) => `019a2f10-0c4d-7e88-a1b2-${String(n).padStart(12, "0")}`;
   const files = {

@@ -1,6 +1,6 @@
 import { integer, nullable, table, text } from "static-db-builder";
 import { createClient } from "static-db-builder/client";
-import { exact, fullText, parquet, prefix } from "static-db-builder/parquet/client";
+import { exact, fullText, parquet, prefix } from "static-db-builder/search/parquet/client";
 import { build } from "static-db-builder/build";
 
 const t = table({ id: integer(), name: text(), city: nullable(text()) });

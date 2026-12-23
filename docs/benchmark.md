@@ -9,8 +9,8 @@
 ```ts
 // benchmarks/articles.bench.ts
 import { defineBenchmark } from "static-db-builder/config"
-import { fullText } from "static-db-builder/parquet"
-import { pagefind } from "static-db-builder/pagefind"
+import { fullText } from "static-db-builder/search/parquet"
+import { pagefind } from "static-db-builder/search/pagefind"
 import type { Database, Rows } from "../src/sdb.generated.ts"
 
 export default defineBenchmark<Rows>({

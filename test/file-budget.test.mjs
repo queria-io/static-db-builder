@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { prefix } from "static-db-builder";
 import { build } from "static-db-builder/build";
-import { parquetBuilder } from "../dist/plugins/parquet/builder.js";
-import { parquetEngine } from "../dist/plugins/parquet/engine.js";
+import { parquetBuilder } from "../dist/plugins/search/parquet/builder.js";
+import { parquetEngine } from "../dist/plugins/search/parquet/engine.js";
 
 test("compare each query to the same data with the file limit removed", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-cap-"));

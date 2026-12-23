@@ -29,7 +29,11 @@ try {
   );
   await write("items.csv", "id,title\nc,Other\nb,Alpine\na,Alpha\n");
   // A bundler must accept a project without the packages that only other sources need.
-  await write("bundle.ts", 'export { csv } from "static-db-builder/config";');
+  await write(
+    "bundle.ts",
+    `export { defineConfig } from "static-db-builder/config";
+     export { csv } from "static-db-builder/sources/csv";`,
+  );
   await bundle({
     absWorkingDir: cwd,
     entryPoints: ["bundle.ts"],
@@ -72,9 +76,9 @@ try {
     await write(
       "sdb.config.ts",
       `
-      import { exact, prefix, parquet as engine } from "static-db-builder/parquet/client";
+      import { exact, prefix, parquet as engine } from "static-db-builder/search/parquet/client";
       import { table, text } from "static-db-builder";
-      import { ${kind} } from "static-db-builder/build";
+      import { ${kind} } from "static-db-builder/sources/${kind}";
       const items = table({ id: text(), title: text() });
       export default {
         source: ${kind}("./items.${kind}"),

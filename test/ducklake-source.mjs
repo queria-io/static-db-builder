@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { build } from "static-db-builder/build";
-import { fdl } from "static-db-builder/fdl";
+import { fdl } from "static-db-builder/sources/fdl";
 import { exact, table, text } from "static-db-builder";
 import { createTableClient as createClient } from "static-db-builder/client";
 

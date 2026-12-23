@@ -16,8 +16,8 @@ SDB の考え方と、本体とプラグインの分担は[設計](docs/design.m
 
 ```ts
 // sdb.config.ts
-import { csv } from "static-db-builder/config"
-import { exact, prefix, fullText } from "static-db-builder/parquet"
+import { csv } from "static-db-builder/sources/csv"
+import { exact, prefix, fullText } from "static-db-builder/search/parquet"
 
 export default {
   source: csv("./items.csv"),
@@ -54,8 +54,9 @@ type Item = Rows["items"]
 
 ```ts
 // sdb.config.ts
-import { csv, defineConfig } from "static-db-builder/config"
-import { exact, prefix } from "static-db-builder/parquet"
+import { defineConfig } from "static-db-builder/config"
+import { csv } from "static-db-builder/sources/csv"
+import { exact, prefix } from "static-db-builder/search/parquet"
 import type { Rows } from "./src/sdb.generated.ts" // sdb build が作るファイル
 
 export default defineConfig<Rows>({
@@ -137,7 +138,7 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 
 ```ts
 // sdb.config.ts
-import { query } from "static-db-builder/parquet"
+import { query } from "static-db-builder/search/parquet"
 
 indexes: { items: { query: query() } }
 ```
@@ -180,7 +181,7 @@ npm install --save-exact squirreling@0.17.17
 
 ```ts
 // sdb.config.ts
-import { query, sql } from "static-db-builder/parquet"
+import { query, sql } from "static-db-builder/search/parquet"
 
 indexes: { items: { query: query() } },
 queries: { sql: sql() },
@@ -285,7 +286,7 @@ indexes: {
 }
 ```
 
-FDL の表を使う場合は、`source` を `static-db-builder/fdl` の `fdl(url)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
+FDL の表を使う場合は、`source` を `static-db-builder/sources/fdl` の `fdl(url)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
 
 ## コードで列を宣言する
 
@@ -295,7 +296,7 @@ FDL の表を使う場合は、`source` を `static-db-builder/fdl` の `fdl(url
 
 ```ts
 import { integer, table, text } from "static-db-builder"
-import { allRows, parquet, exact, prefix } from "static-db-builder/parquet/client"
+import { allRows, parquet, exact, prefix } from "static-db-builder/search/parquet/client"
 
 const articles = table({ id: integer(), title: text() })
 export const spec = {
@@ -315,7 +316,7 @@ export const spec = {
 
 ```ts
 // sdb.config.ts
-import { parquet } from "static-db-builder/build"
+import { parquet } from "static-db-builder/sources/parquet"
 import { spec } from "./search-spec.ts"
 
 export default {
@@ -358,8 +359,8 @@ const list = await db.catalog.all()
 
 ```ts
 // sdb.config.ts
-import { exact } from "static-db-builder/parquet"
-import { pagefind } from "static-db-builder/pagefind"
+import { exact } from "static-db-builder/search/parquet"
+import { pagefind } from "static-db-builder/search/pagefind"
 
 indexes: { articles: {
   byId: exact("id"),
@@ -383,7 +384,7 @@ npm install -D kuromojin
 ```
 
 ```ts
-import { japanese } from "static-db-builder/pagefind/japanese"
+import { japanese } from "static-db-builder/search/pagefind/japanese"
 
 search: pagefind({
   fields: ["title", "body"],
@@ -423,7 +424,7 @@ const [article] = await db.articles.byId(hits[0].row.id)
 
 設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を検査できます。ブラウザの用意は要りません。`check` の書き方は[期待する検索結果を確かめる](#期待する検索結果を確かめる)と[検索を比較する場合](#検索を比較する場合)にあります。Pagefind のバージョンか `language` の言語を変えたときは、公開中の索引と比べられません。SDB の更新で比べられなくなることもあります。その場合はエラーで知らせるので、最初のビルドだけ `check.reference` を `null` にします。
 
-コードで宣言する場合は、`static-db-builder/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
+コードで宣言する場合は、`static-db-builder/search/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
 
 - 記事に使える列は NULL を含まない文字列です。select は返却列の指定です。公開できないデータは入力から除いてください。
 - Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.search.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
@@ -599,7 +600,7 @@ Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git �
 
 ```ts
 // sdb.config.ts
-import { fdl } from "static-db-builder/fdl"
+import { fdl } from "static-db-builder/sources/fdl"
 import { indexes, destination, auxiliary } from "./search-spec.ts"
 
 export default {
@@ -644,8 +645,8 @@ await build(config)
 ```ts
 // sdb.config.ts
 import { table, text } from "static-db-builder"
-import { parquet, exact, fullText, prefix } from "static-db-builder/parquet/client"
-import { csv } from "static-db-builder/build"
+import { parquet, exact, fullText, prefix } from "static-db-builder/search/parquet/client"
+import { csv } from "static-db-builder/sources/csv"
 
 const items = table({ id: text(), title: text(), category: text() })
 export default {
@@ -662,7 +663,7 @@ export default {
 } as const
 ```
 
-同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/build"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と配布先の宣言だけを共有し、ビルド用のインポートを含めません。
+同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/sources/parquet"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と配布先の宣言だけを共有し、ビルド用のインポートを含めません。
 
 ```ts
 await db.items.byId("001")

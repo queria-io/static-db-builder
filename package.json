@@ -18,37 +18,39 @@
   ],
   "imports": {
     "#sdb-text-build": {
-      "types": "./dist/plugins/parquet/full-text-build.d.ts",
-      "workerd": "./dist/plugins/parquet/no-text-build.js",
-      "browser": "./dist/plugins/parquet/no-text-build.js",
-      "node": "./dist/plugins/parquet/full-text-build.js",
-      "default": "./dist/plugins/parquet/no-text-build.js"
+      "types": "./dist/plugins/search/parquet/full-text-build.d.ts",
+      "workerd": "./dist/plugins/search/parquet/no-text-build.js",
+      "browser": "./dist/plugins/search/parquet/no-text-build.js",
+      "node": "./dist/plugins/search/parquet/full-text-build.js",
+      "default": "./dist/plugins/search/parquet/no-text-build.js"
     },
     "#sdb-pagefind-build": {
-      "types": "./dist/plugins/pagefind/build.d.ts",
-      "workerd": "./dist/plugins/pagefind/no-build.js",
-      "browser": "./dist/plugins/pagefind/no-build.js",
-      "node": "./dist/plugins/pagefind/build.js",
-      "default": "./dist/plugins/pagefind/no-build.js"
+      "types": "./dist/plugins/search/pagefind/build.d.ts",
+      "workerd": "./dist/plugins/search/pagefind/no-build.js",
+      "browser": "./dist/plugins/search/pagefind/no-build.js",
+      "node": "./dist/plugins/search/pagefind/build.js",
+      "default": "./dist/plugins/search/pagefind/no-build.js"
     }
   },
   "exports": {
     ".": "./dist/search.js",
-    "./config": "./dist/config.js",
+    "./config": "./dist/core/config.js",
     "./client": "./dist/client.js",
-    "./reader": "./dist/plugins/parquet/planner/reader.js",
+    "./reader": "./dist/plugins/search/parquet/planner/reader.js",
     "./build": "./dist/build.js",
     "./check": "./dist/core/check.js",
     "./audit": "./dist/core/audit.js",
-    "./full-text-build": "./dist/plugins/parquet/full-text-build.js",
+    "./full-text-build": "./dist/plugins/search/parquet/full-text-build.js",
     "./plugin": "./dist/core/plugin.js",
-    "./parquet": "./dist/plugins/parquet/plugin.js",
-    "./parquet/client": "./dist/plugins/parquet/client.js",
-    "./parquet/sql": "./dist/plugins/parquet/sql.js",
-    "./fdl": "./dist/plugins/fdl/plugin.js",
-    "./pagefind": "./dist/plugins/pagefind/plugin.js",
-    "./pagefind/client": "./dist/plugins/pagefind/client.js",
-    "./pagefind/japanese": "./dist/plugins/pagefind/japanese.js"
+    "./sources/csv": "./dist/plugins/sources/files/csv.js",
+    "./sources/parquet": "./dist/plugins/sources/files/parquet.js",
+    "./sources/fdl": "./dist/plugins/sources/fdl/plugin.js",
+    "./search/parquet": "./dist/plugins/search/parquet/plugin.js",
+    "./search/parquet/client": "./dist/plugins/search/parquet/client.js",
+    "./search/parquet/sql": "./dist/plugins/search/parquet/sql.js",
+    "./search/pagefind": "./dist/plugins/search/pagefind/plugin.js",
+    "./search/pagefind/client": "./dist/plugins/search/pagefind/client.js",
+    "./search/pagefind/japanese": "./dist/plugins/search/pagefind/japanese.js"
   },
   "scripts": {
     "build": "tsc",

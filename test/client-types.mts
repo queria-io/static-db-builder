@@ -185,7 +185,7 @@ custom.counts("alpha");
 import "./engines.mjs";
 
 // query: columns, value types and the returned columns come from the declaration.
-import { parquet as grouped, query as conditions } from "static-db-builder/parquet/client";
+import { parquet as grouped, query as conditions } from "static-db-builder/search/parquet/client";
 import {
   integer as int,
   table as declare,
@@ -219,7 +219,7 @@ void shop.products.query({ orderBy: { tags: "asc" } });
 // @ts-expect-error unknown column
 void shop.products.query({ where: { price: 1 } });
 
-import { sql } from "static-db-builder/parquet/sql";
+import { sql } from "static-db-builder/search/parquet/sql";
 const withSql = await createClient(
   {
     indexes: { products: grouped(products, { query: conditions(products) }) },
