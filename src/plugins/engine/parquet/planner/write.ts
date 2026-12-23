@@ -386,13 +386,53 @@ export function defaultPlanner({
       if (verifyRows) await verify();
     }
 
+    const relation = (name: string) =>
+      Object.hasOwn(prepared, name) ? id(prepared[name]) : `c.${id(schema)}.${id(name)}`;
+    async function measure(name: string, from: string) {
+      // A catalog relation need not expose Parquet metadata. Bound the probe.
+      const sample = temp + "/sample.parquet";
+      const stats = await db.runAndReadAll(
+        `copy (select * from ${from} limit 65536) to '${quote(sample)}' (format parquet,compression ${codec(name)},return_stats)`,
+      );
+      const total = await db.runAndReadAll(`select count(*) from ${from}`);
+      const rows = Number(total.value(0, 0));
+      const bytes = rows
+        ? Math.ceil(
+            (Number(stats.getRowObjects()[0].file_size_bytes) * rows) / Math.min(rows, 65536),
+          )
+        : 0;
+      await rm(sample, { force: true });
+      return { rows, bytes };
+    }
+    const knownBytes = (t: Tables[string]) =>
+      t.kind === "sorted" || t.batchSize || t.secondary ? undefined : sourceBytes;
+    const wanted = (t: Tables[string], bytes: number) =>
+      (t.batchSize
+        ? batchPlan(bytes, Number.MAX_SAFE_INTEGER, limits, t.batchSize)
+        : lookupPlan(bytes, Number.MAX_SAFE_INTEGER, limits.maxFile, limits.maxReadBytes)
+      ).buckets;
+
+    // Each table may take an equal share of the slots left. Start with the smallest demand,
+    // so that unused slots reach the larger tables in any declaration order.
+    const demand: Record<string, number> = Object.create(null);
+    if (!unlimited)
+      for (const [name, t] of Object.entries(selected)) {
+        const group = priority(t);
+        if (group === 1) demand[name] = filteredStats.get(name)?.bytes ?? 0;
+        else if (group === 2 ? remaining > 1 : group === 3 && secondaryCount > 1)
+          demand[name] =
+            layouts[name]?.layout.buckets ??
+            wanted(t, knownBytes(t) ?? (await measure(name, relation(name))).bytes);
+      }
+
     // Reserve the manifest and account for fixed outputs before dividing remaining slots.
     for (const [name, t] of Object.entries(selected).sort(
-      ([, a], [, b]) => priority(a) - priority(b),
+      ([x, a], [y, b]) =>
+        priority(a) - priority(b) || (demand[x] ?? 0) - (demand[y] ?? 0) || (x < y ? -1 : 1),
     )) {
       // Materialize one table so verification never scans remote data a second time.
       await db.run(
-        `create temp table sdb_input as select * from ${Object.hasOwn(prepared, name) ? id(prepared[name]) : `c.${id(schema)}.${id(name)}`}`,
+        `create temp table sdb_input as select * from ${relation(name)}`,
       );
       try {
         if (t.kind === "filtered" && t.buckets === "auto") {
@@ -425,22 +465,11 @@ export function defaultPlanner({
         let sortedPlan: { stripe: number; slots: number; ideal: number; rows: number } | undefined;
         if (t.kind === "sorted" || (t.kind === "hash" && t.buckets === "auto")) {
           let totalRows = 0;
-          let bytes = t.kind === "sorted" || t.batchSize || t.secondary ? undefined : sourceBytes;
+          let bytes = knownBytes(t);
           if (bytes === undefined) {
-            // A catalog relation need not expose Parquet metadata. Bound the probe.
-            const sample = temp + "/sample.parquet";
-            const stats = await db.runAndReadAll(
-              `copy (select * from sdb_input limit 65536) to '${quote(sample)}' (format parquet,compression ${codec(name)},return_stats)`,
-            );
-            const rows = await db.runAndReadAll("select count(*) from sdb_input");
-            totalRows = Number(rows.value(0, 0));
-            bytes = totalRows
-              ? Math.ceil(
-                  (Number(stats.getRowObjects()[0].file_size_bytes) * totalRows) /
-                    Math.min(totalRows, 65536),
-                )
-              : 0;
-            await rm(sample, { force: true });
+            const measured = await measure(name, "sdb_input");
+            totalRows = measured.rows;
+            bytes = measured.bytes;
           }
           const available = limits.maxFiles - count - 1;
           const slots =
@@ -450,11 +479,7 @@ export function defaultPlanner({
           const planned = t.batchSize
             ? batchPlan(bytes, slots, limits, t.batchSize)
             : lookupPlan(bytes, slots, limits.maxFile, limits.maxReadBytes, limits.range);
-          const requested = (
-            t.batchSize
-              ? batchPlan(bytes, Number.MAX_SAFE_INTEGER, limits, t.batchSize)
-              : lookupPlan(bytes, Number.MAX_SAFE_INTEGER, limits.maxFile, limits.maxReadBytes)
-          ).buckets;
+          const requested = wanted(t, bytes);
           if (t.kind === "sorted") {
             const stripe = Math.max(1, Math.ceil(totalRows / Math.min(slots, requested)));
             const ideal = totalRows ? Math.ceil(totalRows / Math.ceil(totalRows / requested)) : 0;
