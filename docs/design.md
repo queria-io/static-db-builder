@@ -31,6 +31,12 @@ export default {
 }
 ```
 
+この設定から作られるファイルと、アプリが読むファイルの関係です。R2 に置く場合の例です。
+
+![設定の source、indexes、host と、手元に作られるファイル、R2 に置くファイル、アプリの関係](config-and-files.png)
+
+図は [config-and-files.drawio](config-and-files.drawio) を直して書き出します。
+
 | 用語 | 意味 | 名前が出る場所 |
 |---|---|---|
 | データソース | 元データを読み、バージョンを固定するプラグイン | 設定の `source` |
