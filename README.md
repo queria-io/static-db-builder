@@ -74,11 +74,12 @@ export default defineConfig<Rows>({
 ```ts
 // sdb.config.ts
 import assert from "node:assert/strict"
+import type { Database, Rows } from "./src/sdb.generated.ts"
 
 export default defineConfig<Rows>({
   source, indexes,
   check: {
-    async expect(db) {
+    async expect(db: Database) {
       const hits = await db.items.search("スピーカー")
       assert.equal(hits[0].row.id, 1)
       assert.equal((await db.items.byId(2))[0].title, "防水ケース")
@@ -88,6 +89,7 @@ export default defineConfig<Rows>({
 ```
 
 - 関数がエラーを投げるか `false` を返すと、ビルドを止めて前の索引を残します。
+- 生成した `Database` 型を使うと、検索の引数と返却列を型検査できます。[設定の全文と併用例](docs/check.md)
 - `db` の使い方はアプリと同じです。`pagefind()` の検索も Node.js で実行するので、ブラウザは要りません。
 - `sdb check` は、いま手元にある索引で同じ関数を実行します。
 - 前回の索引と答えや読取量を比べる方法は、[検索を比較する場合](#検索を比較する場合)にあります。両方を書くこともできます。

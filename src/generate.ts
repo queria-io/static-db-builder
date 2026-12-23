@@ -16,7 +16,7 @@ export const reference = (table: string, column?: string) =>
 const indent = (code: string, by: string) => code.replaceAll("\n", "\n" + by);
 
 /** Names already used by the generated file itself. */
-const own = ["columns", "search", "Rows", "InferRow", "table", ...Object.keys(kinds)];
+const own = ["columns", "search", "Rows", "Database", "InferRow", "table", ...Object.keys(kinds)];
 
 /** Collects imports. Two modules can export the same name, so the second one gets another. */
 export function importer() {
@@ -94,6 +94,12 @@ export function render(
     ...(Object.keys(queries).length ? ["  queries: {", ...members(queries), "  },"] : []),
     `  destination: ${JSON.stringify(destination)},`,
     "} as const;",
+    "",
+    "/** Client passed to check.expect and check.answer. */",
+    'export type Database = import("static-db-builder/client").Client<',
+    "  typeof search.indexes,",
+    Object.keys(queries).length ? "  typeof search.queries" : "  {}",
+    ">;",
     "",
   ].join("\n");
 }

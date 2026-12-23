@@ -5,6 +5,7 @@ import { readPlanner, type Planner, type Tables } from "./planner/plan.js";
 import type { open } from "./planner/reader.js";
 import type { Transport } from "./planner/transport.js";
 export {
+  type Client,
   createClient,
   httpFiles,
   loadManifest,

@@ -819,6 +819,54 @@ test("one table mixes plugins, and generated names never clash", async (t) => {
   assert.equal(await p.generated(), code);
 });
 
+test("check.expect reads both Pagefind and exact in Node without a query file", async (t) => {
+  const p = await project(
+    t,
+    `
+    import { csv } from "static-db-builder/config";
+    import { exact } from "static-db-builder/parquet";
+    import { pagefind } from "static-db-builder/pagefind";
+    import type { Database } from "./src/sdb.generated.js";
+    import assert from "node:assert/strict";
+    export default {
+      source:csv("./articles.csv"),
+      indexes:{ articles:{byId:exact("slug"), search:pagefind({fields:["title"],select:["slug"],language:"en"})}},
+      check:{async expect(db: Database){
+        const [hit]=await db.articles.search("coffee",{limit:1});
+        assert.equal(hit.row.slug,"a");
+        assert.equal((await db.articles.byId(hit.row.slug))[0].title,"coffee");
+        if(false){
+          // @ts-expect-error slug is text
+          await db.articles.byId(1);
+          // @ts-expect-error title is absent from the projection
+          hit.row.title;
+        }
+      }}
+    };`,
+    { "articles.csv": "slug,title\na,coffee\nb,tea\n" },
+  );
+  p.built();
+  const result = p.run("check");
+  assert.ok(result.ok, result.err);
+  const tsc = spawnSync(
+    join(root, "node_modules/.bin/tsc"),
+    [
+      "--strict",
+      "--skipLibCheck",
+      "--target",
+      "es2022",
+      "--module",
+      "nodenext",
+      "--noEmit",
+      "--typeRoots",
+      join(root, "node_modules/@types"),
+      "sdb.config.ts",
+    ],
+    { cwd: p.cwd, encoding: "utf8" },
+  );
+  assert.equal(tsc.status, 0, tsc.stdout);
+});
+
 test("pagefind() and exact() share one table from the config", async (t) => {
   const config = (settings) => `import { csv } from "static-db-builder/config";
     import { exact } from "static-db-builder/parquet";
