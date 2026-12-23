@@ -21,7 +21,10 @@ async function project(t, config, files = {}) {
   await write("sdb.config.ts", config);
   for (const [name, body] of Object.entries(files)) await write(name, body);
   const run = (...args) => {
-    const r = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
+    // Terminals can color bare numbers in console.log. The messages must read the same there.
+    const env = { ...process.env, FORCE_COLOR: "1" };
+    delete env.NO_COLOR;
+    const r = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8", env });
     return { ok: r.status === 0, out: r.stdout, err: r.stderr };
   };
   const built = (...args) => {
@@ -399,7 +402,7 @@ test("R2 projects publish a current pointer and can be checked", async (t) => {
           return data ? new Uint8Array(data).buffer : null;
         };
         const db = await createClient(search, { files });
-        console.log("found", (await db.items.byId(1)).length);`,
+        console.log("found " + (await db.items.byId(1)).length);`,
     },
   );
   p.built();
