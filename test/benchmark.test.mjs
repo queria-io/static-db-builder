@@ -228,6 +228,38 @@ test("a search that fails only after another one counts as failed", async (t) =>
   assert.match(stdout, /part: not chosen because failed is 2, needs <= 0/);
 });
 
+test("a case is tried after another search even when that search fails", async (t) => {
+  const { run, read, write } = await project(t, {});
+  for (const queries of [
+    ["r", "river", "hill"],
+    ["hill", "river", "r"],
+  ]) {
+    // fullText rejects "r". Only "river" fails on a client that has searched before.
+    await write(
+      "benchmarks/a.bench.ts",
+      `import { fullText } from "static-db-builder/parquet";
+       const used = new WeakSet();
+       export default {
+         search: async (db, q) => {
+           const again = used.has(db);
+           used.add(db);
+           const hits = await db.items.search(q);
+           if (hits[0]?.row && again && q === "river") throw Error("broken after one search");
+           return hits.map((hit) => (hit.row ?? hit).id);
+         },
+         cases: ${JSON.stringify(queries.map((query) => ({ query })))},
+         candidates: { part: { items: { search: fullText("title") } } },
+       };`,
+    );
+    assert.equal(run("--save").status, 0);
+    const { candidates } = JSON.parse(await read("benchmarks/a.result.json"));
+    assert.deepEqual(
+      candidates.map(({ metrics }) => metrics.failed),
+      [0, 2],
+    );
+  }
+});
+
 test("every candidate gets the query as written, even if a search changes it", async (t) => {
   const { run, read } = await project(t, {
     items: `{
@@ -317,6 +349,12 @@ test("a run shows what changed since the saved result and why", () => {
     changes: ["current: correct 1 -> 2, bytes 2.0 KiB -> 1.0 KiB"],
   });
   assert.match(compare(result(), result({ workload: "v" })).notes[0], /not comparable/);
+  assert.deepEqual(compare(result({ match: "contains" }), result({ match: "set" })).notes, [
+    "match changed from contains to set, so correct is not comparable.",
+  ]);
+  assert.deepEqual(compare(result(), result({}, { bytes: 2050 })).changes, [
+    "current: bytes 2,048 B -> 2,050 B",
+  ]);
   assert.deepEqual(compare(result(), result({ candidates: [] })).changes, ["current: removed"]);
   assert.match(compare("{", result()).notes[0], /Run with --save to replace it/);
 });

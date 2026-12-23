@@ -99,7 +99,7 @@ export type Candidate = {
 export type Report = {
   name: string;
   source: string;
-  /** Changes when the cases, match or the text of the search function change. */
+  /** Changes when the cases or the text of the search function change. */
   workload: string;
   match: Match;
   cases: { query: unknown; expected: string[] | null }[];
@@ -243,6 +243,16 @@ async function measure(
         throw Error("search returned undefined. Read the value from what this search returns");
       return result.map(json);
     };
+    // The next case again, now on a client that has already searched.
+    const following = (i + 1) % cases.length;
+    const follow = (before: number) =>
+      run(following).then(
+        () => bytes - before,
+        (error) => {
+          later.set(following, error.message);
+          return null;
+        },
+      );
     try {
       const { answer, stages } = await waves(
         async (_read, _once, fetchFile) => {
@@ -271,14 +281,7 @@ async function measure(
       );
       const first = bytes;
       const reads = seen.size;
-      const following = (i + 1) % cases.length;
-      const next = await run(following).then(
-        () => bytes - first,
-        (error) => {
-          later.set(following, error.message);
-          return null;
-        },
-      );
+      const next = await follow(first);
       const wanted = expected?.map(json);
       answers.push({
         values: answer,
@@ -291,6 +294,7 @@ async function measure(
       });
     } catch (error) {
       if (/^search must return/.test((error as Error).message)) throw error;
+      if (db) await follow(bytes);
       const failed = { correct: expected ? false : null, first: expected?.length ? false : null };
       answers.push({
         values: [],
@@ -351,7 +355,7 @@ export async function runBenchmark(
     query: JSON.parse(json(query)),
     expected: expected?.map(json) ?? null,
   }));
-  const workload = digest([cases, match, String(benchmark.search)]);
+  const workload = digest([cases, String(benchmark.search)]);
   const base = config.indexes as Indexes;
   const variants = [
     { name: current, indexes: base },
@@ -432,7 +436,7 @@ export function saved({ name: _, since: __, cases, candidates, ...rest }: Report
 
 /** Compares two saved results. Notes say why numbers may differ for reasons other than settings. */
 export function compare(before: string, after: string): NonNullable<Report["since"]> {
-  type Saved = Record<"sdb" | "source" | "workload", string> & {
+  type Saved = Record<"sdb" | "source" | "workload" | "match", string> & {
     candidates: (Pick<Candidate, "name" | "searches" | "metrics" | "error"> & {
       answers?: string;
     })[];
@@ -453,6 +457,9 @@ export function compare(before: string, after: string): NonNullable<Report["sinc
     ...(old.workload === now.workload
       ? []
       : ["The cases or the search function changed, so correct and bytes are not comparable."]),
+    ...(old.match === now.match
+      ? []
+      : [`match changed from ${old.match} to ${now.match}, so correct is not comparable.`]),
     ...(old.sdb === now.sdb ? [] : [`SDB changed from ${old.sdb} to ${now.sdb}.`]),
   ];
   const changes = now.candidates.flatMap((c) => {
@@ -463,7 +470,12 @@ export function compare(before: string, after: string): NonNullable<Report["sinc
       ...(last.answers === c.answers ? [] : ["results changed"]),
       ...metricNames.flatMap((m) => {
         const [from, to] = [last.metrics?.[m], c.metrics?.[m]];
-        return from === to ? [] : [`${m} ${amount(m, from)} -> ${amount(m, to)}`];
+        if (from === to) return [];
+        const texts = [amount(m, from), amount(m, to)];
+        // A small change can round to the same text.
+        const exact = texts[0] === texts[1];
+        const [a, b] = exact ? [from, to].map((n) => `${n!.toLocaleString("en-US")} B`) : texts;
+        return [`${m} ${a} -> ${b}`];
       }),
     ];
     return parts.length ? [`${c.name}: ${parts.join(", ")}`] : [];
