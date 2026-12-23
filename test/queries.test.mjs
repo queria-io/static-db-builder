@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { layoutOf } from "../dist/search.js";
-import { checkExact } from "../dist/check.js";
-import { checkSearch } from "../dist/queries.js";
-import { parquetBuilder } from "../dist/parquet-build.js";
-import { parquetEngine } from "../dist/parquet-client.js";
+import { checkExact } from "../dist/core/check.js";
+import { checkSearch } from "../dist/core/queries.js";
+import { parquetBuilder } from "../dist/plugins/parquet/builder.js";
+import { parquetEngine } from "../dist/plugins/parquet/engine.js";
 
 const destination = {
   host: "workers-assets",

@@ -5,8 +5,8 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { choose, compare } from "../dist/benchmark.js";
-import { callOf } from "../dist/plugin.js";
+import { choose, compare } from "../dist/cli/benchmark.js";
+import { callOf } from "../dist/core/plugin.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -35,7 +35,7 @@ async function project(t, benchmarks) {
        export default defineBenchmark(${body});`,
     );
   const run = (...args) =>
-    spawnSync(process.execPath, [join(root, "dist/cli.js"), "benchmark", ...args], {
+    spawnSync(process.execPath, [join(root, "dist/cli/main.js"), "benchmark", ...args], {
       cwd,
       encoding: "utf8",
     });

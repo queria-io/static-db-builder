@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, join, relative, sep } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const src = join(root, "src");
+const { imports, name: self } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+
+/** core, sources, cli, plugins/<name> and so on. Files directly in src are entries. */
+const areaOf = (file) => {
+  const parts = relative(src, file).split(sep);
+  if (parts.length === 1) return "entry";
+  return parts[0] === "plugins" ? parts.slice(0, 2).join("/") : parts[0];
+};
+/** What each area may import besides itself. Areas not listed here fail the test. */
+const allowed = (area) =>
+  area.startsWith("plugins/")
+    ? ["core"]
+    : {
+        core: ["sources"],
+        sources: ["core"],
+        languages: ["core"],
+        cli: ["core", "entry"],
+        entry: ["core", "sources", "plugins/parquet"],
+      }[area];
+
+/** Imports in the file that break the rules. Covers import types and import() too. */
+function broken(file, text) {
+  const area = areaOf(file);
+  const rules = allowed(area);
+  assert.ok(rules, `Decide what src/${area} may import in ${import.meta.filename}`);
+  return ts.preProcessFile(text, true, true).importedFiles.flatMap(({ fileName }) => {
+    // The package name resolves to its own entries, whatever folder the import is in.
+    if (fileName === self || fileName.startsWith(self + "/"))
+      return [`${relative(src, file)} imports ${fileName}`];
+    const path = fileName.startsWith("#")
+      ? join(root, imports[fileName].types.replace("dist", "src"))
+      : fileName.startsWith(".") && join(dirname(file), fileName);
+    if (!path) return [];
+    const to = areaOf(path);
+    return to === area || rules.includes(to) ? [] : [`${relative(src, file)} imports ${fileName}`];
+  });
+}
+
+test("source folders import only what they may depend on", async () => {
+  const names = (await readdir(src, { recursive: true })).filter((name) => name.endsWith(".ts"));
+  const problems = await Promise.all(
+    names.map(async (name) => broken(join(src, name), await readFile(join(src, name), "utf8"))),
+  );
+  assert.deepEqual(problems.flat(), []);
+  assert.deepEqual(names.filter((name) => !name.includes(sep)).sort(), [
+    "build.ts",
+    "client.ts",
+    "search.ts",
+  ]);
+});
+
+test("the check finds imports in the wrong direction", () => {
+  const find = (file, text) => broken(join(src, file), text).length;
+  assert.equal(find("core/a.ts", 'import { b } from "../plugins/parquet/b.js";'), 1);
+  assert.equal(find("core/a.ts", 'type B = import("../plugins/parquet/b.js").B;'), 1);
+  assert.equal(find("core/a.ts", 'export * from "../search.js";'), 1);
+  assert.equal(find("plugins/pagefind/a.ts", 'await import("../parquet/b.js");'), 1);
+  assert.equal(find("plugins/pagefind/a.ts", 'await import("#sdb-text-build");'), 1);
+  assert.equal(find("core/a.ts", 'await import("static-db-builder/parquet");'), 1);
+  assert.equal(find("plugins/pagefind/a.ts", 'import { b } from "../../core/b.js";'), 0);
+});

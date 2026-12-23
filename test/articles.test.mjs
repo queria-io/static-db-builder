@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { table, text } from "../dist/logical.js";
+import { table, text } from "../dist/core/logical.js";
 import { pagefind } from "static-db-builder/pagefind/client";
 import { scan } from "./scan-engine.mjs";
 

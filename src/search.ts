@@ -1,10 +1,15 @@
-export * from "./planner/plan.js";
-export { workersAssets, r2, type TargetPlugin } from "./target.js";
-export type { Match, Index } from "./access.js";
-export { exact } from "./exact.js";
-export { fullText, type TextCandidates, type TextMatch, type TextOperations } from "./full-text.js";
-export { exactThenText } from "./exact-then-text.js";
-export { prefix, all, lookup } from "./prefix.js";
+export * from "./plugins/parquet/planner/plan.js";
+export { workersAssets, r2, type TargetPlugin } from "./core/target.js";
+export type { Match, Index } from "./plugins/parquet/access.js";
+export { exact } from "./plugins/parquet/exact.js";
+export {
+  fullText,
+  type TextCandidates,
+  type TextMatch,
+  type TextOperations,
+} from "./plugins/parquet/full-text.js";
+export { exactThenText } from "./plugins/parquet/exact-then-text.js";
+export { prefix, all, lookup } from "./plugins/parquet/prefix.js";
 export {
   table,
   integer,
@@ -21,4 +26,4 @@ export {
   type InferRow,
   type Column,
   type Table,
-} from "./logical.js";
+} from "./core/logical.js";

@@ -10,7 +10,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 test("sdb build uses the current project's config and preserves output on failed checks", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "sdb cli-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
   const input = await DuckDBInstance.create(join(cwd, "input.db"));
   const db = await input.connect();
@@ -61,7 +61,7 @@ test("sdb build uses the current project's config and preserves output on failed
 test("sdb runs configs that declare several plugins in code, and keeps the cause of an error", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "sdb cli-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
   const run = () => spawnSync(process.execPath, [cli, "build"], { cwd, encoding: "utf8" });
   const write = (name, body) => writeFile(join(cwd, name), body);
   const from = (path) => JSON.stringify(import.meta.resolve("static-db-builder" + path));

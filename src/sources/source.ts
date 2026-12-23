@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { identifier } from "../planner/layout.js";
-import { describe } from "../source-schema.js";
+import { identifier } from "../core/names.js";
+import { describe } from "../core/source-schema.js";
 import { legacyFiles } from "./files.js";
 
 type Version = { version: string; createdAt?: string | null };

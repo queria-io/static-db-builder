@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterPlan, limitsOf } from "../dist/planner/optimizer.js";
+import { limitsOf } from "../dist/core/limits.js";
+import { filterPlan } from "../dist/plugins/parquet/planner/optimizer.js";
 import { layoutOf, plan, verifyLayout } from "static-db-builder";
 
 const destination = {

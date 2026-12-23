@@ -79,7 +79,7 @@ test("throw on failed load, cache is local to one query", async () => {
 });
 
 test("prefix read exceptions are local to the query and require parallel evidence", async () => {
-  const { checkPrefix } = await import("../dist/check.js");
+  const { checkPrefix } = await import("../dist/core/check.js");
   const sample = (byStage, bytes) => ({
     answer: "ok",
     byStage,

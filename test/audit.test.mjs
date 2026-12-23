@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compare, enforce, scan } from "../dist/audit.js";
-import { parquetFiles } from "../dist/planner/inspect.js";
-import { waves, checkReads } from "../dist/check.js";
+import { compare, enforce, scan } from "../dist/core/audit.js";
+import { parquetFiles } from "../dist/plugins/parquet/planner/inspect.js";
+import { waves, checkReads } from "../dist/core/check.js";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";

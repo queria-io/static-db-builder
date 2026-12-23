@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { compileQuery } from "../dist/query.js";
+import { compileQuery } from "../dist/plugins/parquet/query.js";
 import {
   bigint,
   boolean,
@@ -13,7 +13,7 @@ import {
   table,
   text,
 } from "../dist/search.js";
-import { schemaKey } from "../dist/logical.js";
+import { schemaKey } from "../dist/core/logical.js";
 
 const schema = table({
   id: integer(),
