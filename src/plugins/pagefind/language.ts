@@ -1,4 +1,4 @@
-import type { Normalize } from "./normalize.js";
+import type { Normalize } from "../../core/normalize.js";
 
 /**
  * How to handle one language in word searches. The app needs only `tag` and `normalize`.

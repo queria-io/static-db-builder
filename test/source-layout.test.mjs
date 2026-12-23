@@ -22,7 +22,6 @@ const allowed = (area) =>
     : {
         core: ["sources"],
         sources: ["core"],
-        languages: ["core"],
         cli: ["core", "entry"],
         entry: ["core", "sources", "plugins/parquet"],
       }[area];

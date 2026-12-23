@@ -127,7 +127,7 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
   const inputs = Object.keys(metafile.inputs);
   assert.ok(inputs.some((name) => name.endsWith("dist/plugins/pagefind/client.js")));
   assert.deepEqual(
-    inputs.filter((name) => /node_modules\/kuromojin|dist\/japanese\.js/.test(name)),
+    inputs.filter((name) => /node_modules\/kuromojin|pagefind\/japanese\.js/.test(name)),
     [],
   );
 

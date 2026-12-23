@@ -1,4 +1,4 @@
-import type { Language } from "../../core/language.js";
+import type { Language } from "./language.js";
 import { table, type LogicalSchema } from "../../core/logical.js";
 import type {
   PluginInput,

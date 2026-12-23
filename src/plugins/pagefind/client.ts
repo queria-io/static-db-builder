@@ -9,7 +9,7 @@ import {
   type Output,
 } from "./articles.js";
 import { copyRow } from "../../core/copy.js";
-import type { Language } from "../../core/language.js";
+import type { Language } from "./language.js";
 import { normalizer } from "../../core/normalize.js";
 import { schemaKey, type LogicalSchema, type Table } from "../../core/logical.js";
 

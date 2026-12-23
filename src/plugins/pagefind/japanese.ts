@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
-import type { Language } from "../core/language.js";
-import { normalizer, type Normalize } from "../core/normalize.js";
-import { callOf } from "../core/plugin.js";
+import type { Language } from "./language.js";
+import { normalizer, type Normalize } from "../../core/normalize.js";
+import { callOf } from "../../core/plugin.js";
 
 export type JapaneseSettings = {
   /** Find words written in kanji by their reading in hiragana. Default: true. */
