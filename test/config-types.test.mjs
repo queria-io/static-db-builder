@@ -16,6 +16,7 @@ function open(indexes, { generated = rows, type = "<Rows>", rest = "" } = {}) {
       `import { csv, defineBenchmark, defineConfig, type SearchPlugin } from "static-db-builder/config";
 import { all, exact, fullText, prefix } from "static-db-builder/parquet";
 import { pagefind } from "static-db-builder/pagefind";
+import { japanese } from "static-db-builder/japanese";
 import type { Rows } from "./src/sdb.generated.ts";
 declare const plugin: SearchPlugin;
 export default defineConfig${type}({ source: csv("./items.csv"), indexes: { ${indexes} } });
@@ -72,6 +73,7 @@ const valid = `items: {
   search: fullText("title", { filterBy: "category", document: "id" }),
   list: all(),
   words: pagefind({ fields: ["title", "category"], select: ["id"], filterBy: ["category"], language: "ja" }),
+  kana: pagefind({ fields: ["title"], select: ["id"], language: japanese({ aliases: { a: ["b"] } }) }),
   custom: { plugin },
 }`;
 

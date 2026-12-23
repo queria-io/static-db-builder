@@ -123,11 +123,16 @@ const json = (value: unknown) =>
   ) ?? "null";
 /** Settings without code cannot be compared, so they count as different. */
 const same = (a: SearchSetting, b: SearchSetting) =>
-  a === b || (a.code !== undefined && a.code.text === b.code?.text && importOf(a) === importOf(b));
+  a === b ||
+  (a.code !== undefined && a.code.text === b.code?.text && `${importsOf(a)}` === `${importsOf(b)}`);
 const codeOf = ({ code, plugin }: SearchSetting) =>
   code?.text ?? `${plugin.name}(...) // copy it from the benchmark file`;
-const importOf = ({ code }: SearchSetting) =>
-  code ? `import { ${code.name} } from ${JSON.stringify(code.module)}` : null;
+const importsOf = ({ code }: SearchSetting) =>
+  code
+    ? [code, ...(code.uses ?? [])].map(
+        ({ name, module }) => `import { ${name} } from ${JSON.stringify(module)}`,
+      )
+    : [];
 
 function validate(benchmark: Benchmark, name: string) {
   const fail = (message: string) => {
@@ -383,16 +388,14 @@ export async function runBenchmark(
         const before = base[table][id];
         searches[path] = codeOf(setting);
         if (same(before, setting)) continue;
-        const imports = importOf(setting);
-        const imported = Object.values(base).some((g) =>
-          Object.values(g).some((s) => importOf(s) === imports),
-        );
+        const imported = Object.values(base).flatMap((g) => Object.values(g).flatMap(importsOf));
+        const imports = importsOf(setting).filter((line) => !imported.includes(line));
         edits.push({
           path,
           before: codeOf(before),
           after: codeOf(setting),
           code: setting.code?.text ?? null,
-          imports: imported ? null : imports,
+          imports: imports.join("\n") || null,
         });
       }
     return { name, searches, edits };
@@ -514,7 +517,9 @@ export function requirement(pick: NonNullable<Report["pick"]>) {
 
 export function editText({ edits }: Pick<Candidate, "edits">) {
   return [
-    ...new Set(edits.flatMap(({ imports }) => (imports ? ["+ " + imports] : []))),
+    ...new Set(
+      edits.flatMap(({ imports }) => (imports?.split("\n") ?? []).map((line) => "+ " + line)),
+    ),
     ...edits.flatMap(({ path, before, after }) => [path, "- " + before, "+ " + after]),
   ].join("\n");
 }

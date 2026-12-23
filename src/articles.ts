@@ -1,5 +1,6 @@
 import { columnName, schemaKey, type Column, type LogicalSchema, type Table } from "./logical.js";
 import type { SeparateFiles, SeparateOutput } from "./engine.js";
+import { normalizer, type Normalize } from "./normalize.js";
 
 export type Document = Record<string, string>;
 export type ArticleOptions<S extends LogicalSchema, F extends string, K extends string> = {
@@ -7,6 +8,8 @@ export type ArticleOptions<S extends LogicalSchema, F extends string, K extends 
   filterBy?: readonly Column<S, F & keyof S>[];
   select: readonly Column<S, K & keyof S>[];
   language: string;
+  /** Changes applied to both the stored text and the search text. */
+  normalize?: Normalize;
 };
 export type Request<F extends string> = {
   limit?: number;
@@ -31,7 +34,10 @@ export function description<S extends LogicalSchema, F extends string, K extends
   const select = options.select.map(name);
   if (!fields.length || !select.length || !options.language)
     throw Error("Missing article fields, select or language");
-  return { fields, filterBy, select, language: options.language };
+  const { language, normalize } = options;
+  normalizer(normalize);
+  // Left out when unused, so that indexes built without it still match the declaration.
+  return { fields, filterBy, select, language, ...(normalize?.length ? { normalize } : {}) };
 }
 export type Description = ReturnType<typeof description>;
 

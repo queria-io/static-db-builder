@@ -21,6 +21,15 @@ export declare enum RunSdbBuild {
   IfTheDataChanged = "",
 }
 
+/** A call in the config, and the imports it needs. */
+export type SettingCode = {
+  module: string;
+  name: string;
+  text: string;
+  /** Imports for calls among the arguments. */
+  uses?: readonly { module: string; name: string }[];
+};
+
 /**
  * Returned by the search functions used in sdb.config.ts. SDB reads only `plugin`.
  * Every other property belongs to the plugin.
@@ -31,35 +40,50 @@ export declare enum RunSdbBuild {
 export type SearchSetting<K = any> = {
   readonly plugin: SearchPlugin;
   /** The call that made this setting, so that sdb benchmark can show how to adopt it. */
-  readonly code?: { module: string; name: string; text: string } | undefined;
+  readonly code?: SettingCode | undefined;
   /** For types only. */
   readonly columns?: (name: K) => void;
 };
 
+const isCode = (value: unknown): value is SettingCode =>
+  ["module", "name", "text"].every(
+    (key) => typeof (value as Record<string, unknown> | undefined)?.[key] === "string",
+  );
+
 /** Source text of plain data. Throws for values that cannot be written as a literal. */
-const literal = (value: unknown): string => {
+const literal = (value: unknown, uses: { module: string; name: string }[]): string => {
   if (typeof value === "bigint") return `${value}n`;
   if (value === undefined) return "undefined";
   if (value === null || typeof value === "string" || typeof value === "boolean")
     return JSON.stringify(value);
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  if (Array.isArray(value)) return `[${value.map(literal).join(", ")}]`;
+  if (Array.isArray(value)) return `[${value.map((item) => literal(item, uses)).join(", ")}]`;
   if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype)
     throw TypeError("not plain data");
+  const { code } = value as { code?: unknown };
+  if (isCode(code)) {
+    uses.push({ module: code.module, name: code.name }, ...(code.uses ?? []));
+    return code.text;
+  }
   const entries = Object.entries(value)
     .filter(([, v]) => v !== undefined)
-    .map(([k, v]) => `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${literal(v)}`);
+    .map(
+      ([k, v]) => `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${literal(v, uses)}`,
+    );
   return entries.length ? `{ ${entries.join(", ")} }` : "{}";
 };
 /**
  * Describes a call to a search function, for SearchSetting.code. Drops empty options at the end.
+ * An argument that has code of its own, such as japanese(), is written as that call.
  * Returns undefined when an argument is not plain data, such as a function.
  */
-export function callOf(module: string, name: string, ...args: unknown[]) {
+export function callOf(module: string, name: string, ...args: unknown[]): SettingCode | undefined {
   try {
-    const texts = args.map(literal);
+    const uses: { module: string; name: string }[] = [];
+    const texts = args.map((arg) => literal(arg, uses));
     while (["{}", "undefined"].includes(texts.at(-1)!)) texts.pop();
-    return { module, name, text: `${name}(${texts.join(", ")})` };
+    const text = `${name}(${texts.join(", ")})`;
+    return { module, name, text, ...(uses.length ? { uses } : {}) };
   } catch {
     return undefined;
   }
@@ -90,6 +114,11 @@ export type PluginOutput = {
   queries?: Record<string, SearchQuery>;
   /** The same declarations as code for the generated file. */
   code: { indexes: Record<string, string>; queries?: Record<string, string> };
+  /**
+   * Versions of rules that decide answers and can change with an update of the package, by name.
+   * The next build stops when a version changed, until sdb build --update accepts it.
+   */
+  rules?: Record<string, number>;
   /** Writes the files. Default: call write of every declaration made with separate(). */
   builder?: EngineBuilder;
 };

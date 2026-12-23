@@ -421,3 +421,25 @@ test("the choice follows the rule and keeps the current settings on a tie", () =
   assert.equal(choose(all, { require: { correct: 10 }, minimize: "bytes" }), null);
   assert.equal(choose(list(["a", 1, 5], ["current", 1, 5]), { minimize: "bytes" }), "current");
 });
+
+test("the page and the command list each new import once", async (t) => {
+  const { run, read, write } = await project(t, {});
+  await write(
+    "benchmarks/words.bench.ts",
+    `import { defineBenchmark } from "static-db-builder/config";
+     import { pagefind } from "static-db-builder/pagefind";
+     import { japanese } from "static-db-builder/japanese";
+     const words = (language) => pagefind({ fields: ["title"], select: ["id"], language });
+     export default defineBenchmark({ ${search}, ${cases}, candidates: {
+       words: { items: { byId: words("en"), search: words(japanese()) } },
+     }, pick: { maximize: "correct" } });`,
+  );
+  const { status, stdout, stderr } = run();
+  assert.equal(status, 0, stderr);
+  const html = await read(".sdb/benchmarks/words.html");
+  const copied = html.match(/data-copy="(import [^"]*)"/)[1];
+  for (const name of ["pagefind", "japanese"]) {
+    assert.equal(stdout.split(`+ import { ${name} }`).length, 2, name);
+    assert.equal(copied.split(`import { ${name} }`).length, 2, name);
+  }
+});
