@@ -8,6 +8,7 @@ import {
   type ArticleOptions,
   type Output,
 } from "./articles.js";
+import { copyRow } from "./copy.js";
 import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
 
 type Ranking = Partial<
@@ -154,7 +155,7 @@ export function pagefind<
         ]);
         return Promise.all(
           results.slice(0, limit).map(async (hit) => ({
-            row: await readRow((await hit.data()).raw_url),
+            row: copyRow(await readRow((await hit.data()).raw_url)),
           })),
         );
       }

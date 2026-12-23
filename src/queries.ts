@@ -207,10 +207,10 @@ export async function checkSearch<Q, D, P>(
   const result = await measure(local(directory, destination), "candidate");
   if (measurementOnly) return result;
   const { maxGrowth } = check;
-  // An engine that sizes files itself brings its own limits on growth.
-  const compared = engines.some(({ builder }) =>
-    builder.compare?.(baseline, result, sentinels, maxGrowth),
-  );
+  // An engine that sizes files itself brings its own limits on growth. Reads are counted per
+  // query, not per engine, so those limits apply only when no other engine is read.
+  const compared =
+    engines.length === 1 && engines[0].builder.compare?.(baseline, result, sentinels, maxGrowth);
   if (!compared) {
     const budget = destination.limits?.maxReadBytes;
     if (budget !== undefined && result.some((q) => q.bytes > budget))

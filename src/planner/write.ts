@@ -166,7 +166,10 @@ export function defaultPlanner({
     let count = 0;
     function account(n: number) {
       count++;
-      enforce({ files: count + 1, maxFile: n }, limits);
+      enforce(
+        { files: reservedFiles + count + 1, maxFile: n },
+        { ...limits, maxFiles: limits.maxFiles + reservedFiles },
+      );
     }
     async function emit(table: string, t: Tables[string], stripe?: number) {
       if (t.kind === "filtered" && t.buckets === "auto") throw Error("unresolved filter");

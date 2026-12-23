@@ -6,8 +6,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, describeSource } from "static-db-builder/build";
+import { build, csv, describeSource } from "static-db-builder/build";
 import { table, text } from "static-db-builder";
+import { exact, parquet } from "static-db-builder/parquet/client";
 import { pagefind } from "static-db-builder/pagefind/client";
 
 function declare(table, text, pagefind) {
@@ -75,6 +76,59 @@ test("a build searches Pagefind without a browser and compares it with the publi
   layout.script = "0".repeat(64);
   await writeFile(join(old, "index.json"), JSON.stringify(manifest));
   await assert.rejects(build(again), /another version of Pagefind/);
+});
+
+test("read limits also apply to Pagefind searches next to Parquet searches", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb mixed-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const items = table({ id: text(), title: text() });
+  const path = (name) => join(root, name);
+  const write = (n) =>
+    writeFile(
+      path("items.csv"),
+      "id,title\n" +
+        Array.from({ length: n }, (_, i) => `${i},${i ? "pear" : "apple"} ${i}`).join("\n"),
+    );
+  await writeFile(path("q.jsonl"), '"apple"\n');
+  const declared = [
+    parquet(items, { byId: exact(items.id) }),
+    pagefind(items, { fields: [items.title], select: [items.id], language: "en" }),
+  ];
+  const run = (reference, { limits, maxGrowth } = {}) =>
+    build({
+      source: csv(path("items.csv"), { snapshotDir: path("snapshots") }),
+      indexes: { items: declared },
+      table: "items",
+      destination: {
+        host: "workers-assets",
+        path: "data",
+        manifest: "m.json",
+        pin: { bundled: true },
+        limits,
+      },
+      outDir: path("out"),
+      check: {
+        reference,
+        inputs: [path("q.jsonl")],
+        maxGrowth,
+        answer: (db, q) => db.items.search(q),
+      },
+    });
+  const published = async () => ({
+    manifest: JSON.parse(await readFile(path("old/m.json"), "utf8")),
+    read: async (name) => {
+      const body = await readFile(path(name.replace(/^data/, "old"))).catch(() => null);
+      return body && new Uint8Array(body).buffer;
+    },
+  });
+  await write(3);
+  await assert.rejects(run(null, { limits: { maxReadBytes: 9000 } }), /query byte budget/);
+  await run(null);
+  await cp(path("out/data"), path("old"), { recursive: true });
+  await write(32);
+  await run(published, { maxGrowth: 5 });
+  await assert.rejects(run(published, { maxGrowth: 0 }), /budget/);
+  await assert.rejects(run(null, { limits: { maxFiles: 5 } }), /file count budget: \d+/);
 });
 
 test(

@@ -65,7 +65,7 @@ export async function release(
     if (!unlimited) await options.prepare?.();
     const written = new Map<string, Written>();
     let usedFiles = 1;
-    for (const { engine, write } of writers) {
+    for (const [i, { engine, write }] of writers.entries()) {
       const dir = join(out, engine.name);
       await mkdir(dir);
       const result = await write({
@@ -78,6 +78,11 @@ export async function release(
       });
       written.set(engine.name, result);
       usedFiles += result.count ?? 0;
+      const next = writers[i + 1]?.engine.name;
+      if (!unlimited && next && usedFiles >= limits.maxFiles)
+        throw Error(
+          `file count budget: ${usedFiles} files up to ${engine.name} leave none for ${next}. The limit is ${limits.maxFiles}`,
+        );
     }
     const expected: Record<string, number> = {};
     for (const [name, result] of written)

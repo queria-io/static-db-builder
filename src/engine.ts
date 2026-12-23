@@ -97,7 +97,10 @@ export type EngineBuilder = {
   verify?(metadata: unknown, target: Target, candidate?: unknown): void;
   /** Paths read before the first search, or null when nothing is read early. */
   startup?(metadata: unknown, target: Target): string[] | null;
-  /** Limits on growth from the published index. Default: every query within check.maxGrowth. */
+  /**
+   * Limits on growth from the published index, used when this is the only engine. Return false
+   * for the default: every query within limits.maxReadBytes and check.maxGrowth.
+   */
   compare?(base: Sample[] | null, trial: Sample[], sentinels: number[], growth?: number): boolean;
 };
 

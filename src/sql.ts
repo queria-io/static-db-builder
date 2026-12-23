@@ -37,7 +37,10 @@ function statement(strings: readonly string[], values: readonly SqlValue[]) {
         : null;
     return match && Number(match[1]);
   };
+  // Values taken from an array are final. One that looks like a token must stay a value.
+  const placed = new Set<Node>();
   const visit = (node: Node) => {
+    if (placed.has(node)) return;
     if (node.type === "in valuelist") {
       node.values = (node.values as Node[]).flatMap((item) => {
         const i = parameter(item);
@@ -46,7 +49,9 @@ function statement(strings: readonly string[], values: readonly SqlValue[]) {
         bound.add(i);
         return value.map((v: Scalar) => {
           if (v === undefined) throw Error(`SQL value ${i + 1} contains undefined`);
-          return { ...item, value: v };
+          const literal = { ...item, value: v };
+          placed.add(literal);
+          return literal;
         });
       });
     }

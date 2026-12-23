@@ -25,6 +25,7 @@ export function isProject(config: object): config is Config {
       (group) =>
         !!group &&
         typeof group === "object" &&
+        !Array.isArray(group) &&
         !Object.values(group).some((value) => typeof value === "function"),
     )
   );

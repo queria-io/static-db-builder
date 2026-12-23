@@ -715,8 +715,9 @@ test("changing a result never changes a later search, and normalize ignores sour
     t,
     `import { csv } from "static-db-builder/config";
      import { all, exact, prefix, fullText, query, sql } from "static-db-builder/parquet";
+     import { pagefind } from "static-db-builder/pagefind";
      export default { source: csv("./items.csv"), queries: { sql: sql() }, indexes: { items: {
-       byId: exact("id"), byTitle: prefix("title"), all: all(), query: query(),
+       words: pagefind({ fields: ["title"], select: ["title"], language: "en" }), byId: exact("id"), byTitle: prefix("title"), all: all(), query: query(),
        search: fullText("title", { normalize: ["lowercase"] }) } } };`,
     { "items.csv": "id,title,__sdb_text,day\n1,ABC map,zzz,2026-01-02\n2,other,yyy,2026-01-03\n" },
   );
@@ -729,13 +730,14 @@ test("changing a result never changes a later search, and normalize ignores sour
     query: () => db.items.query({ where: { id: 1 } }),
     search: async () => (await db.items.search("abc")).map((hit) => hit.row),
     sql: () => db.sql`select * from items where id = 1`,
+    words: async () => (await db.items.words("abc")).map((hit) => hit.row),
   };
   for (const [name, search] of Object.entries(searches)) {
     const [row] = await search();
     const before = structuredClone(row);
     assert.equal(before.title, "ABC map", name);
     row.title = "changed";
-    row.day.setFullYear(1999);
+    row.day?.setFullYear(1999);
     assert.deepEqual({ ...(await search())[0] }, before, name);
   }
 });

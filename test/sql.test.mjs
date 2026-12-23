@@ -66,7 +66,10 @@ test("db.sql returns the same rows as DuckDB", async (t) => {
     rate double, big bigint, day date, sold boolean);
     create table shops(id integer, category varchar, name varchar);
     create table none(id integer, name varchar)`);
-  for (const [name, list] of [["items", rows], ["shops", stores]])
+  for (const [name, list] of [
+    ["items", rows],
+    ["shops", stores],
+  ])
     await duck.run(
       `insert into ${name} values ` +
         list.map((r) => "(" + Object.values(r).map(literal).join(",") + ")").join(","),
@@ -83,6 +86,11 @@ test("db.sql returns the same rows as DuckDB", async (t) => {
   await same`select category, count(price) as n, count(distinct title) as titles from items group by category having count(*) > ${10} order by n desc, category`;
   await same`select id from items where title = ${quoted} order by id`;
   await same`select id from items where title in (${["it's", "スピーカー"]}) order by id desc limit ${7} offset ${3}`;
+  // An array value that looks like the internal mark of another value stays a string.
+  assert.deepEqual(
+    await run`select id from items where category in (${["\u0000sdb:1\u0000"]}) and ${category} = '音響'`,
+    [],
+  );
   await same`select id, price from items order by price, id`;
   await same`select id, price from items order by price desc, id`;
   await same`select id, title from items order by title, id`;

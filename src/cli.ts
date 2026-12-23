@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 import { buildProject, checkProject, isProject } from "./project.js";
 
 async function main() {
@@ -23,7 +24,7 @@ async function main() {
   const { default: settings, benchmark: comparison } = await import(config.href);
   if (!settings || typeof settings !== "object")
     throw Error("sdb.config.ts must export the settings with export default");
-  if (!Object.keys(settings.indexes ?? {}).length)
+  if (command !== "benchmark" && !Object.keys(settings.indexes ?? {}).length)
     throw Error(
       `sdb.config.ts needs indexes with at least one table. Found: ${Object.keys(settings).join(", ")}`,
     );
@@ -56,10 +57,10 @@ async function main() {
  * agents, at files they should not edit, so only frames of the project are printed.
  */
 function explain(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
+  if (!(error instanceof Error)) return inspect(error);
   const { message, stack = "", cause } = error;
   // Other classes, such as TypeError, may come from a defect in SDB. Keep everything.
-  if (error.constructor !== Error) return stack || String(error);
+  if (error.constructor !== Error) return inspect(error);
   const own = fileURLToPath(new URL(".", import.meta.url));
   const frames = stack
     .split("\n")

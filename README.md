@@ -134,6 +134,8 @@ await db.items.query({
 - `orderBy` は、昇順でも降順でも空欄を最後に並べます。複数の列で並べる場合は `[{ category: "asc" }, { price: "desc" }]` と書きます。`orderBy` がない場合は、設定の `order` の順に返します。
 - 値が `undefined` の条件はエラーになります。条件を付けない場合は、その列を `where` に書かないでください。
 - リストの列は、絞り込みと並べ替えに使えません。
+- フォームやリクエストの値を渡すときは、`String(value)` などで型をそろえてください。`{ not: null }` のようなオブジェクトを受け取ると、別の条件として扱います。
+- 索引のファイルを配信していれば、`where` で外した行も `select` で外した列も読めます。見せてはいけないデータは、設定の `select` か元データで除いてください。
 
 ### SQL で集計や結合をする
 
@@ -257,8 +259,8 @@ FDL の表を使う場合は、`source` を `fdl(url, client)` にして `schema
 `search-spec.ts` に列と検索を書き、ビルドとアプリで共有します。
 
 ```ts
-import { all, integer, table, text } from "static-db-builder"
-import { parquet, exact, prefix } from "static-db-builder/parquet/client"
+import { integer, table, text } from "static-db-builder"
+import { allRows, parquet, exact, prefix } from "static-db-builder/parquet/client"
 
 const articles = table({ id: integer(), title: text() })
 export const spec = {
@@ -266,9 +268,9 @@ export const spec = {
     catalog: parquet(articles, {
       byId: exact(articles.id),
       suggest: prefix(articles.title),
+      all: allRows(articles, { order: ["id"] }),
     }),
   },
-  auxiliary: { articles: all(articles, { order: [articles.id] }) },
   destination: {
     host: "workers-assets", pin: { bundled: true },
     path: "data", manifest: "manifest.json",
@@ -304,7 +306,7 @@ const db = await createClient(spec, {
 })
 const hits = await db.catalog.suggest("地図") // { id: number, title: string }[]
 const rows = await db.catalog.byId(42)       // 文字列を渡すと型エラー
-const list = await db.articles.all()
+const list = await db.catalog.all()
 ```
 
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。

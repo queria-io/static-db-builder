@@ -33,6 +33,10 @@ export async function createClient<
   const I extends Record<string, Entry>,
   C extends Record<string, SearchQuery> = {},
 >(config: ClientConfig<I, C>, io: Transport): Promise<Client<I, C>> {
+  if (Object.hasOwn(config, "auxiliary"))
+    throw Error(
+      "createClient does not read auxiliary tables. Declare them in indexes with allRows()",
+    );
   return (await bindClient(config, io)) as Client<I, C>;
 }
 
