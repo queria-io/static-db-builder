@@ -12,6 +12,10 @@ SDB は、1 つの設定から索引とアプリ用のコードの両方を作�
 
 SDB は、`source` から表を読み、`engine` が索引を作り、`host` に置いたファイルをアプリが読む仕組みです。
 
+![設定の source、indexes、host と、ビルドで作られるファイル、置き場所、アプリの関係](structure.png)
+
+ファイルの形式はエンジンごとに違い、本体は中身を知りません。次は、Parquet と Pagefind のエンジンを一緒に使う例です。
+
 ```ts
 import { csv } from "static-db-builder/source/csv"
 import { exact } from "static-db-builder/engine/parquet"
@@ -31,11 +35,11 @@ export default {
 }
 ```
 
-この設定から作られるファイルと、アプリが読むファイルの関係です。R2 に置く場合の例です。
+この設定では、次のファイルができます。
 
 ![設定の source、indexes、host と、手元に作られるファイル、R2 に置くファイル、アプリの関係](config-and-files.png)
 
-図は [config-and-files.drawio](config-and-files.drawio) を直して書き出します。
+図の元のファイルは [structure.drawio](structure.drawio) と [config-and-files.drawio](config-and-files.drawio) です。
 
 | 用語 | 意味 | 名前が出る場所 |
 |---|---|---|
