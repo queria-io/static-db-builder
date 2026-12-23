@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, describeSource } from "static-db-builder/build";
-import { csv } from "static-db-builder/sources/csv";
+import { csv } from "static-db-builder/source/csv";
 import { table, text } from "static-db-builder";
-import { exact, parquet } from "static-db-builder/search/parquet/client";
-import { pagefind } from "static-db-builder/search/pagefind/client";
+import { exact, parquet } from "static-db-builder/engine/parquet/client";
+import { pagefind } from "static-db-builder/engine/pagefind/client";
 
 function declare(table, text, pagefind) {
   const t = table({ id: text(), title: text(), kind: text() });
@@ -190,7 +190,7 @@ test(
         contents: `
  import {createClient} from "static-db-builder/client";
  import {table,text} from "static-db-builder";
- import {pagefind} from "static-db-builder/search/pagefind/client";
+ import {pagefind} from "static-db-builder/engine/pagefind/client";
  const indexes=(${declare})(table,text,pagefind);
  export const open=()=>createClient({indexes,destination:{...${JSON.stringify(destination)},pin:{current:true}}},{baseURL:location.href,files:async path=>(await fetch(path)).arrayBuffer()});
  `,
@@ -282,9 +282,9 @@ test(
     );
     await writeFile(
       join(cwd, "sdb.config.ts"),
-      `import { csv } from "static-db-builder/sources/csv";
-       import { exact } from "static-db-builder/search/parquet";
-       import { pagefind } from "static-db-builder/search/pagefind";
+      `import { csv } from "static-db-builder/source/csv";
+       import { exact } from "static-db-builder/engine/parquet";
+       import { pagefind } from "static-db-builder/engine/pagefind";
        export default { source: csv("./posts.csv"), indexes: { posts: {
          bySlug: exact("slug"),
          search: pagefind({ fields: ["title", "body"], select: ["slug", "title"],

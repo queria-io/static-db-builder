@@ -32,7 +32,7 @@ try {
   await write(
     "bundle.ts",
     `export { defineConfig } from "static-db-builder/config";
-     export { csv } from "static-db-builder/sources/csv";`,
+     export { csv } from "static-db-builder/source/csv";`,
   );
   await bundle({
     absWorkingDir: cwd,
@@ -76,9 +76,9 @@ try {
     await write(
       "sdb.config.ts",
       `
-      import { exact, prefix, parquet as engine } from "static-db-builder/search/parquet/client";
+      import { exact, prefix, parquet as engine } from "static-db-builder/engine/parquet/client";
       import { table, text } from "static-db-builder";
-      import { ${kind} } from "static-db-builder/sources/${kind}";
+      import { ${kind} } from "static-db-builder/source/${kind}";
       const items = table({ id: text(), title: text() });
       export default {
         source: ${kind}("./items.${kind}"),

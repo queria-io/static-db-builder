@@ -5,9 +5,9 @@
 ```ts
 import assert from "node:assert/strict";
 import { defineConfig } from "static-db-builder/config";
-import { csv } from "static-db-builder/sources/csv";
-import { exact } from "static-db-builder/search/parquet";
-import { pagefind } from "static-db-builder/search/pagefind";
+import { csv } from "static-db-builder/source/csv";
+import { exact } from "static-db-builder/engine/parquet";
+import { pagefind } from "static-db-builder/engine/pagefind";
 import type { Database, Rows } from "./src/sdb.generated.ts";
 
 export default defineConfig<Rows>({

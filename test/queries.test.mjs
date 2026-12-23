@@ -8,8 +8,8 @@ import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { layoutOf } from "../dist/search.js";
 import { checkExact } from "../dist/core/check.js";
 import { checkSearch } from "../dist/core/queries.js";
-import { parquetBuilder } from "../dist/plugins/search/parquet/builder.js";
-import { parquetEngine } from "../dist/plugins/search/parquet/engine.js";
+import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";
+import { parquetEngine } from "../dist/plugins/engine/parquet/engine.js";
 
 const destination = {
   host: "workers-assets",

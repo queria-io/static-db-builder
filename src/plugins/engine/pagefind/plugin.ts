@@ -4,7 +4,7 @@ import type {
   PluginInput,
   PluginOutput,
   PluginSettings,
-  SearchPlugin,
+  EnginePlugin,
   SearchSetting,
 } from "../../../core/plugin.js";
 import { callOf } from "../../../core/plugin.js";
@@ -19,7 +19,7 @@ export type PagefindSettings<C = string> = {
   filterBy?: readonly C[];
   /**
    * Language of the text, such as "ja". Decides how Pagefind splits words.
-   * japanese() from static-db-builder/search/pagefind/japanese also finds other spellings.
+   * japanese() from static-db-builder/engine/pagefind/japanese also finds other spellings.
    */
   language: string | Language;
   /** Weights passed to Pagefind. */
@@ -30,8 +30,8 @@ export type PagefindSetting<K = string> = PagefindSettings<K> & SearchSetting<K>
 const partsOf = (language: string | Language) =>
   typeof language === "string" ? { tag: language } : language;
 
-const module = "static-db-builder/search/pagefind/client";
-const plugin: SearchPlugin = { name: "pagefind", validate, compile };
+const module = "static-db-builder/engine/pagefind/client";
+const plugin: EnginePlugin = { name: "pagefind", validate, compile };
 
 /** Word search in the browser with Pagefind. Needs the pagefind package to build. */
 export const pagefind = <K extends string>(
@@ -39,7 +39,7 @@ export const pagefind = <K extends string>(
 ): PagefindSetting<K> => ({
   ...settings,
   plugin,
-  code: callOf("static-db-builder/search/pagefind", "pagefind", settings),
+  code: callOf("static-db-builder/engine/pagefind", "pagefind", settings),
 });
 
 function validate({ tables, queries }: PluginSettings) {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { bigint, boolean, date, integer, nullable, real, table, text } from "../dist/search.js";
-import { sql } from "../dist/plugins/search/parquet/sql.js";
+import { sql } from "../dist/plugins/engine/parquet/sql.js";
 
 const items = table({
   id: integer(),

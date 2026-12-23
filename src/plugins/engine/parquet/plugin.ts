@@ -9,7 +9,7 @@ import type {
   PluginInput,
   PluginOutput,
   PluginSettings,
-  SearchPlugin,
+  EnginePlugin,
   SearchSetting,
 } from "../../../core/plugin.js";
 
@@ -45,10 +45,10 @@ type Search =
 type Setting = Search | { type: "sql" };
 export type ParquetSetting<K = any> = Setting & SearchSetting<K>;
 
-const module = "static-db-builder/search/parquet/client";
-const plugin: SearchPlugin = { name: "parquet", validate, compile };
+const module = "static-db-builder/engine/parquet/client";
+const plugin: EnginePlugin = { name: "parquet", validate, compile };
 const code = (name: string, ...args: unknown[]) =>
-  callOf("static-db-builder/search/parquet", name, ...args);
+  callOf("static-db-builder/engine/parquet", name, ...args);
 
 /** Rows whose column equals the value. */
 export const exact = <K extends string>(
@@ -272,7 +272,7 @@ async function compile({
       ),
     );
     code.queries![id] = [
-      use("static-db-builder/search/parquet/sql", "sql") + "({",
+      use("static-db-builder/engine/parquet/sql", "sql") + "({",
       ...Object.entries(whole).map(
         ([name, file]) => `  ${name}: [${JSON.stringify(file)}, ${reference(name)}],`,
       ),

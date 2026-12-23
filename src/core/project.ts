@@ -15,7 +15,7 @@ import {
 } from "./generate.js";
 import { resolveColumns } from "./infer.js";
 import type { LogicalSchema } from "./logical.js";
-import type { PluginOutput, PluginSettings, SearchPlugin, SearchSetting } from "./plugin.js";
+import type { PluginOutput, PluginSettings, EnginePlugin, SearchSetting } from "./plugin.js";
 import type { SourceTable } from "./source.js";
 import { prefix as prefixOf, targetPlugin, type Target } from "./target.js";
 
@@ -83,7 +83,7 @@ async function validate(config: Config) {
   }
   for (const name of Object.keys(config.select ?? {}))
     if (!Object.hasOwn(config.indexes, name)) throw Error("select names an unknown table " + name);
-  const plugins = new Map<SearchPlugin, PluginSettings>();
+  const plugins = new Map<EnginePlugin, PluginSettings>();
   const settingsOf = ({ plugin }: SearchSetting) => {
     const settings = plugins.get(plugin) ?? { tables: {}, queries: {} };
     plugins.set(plugin, settings);
@@ -100,7 +100,7 @@ async function validate(config: Config) {
 
 async function compile(
   config: Config,
-  plugins: Map<SearchPlugin, PluginSettings>,
+  plugins: Map<EnginePlugin, PluginSettings>,
   schemas: Record<string, LogicalSchema>,
   version: string,
 ) {

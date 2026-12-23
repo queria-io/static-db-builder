@@ -1,4 +1,4 @@
-import { exact, fullText, parquet } from "static-db-builder/search/parquet/client";
+import { exact, fullText, parquet } from "static-db-builder/engine/parquet/client";
 import { integer, nullable, table, text } from "static-db-builder";
 import { createClient, type Transport } from "static-db-builder/client";
 

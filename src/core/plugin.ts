@@ -38,7 +38,7 @@ export type SettingCode = {
  * them completed and checked in defineConfig<Rows>().
  */
 export type SearchSetting<K = any> = {
-  readonly plugin: SearchPlugin;
+  readonly plugin: EnginePlugin;
   /** The call that made this setting, so that sdb benchmark can show how to adopt it. */
   readonly code?: SettingCode | undefined;
   /** For types only. */
@@ -124,7 +124,7 @@ export type PluginOutput = {
 };
 
 /** A way to store and search tables. It decides the files, how to read them, and its settings. */
-export type SearchPlugin = {
+export type EnginePlugin = {
   readonly name: string;
   /** Reject settings that are wrong whatever the data is, before the source is read. */
   validate?(input: PluginSettings): void | Promise<void>;

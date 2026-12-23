@@ -69,9 +69,9 @@ test("sdb runs configs that declare several plugins in code, and keeps the cause
   await write(
     "sdb.config.ts",
     `import { table, text } from ${from("")};
-     import { exact, parquet } from ${from("/search/parquet/client")};
-     import { pagefind } from ${from("/search/pagefind/client")};
-     import { csv } from ${from("/sources/csv")};
+     import { exact, parquet } from ${from("/engine/parquet/client")};
+     import { pagefind } from ${from("/engine/pagefind/client")};
+     import { csv } from ${from("/source/csv")};
      const items = table({ id: text(), title: text() });
      export default {
        source: csv("./items.csv"), table: "items", outDir: "out",

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build as bundle } from "esbuild";
 import { createClient } from "static-db-builder/client";
-import { japanese } from "static-db-builder/search/pagefind/japanese";
+import { japanese } from "static-db-builder/engine/pagefind/japanese";
 import { callOf } from "../dist/core/plugin.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -53,7 +53,7 @@ test("the benchmark shows japanese() as the call to copy", () => {
     module: "m",
     name: "pagefind",
     text: 'pagefind({ fields: ["title"], language: japanese({ readings: false }) })',
-    uses: [{ module: "static-db-builder/search/pagefind/japanese", name: "japanese" }],
+    uses: [{ module: "static-db-builder/engine/pagefind/japanese", name: "japanese" }],
   });
 });
 
@@ -71,9 +71,9 @@ async function project(t, language) {
   const configure = (language) =>
     write(
       "sdb.config.ts",
-      `import { csv } from "static-db-builder/sources/csv";
-       import { pagefind } from "static-db-builder/search/pagefind";
-       import { japanese } from "static-db-builder/search/pagefind/japanese";
+      `import { csv } from "static-db-builder/source/csv";
+       import { pagefind } from "static-db-builder/engine/pagefind";
+       import { japanese } from "static-db-builder/engine/pagefind/japanese";
        export default { source: csv("./items.csv"), indexes: { items: {
          search: pagefind({ fields: ["body"], select: ["id", "body"], language: ${language} }) } } };`,
     );
@@ -130,7 +130,7 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
     metafile: true,
   });
   const inputs = Object.keys(metafile.inputs);
-  assert.ok(inputs.some((name) => name.endsWith("dist/plugins/search/pagefind/client.js")));
+  assert.ok(inputs.some((name) => name.endsWith("dist/plugins/engine/pagefind/client.js")));
   assert.deepEqual(
     inputs.filter((name) => /node_modules\/kuromojin|pagefind\/japanese\.js/.test(name)),
     [],
@@ -140,7 +140,7 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
   assert.deepEqual(
     Object.keys(used).filter(
       (name) =>
-        used[name].bytesInOutput && /plugins\/search\/parquet|node_modules\/(hyparquet|fzstd)/.test(name),
+        used[name].bytesInOutput && /plugins\/engine\/parquet|node_modules\/(hyparquet|fzstd)/.test(name),
     ),
     [],
   );

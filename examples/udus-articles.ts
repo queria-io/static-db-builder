@@ -1,6 +1,6 @@
 // Build one language at a time. The site supplies the rows and their canonical URLs.
 import { table, text } from "static-db-builder";
-import { pagefind } from "static-db-builder/search/pagefind/client";
+import { pagefind } from "static-db-builder/engine/pagefind/client";
 import { createClient, type Transport } from "static-db-builder/client";
 
 const articles = table({ id: text(), title: text(), body: text(), screen: text() });

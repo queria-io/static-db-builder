@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { compileQuery } from "../dist/plugins/search/parquet/query.js";
+import { compileQuery } from "../dist/plugins/engine/parquet/query.js";
 import {
   bigint,
   boolean,

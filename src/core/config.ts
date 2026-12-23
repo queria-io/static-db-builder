@@ -5,7 +5,7 @@ import type { Overrides } from "./overrides.js";
 import type { Target } from "./target.js";
 export type { TargetPlugin } from "./target.js";
 export { httpPublished } from "./queries.js";
-export type { SearchPlugin, SearchSetting } from "./plugin.js";
+export type { EnginePlugin, SearchSetting } from "./plugin.js";
 
 type AnyRows = Record<string, any>;
 type Indexes<R extends AnyRows> = string extends keyof R

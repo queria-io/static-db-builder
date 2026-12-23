@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "../dist/core/logical.js";
-import { wordsOf } from "../dist/plugins/search/pagefind/words.js";
-import { pagefind } from "static-db-builder/search/pagefind/client";
+import { wordsOf } from "../dist/plugins/engine/pagefind/words.js";
+import { pagefind } from "static-db-builder/engine/pagefind/client";
 import { scan } from "./scan-engine.mjs";
 
 const t = table({ id: text(), title: text(), kind: text(), hidden: text() });
@@ -77,9 +77,9 @@ test("Article adapters reject columns from other tables", () => {
 });
 
 import { build } from "static-db-builder/build";
-import { csv } from "static-db-builder/sources/csv";
+import { csv } from "static-db-builder/source/csv";
 import { createClient } from "static-db-builder/client";
-import { parquet, exact, prefix } from "static-db-builder/search/parquet/client";
+import { parquet, exact, prefix } from "static-db-builder/engine/parquet/client";
 
 test("one snapshot supports Parquet, Pagefind and another engine and rejects stale selectors", async (context) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-article-bundle-"));

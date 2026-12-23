@@ -46,8 +46,8 @@ async function project(t, config, files = {}) {
 }
 
 const config = (extra = "", options = "") => `
-import { csv } from "static-db-builder/sources/csv";
-import { exact, prefix, fullText } from "static-db-builder/search/parquet";
+import { csv } from "static-db-builder/source/csv";
+import { exact, prefix, fullText } from "static-db-builder/engine/parquet";
 export default {
   source: csv("./items.csv"${options}),
   indexes: { items: {
@@ -96,7 +96,7 @@ test("one config infers columns, writes typed client code and searches", async (
     "note: nullable(text()),",
   ])
     assert.ok(code.includes(line), line);
-  assert.doesNotMatch(code, /items\.csv|static-db-builder\/(build|config|sources)/);
+  assert.doesNotMatch(code, /items\.csv|static-db-builder\/(build|config|source)/);
   const db = await p.open();
   const [row] = await db.items.byId(1);
   assert.equal(row.code, "000042");
@@ -217,8 +217,8 @@ test("config mistakes name the setting and the available columns", async (t) => 
   const attempt = async (index, extra = "") => {
     await p.write(
       "sdb.config.ts",
-      `import { csv } from "static-db-builder/sources/csv";
-       import * as p from "static-db-builder/search/parquet";
+      `import { csv } from "static-db-builder/source/csv";
+       import * as p from "static-db-builder/engine/parquet";
        export default { source: csv("./items.csv"), indexes: { items: { x: ${index} } }, ${extra} };`,
     );
     const r = p.run("build");
@@ -266,8 +266,8 @@ test("config mistakes name the setting and the available columns", async (t) => 
   ]) {
     await p.write(
       "sdb.config.ts",
-      `import { csv } from "static-db-builder/sources/csv";
-       import * as p from "static-db-builder/search/parquet";
+      `import { csv } from "static-db-builder/source/csv";
+       import * as p from "static-db-builder/engine/parquet";
        export default { source: csv("./items.csv"), indexes: ${indexes} };`,
     );
     assert.match(p.run("build").err, error);
@@ -277,8 +277,8 @@ test("config mistakes name the setting and the available columns", async (t) => 
 test("column names may use Japanese letters", async (t) => {
   const p = await project(
     t,
-    `import { csv } from "static-db-builder/sources/csv";
-import { exact, prefix, fullText } from "static-db-builder/search/parquet";
+    `import { csv } from "static-db-builder/source/csv";
+import { exact, prefix, fullText } from "static-db-builder/engine/parquet";
      export default { source: csv("./items.csv"), indexes: { items: {
        byId: exact("番号"), suggest: prefix("商品名"), search: fullText("商品名", { filterBy: "分類" }) } } };`,
     { "items.csv": "番号,商品名,分類\n1,地図帳,本\n2,地図,紙\n" },
@@ -299,7 +299,7 @@ import { exact, prefix, fullText } from "static-db-builder/search/parquet";
 test("several catalog tables share search names, partial matches and all rows", async (t) => {
   const p = await project(
     t,
-    `import { exact, fullText, all } from "static-db-builder/search/parquet";
+    `import { exact, fullText, all } from "static-db-builder/engine/parquet";
      import { plugin } from "./source.js";
      export default { source: plugin, indexes: {
        companies: { byId: exact("id", { order: ["name"] }),
@@ -307,7 +307,7 @@ test("several catalog tables share search names, partial matches and all rows", 
        cities: { byId: exact("id"), all: all({ order: ["length(id)", "id desc"] }) },
      } };`,
     {
-      "source.js": `import { csv } from "static-db-builder/sources/csv";
+      "source.js": `import { csv } from "static-db-builder/source/csv";
         export const plugin = csv({ companies: "./companies.csv", cities: "./cities.csv" });`,
       "companies.csv":
         "id,name,city\nx1,東京工業,a\nx1,旧東京,a\nx2,東京商事,b\nx3,東京,b\nx4,大阪商事,b\n",
@@ -366,8 +366,8 @@ test("full text without filterBy, blank filter values and larger data", async (t
   );
   const p = await project(
     t,
-    `import { csv } from "static-db-builder/sources/csv";
-import { fullText } from "static-db-builder/search/parquet";
+    `import { csv } from "static-db-builder/source/csv";
+import { fullText } from "static-db-builder/engine/parquet";
      export default { source: csv("./items.csv"), indexes: { items: {
        a: fullText("title"), b: fullText("title", { match: "partial" }),
        c: fullText("title", { filterBy: "category" }) } } };`,
@@ -440,7 +440,7 @@ test("httpFiles reads from a base path and reports missing files as null", async
 test("a catalog keeps its own column types and rejects unsupported ones clearly", async (t) => {
   const p = await project(
     t,
-    `import { exact } from "static-db-builder/search/parquet";
+    `import { exact } from "static-db-builder/engine/parquet";
      import { catalogSource } from "./node_modules/static-db-builder/dist/core/source.js";
      export default { source: catalogSource({ catalog: "data.db", version: "v1" }),
        indexes: { items: { byId: exact("id") } }, ...(process.env.PICK && { select: { items: ["id", "size"] } }) };`,
@@ -487,8 +487,8 @@ test("where reads only the matching part of a frequent term", async (t) => {
 test("query filters, sorts and types rows", async (t) => {
   const p = await project(
     t,
-    `import { csv } from "static-db-builder/sources/csv";
-import { exact, query } from "static-db-builder/search/parquet";
+    `import { csv } from "static-db-builder/source/csv";
+import { exact, query } from "static-db-builder/engine/parquet";
 export default { source: csv("./items.csv"),
 indexes: { items: { byId: exact("id"), query: query() } } };`,
     { "items.csv": items },
@@ -508,8 +508,8 @@ indexes: { items: { byId: exact("id"), query: query() } } };`,
 });
 
 test("sql() adds db.sql, and other projects do not import the SQL engine", async (t) => {
-  const source = (withSql) => `import { csv } from "static-db-builder/sources/csv";
-import { all, exact, query, sql } from "static-db-builder/search/parquet";
+  const source = (withSql) => `import { csv } from "static-db-builder/source/csv";
+import { all, exact, query, sql } from "static-db-builder/engine/parquet";
 export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), ${withSql ? "queries: { sql: sql() }," : ""}
   indexes: { items: { byId: exact("id"), query: query() }, shops: { all: all() } },
   check: { reference: null, inputs: ["inputs.jsonl"], answer: (db, q) => ${withSql ? "db.sql`select id from items where category = ${q}`" : "db.items.query({ where: { category: q } })"} } };`;
@@ -555,8 +555,8 @@ test("normalize finds other spellings and keeps the stored text", async (t) => {
     "",
   ];
   const steps = ["nfkc", "lowercase"];
-  const source = (normalize) => `import { csv } from "static-db-builder/sources/csv";
-import { fullText, query } from "static-db-builder/search/parquet";
+  const source = (normalize) => `import { csv } from "static-db-builder/source/csv";
+import { fullText, query } from "static-db-builder/engine/parquet";
 export default { source: csv("./items.csv"), indexes: { items: {
   search: fullText("title", { normalize: ${JSON.stringify(normalize)}, filterBy: "category" }),
   ranked: fullText("title", { normalize: ${JSON.stringify(normalize)}, match: "partial" }),
@@ -613,8 +613,8 @@ export default { source: csv("./items.csv"), indexes: { items: {
 test("a plugin with its own file format works from the config beside Parquet", async (t) => {
   const p = await project(
     t,
-    `import { csv } from "static-db-builder/sources/csv";
-     import { exact } from "static-db-builder/search/parquet";
+    `import { csv } from "static-db-builder/source/csv";
+     import { exact } from "static-db-builder/engine/parquet";
      import { lines } from "./lines-plugin.js";
      export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), indexes: {
        items: { byId: exact("id") }, shops: { has: lines("name", { loud: true }) } },
@@ -669,7 +669,7 @@ test("a plugin with its own file format works from the config beside Parquet", a
 test("the build core loads Parquet code only when a plugin asks for it", async (t) => {
   const p = await project(
     t,
-    `import { csv } from "static-db-builder/sources/csv";
+    `import { csv } from "static-db-builder/source/csv";
      import { count } from "./count-plugin.js";
      export default { source: csv("./items.csv"), indexes: { items: { total: count() } } };`,
     {
@@ -716,9 +716,9 @@ test("the build core loads Parquet code only when a plugin asks for it", async (
 test("changing a result never changes a later search, and normalize ignores source column names", async (t) => {
   const p = await project(
     t,
-    `import { csv } from "static-db-builder/sources/csv";
-     import { all, exact, prefix, fullText, query, sql } from "static-db-builder/search/parquet";
-     import { pagefind } from "static-db-builder/search/pagefind";
+    `import { csv } from "static-db-builder/source/csv";
+     import { all, exact, prefix, fullText, query, sql } from "static-db-builder/engine/parquet";
+     import { pagefind } from "static-db-builder/engine/pagefind";
      export default { source: csv("./items.csv"), queries: { sql: sql() }, indexes: { items: {
        words: pagefind({ fields: ["title"], select: ["title"], language: "en" }), byId: exact("id"), byTitle: prefix("title"), all: all(), query: query(),
        search: fullText("title", { normalize: ["lowercase"] }) } } };`,
@@ -771,8 +771,8 @@ test("one table mixes plugins, and generated names never clash", async (t) => {
         const start = range && new TextDecoder().decode(await range("values.txt", 0, 3));
         return { plugin: "${name}", found, start };
       } }) });`;
-  const config = (searches) => `import { csv } from "static-db-builder/sources/csv";
-    import { exact } from "static-db-builder/search/parquet";
+  const config = (searches) => `import { csv } from "static-db-builder/source/csv";
+    import { exact } from "static-db-builder/engine/parquet";
     import { first } from "./first-plugin.js";
     import { second } from "./second-plugin.js";
     export default { source: csv("./items.csv"), indexes: { items: { ${searches} } } };`;
@@ -826,9 +826,9 @@ test("check.expect reads both Pagefind and exact in Node without a query file", 
   const p = await project(
     t,
     `
-    import { csv } from "static-db-builder/sources/csv";
-    import { exact } from "static-db-builder/search/parquet";
-    import { pagefind } from "static-db-builder/search/pagefind";
+    import { csv } from "static-db-builder/source/csv";
+    import { exact } from "static-db-builder/engine/parquet";
+    import { pagefind } from "static-db-builder/engine/pagefind";
     import type { Database } from "./src/sdb.generated.js";
     import assert from "node:assert/strict";
     export default {
@@ -871,9 +871,9 @@ test("check.expect reads both Pagefind and exact in Node without a query file", 
 });
 
 test("pagefind() and exact() share one table from the config", async (t) => {
-  const config = (settings) => `import { csv } from "static-db-builder/sources/csv";
-    import { exact } from "static-db-builder/search/parquet";
-    import { pagefind } from "static-db-builder/search/pagefind";
+  const config = (settings) => `import { csv } from "static-db-builder/source/csv";
+    import { exact } from "static-db-builder/engine/parquet";
+    import { pagefind } from "static-db-builder/engine/pagefind";
     export default { source: csv("./items.csv"), indexes: { items: {
       byId: exact("id"), search: pagefind(${settings}) } } };`;
   const settings = `{ fields: ["title"], select: ["title", "category"], filterBy: ["category"], language: "ja" }`;
@@ -953,9 +953,9 @@ test("check.expect stops the build before the switch and says what differed", as
       "sdb.config.ts",
       `import assert from "node:assert/strict";
        import { defineConfig } from "static-db-builder/config";
-       import { csv } from "static-db-builder/sources/csv";
-       import { exact, fullText } from "static-db-builder/search/parquet";
-       import { pagefind } from "static-db-builder/search/pagefind";
+       import { csv } from "static-db-builder/source/csv";
+       import { exact, fullText } from "static-db-builder/engine/parquet";
+       import { pagefind } from "static-db-builder/engine/pagefind";
        export default defineConfig({ source: csv("./items.csv"), indexes: { items: {
          byId: exact("id"), search: fullText("title"),
          words: pagefind({ fields: ["title"], select: ["title"], language: "ja" }),
@@ -1011,8 +1011,8 @@ test("rows with the same key keep the order of the source", async (t) => {
   for (const last of ["other", "rowid", "ROWID"]) {
     const p = await project(
       t,
-      `import { csv } from "static-db-builder/sources/csv";
-       import { all, exact, fullText, prefix, query } from "static-db-builder/search/parquet";
+      `import { csv } from "static-db-builder/source/csv";
+       import { all, exact, fullText, prefix, query } from "static-db-builder/engine/parquet";
        export default { source: csv("./items.csv"), indexes: { items: {
          byKey: exact("k"), start: prefix("k"), all: all(), query: query(),
          search: fullText("title", { filterBy: "kind" }) } } };`,
