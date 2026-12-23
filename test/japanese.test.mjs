@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build as bundle } from "esbuild";
 import { createClient } from "static-db-builder/client";
 import { japanese } from "static-db-builder/japanese";
-import { callOf } from "../dist/plugin.js";
+import { callOf } from "../dist/core/plugin.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -79,7 +79,7 @@ async function project(t, language) {
     );
   await configure(language);
   const run = (...args) =>
-    spawnSync(process.execPath, [join(root, "dist/cli.js"), ...args], { cwd, encoding: "utf8" });
+    spawnSync(process.execPath, [join(root, "dist/cli/main.js"), ...args], { cwd, encoding: "utf8" });
   const path = join(cwd, "src/sdb.generated.ts");
   let n = 0;
   async function open() {
@@ -125,7 +125,7 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
     metafile: true,
   });
   const inputs = Object.keys(metafile.inputs);
-  assert.ok(inputs.some((name) => name.endsWith("dist/pagefind-client.js")));
+  assert.ok(inputs.some((name) => name.endsWith("dist/plugins/pagefind/client.js")));
   assert.deepEqual(
     inputs.filter((name) => /node_modules\/kuromojin|dist\/japanese\.js/.test(name)),
     [],

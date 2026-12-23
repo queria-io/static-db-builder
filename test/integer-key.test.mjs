@@ -7,7 +7,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { exact, table, integer, bigint } from "static-db-builder";
 import { build } from "static-db-builder/build";
 import { createTableClient as createClient } from "static-db-builder/client";
-import { hash } from "../dist/planner/layout.js";
+import { hash } from "../dist/plugins/parquet/planner/layout.js";
 import { layoutIn } from "./manifest.mjs";
 
 test("Iceberg promotes int to long, distinct from UTF-8 text", () => {

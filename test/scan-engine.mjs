@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { separate } from "../dist/engine.js";
-import { schemaKey } from "../dist/logical.js";
+import { separate } from "../dist/core/engine.js";
+import { schemaKey } from "../dist/core/logical.js";
 
 /** The smallest engine with its own files. Tests of the engine boundary run it without a browser. */
 export function scan(table, { fields, filterBy, select }) {

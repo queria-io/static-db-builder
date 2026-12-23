@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, createReadStream } from "node:fs";
 import { copyFile, link, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import { identifier } from "../planner/layout.js";
-import { describe } from "../source-schema.js";
+import { identifier } from "../core/names.js";
+import { describe } from "../core/source-schema.js";
 import type { Files, SourcePlugin, SourceTable } from "./source.js";
 
 // Reject implicit casts between files. DuckDB carries the full logical types,

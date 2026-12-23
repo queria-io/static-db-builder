@@ -1,0 +1,23 @@
+// Logical access requirements. A plugin neither picks files nor addresses partitions.
+export type Access =
+  | { by: "all"; order: readonly string[] }
+  | {
+      order: readonly string[];
+      by: "key" | "prefix";
+      key: string;
+      rows?: number;
+      stable?: boolean;
+      distinct?: boolean;
+      logical?: import("../../core/logical.js").LogicalSchema;
+      keysPerQuery?: number;
+      filterBy?: string;
+      /** Accept blank text as a filter value. Rejected by default. */
+      blankValues?: true;
+      unfiltered?: { table: string; column: string; max: number };
+    };
+export type Index = { tables(name: string): Record<string, Access> };
+export type Match<Q, R> = {
+  key: (q: Q) => string;
+  accept: (q: Q, row: R) => boolean;
+  order: readonly string[];
+};

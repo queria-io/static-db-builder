@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { prefix } from "static-db-builder";
 import { build } from "static-db-builder/build";
-import { parquetBuilder } from "../dist/parquet-build.js";
-import { parquetEngine } from "../dist/parquet-client.js";
+import { parquetBuilder } from "../dist/plugins/parquet/builder.js";
+import { parquetEngine } from "../dist/plugins/parquet/engine.js";
 
 test("compare each query to the same data with the file limit removed", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-cap-"));
@@ -59,7 +59,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
   const outDir = await mkdtemp(join(tmpdir(), "sdb-replay-"));
   t.after(() => rm(outDir, { recursive: true, force: true }));
   const { mkdir, readFile, cp } = await import("node:fs/promises");
-  const { checkSearch } = await import("../dist/queries.js");
+  const { checkSearch } = await import("../dist/core/queries.js");
   const { plan } = await import("static-db-builder");
   const source = join(outDir, "input.parquet"),
     work = join(outDir, "q.jsonl");

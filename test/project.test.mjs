@@ -9,7 +9,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { createClient, httpFiles } from "static-db-builder/client";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const cli = join(root, "dist/cli.js");
+const cli = join(root, "dist/cli/main.js");
 
 async function project(t, config, files = {}) {
   const cwd = await mkdtemp(join(tmpdir(), "sdb project-"));
@@ -703,7 +703,7 @@ test("the build core loads Parquet code only when a plugin asks for it", async (
           return next(specifier, context);
         } });`,
       "run.mjs": `import "./guard.mjs";
-        const { buildProject } = await import("./node_modules/static-db-builder/dist/project.js");
+        const { buildProject } = await import("./node_modules/static-db-builder/dist/core/project.js");
         const { default: config } = await import("./sdb.config.ts");
         await buildProject(config);`,
     },

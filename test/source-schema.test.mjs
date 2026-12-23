@@ -62,7 +62,7 @@ test("input drift stops a build before the previous release is replaced", async 
 });
 
 test("reject values not representable by JavaScript Date or JSON numbers", async () => {
-  const { verifySource } = await import("../dist/source-schema.js");
+  const { verifySource } = await import("../dist/core/source-schema.js");
   const { timestamp, real, date, nullable } = await import("static-db-builder");
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();

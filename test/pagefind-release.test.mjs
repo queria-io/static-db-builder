@@ -253,7 +253,7 @@ test(
          return (await slugs("地図を表示")) === "map" && (await slugs("図書館の地図")) === "";
        } } };`,
     );
-    const cli = spawnSync(process.execPath, [join(root, "dist/cli.js"), "build"], {
+    const cli = spawnSync(process.execPath, [join(root, "dist/cli/main.js"), "build"], {
       cwd,
       encoding: "utf8",
     });

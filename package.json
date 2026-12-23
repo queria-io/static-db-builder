@@ -15,36 +15,36 @@
   ],
   "imports": {
     "#sdb-text-build": {
-      "types": "./dist/full-text-build.d.ts",
-      "workerd": "./dist/no-text-build.js",
-      "browser": "./dist/no-text-build.js",
-      "node": "./dist/full-text-build.js",
-      "default": "./dist/no-text-build.js"
+      "types": "./dist/plugins/parquet/full-text-build.d.ts",
+      "workerd": "./dist/plugins/parquet/no-text-build.js",
+      "browser": "./dist/plugins/parquet/no-text-build.js",
+      "node": "./dist/plugins/parquet/full-text-build.js",
+      "default": "./dist/plugins/parquet/no-text-build.js"
     },
     "#sdb-pagefind-build": {
-      "types": "./dist/pagefind-build.d.ts",
-      "workerd": "./dist/no-pagefind-build.js",
-      "browser": "./dist/no-pagefind-build.js",
-      "node": "./dist/pagefind-build.js",
-      "default": "./dist/no-pagefind-build.js"
+      "types": "./dist/plugins/pagefind/build.d.ts",
+      "workerd": "./dist/plugins/pagefind/no-build.js",
+      "browser": "./dist/plugins/pagefind/no-build.js",
+      "node": "./dist/plugins/pagefind/build.js",
+      "default": "./dist/plugins/pagefind/no-build.js"
     }
   },
   "exports": {
     ".": "./dist/search.js",
-    "./config": "./dist/config.js",
+    "./config": "./dist/core/config.js",
     "./client": "./dist/client.js",
-    "./reader": "./dist/planner/reader.js",
+    "./reader": "./dist/plugins/parquet/planner/reader.js",
     "./build": "./dist/build.js",
-    "./check": "./dist/check.js",
-    "./audit": "./dist/audit.js",
-    "./full-text-build": "./dist/full-text-build.js",
-    "./plugin": "./dist/plugin.js",
-    "./parquet": "./dist/parquet-plugin.js",
-    "./parquet/client": "./dist/parquet.js",
-    "./parquet/sql": "./dist/sql.js",
-    "./pagefind": "./dist/pagefind-plugin.js",
-    "./pagefind/client": "./dist/pagefind-client.js",
-    "./japanese": "./dist/japanese.js"
+    "./check": "./dist/core/check.js",
+    "./audit": "./dist/core/audit.js",
+    "./full-text-build": "./dist/plugins/parquet/full-text-build.js",
+    "./plugin": "./dist/core/plugin.js",
+    "./parquet": "./dist/plugins/parquet/plugin.js",
+    "./parquet/client": "./dist/plugins/parquet/client.js",
+    "./parquet/sql": "./dist/plugins/parquet/sql.js",
+    "./pagefind": "./dist/plugins/pagefind/plugin.js",
+    "./pagefind/client": "./dist/plugins/pagefind/client.js",
+    "./japanese": "./dist/languages/japanese.js"
   },
   "scripts": {
     "build": "tsc",
@@ -84,6 +84,6 @@
     "hyparquet": "^1.32.0"
   },
   "bin": {
-    "sdb": "dist/cli.js"
+    "sdb": "dist/cli/main.js"
   }
 }

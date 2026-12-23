@@ -8,8 +8,9 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { workersAssets, r2, exact } from "static-db-builder";
 import { build, defaultPlanner } from "static-db-builder/build";
 import { createTableClient as createClient } from "static-db-builder/client";
-import { limitsOf, lookupPlan } from "../dist/planner/optimizer.js";
-import { encodeDirectory } from "../dist/planner/directory-build.js";
+import { limitsOf } from "../dist/core/limits.js";
+import { lookupPlan } from "../dist/plugins/parquet/planner/optimizer.js";
+import { encodeDirectory } from "../dist/plugins/parquet/planner/directory-build.js";
 
 test("built-in destinations and custom profiles bound the planner", () => {
   for (const [name, plugin] of [
