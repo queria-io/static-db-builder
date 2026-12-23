@@ -39,6 +39,7 @@ export type TextSettings<C = string> = Order & {
 type Search =
   | ({ type: "exact"; column: string } & Order)
   | ({ type: "prefix"; column: string } & Order)
+  | { type: "covers"; column: string; level?: number }
   | ({ type: "all" } & Order)
   | ({ type: "query" } & Order)
   | ({ type: "fullText"; column: string } & TextSettings);
@@ -72,6 +73,17 @@ export const prefix = <K extends string>(
   type: "prefix",
   column,
 });
+/** Areas that contain a point. The column holds GeoJSON Polygon or MultiPolygon text. */
+export const covers = <K extends string>(
+  column: NoInfer<K>,
+  options: { level?: number } = {},
+): ParquetSetting<K> => ({
+  ...options,
+  plugin,
+  code: code("covers", column, options),
+  type: "covers",
+  column,
+});
 /** Rows whose column contains the text. */
 export const fullText = <K extends string>(
   column: NoInfer<K>,
@@ -98,7 +110,11 @@ export const query = (options: Order = {}): ParquetSetting => ({
   type: "query",
 });
 /** SQL over the tables with query() or all(). Goes in queries. Needs the squirreling package. */
-export const sql = (): ParquetSetting => ({ plugin, code: code("sql"), type: "sql" });
+export const sql = (): ParquetSetting => ({
+  plugin,
+  code: code("sql"),
+  type: "sql",
+});
 
 /** Row order within a file. Only the build uses it, so the generated code omits it. */
 function ordered<I extends { tables(name: string): Record<string, Access> }>(
@@ -146,8 +162,12 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
   type Text = Column<LogicalSchema> & { kind: "text" };
   type Key = Column<LogicalSchema> & { kind: "text" | "integer" | "bigint" };
   const keys = ["text", "integer", "bigint"];
-  const { order } = setting;
+  const order = "order" in setting ? setting.order : undefined;
   switch (setting.type) {
+    case "covers":
+      return client.covers(column(setting.column, ["text"]) as Text, {
+        level: setting.level,
+      });
     case "exact":
       return client.exact(column(setting.column, keys) as Key, { order });
     case "prefix":
@@ -169,7 +189,12 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
       if (match !== "partial") throw Error(label + ": match must be contains or partial");
       const { maxTerms, unfilteredDfLimit } = setting;
       return ordered(
-        client.fullText(text, { ...options, match, maxTerms, unfilteredDfLimit }),
+        client.fullText(text, {
+          ...options,
+          match,
+          maxTerms,
+          unfilteredDfLimit,
+        }),
         order,
       );
     }
@@ -237,6 +262,8 @@ async function compile({
 
       const helper = setting.type === "all" ? "allRows" : setting.type;
       const args = ["column" in setting ? reference(name, setting.column) : reference(name)];
+      if (setting.type === "covers" && setting.level !== undefined)
+        args.push(`{ level: ${JSON.stringify(setting.level)} }`);
       if (setting.type === "fullText") {
         const { columns, values } = textOptions(setting);
         const options = [
@@ -251,7 +278,9 @@ async function compile({
       }
       lines.push(`  ${id}: ${use(module, helper)}(${args.join(", ")}),`);
     }
-    indexes[name] = client.parquet(table(schema), declared, { namespace: name });
+    indexes[name] = client.parquet(table(schema), declared, {
+      namespace: name,
+    });
     code.indexes[name] = [
       parquet + "(",
       `  ${reference(name)},`,

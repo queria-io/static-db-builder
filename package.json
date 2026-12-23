@@ -30,6 +30,13 @@
       "browser": "./dist/plugins/engine/pagefind/no-build.js",
       "node": "./dist/plugins/engine/pagefind/build.js",
       "default": "./dist/plugins/engine/pagefind/no-build.js"
+    },
+    "#sdb-covers-build": {
+      "types": "./dist/plugins/engine/parquet/covers-build.d.ts",
+      "workerd": "./dist/plugins/engine/parquet/no-covers-build.js",
+      "browser": "./dist/plugins/engine/parquet/no-covers-build.js",
+      "node": "./dist/plugins/engine/parquet/covers-build.js",
+      "default": "./dist/plugins/engine/parquet/no-covers-build.js"
     }
   },
   "exports": {

@@ -5,6 +5,7 @@ import { fileName } from "../../../core/names.js";
 import type { Access } from "./access.js";
 import { engine, type Binding } from "./engine.js";
 import type { Read, open } from "./planner/reader.js";
+export { covers, type Point } from "./covers.js";
 export { exact } from "./exact.js";
 export { fullText } from "./full-text.js";
 export { prefix } from "./prefix.js";
