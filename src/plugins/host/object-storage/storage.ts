@@ -19,6 +19,9 @@ export function fromEnvironment(id: string, secret: string, session?: string): C
   const { [id]: accessKeyId, [secret]: secretAccessKey } = process.env;
   if (!accessKeyId || !secretAccessKey)
     throw Error(`Set the environment variables ${id} and ${secret} to upload`);
+  // Also keeps the values out of the errors that fetch would throw.
+  if (/\s/.test(accessKeyId + secretAccessKey + (session ? (process.env[session] ?? "") : "")))
+    throw Error(`Remove spaces and line breaks from ${[id, secret, session].filter(Boolean).join(", ")}`);
   const sessionToken = session && process.env[session];
   return { accessKeyId, secretAccessKey, ...(sessionToken && { sessionToken }) };
 }
@@ -43,7 +46,7 @@ export function openBucket(
 
   async function request(url: string, init: RequestInit = {}, tries = 4): Promise<Response> {
     try {
-      return await client.fetch(url, init);
+      return await client.fetch(url, { ...init, redirect: "manual" });
     } catch (error) {
       if (tries <= 1) throw Error(`Cannot reach ${endpoint}`, { cause: error });
       await new Promise((resolve) => setTimeout(resolve, 2000 / tries));

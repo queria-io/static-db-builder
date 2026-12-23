@@ -116,7 +116,7 @@ async function main() {
       ? options.every((o) => !o.startsWith("-") || o === "--save" || o === "--open") &&
         options.filter((o) => !o.startsWith("-")).length < 2
       : command === "versions deploy"
-        ? options.length === 1 && /^[0-9a-f]{4,64}$/.test(options[0])
+        ? options.length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}$/.test(options[0])
         : (uploads || ["build", "check", "versions list"].includes(command)) &&
           options.length === (update ? 1 : 0);
   if (!accepted) throw Error(usage);

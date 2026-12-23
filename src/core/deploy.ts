@@ -19,8 +19,10 @@ type Version = Selected & { contract: string; count: number; bytes: number; uplo
 const directory = "versions/";
 const recordKey = ({ contract, revision }: Pick<Version, "contract" | "revision">) =>
   `${directory}${contract}/${revision}.json`;
-/** Names a version in commands. */
-export const idOf = ({ revision }: { revision: string }) => revision.slice(0, 12);
+/** Names a version in commands. Apps with the same ending read the same versions. */
+const idOf = ({ contract, revision }: Pick<Version, "contract" | "revision">) =>
+  revision.slice(0, 8) + "-" + contract.slice(0, 4);
+const pointers = "current/";
 
 const types: Record<string, string> = {
   ".json": "application/json",
@@ -107,27 +109,39 @@ async function readPointer(storage: Storage, contract: string) {
   return { selected: found && decodePointer(found.data), etag: found?.etag ?? null };
 }
 
-async function select(storage: Storage, version: Version, before: { etag: string | null }) {
+type Pointer = Awaited<ReturnType<typeof readPointer>>;
+
+async function readPointers(storage: Storage) {
+  const found = new Map<string, Pointer>();
+  await each(await storage.list(pointers), async ({ path }) => {
+    const contract = path.slice(pointers.length, -".json".length);
+    found.set(contract, await readPointer(storage, contract));
+  });
+  return found;
+}
+
+async function select(storage: Storage, version: Version, before?: Pointer) {
   const key = currentKey(version.contract);
   const body = encodePointer(version);
-  if (await storage.write(key, body, { ...changing, expected: before.etag })) return;
+  if (await storage.write(key, body, { ...changing, expected: before?.etag ?? null })) return;
   // A repeated request can find its own first write.
   const now = await readPointer(storage, version.contract);
   if (now.selected?.revision !== version.revision)
     throw Error(
-      `Another deploy changed the version in use to ${now.selected ? idOf(now.selected) : "none"}. Nothing was switched. Run sdb versions list, then sdb versions deploy ${idOf(version)}`,
+      `Another deploy changed the version in use${now.selected ? " to " + idOf({ ...version, ...now.selected }) : ""}. Nothing was switched. Run sdb versions list, then sdb versions deploy ${idOf(version)}`,
     );
 }
 
 /** Builds, uploads and checks a new version. Apps keep reading the version in use. */
 export async function uploadProject(config: Config, options?: { update?: boolean }) {
   const storage = await connect(config);
+  // Read these before the source, so that a slow deploy cannot replace newer data.
+  const [before, [latest]] = await Promise.all([readPointers(storage), versionsIn(storage)]);
   const { result, build, output } = await buildTarget(config, options);
   const { publication } = result;
   const { pin } = build.destination;
   if (!publication || !("version" in pin) || !pin.contract) throw Error("missing publication");
   const { contract } = pin;
-  const before = await readPointer(storage, contract);
   await uploadFiles(storage, publication);
   const { version, revision, preload, count, bytes } = publication;
   await checkUploaded(build, remote(storage, revision), revision);
@@ -142,8 +156,8 @@ export async function uploadProject(config: Config, options?: { update?: boolean
     bytes,
     output,
     /** The app has to be deployed with the generated file before it reads this version. */
-    needsApp: !before.selected,
-    deploy: () => select(storage, record, before),
+    needsApp: !before.has(contract) || latest?.contract !== contract,
+    deploy: () => select(storage, record, before.get(contract)),
   };
 }
 
@@ -151,7 +165,11 @@ async function versionsIn(storage: Storage) {
   const versions: Version[] = [];
   await each(await storage.list(directory), async ({ path }) => {
     const found = await storage.read(path);
-    if (found) versions.push(JSON.parse(new TextDecoder().decode(found.data)));
+    if (!found) return;
+    const version: Version = JSON.parse(new TextDecoder().decode(found.data));
+    revisionRoot(version.revision);
+    if (recordKey(version) !== path) throw Error("Invalid record " + path);
+    versions.push(version);
   });
   return versions.sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : -1));
 }
@@ -160,17 +178,13 @@ async function versionsIn(storage: Storage) {
 export async function listVersions(config: Config) {
   const storage = await connect(config);
   const own = await readContract(outputOf(config));
-  const versions = await versionsIn(storage);
-  const used = new Map<string, string | undefined>();
-  await each([...new Set(versions.map((v) => v.contract))], async (contract) =>
-    used.set(contract, (await readPointer(storage, contract)).selected?.revision),
-  );
+  const [versions, used] = await Promise.all([versionsIn(storage), readPointers(storage)]);
   return versions.map((version) => ({
     id: idOf(version),
     uploadedAt: version.uploadedAt,
     count: version.count,
     bytes: version.bytes,
-    inUse: used.get(version.contract) === version.revision,
+    inUse: used.get(version.contract)?.selected?.revision === version.revision,
     /** Whether the app with the current generated file can read it. */
     readable: version.contract === own,
   }));
@@ -179,13 +193,10 @@ export async function listVersions(config: Config) {
 /** Switches to a version that was uploaded before. Also used to go back. */
 export async function deployVersion(config: Config, id: string) {
   const storage = await connect(config);
-  const found = (await versionsIn(storage)).filter(({ revision }) => revision.startsWith(id));
-  if (!found.length) throw Error(`No version ${id}. Run sdb versions list`);
-  if (new Set(found.map(({ revision }) => revision)).size > 1)
-    throw Error(`Several versions start with ${id}. Write more characters`);
+  const [version, ...others] = (await versionsIn(storage)).filter((v) => idOf(v) === id);
+  if (!version) throw Error(`No version ${id}. Run sdb versions list`);
+  if (others.length) throw Error(`Several versions have the name ${id}`);
   const own = await readContract(outputOf(config));
-  // The same files can serve apps with different searches. Prefer the app of this config.
-  const version = found.find(({ contract }) => contract === own) ?? found[0];
   await select(storage, version, await readPointer(storage, version.contract));
   return { id: idOf(version), readable: version.contract === own };
 }

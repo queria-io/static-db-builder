@@ -72,7 +72,7 @@ async function project(t, endpoint) {
   }
   return { cwd, run, sdb, app, write: (name, body) => writeFile(join(cwd, name), body) };
 }
-const idIn = (out) => /(?:uploaded|switched to) ([0-9a-f]{12})/.exec(out)[1];
+const idIn = (out) => /(?:uploaded|switched to) ([0-9a-f]{8}-[0-9a-f]{4})/.exec(out)[1];
 
 test("deploy uploads, checks and switches, and apps keep a version that they can read", async (t) => {
   const server = real ? { endpoint: real, close() {} } : await s3Server(bucket);
@@ -82,7 +82,7 @@ test("deploy uploads, checks and switches, and apps keep a version that they can
   await p.write("sdb.config.ts", config(server.endpoint, { prefix }));
   await p.write("items.csv", items("apple"));
   const first = await p.sdb("deploy");
-  assert.match(first, /switched to [0-9a-f]{12}\nDeploy the app with .*sdb\.generated\.ts/);
+  assert.match(first, /switched to [0-9a-f]{8}-[0-9a-f]{4}\nDeploy the app with .*sdb\.generated\.ts/);
   const generated = await readFile(join(p.cwd, "src/sdb.generated.ts"), "utf8");
   assert.doesNotMatch(generated, /sdb-test|sdbtest|127\.0\.0\.1/);
   const app = await p.app(prefix);
@@ -118,7 +118,7 @@ test("deploy uploads, checks and switches, and apps keep a version that they can
 
   const lines = (await p.sdb("versions", "list")).trim().split("\n");
   assert.deepEqual(
-    lines.map((line) => [line.slice(0, 12), line.includes("in use"), line.includes("other searches")]),
+    lines.map((line) => [line.slice(0, 13), line.includes("in use"), line.includes("other searches")]),
     [
       [idIn(third), true, false],
       [idIn(second), true, true],
@@ -129,6 +129,39 @@ test("deploy uploads, checks and switches, and apps keep a version that they can
   assert.match(back, /Only apps built with/);
   assert.equal(await titleOf(app), "apple");
   assert.equal(await titleOf(newer), "durian");
+
+  // Going back to the first searches also needs an app, although it had a version before.
+  await p.write("sdb.config.ts", config(server.endpoint, { prefix }));
+  await p.write("items.csv", items("elderberry"));
+  assert.match(await p.sdb("deploy"), /Deploy the app with/);
+  assert.doesNotMatch(await p.sdb("deploy"), /Deploy the app/);
+});
+
+test("apps with other searches can be switched one by one when they share the same files", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("items.csv", items("apple"));
+  const settings = config(server.endpoint, { title: "find: query()" });
+  await p.write("sdb.config.ts", settings);
+  const first = idIn(await p.sdb("deploy"));
+  const app = await p.app();
+  await p.write("items.csv", items("banana"));
+  await p.sdb("deploy");
+  await p.write("items.csv", items("apple"));
+  await p.write("sdb.config.ts", settings
+      .replace("exact, query", "exact, query, sql")
+      .replace("host:", "queries: { ask: sql() },\n  host:"),
+  );
+  const same = idIn(await p.sdb("deploy"));
+  assert.equal(same.slice(0, 8), first.slice(0, 8));
+  assert.notEqual(same, first);
+  assert.equal((await (await app()).items.byId(1))[0].title, "banana");
+  await p.sdb("versions", "deploy", first);
+  assert.equal((await (await app()).items.byId(1))[0].title, "apple");
+  // Whether the app can read part of a file decides which files it can read.
+  await p.write("sdb.config.ts", settings.replace(/host: (s3\(.*\)),/, "host: { ...$1, range: false },"));
+  assert.notEqual(idIn(await p.sdb("deploy")).slice(-4), first.slice(-4));
 });
 
 test("a failed upload or check leaves the version in use, and the next run resumes", async (t) => {
@@ -169,11 +202,29 @@ test("a failed upload or check leaves the version in use, and the next run resum
   server.requests.length = 0;
   await p.sdb("versions", "upload");
   assert.ok(server.requests.some((r) => /^GET builds\/.*\.parquet$/.test(r)));
-  server.before = async (method, key) => {
-    if (method === "GET" && key.endsWith(".parquet")) return 404;
-  };
+  server.before = async (method, key) =>
+    method === "GET" && key.endsWith(".parquet") ? 404 : undefined;
   await p.write("items.csv", items("cherry", "durian"));
   assert.equal((await p.run(["deploy"])).ok, false);
+  await p.write("queries.jsonl", "1\n");
+  await p.write(
+    "sdb.config.ts",
+    config(server.endpoint, {
+      check: `check: { reference: null, inputs: ["queries.jsonl"], answer: (db, id) => db.items.byId(id) }`,
+    }),
+  );
+  await p.write("items.csv", items("cherry", "elderberry"));
+  server.before = async (method, key) =>
+    method === "GET" && key.endsWith(".parquet") ? 400 : undefined;
+  assert.match((await p.run(["deploy"])).err, /Cannot read builds.*400 Injected/);
+
+  // A file that arrived with another size stops the switch.
+  server.before = async () => {};
+  await p.write("items.csv", items("cherry", "fig"));
+  await p.sdb("versions", "upload");
+  const file = [...server.objects].findLast(([key]) => key.endsWith(".parquet"))[1];
+  file.body = file.body.subarray(1);
+  assert.match((await p.run(["deploy"])).err, /The destination has/);
   assert.equal(server.objects.get(pointer).body.toString(), before);
 });
 
@@ -188,15 +239,22 @@ test("deploy does not replace a version that another deploy switched to", async 
   const other = JSON.parse(server.objects.get(pointer).body);
   other.versions[0].revision = "f".repeat(64);
   await p.write("items.csv", items("banana"));
-  // The other deploy finishes while this one uploads.
+  // The other deploy finishes while this one builds.
   server.before = async (method, key) => {
-    if (method === "PUT" && key.startsWith("versions/"))
+    if (key === "" && server.requests.at(-1).startsWith("GET ?builds/"))
       server.objects.get(pointer).body = Buffer.from(JSON.stringify(other));
   };
   const { ok, err } = await p.run(["deploy"]);
   assert.equal(ok, false);
-  assert.match(err, /Another deploy changed the version in use to ffffffffffff/);
+  assert.match(err, /Another deploy changed the version in use to ffffffff-/);
   assert.equal(JSON.parse(server.objects.get(pointer).body).versions[0].revision, "f".repeat(64));
+
+  // The first write arrived but its response did not, so the repeated one finds it.
+  let once = true;
+  server.after = (method, key) => method === "PUT" && key === pointer && once && !(once = false);
+  server.before = async () => {};
+  assert.match(await p.sdb("deploy"), /switched to/);
+  assert.equal(once, false);
 });
 
 test("deploy explains missing keys, buckets and hosts before it builds", async (t) => {
@@ -214,7 +272,8 @@ test("deploy explains missing keys, buckets and hosts before it builds", async (
   };
   await fails(/Set the environment variables AWS_ACCESS_KEY_ID/, ["deploy"], { AWS_ACCESS_KEY_ID: "" });
   await fails(/403 AccessDenied.*permission/, ["deploy"], { AWS_ACCESS_KEY_ID: "wrong" });
-  await fails(/No version abcd/, ["versions", "deploy", "abcd"]);
+  await fails(/Remove spaces/, ["deploy"], { AWS_SECRET_ACCESS_KEY: "sdbtest-secret\n" });
+  await fails(/No version abcdef01-2345/, ["versions", "deploy", "abcdef01-2345"]);
   await fails(/Usage/, ["versions"]);
   await fails(/Usage/, ["versions", "deploy"]);
   await p.write("sdb.config.ts", settings.replace(`"${bucket}"`, '"missing"'));

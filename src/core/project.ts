@@ -161,7 +161,7 @@ async function compile(
     );
   const formats = [...engines.values()].map(({ engine: { name, format } }) => [name, format]);
   const contract = createHash("sha256")
-    .update(generate({ path, manifest }) + JSON.stringify([manifestFormat, formats]))
+    .update(generate({ path, manifest }) + JSON.stringify([manifestFormat, formats, host.range]))
     .digest("hex")
     .slice(0, 16);
   const build: Build<unknown> = {

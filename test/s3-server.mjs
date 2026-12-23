@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 export async function s3Server(bucket) {
   const objects = new Map();
   const requests = [];
-  const state = { objects, requests, before: async () => {} };
+  const state = { objects, requests, before: async () => {}, after: () => false };
   const etagOf = (body) => `"${createHash("md5").update(body).digest("hex")}"`;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
@@ -29,7 +29,7 @@ export async function s3Server(bucket) {
       if (match && !found) return fail(404, "NoSuchKey");
       if (match && match !== etagOf(found.body)) return fail(412, "PreconditionFailed");
       objects.set(key, { body, type: req.headers["content-type"], cache: req.headers["cache-control"] });
-      return send(200);
+      return state.after(req.method, key) ? fail(500, "InternalError") : send(200);
     }
     if (!key) {
       const names = [...objects.keys()].filter((k) => k.startsWith(url.searchParams.get("prefix")));
