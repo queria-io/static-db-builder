@@ -383,7 +383,7 @@ npm install -D kuromojin
 ```
 
 ```ts
-import { japanese } from "static-db-builder/japanese"
+import { japanese } from "static-db-builder/pagefind/japanese"
 
 search: pagefind({
   fields: ["title", "body"],

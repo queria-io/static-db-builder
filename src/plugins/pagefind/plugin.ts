@@ -1,4 +1,4 @@
-import type { Language } from "../../core/language.js";
+import type { Language } from "./language.js";
 import { table, type LogicalSchema } from "../../core/logical.js";
 import type {
   PluginInput,
@@ -19,7 +19,7 @@ export type PagefindSettings<C = string> = {
   filterBy?: readonly C[];
   /**
    * Language of the text, such as "ja". Decides how Pagefind splits words.
-   * japanese() from static-db-builder/japanese also finds other spellings.
+   * japanese() from static-db-builder/pagefind/japanese also finds other spellings.
    */
   language: string | Language;
   /** Weights passed to Pagefind. */

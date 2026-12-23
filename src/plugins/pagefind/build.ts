@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SeparateFiles } from "../../core/engine.js";
-import type { Language } from "../../core/language.js";
+import type { Language } from "./language.js";
 import { normalizer } from "../../core/normalize.js";
 import { project, type Description, type Document, type Output } from "./articles.js";
 

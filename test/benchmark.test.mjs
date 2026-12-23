@@ -428,7 +428,7 @@ test("the page and the command list each new import once", async (t) => {
     "benchmarks/words.bench.ts",
     `import { defineBenchmark } from "static-db-builder/config";
      import { pagefind } from "static-db-builder/pagefind";
-     import { japanese } from "static-db-builder/japanese";
+     import { japanese } from "static-db-builder/pagefind/japanese";
      const words = (language) => pagefind({ fields: ["title"], select: ["id"], language });
      export default defineBenchmark({ ${search}, ${cases}, candidates: {
        words: { items: { byId: words("en"), search: words(japanese()) } },

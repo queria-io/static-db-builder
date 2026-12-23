@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build as bundle } from "esbuild";
 import { createClient } from "static-db-builder/client";
-import { japanese } from "static-db-builder/japanese";
+import { japanese } from "static-db-builder/pagefind/japanese";
 import { callOf } from "../dist/core/plugin.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -53,7 +53,7 @@ test("the benchmark shows japanese() as the call to copy", () => {
     module: "m",
     name: "pagefind",
     text: 'pagefind({ fields: ["title"], language: japanese({ readings: false }) })',
-    uses: [{ module: "static-db-builder/japanese", name: "japanese" }],
+    uses: [{ module: "static-db-builder/pagefind/japanese", name: "japanese" }],
   });
 });
 
@@ -73,7 +73,7 @@ async function project(t, language) {
       "sdb.config.ts",
       `import { csv } from "static-db-builder/config";
        import { pagefind } from "static-db-builder/pagefind";
-       import { japanese } from "static-db-builder/japanese";
+       import { japanese } from "static-db-builder/pagefind/japanese";
        export default { source: csv("./items.csv"), indexes: { items: {
          search: pagefind({ fields: ["body"], select: ["id", "body"], language: ${language} }) } } };`,
     );
@@ -116,7 +116,12 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
   assert.equal((await db.items.search("api"))[0].row.body, "ＡＰＩキーの更新");
 
   const { metafile } = await bundle({
-    entryPoints: [path],
+    stdin: {
+      contents: `import { createClient, httpFiles } from "static-db-builder/client";
+        import { search } from "./src/sdb.generated.ts";
+        export const open = () => createClient(search, { files: httpFiles("/") });`,
+      resolveDir: cwd,
+    },
     absWorkingDir: cwd,
     bundle: true,
     format: "esm",
@@ -127,7 +132,16 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
   const inputs = Object.keys(metafile.inputs);
   assert.ok(inputs.some((name) => name.endsWith("dist/plugins/pagefind/client.js")));
   assert.deepEqual(
-    inputs.filter((name) => /node_modules\/kuromojin|dist\/japanese\.js/.test(name)),
+    inputs.filter((name) => /node_modules\/kuromojin|pagefind\/japanese\.js/.test(name)),
+    [],
+  );
+  // The client for Parquet shares its entry, but an app that only uses Pagefind must not get it.
+  const [{ inputs: used }] = Object.values(metafile.outputs);
+  assert.deepEqual(
+    Object.keys(used).filter(
+      (name) =>
+        used[name].bytesInOutput && /plugins\/parquet|node_modules\/(hyparquet|fzstd)/.test(name),
+    ),
     [],
   );
 
