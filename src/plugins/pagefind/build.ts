@@ -13,17 +13,6 @@ function checked<T extends { errors: string[] }>(result: T) {
   return result;
 }
 
-/**
- * Pagefind takes the search language from <html lang>, not from an option. This makes the
- * script read the language of the index instead, so every page and Node.js split words alike.
- */
-async function setLanguage(path: string, language: string) {
-  const page = `const document = { currentScript: null, querySelector: () => ({ getAttribute: () => ${JSON.stringify(language)} }) };\n`;
-  const code = Buffer.from(page + (await readFile(path, "utf8")));
-  await writeFile(path, code);
-  return digest(code);
-}
-
 async function documents({ db, rows }: Output, { fields, filterBy, select }: Description) {
   const columns = [...new Set([...fields, ...filterBy, ...select])];
   const sql = columns.map((key) => '"' + key + '"').join(", ");
@@ -68,14 +57,14 @@ export async function writePagefind(
       );
     }
     checked(await index.writeFiles({ outputPath: ctx.out }));
-    const script = await setLanguage(join(ctx.out, "pagefind.js"), spec.language);
+    const script = digest(await readFile(join(ctx.out, "pagefind.js")));
     const limit = Math.min(ctx.limits.maxReadBytes, ctx.limits.maxFile);
     const rows = data.map((row) => JSON.stringify(project(row, spec.select)));
     const sizes = rows.map((row) => Buffer.byteLength(row));
     const bytes = sizes.reduce((total, size) => total + size + 1, 1);
     if (bytes <= limit && (projection !== "grouped" || rows.length === 1)) {
       await writeFile(join(ctx.out, "rows.json"), "[" + rows.join(",") + "]");
-      return { mode: "single", bytes, limit, files: 1, script, ...analysis };
+      return { mode: "single", bytes, limit, files: 1, script, language: spec.language, ...analysis };
     }
     // Store only the first ordinal in each contiguous range. Pagefind URLs are unchanged.
     const starts: number[] = [];
@@ -97,7 +86,7 @@ export async function writePagefind(
       used += size + 1;
     }
     await flush(rows.length);
-    return { mode: "grouped", bytes, limit, files: starts.length, starts, script, ...analysis };
+    return { mode: "grouped", bytes, limit, files: starts.length, starts, script, language: spec.language, ...analysis };
   } finally {
     await index.deleteIndex();
   }
@@ -126,18 +115,26 @@ let count = 0;
  * Runs the Pagefind script of an index in Node.js, so that a build can check searches.
  * The script reads with fetch. Here fetch goes to files, where the reads are counted.
  */
-export async function openInNode(files: Files, script: unknown, options: object) {
+export async function openInNode(
+  files: Files,
+  script: unknown,
+  language: string,
+  options: object,
+) {
   const source = await files("pagefind.js");
   if (!source) throw Error("Missing pagefind.js");
   const hash = digest(new Uint8Array(source));
   if (hash !== script) throw Error("pagefind.js differs from the manifest. Run sdb build again.");
   (globalThis as Record<symbol, unknown>)[Symbol.for("sdb.pagefind")] = read;
-  let module = modules.get(hash);
+  // A module keeps the word rules of the first language it opens, so each language needs its own.
+  const key = language + "\0" + hash;
+  let module = modules.get(key);
   if (!module) {
     const code =
-      'const fetch = globalThis[Symbol.for("sdb.pagefind")];\n' + new TextDecoder().decode(source);
+      JSON.stringify(language) +
+      ';\nconst fetch = globalThis[Symbol.for("sdb.pagefind")];\n' + new TextDecoder().decode(source);
     module = import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
-    modules.set(hash, module);
+    modules.set(key, module);
   }
   const { createInstance } = await module;
   const id = String(count++);
