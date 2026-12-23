@@ -217,7 +217,8 @@ export function defaultPlanner({
       const parts = hot ? [hot.group, "bucket"] : key ? [shard] : [];
       const valueExpr = hot && `cast(${id(hot.column)} as varchar)`;
       const expr = hot && `sdb_hash(${valueExpr},${size(hot.buckets)})`;
-      const sequence = [...(key ? [id(key)] : []), ...t.order].join(",");
+      // DuckDB does not keep the order of equal rows, and it differs between machines.
+      const sequence = [...(key ? [id(key)] : []), ...t.order, "rowid"].join(",");
       const kind = key ? logical?.[table]?.[key]?.kind : undefined;
       const udf =
         kind === "integer" || kind === "bigint" ? "integer" : overrides.size ? "lookup" : "hash";
@@ -228,10 +229,10 @@ export function defaultPlanner({
           : key
             ? `*,sdb_${udf}(${id(key)},${size(buckets!)}) as ${id(shard)}`
             : "*";
-      const sort = [...parts.map(id), ...(key ? [id(key)] : []), ...t.order].join(",");
+      const sort = [...parts.map(id), sequence].join(",");
       const partition = parts.length ? ", partition_by (" + parts.map(id).join(",") + ")" : "";
       const written = await db.runAndReadAll(
-        `copy (select ${extra} from ${from} ${sort ? "order by " + sort : ""}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
+        `copy (select ${extra} from ${from} order by ${sort}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
       );
       async function verify() {
         const t0 = performance.now();

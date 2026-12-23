@@ -894,3 +894,23 @@ test("a config can describe its own target", async (t) => {
   await p.write("sdb.config.ts", config(host("bundled", 2)));
   assert.match(p.run("build").err, /budget/);
 });
+
+test("rows with the same key keep the order of the source", async (t) => {
+  const rows = Array.from({ length: 3000 }, (_, i) => `${i},k${(i * 7919) % 5},same ${i % 3}`);
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/config";
+     import { exact, fullText } from "static-db-builder/parquet";
+     export default { source: csv("./items.csv"), indexes: { items: {
+       byKey: exact("k"), search: fullText("title") } } };`,
+    { "items.csv": "id,k,title\n" + rows.join("\n") + "\n" },
+  );
+  p.built();
+  const db = await p.open();
+  const sorted = (ids) => ids.toSorted((a, b) => a - b);
+  const keyed = (await db.items.byKey("k1")).map((row) => row.id);
+  const found = (await db.items.search("same")).map((hit) => hit.row.id);
+  assert.deepEqual([keyed.length, found.length], [600, 3000]);
+  assert.deepEqual(keyed, sorted(keyed));
+  assert.deepEqual(found, sorted(found));
+});
