@@ -5,7 +5,14 @@ import type { EngineBuild, Report } from "./release.js";
 import { buildOn, checkOutput, withSource, type Build, type Context } from "./run.js";
 import { separateBuilder } from "./separate-build.js";
 import type { Config } from "./config.js";
-import { importer, readGenerated, reference, render, stageGenerated } from "./generate.js";
+import {
+  importer,
+  readGenerated,
+  readRules,
+  reference,
+  render,
+  stageGenerated,
+} from "./generate.js";
 import { resolveColumns } from "./infer.js";
 import type { LogicalSchema } from "./logical.js";
 import type { PluginOutput, PluginSettings, SearchPlugin, SearchSetting } from "./plugin.js";
@@ -145,6 +152,7 @@ async function compile(
     outDir: config.outDir ?? "./public",
     check: config.check,
   };
+  const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
   // Versioned readers follow the current version, so data updates need no redeploy.
   const client = { ...target, pin: versioned ? { current: true } : { bundled: true } };
   const code = render(
@@ -152,8 +160,9 @@ async function compile(
     client as Parameters<typeof render>[1],
     outputs.map((o) => o.code),
     lines(),
+    rules,
   );
-  return { build, code };
+  return { build, code, rules };
 }
 
 type Tables = {
@@ -236,13 +245,19 @@ export async function buildProject(config: Config, { update = false } = {}) {
     throw error;
   });
   const previous = update ? null : generated;
+  const accepted = update ? {} : await readRules(output);
   return withTables(
     config,
     Object.keys(config.indexes),
     previous,
     console.log,
     async ({ ctx, schemas, write }) => {
-      const { build, code } = await compile(config, plugins, schemas, ctx.input.version);
+      const { build, code, rules } = await compile(config, plugins, schemas, ctx.input.version);
+      for (const [name, version] of Object.entries(rules))
+        if (Object.hasOwn(accepted, name) && accepted[name] !== version)
+          throw Error(
+            `The search rules of ${name} changed from version ${accepted[name]} to ${version}, so answers can differ. Run sdb build --update to accept the change. The previous index is unchanged.`,
+          );
       const staged = await stageGenerated(output, code);
       const result = await write(build, ({ fileBudget: { constrained, limit } }) => {
         const names = Object.keys(constrained);

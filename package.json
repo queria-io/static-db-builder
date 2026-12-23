@@ -43,7 +43,8 @@
     "./parquet/client": "./dist/parquet.js",
     "./parquet/sql": "./dist/sql.js",
     "./pagefind": "./dist/pagefind-plugin.js",
-    "./pagefind/client": "./dist/pagefind-client.js"
+    "./pagefind/client": "./dist/pagefind-client.js",
+    "./japanese": "./dist/japanese.js"
   },
   "scripts": {
     "build": "tsc",
@@ -53,10 +54,14 @@
     "prepublishOnly": "npm test"
   },
   "peerDependencies": {
+    "kuromojin": "^3.1.0",
     "pagefind": "^1.6.0",
     "squirreling": "0.17.17"
   },
   "peerDependenciesMeta": {
+    "kuromojin": {
+      "optional": true
+    },
     "pagefind": {
       "optional": true
     },
@@ -67,6 +72,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "esbuild": "0.27.2",
+    "kuromojin": "3.1.0",
     "pagefind": "1.6.0",
     "playwright-core": "1.57.0",
     "squirreling": "0.17.17",

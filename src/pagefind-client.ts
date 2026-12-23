@@ -9,6 +9,8 @@ import {
   type Output,
 } from "./articles.js";
 import { copyRow } from "./copy.js";
+import type { Language } from "./language.js";
+import { normalizer } from "./normalize.js";
 import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
 
 type Ranking = Partial<
@@ -44,9 +46,15 @@ export function pagefind<
   F extends keyof S & string = never,
 >(
   table: Table<S>,
-  options: ArticleOptions<S, F, K> & { projection?: "grouped"; ranking?: Ranking },
+  options: ArticleOptions<S, F, K> & {
+    projection?: "grouped";
+    ranking?: Ranking;
+    /** Used by the build only. Never part of the generated file. */
+    prepare?: Language["prepare"];
+  },
 ) {
   const spec = description(table, options);
+  const normalize = normalizer(spec.normalize);
   return {
     engine,
     logical: table[schemaKey],
@@ -62,7 +70,7 @@ export function pagefind<
       },
       tunable: { ranking: options.ranking ?? {} },
     },
-    write: (ctx: Output) => writePagefind(ctx, spec, options.projection),
+    write: (ctx: Output) => writePagefind(ctx, spec, options.projection, options.prepare),
     verify: sameScript,
     bind(ctx: SeparateFiles) {
       const layout = ctx.layout;
@@ -150,7 +158,9 @@ export function pagefind<
         // Join an in-flight warmup. On failure, try the normal search path.
         if (ready) await ready.catch(() => {});
         const [{ results }] = await Promise.all([
-          native().then((index) => index.search(q, { filters: Object.fromEntries(filters) })),
+          native().then((index) =>
+            index.search(normalize(q), { filters: Object.fromEntries(filters) }),
+          ),
           single ? load(0) : undefined,
         ]);
         return Promise.all(
@@ -164,7 +174,7 @@ export function pagefind<
         attach,
         search: Object.assign(search, {
           warmup,
-          preload: async (q: string) => (await native()).preload(q),
+          preload: async (q: string) => (await native()).preload(normalize(q)),
         }),
       };
     },

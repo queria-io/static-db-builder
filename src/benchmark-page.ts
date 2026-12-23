@@ -190,7 +190,7 @@ function change({ edits }: Candidate) {
   if (!edits.length) return '<p class="soft">Same as the current settings.</p>';
   const copy = (label: string, text: string) =>
     `<button type="button" data-copy="${escape(text)}">${label}</button>`;
-  const imports = [...new Set(edits.flatMap((e) => e.imports ?? []))].join("\n");
+  const imports = [...new Set(edits.flatMap((e) => e.imports?.split("\n") ?? []))].join("\n");
   return [
     imports ? `<pre>${escape(imports)}</pre>${copy("Copy the import", imports)}` : "",
     ...edits.map(

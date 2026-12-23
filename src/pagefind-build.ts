@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SeparateFiles } from "./engine.js";
+import type { Language } from "./language.js";
+import { normalizer } from "./normalize.js";
 import { project, type Description, type Document, type Output } from "./articles.js";
 
 const digest = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
@@ -23,9 +25,17 @@ async function documents({ db, rows }: Output, { fields, filterBy, select }: Des
   return data;
 }
 
-export async function writePagefind(ctx: Output, spec: Description, projection?: "grouped") {
+export async function writePagefind(
+  ctx: Output,
+  spec: Description,
+  projection?: "grouped",
+  prepare?: Language["prepare"],
+) {
   const data = await documents(ctx, spec);
   if (!data.length) throw Error("Pagefind needs at least one document");
+  const normalize = normalizer(spec.normalize);
+  const language = await prepare?.();
+  const analysis = language && { analysis: language.record };
   const { createIndex } = await import("pagefind");
   const { index } = checked(await createIndex());
   if (!index) throw Error("Cannot create Pagefind index");
@@ -38,8 +48,10 @@ export async function writePagefind(ctx: Output, spec: Description, projection?:
           return [k, [row[k]]];
         }),
       );
-      const content = spec.fields.map((k) => row[k]).join("\n\n");
-      if (!content.trim()) throw Error("Empty Pagefind document " + id);
+      const text = normalize(spec.fields.map((k) => row[k]).join("\n\n"));
+      if (!text.trim()) throw Error("Empty Pagefind document " + id);
+      const spellings = language?.spellings(text) ?? [];
+      const content = spellings.length ? text + "\n\n" + spellings.join("、") : text;
       checked(
         await index.addCustomRecord({ url: "/" + id, language: spec.language, content, filters }),
       );
@@ -52,7 +64,7 @@ export async function writePagefind(ctx: Output, spec: Description, projection?:
     const bytes = sizes.reduce((total, size) => total + size + 1, 1);
     if (bytes <= limit && (projection !== "grouped" || rows.length === 1)) {
       await writeFile(join(ctx.out, "rows.json"), "[" + rows.join(",") + "]");
-      return { mode: "single", bytes, limit, files: 1, script };
+      return { mode: "single", bytes, limit, files: 1, script, ...analysis };
     }
     // Store only the first ordinal in each contiguous range. Pagefind URLs are unchanged.
     const starts: number[] = [];
@@ -74,7 +86,7 @@ export async function writePagefind(ctx: Output, spec: Description, projection?:
       used += size + 1;
     }
     await flush(rows.length);
-    return { mode: "grouped", bytes, limit, files: starts.length, starts, script };
+    return { mode: "grouped", bytes, limit, files: starts.length, starts, script, ...analysis };
   } finally {
     await index.deleteIndex();
   }
