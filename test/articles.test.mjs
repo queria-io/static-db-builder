@@ -254,6 +254,45 @@ test("Pagefind caches selected rows per client and retries failed reads", async 
   assert.deepEqual(paths, ["rows.json", "rows.json"]);
 });
 
+test("Pagefind filters before the limit in both layouts of returned columns", async (context) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-filter-limit-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  // Without the filter, the first three results are all of kind a.
+  const rows = ["a1", "a2", "a3", "b1", "b2", "b3"].map((id, i) =>
+    [id, ("river ".repeat(6 - i) + "stone ".repeat(i)).trim(), id[0], "x"].join(","),
+  );
+  const path = join(root, "input.csv");
+  await writeFile(path, ["id,title,kind,hidden", ...rows].join("\n"));
+  const options = { fields: [t.title], filterBy: [t.kind], select: [t.id], language: "en" };
+  for (const projection of [undefined, "grouped"]) {
+    const outDir = join(root, projection ?? "auto");
+    const config = {
+      indexes: { pages: pagefind(t, { ...options, projection }) },
+      source: csv(path, { snapshotDir: join(root, "cache") }),
+      outDir,
+      destination: {
+        host: "workers-assets",
+        path: "data",
+        manifest: "manifest.json",
+        pin: { bundled: true },
+      },
+    };
+    const { engines } = await build(config);
+    assert.equal(engines.pagefind.layouts.pages.mode, projection ?? "single");
+    const files = async (name) => Uint8Array.from(await readFile(join(outDir, name))).buffer;
+    const db = await createClient(config, { files });
+    for (const limit of [1, 2, 3])
+      for (const kind of ["a", "b"]) {
+        const where = kind === "b" ? { where: { kind } } : {};
+        const hits = await db.pages.search("river", { limit, ...where });
+        assert.deepEqual(
+          hits.map(({ row }) => row.id),
+          [1, 2, 3].slice(0, limit).map((n) => kind + n),
+        );
+      }
+  }
+});
+
 test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous ranges", async (context) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-projections-"));
   context.after(() => rm(root, { recursive: true, force: true }));

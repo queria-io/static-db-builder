@@ -4,6 +4,7 @@ import { table, type Column, type LogicalSchema } from "./logical.js";
 import { normalizer, type Normalize } from "./normalize.js";
 import * as client from "./parquet.js";
 import { plan, schemas } from "./planner/plan.js";
+import { callOf } from "./plugin.js";
 import type {
   PluginInput,
   PluginOutput,
@@ -46,47 +47,58 @@ export type ParquetSetting<K = any> = Setting & SearchSetting<K>;
 
 const module = "static-db-builder/parquet/client";
 const plugin: SearchPlugin = { name: "parquet", validate, compile };
+const code = (name: string, ...args: unknown[]) =>
+  callOf("static-db-builder/parquet", name, ...args);
 
 /** Rows whose column equals the value. */
 export const exact = <K extends string>(
   column: NoInfer<K>,
   options: Order = {},
 ): ParquetSetting<K> => ({
+  ...options,
   plugin,
+  code: code("exact", column, options),
   type: "exact",
   column,
-  ...options,
 });
 /** Rows whose column starts with the text. */
 export const prefix = <K extends string>(
   column: NoInfer<K>,
   options: Order = {},
 ): ParquetSetting<K> => ({
+  ...options,
   plugin,
+  code: code("prefix", column, options),
   type: "prefix",
   column,
-  ...options,
 });
 /** Rows whose column contains the text. */
 export const fullText = <K extends string>(
   column: NoInfer<K>,
   options: TextSettings<NoInfer<K>> = {},
 ): ParquetSetting<K> => ({
+  ...options,
   plugin,
+  code: code("fullText", column, options),
   type: "fullText",
   column,
-  ...options,
 });
 /** Every row, in one file. */
-export const all = (options: Order = {}): ParquetSetting => ({ plugin, type: "all", ...options });
+export const all = (options: Order = {}): ParquetSetting => ({
+  ...options,
+  plugin,
+  code: code("all", options),
+  type: "all",
+});
 /** Rows chosen by conditions passed at call time. The client reads the whole table once. */
 export const query = (options: Order = {}): ParquetSetting => ({
-  plugin,
-  type: "query",
   ...options,
+  plugin,
+  code: code("query", options),
+  type: "query",
 });
 /** SQL over the tables with query() or all(). Goes in queries. Needs the squirreling package. */
-export const sql = (): ParquetSetting => ({ plugin, type: "sql" });
+export const sql = (): ParquetSetting => ({ plugin, code: code("sql"), type: "sql" });
 
 /** Row order within a file. Only the build uses it, so the generated code omits it. */
 function ordered<I extends { tables(name: string): Record<string, Access> }>(

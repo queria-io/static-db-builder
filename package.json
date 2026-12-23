@@ -43,8 +43,7 @@
     "./parquet/client": "./dist/parquet.js",
     "./parquet/sql": "./dist/sql.js",
     "./pagefind": "./dist/pagefind-plugin.js",
-    "./pagefind/client": "./dist/pagefind-client.js",
-    "./benchmark": "./dist/benchmark.js"
+    "./pagefind/client": "./dist/pagefind-client.js"
   },
   "scripts": {
     "build": "tsc",
@@ -54,19 +53,11 @@
     "prepublishOnly": "npm test"
   },
   "peerDependencies": {
-    "esbuild": "^0.27.2",
     "pagefind": "^1.6.0",
-    "playwright-core": "^1.57.0",
     "squirreling": "0.17.17"
   },
   "peerDependenciesMeta": {
     "pagefind": {
-      "optional": true
-    },
-    "esbuild": {
-      "optional": true
-    },
-    "playwright-core": {
       "optional": true
     },
     "squirreling": {

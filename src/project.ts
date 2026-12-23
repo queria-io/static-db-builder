@@ -1,8 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { byEngine, type SearchIndex, type SearchQuery, type SeparateIndex } from "./engine.js";
-import type { EngineBuild } from "./release.js";
-import { buildOn, checkOutput, withSource, type Build } from "./run.js";
+import type { EngineBuild, Report } from "./release.js";
+import { buildOn, checkOutput, withSource, type Build, type Context } from "./run.js";
 import { separateBuilder } from "./separate-build.js";
 import type { Config } from "./config.js";
 import { importer, readGenerated, reference, render, stageGenerated } from "./generate.js";
@@ -156,15 +156,22 @@ async function compile(
   return { build, code };
 }
 
-export async function buildProject(config: Config, { update = false } = {}) {
-  const plugins = await validate(config);
+type Tables = {
+  ctx: Context;
+  schemas: Record<string, LogicalSchema>;
+  /** Builds one config from the rows already read. */
+  write(build: Build<unknown>, report: Report): ReturnType<typeof buildOn>;
+};
+
+/** Reads the source once, decides column types, and passes the typed rows on. */
+function withTables<T>(
+  config: Config,
+  names: string[],
+  previous: Record<string, LogicalSchema> | null | undefined,
+  log: (line: string) => void,
+  run: (tables: Tables) => Promise<T>,
+) {
   const output = outputOf(config);
-  const generated = await readGenerated(output).catch((error) => {
-    if (update && String(error.message).startsWith("Cannot read")) return null;
-    throw error;
-  });
-  const previous = update ? null : generated;
-  const names = Object.keys(config.indexes);
   return withSource(
     {
       source: config.source,
@@ -191,7 +198,7 @@ export async function buildProject(config: Config, { update = false } = {}) {
           previous?.[name],
           config.select?.[name],
         );
-        for (const line of resolved.report) console.log(line);
+        for (const line of resolved.report) log(line);
         changes.push(...resolved.changes);
         schemas[name] = resolved.schema;
         relations[name] = "__sdb_typed_" + name;
@@ -206,33 +213,96 @@ export async function buildProject(config: Config, { update = false } = {}) {
             "Fix the source, or run sdb build --update to accept the change. The previous index is unchanged.",
           ].join("\n"),
         );
-      const { build, code } = await compile(config, plugins, schemas, input.version);
+      const typed = {
+        ...ctx,
+        relation: tables[names[0]].relation,
+        input: { ...input, tables, unnamed: false },
+      };
+      return run({
+        ctx,
+        schemas,
+        write: (build, report) => buildOn(typed, build, { relations, report }),
+      });
+    },
+    names.slice(1),
+  );
+}
+
+export async function buildProject(config: Config, { update = false } = {}) {
+  const plugins = await validate(config);
+  const output = outputOf(config);
+  const generated = await readGenerated(output).catch((error) => {
+    if (update && String(error.message).startsWith("Cannot read")) return null;
+    throw error;
+  });
+  const previous = update ? null : generated;
+  return withTables(
+    config,
+    Object.keys(config.indexes),
+    previous,
+    console.log,
+    async ({ ctx, schemas, write }) => {
+      const { build, code } = await compile(config, plugins, schemas, ctx.input.version);
       const staged = await stageGenerated(output, code);
-      const result = await buildOn(
-        {
-          ...ctx,
-          relation: tables[names[0]].relation,
-          input: { ...input, tables, unnamed: false },
-        },
-        build,
-        {
-          relations,
-          report({ fileBudget: { constrained, limit } }) {
-            const names = Object.keys(constrained);
-            if (names.length)
-              console.log(
-                `warning: larger files for ${names.join(", ")} to stay within ${limit} files, so each search reads more`,
-              );
-          },
-        },
-      ).catch(async (error) => {
+      const result = await write(build, ({ fileBudget: { constrained, limit } }) => {
+        const names = Object.keys(constrained);
+        if (names.length)
+          console.log(
+            `warning: larger files for ${names.join(", ")} to stay within ${limit} files, so each search reads more`,
+          );
+      }).catch(async (error) => {
         await staged.discard();
         throw error;
       });
       await staged.commit();
       return { ...result, output };
     },
-    names.slice(1),
+  );
+}
+
+/**
+ * Builds several sets of searches from the same rows, under a temporary directory.
+ * The published index and the generated file stay as they are.
+ */
+export async function tryProject<T extends object>(
+  config: Config,
+  variants: readonly { name: string; indexes: Config["indexes"] }[],
+  root: string,
+  measure: (build: Build<unknown>, output: { count: number; bytes: number }) => Promise<T>,
+) {
+  const configs: { config: Config; plugins: Awaited<ReturnType<typeof validate>> }[] = [];
+  for (const [i, { name, indexes }] of variants.entries()) {
+    const variant: Config = { ...config, indexes, check: false, outDir: join(root, String(i)) };
+    try {
+      configs.push({ config: variant, plugins: await validate(variant) });
+    } catch (error) {
+      throw Error(`${name}: ${(error as Error).message}`);
+    }
+  }
+  const names = [...new Set(variants.flatMap(({ indexes }) => Object.keys(indexes)))];
+  const previous = await readGenerated(outputOf(config));
+  return withTables(
+    config,
+    names,
+    previous,
+    () => {},
+    async ({ ctx, schemas, write }) => {
+      const results: (T | { error: string })[] = [];
+      for (const { config, plugins } of configs) {
+        let built;
+        try {
+          const { build } = await compile(config, plugins, schemas, ctx.input.version);
+          built = { build, output: await write(build, () => {}) };
+        } catch (error) {
+          // Not fitting the limits of the host is a result too.
+          results.push({ error: (error as Error).message });
+          continue;
+        }
+        results.push(await measure(built.build, built.output));
+        await rm(config.outDir!, { recursive: true, force: true });
+      }
+      return { version: ctx.input.version, results };
+    },
   );
 }
 
