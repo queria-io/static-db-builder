@@ -116,7 +116,12 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
   assert.equal((await db.items.search("api"))[0].row.body, "ＡＰＩキーの更新");
 
   const { metafile } = await bundle({
-    entryPoints: [path],
+    stdin: {
+      contents: `import { createClient, httpFiles } from "static-db-builder/client";
+        import { search } from "./src/sdb.generated.ts";
+        export const open = () => createClient(search, { files: httpFiles("/") });`,
+      resolveDir: cwd,
+    },
     absWorkingDir: cwd,
     bundle: true,
     format: "esm",
@@ -128,6 +133,15 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
   assert.ok(inputs.some((name) => name.endsWith("dist/plugins/pagefind/client.js")));
   assert.deepEqual(
     inputs.filter((name) => /node_modules\/kuromojin|pagefind\/japanese\.js/.test(name)),
+    [],
+  );
+  // The client for Parquet shares its entry, but an app that only uses Pagefind must not get it.
+  const [{ inputs: used }] = Object.values(metafile.outputs);
+  assert.deepEqual(
+    Object.keys(used).filter(
+      (name) =>
+        used[name].bytesInOutput && /plugins\/parquet|node_modules\/(hyparquet|fzstd)/.test(name),
+    ),
     [],
   );
 

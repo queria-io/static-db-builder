@@ -9,6 +9,9 @@
   "homepage": "https://github.com/queria-io/static-db-builder#readme",
   "bugs": "https://github.com/queria-io/static-db-builder/issues",
   "type": "module",
+  "sideEffects": [
+    "./dist/cli/main.js"
+  ],
   "description": "Build and verify partitioned Parquet lookup indexes",
   "files": [
     "dist"
