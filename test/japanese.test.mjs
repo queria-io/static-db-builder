@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build as bundle } from "esbuild";
 import { createClient } from "static-db-builder/client";
-import { japanese } from "static-db-builder/japanese";
+import { japanese } from "static-db-builder/pagefind/japanese";
 import { callOf } from "../dist/core/plugin.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -53,7 +53,7 @@ test("the benchmark shows japanese() as the call to copy", () => {
     module: "m",
     name: "pagefind",
     text: 'pagefind({ fields: ["title"], language: japanese({ readings: false }) })',
-    uses: [{ module: "static-db-builder/japanese", name: "japanese" }],
+    uses: [{ module: "static-db-builder/pagefind/japanese", name: "japanese" }],
   });
 });
 
@@ -73,7 +73,7 @@ async function project(t, language) {
       "sdb.config.ts",
       `import { csv } from "static-db-builder/config";
        import { pagefind } from "static-db-builder/pagefind";
-       import { japanese } from "static-db-builder/japanese";
+       import { japanese } from "static-db-builder/pagefind/japanese";
        export default { source: csv("./items.csv"), indexes: { items: {
          search: pagefind({ fields: ["body"], select: ["id", "body"], language: ${language} }) } } };`,
     );

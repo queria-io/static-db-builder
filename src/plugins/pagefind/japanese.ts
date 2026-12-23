@@ -79,7 +79,7 @@ export function japanese(settings: JapaneseSettings = {}): Language {
     tag: "ja",
     normalize: steps,
     rules: { name: "japanese", version },
-    code: callOf("static-db-builder/japanese", "japanese", settings),
+    code: callOf("static-db-builder/pagefind/japanese", "japanese", settings),
     async prepare() {
       const { analyzer, version: kuromojin } = await tokenizer();
       return {

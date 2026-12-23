@@ -47,7 +47,7 @@
     "./parquet/sql": "./dist/plugins/parquet/sql.js",
     "./pagefind": "./dist/plugins/pagefind/plugin.js",
     "./pagefind/client": "./dist/plugins/pagefind/client.js",
-    "./japanese": "./dist/plugins/pagefind/japanese.js"
+    "./pagefind/japanese": "./dist/plugins/pagefind/japanese.js"
   },
   "scripts": {
     "build": "tsc",
