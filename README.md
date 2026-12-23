@@ -67,6 +67,31 @@ export default defineConfig<Rows>({
 - `order` には DuckDB の式を書けるので、列名の検査はビルド時に行います
 - `defineConfig` で囲まなくても、ビルドの結果は同じです
 
+### 期待する検索結果を確かめる
+
+設定の `check.expect` に、検索と期待する結果を書きます。`sdb build` は、新しい索引に切り替える前にこの関数を実行します。
+
+```ts
+// sdb.config.ts
+import assert from "node:assert/strict"
+
+export default defineConfig<Rows>({
+  source, indexes,
+  check: {
+    async expect(db) {
+      const hits = await db.items.search("スピーカー")
+      assert.equal(hits[0].row.id, 1)
+      assert.equal((await db.items.byId(2))[0].title, "防水ケース")
+    },
+  },
+})
+```
+
+- 関数がエラーを投げるか `false` を返すと、ビルドを止めて前の索引を残します。
+- `db` の使い方はアプリと同じです。`pagefind()` の検索も Node.js で実行するので、ブラウザは要りません。
+- `sdb check` は、いま手元にある索引で同じ関数を実行します。
+- 前回の索引と答えや読取量を比べる方法は、[検索を比較する場合](#検索を比較する場合)にあります。両方を書くこともできます。
+
 アプリは `sdb.config.ts` を読み込みません。元データの場所や DuckDB はアプリに含まれません。
 
 Cloudflare Workers の静的アセットから読む場合は、`files` を `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))` にします。
@@ -348,7 +373,7 @@ const [article] = await db.articles.byId(hits[0].row.id)
 // 画面を破棄するときに detach()
 ```
 
-設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を検査できます。ブラウザの用意は要りません。`check` の書き方は[検索を比較する場合](#検索を比較する場合)にあります。Pagefind のバージョンを上げたときは、公開中の索引と比べられないので、最初のビルドだけ `check.reference` を `null` にします。
+設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を検査できます。ブラウザの用意は要りません。`check` の書き方は[期待する検索結果を確かめる](#期待する検索結果を確かめる)と[検索を比較する場合](#検索を比較する場合)にあります。Pagefind のバージョンを上げたときは、公開中の索引と比べられないので、最初のビルドだけ `check.reference` を `null` にします。
 
 コードで宣言する場合は、`static-db-builder/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
 
@@ -620,7 +645,7 @@ await build({ source, indexes, destination, outDir: "./dist" })
 
 ### 検索を比較する場合
 
-設定に `check` を追加すると、指定した質問をビルド後の切り替え前に実行します。省略時と `false` のときは前回版に接続しません。既存の出力だけを再検査するには `pnpm exec sdb check` を実行します。検索入力が未設定の場合、このコマンドは失敗します。
+設定の `check` に `reference`、`inputs`、`answer` を書くと、指定した質問をビルド後の切り替え前に実行し、前回版と比べます。省略時と `false` のときは前回版に接続しません。既存の出力だけを再検査するには `pnpm exec sdb check` を実行します。`check` が未設定の場合、このコマンドは失敗します。
 
 ```ts
 import { httpPublished } from "static-db-builder/build"

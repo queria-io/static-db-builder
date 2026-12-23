@@ -60,7 +60,8 @@ function explain(error: unknown): string {
   if (!(error instanceof Error)) return inspect(error);
   const { message, stack = "", cause } = error;
   // Other classes, such as TypeError, may come from a defect in SDB. Keep everything.
-  if (error.constructor !== Error) return inspect(error);
+  const failed = (error as NodeJS.ErrnoException).code === "ERR_ASSERTION";
+  if (error.constructor !== Error && !failed) return inspect(error);
   const own = fileURLToPath(new URL(".", import.meta.url));
   const frames = stack
     .split("\n")

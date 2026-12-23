@@ -3,7 +3,13 @@ import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { entriesOf } from "./engine.js";
 import type { LogicalSchema } from "./logical.js";
 import { identifier } from "./planner/layout.js";
-import { checkSearch, type CheckTarget, type SearchCheck } from "./queries.js";
+import {
+  assertCheck,
+  checkExpectations,
+  checkSearch,
+  type Check,
+  type CheckTarget,
+} from "./queries.js";
 import { release, type Report } from "./release.js";
 import { verifySource } from "./source-schema.js";
 import { plugin, type SourceConfig as InputConfig, type SourceSnapshot } from "./sources/source.js";
@@ -57,7 +63,7 @@ export type Build<Q> = CheckTarget & {
   outDir: string;
   // The client type depends on the declarations, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  check?: SearchCheck<Q, any, any> | false;
+  check?: Check<Q, any, any> | false;
 };
 
 /** relations gives each table its own already typed rows. Default: the primary table. */
@@ -76,7 +82,7 @@ export async function buildOn<Q>(
 ) {
   const { indexes, destination, check, outDir } = config;
   if (!outDir?.trim()) throw Error("missing output or indexes");
-  if (check && !check.inputs?.length) throw Error("missing search inputs");
+  if (check) assertCheck(check);
   const source = "sdb_source";
   const rows = (name: string) => relations?.[name] ?? source;
   return await release(db, outDir, input.version, input.createdAt ?? null, {
@@ -96,17 +102,24 @@ export async function buildOn<Q>(
         checked.add(logical);
       }
     },
-    replay: check
-      ? (dir, unlimited) =>
-          checkSearch(unlimited ? { ...check, reference: null } : check, dir, config, unlimited)
-      : undefined,
+    replay:
+      check && check.inputs
+        ? (dir, unlimited) =>
+            checkSearch(unlimited ? { ...check, reference: null } : check, dir, config, unlimited)
+        : undefined,
+    beforeSwitch: async (dir) => {
+      if (check && check.expect) await checkExpectations({ expect: check.expect }, dir, config);
+    },
   });
 }
 
 // Replay configured queries against the existing output without resolving the source or writing.
 export async function checkOutput<Q>(config: Build<Q>) {
   const { check, outDir, destination } = config;
-  if (!check || !check.inputs?.length) throw Error("missing search inputs");
+  if (!check) throw Error("sdb check needs check in the config, such as check.expect");
+  assertCheck(check);
   if (!outDir?.trim()) throw Error("missing output");
-  await checkSearch(check, resolve(outDir, prefix(destination)), config);
+  const directory = resolve(outDir, prefix(destination));
+  if (check.inputs) await checkSearch(check, directory, config);
+  if (check.expect) await checkExpectations({ expect: check.expect }, directory, config);
 }

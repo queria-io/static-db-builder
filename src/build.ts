@@ -14,7 +14,7 @@ import { identifier } from "./planner/layout.js";
 import { readPlanner, type Planner, type Tables, type Target } from "./planner/plan.js";
 import { defaultPlanner as write, type Overrides, type WritePlanner } from "./planner/write.js";
 import { prepareIndexes, type BuildIndex } from "./prepare.js";
-import type { SearchCheck } from "./queries.js";
+import type { Check } from "./queries.js";
 import { release, type EngineBuild } from "./release.js";
 import { buildOn, checkOutput, withSource, type Build, type Context } from "./run.js";
 import { separateBuilder } from "./separate-build.js";
@@ -27,7 +27,7 @@ export type { EngineBuild } from "./release.js";
 export { buildProject } from "./project.js";
 export type { Config } from "./config.js";
 export type { BuildIndex, PrepareContext } from "./prepare.js";
-export type { SearchCheck, Published } from "./queries.js";
+export type { Check, SearchCheck, Published } from "./queries.js";
 export { httpPublished } from "./queries.js";
 export { describe as describeSource } from "./source-schema.js";
 export { fdl } from "./sources/fdl.js";
@@ -46,7 +46,7 @@ export type BuildConfig<Q> = {
   queries?: Record<string, SearchQuery | { client(...args: never[]): unknown }>;
   // The client type depends on the declarations, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  check?: SearchCheck<Q, any, any> | false;
+  check?: Check<Q, any, any> | false;
   auxiliary?: Tables;
   columns?: Columns;
 } & SourceConfig;
@@ -94,13 +94,16 @@ function compile<Q>(
         builder: separateBuilder(indexes as Record<string, SeparateIndex>),
       });
   if (!engines.length) throw Error("missing output or indexes");
-  return { build: {
+  return {
+    build: {
       ...config,
       queries,
       engines,
       // Opened even when only auxiliary tables use it, so leave it out when none do.
       fallback: Object.keys(tables).length ? fallback : undefined,
-    }, tables };
+    },
+    tables,
+  };
 }
 
 async function prepare<Q>(

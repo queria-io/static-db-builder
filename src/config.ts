@@ -1,4 +1,4 @@
-import type { SearchCheck } from "./queries.js";
+import type { Check } from "./queries.js";
 import type { RunSdbBuild, SearchSetting } from "./plugin.js";
 import type { SourcePlugin } from "./sources/source.js";
 import type { Overrides } from "./planner/write.js";
@@ -43,5 +43,5 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   tables?: Overrides;
   // The client type depends on the generated file, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  check?: SearchCheck<Q, any, any> | false;
+  check?: Check<Q, any, any> | false;
 };

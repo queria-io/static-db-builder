@@ -895,6 +895,59 @@ test("a config can describe its own target", async (t) => {
   assert.match(p.run("build").err, /budget/);
 });
 
+test("check.expect stops the build before the switch and says what differed", async (t) => {
+  const p = await project(t, "", { "items.csv": items, "q.jsonl": '"スピーカー"\n' });
+  const write = (body, extra = "") =>
+    p.write(
+      "sdb.config.ts",
+      `import assert from "node:assert/strict";
+       import { csv, defineConfig } from "static-db-builder/config";
+       import { exact, fullText } from "static-db-builder/parquet";
+       import { pagefind } from "static-db-builder/pagefind";
+       export default defineConfig({ source: csv("./items.csv"), indexes: { items: {
+         byId: exact("id"), search: fullText("title"),
+         words: pagefind({ fields: ["title"], select: ["title"], language: "ja" }),
+       } }, check: { ${extra} ${body} } });`,
+    );
+  const passing = `async expect(db) {
+    const hits = await db.items.search("スピーカー");
+    assert.deepEqual(hits.map((hit) => hit.row.id), [1, 3]);
+    assert.equal((await db.items.words("ケース"))[0].row.title, "防水ケース");
+    assert.equal((await db.items.byId(2))[0].title, "防水ケース");
+  }`;
+  await write(passing);
+  assert.match(p.built(), /SDB expectations passed/);
+  const files = async () => [
+    await readFile(join(p.cwd, "public/data/manifest.json"), "utf8"),
+    await p.generated(),
+  ];
+  const before = await files();
+  await p.write("items.csv", items.replace("木製スピーカー", "木製の机"));
+  const failed = p.run("build");
+  assert.ok(!failed.ok);
+  assert.match(failed.err, /strictly deep-equal[^]*3[^]*at .*sdb\.config\.ts:\d+/);
+  assert.doesNotMatch(failed.err, /dist\/|generatedMessage/);
+  assert.deepEqual(await files(), before);
+  const again = p.run("check");
+  assert.ok(again.ok, again.err);
+  assert.match(again.out, /SDB expectations passed/);
+
+  // Both kinds of checks run when both are set.
+  const compare = 'reference: null, inputs: ["q.jsonl"], answer: (db, q) => db.items.search(q),';
+  await write("expect: () => {}", compare);
+  assert.match(p.built(), /SDB search checked 1[^]*SDB expectations passed/);
+  for (const [body, error] of [
+    ["expect: async () => false", /check\.expect returned false/],
+    ["expect: true", /check\.expect must be a function/],
+    ["", /check needs expect\(db\), or/],
+    ["expected() {}", /missing search inputs/],
+    ['inputs: ["q.jsonl"]', /check\.inputs needs check\.answer/],
+  ]) {
+    await write(body);
+    assert.match(p.run("build").err, error, body);
+  }
+});
+
 test("rows with the same key keep the order of the source", async (t) => {
   const rows = Array.from({ length: 3000 }, (_, i) => `${i},k${(i * 7919) % 5},same ${i % 3}`);
   const p = await project(

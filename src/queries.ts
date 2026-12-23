@@ -77,6 +77,42 @@ export type SearchCheck<Q, D = unknown, P = unknown> = {
   answer(db: D, query: Q, prepared: P): Promise<unknown>;
 };
 
+type Expectations<D> = {
+  /** Search the new index and throw when a result is wrong, for example with node:assert. */
+  expect(db: D): unknown;
+};
+/** Expectations, a comparison with the published index, or both. */
+export type Check<Q, D = unknown, P = unknown> =
+  | (SearchCheck<Q, D, P> & Partial<Expectations<D>>)
+  | (Expectations<D> & { [K in keyof SearchCheck<Q>]?: undefined });
+
+export function assertCheck<Q, D, P>(check: Check<Q, D, P>) {
+  const { expect, inputs, answer } = check;
+  if (expect !== undefined && typeof expect !== "function")
+    throw Error("check.expect must be a function, such as async expect(db) { ... }");
+  const compares = Object.keys(check).some((key) => key !== "expect");
+  if (!expect && !compares) throw Error("check needs expect(db), or reference, inputs and answer");
+  if (compares && !inputs?.length)
+    throw Error("missing search inputs. Set check.inputs, or use only check.expect");
+  if (compares && typeof answer !== "function") throw Error("check.inputs needs check.answer");
+}
+
+/** Runs check.expect once against an output directory, with every read allowed. */
+export async function checkExpectations<D>(
+  { expect }: Expectations<D>,
+  directory: string,
+  config: CheckTarget,
+) {
+  const { destination, fallback } = config;
+  const files = local(directory, destination);
+  const manifest: Manifest = JSON.parse(
+    await readFile(join(directory, destination.manifest), "utf8"),
+  );
+  const db = (await bindClient(config, { files, range: files.range, manifest }, fallback)) as D;
+  if ((await expect(db)) === false) throw Error("check.expect returned false");
+  console.log("SDB expectations passed");
+}
+
 export async function checkSearch<Q, D, P>(
   check: SearchCheck<Q, D, P>,
   directory: string,
