@@ -240,9 +240,14 @@ test("deploy does not replace a version that another deploy switched to", async 
   other.versions[0].revision = "f".repeat(64);
   await p.write("items.csv", items("banana"));
   // The other deploy finishes while this one builds.
-  server.before = async (method, key) => {
-    if (key === "" && server.requests.at(-1).startsWith("GET ?builds/"))
-      server.objects.get(pointer).body = Buffer.from(JSON.stringify(other));
+  await p.write(
+    "sdb.config.ts",
+    config(server.endpoint, {
+      check: `check: { async expect() { await fetch("${server.endpoint}/event"); } }`,
+    }),
+  );
+  server.event = () => {
+    server.objects.get(pointer).body = Buffer.from(JSON.stringify(other));
   };
   const { ok, err } = await p.run(["deploy"]);
   assert.equal(ok, false);
@@ -252,7 +257,7 @@ test("deploy does not replace a version that another deploy switched to", async 
   // The first write arrived but its response did not, so the repeated one finds it.
   let once = true;
   server.after = (method, key) => method === "PUT" && key === pointer && once && !(once = false);
-  server.before = async () => {};
+  server.event = undefined;
   assert.match(await p.sdb("deploy"), /switched to/);
   assert.equal(once, false);
 });

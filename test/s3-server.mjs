@@ -15,6 +15,7 @@ export async function s3Server(bucket) {
     const key = decodeURIComponent(url.pathname).slice(bucket.length + 2);
     const send = (status, data = "", headers = {}) => res.writeHead(status, headers).end(data);
     const fail = (status, code) => send(status, `<Error><Code>${code}</Code></Error>`);
+    if (url.pathname === "/event") return send(200, String(state.event?.() ?? ""));
     requests.push(`${req.method} ${key || "?" + url.searchParams.get("prefix")}`);
     if (!req.headers.authorization?.includes("Credential=sdbtest/")) return fail(403, "AccessDenied");
     if (url.pathname.split("/")[1] !== bucket) return fail(404, "NoSuchBucket");
