@@ -264,7 +264,7 @@ export default {
 
 ファイルを置く場所は `host` に書きます。省略すると、Workers の静的アセット用に作ります。項目は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
 
-`output` に別のファイルがある場合は、上書きせずに止まります。R2 に置く場合は `static-db-builder/host/r2` の `r2()` を使って `host: r2()` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
+`output` に別のファイルがある場合は、上書きせずに止まります。R2 や S3 などのオブジェクトストレージに置く場合は `static-db-builder/host/object-storage` の `objectStorage()` を使って `host: objectStorage()` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
 
 ```ts
 import { buildProject } from "static-db-builder/build"
@@ -523,19 +523,19 @@ const rows = await db.suggest("東");
 
 静的アセットでは同じ配備の manifest の `directories` から先読みする表を決めます。上の例では manifest を同梱し、外部範囲一覧がある場合だけ先頭ページを取得します。`{ files }` だけを渡すと、最初に manifest を取得するため 1 段増えます。
 
-R2 では、検査済みのビルド結果の `publish` に保存関数を渡します。失敗時は必ず例外を投げる関数を使ってください。1 データベースにつき専用のルートと単一の公開者を使います。
+オブジェクトストレージでは、検査済みのビルド結果の `publish` に保存関数を渡します。失敗時は必ず例外を投げる関数を使ってください。1 データベースにつき専用のルートと単一の公開者を使います。
 
 ```ts
-import { r2 } from "static-db-builder/host/r2"
+import { objectStorage } from "static-db-builder/host/object-storage"
 
-// 公開側。config.destination は host: r2() で入力版を固定しておく
+// 公開側。config.destination は host: objectStorage() で入力版を固定しておく
 const built = await build(config);
-if (!built.publish) throw Error("R2 host required");
+if (!built.publish) throw Error("Object storage host required");
 await built.publish(put);
 
 // アプリ側。files は同じルートから読む
 const db = await createClient({
-  indexes, destination: { host: r2(), path: "data", manifest: "v.json", pin: { current: true } },
+  indexes, destination: { host: objectStorage(), path: "data", manifest: "v.json", pin: { current: true } },
 }, { files });
 ```
 
@@ -545,7 +545,7 @@ const db = await createClient({
 
 前方一致の比較では、検索ごとに段数が増えないことを検査します。取得が増えた場合は、その取得が既存の段に並列に加わり、その検索の総バイト数が前より小さいときだけ許可します。同じ量や別の検索での削減では通りません。
 
-manifest 同梱時の初回検索は、範囲一覧を内蔵していれば 1 段、外部範囲一覧なら通常 2 段です。R2 は current.json の解決から数えると通常 3 段です。次からはデータの取得だけで済みます。分割した範囲一覧に未取得の該当ページがあれば 1 段加わります。同じ鍵が境界をまたいでも順番を保ちます。空の接頭辞には空配列を返します。旧版の `bounds` も読めます。新しい配置を使う前に読み手を更新してください。
+manifest 同梱時の初回検索は、範囲一覧を内蔵していれば 1 段、外部範囲一覧なら通常 2 段です。オブジェクトストレージは current.json の解決から数えると通常 3 段です。次からはデータの取得だけで済みます。分割した範囲一覧に未取得の該当ページがあれば 1 段加わります。同じ鍵が境界をまたいでも順番を保ちます。空の接頭辞には空配列を返します。旧版の `bounds` も読めます。新しい配置を使う前に読み手を更新してください。
 
 外部化の比較では範囲一覧全体と、先頭ページに加えてもう 1 ページを読む案を比べます。分割案には追加ページの最大サイズと manifest の増加分も含めます。節約できるバイト数が `latencyMs × bytesPerSecond / 1000` を超え、ファイル枠に収まる場合に分割します。同点なら 1 ファイルにします。置き場所の単体サイズ上限は優先します。広い接頭辞が複数ページにまたがる場合や同じクライアントを使い続ける場合の所要時間は、この見積もりだけでは判断できません。
 
@@ -573,18 +573,18 @@ tables: { labels: { layout: { zstdLevel: 9 } } }
 
 ## 置き場所を選ぶ
 
-`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。アップロードは行いません。次は R2 で往復時間を 30 ms と仮定する例です。
+`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。アップロードは行いません。次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
 
 ```ts
 // sdb.config.ts
-import { r2 } from "static-db-builder/host/r2"
+import { objectStorage } from "static-db-builder/host/object-storage"
 
-export default { source, indexes, host: r2({ latencyMs: 30 }) }
+export default { source, indexes, host: objectStorage({ latencyMs: 30 }) }
 ```
 
 列をコードで宣言する場合は、`destination.host` に同じ値を書きます。ほかの置き場所を使う場合は、次の表の項目を持つオブジェクトを `host` に書きます。型は `HostPlugin` です。
 
-| 項目 | `workersAssets()` | `r2()` |
+| 項目 | `workersAssets()` | `objectStorage()` |
 | --- | --- | --- |
 | delivery | bundled（配備単位で固定） | versioned（current.json で選択） |
 | maxFiles | 100,000（reserveFiles で 5,000 を他用途に確保） | null（個数制限なし） |
@@ -592,7 +592,7 @@ export default { source, indexes, host: r2({ latencyMs: 30 }) }
 | range | false | true |
 | latencyMs | null | null |
 
-既定値の根拠は [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)と[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロード方式によって上限が低い場合は、`{ ...r2(), maxFile: 100 * 1024 ** 2 }` のように上書きしてください。ファイル枠は生成する 1 版分です。旧版や切替用のファイルを含む総数は配布側で管理します。
+既定値の根拠は [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)と[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロード方式によって上限が低い場合は、`{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }` のように上書きしてください。ファイル枠は生成する 1 版分です。旧版や切替用のファイルを含む総数は配布側で管理します。
 
 ビルド結果とプランナーの `limits` に適用値が入ります。往復時間が不明な場合は `null` にします。前方一致の範囲一覧を分割する判断には、個別の指定、置き場所の往復時間、仮定の 50 ms の順で使います。置き場所の性質は、その値によって判断が変わる規則と一緒に追加します。
 

@@ -1,4 +1,4 @@
-import { r2 } from "static-db-builder/host/r2";
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { layoutIn, parquetTarget } from "./manifest.mjs";
 import { prepareIndexes } from "../dist/plugins/engine/parquet/prepare.js";
 import { zstdDecompressSync } from "node:zlib";
@@ -27,7 +27,7 @@ const match = {
   unfilteredDfLimit: 1,
 };
 const destination = {
-  host: r2(),
+  host: objectStorage(),
   path: "objects/r1",
   manifest: "meta.json",
   pin: { version: "r1" },

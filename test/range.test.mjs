@@ -1,4 +1,4 @@
-import { r2 } from "static-db-builder/host/r2";
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
 import { createTableClient as createClient } from "static-db-builder/client";
@@ -27,7 +27,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
     `copy (select case when i<3000 then 'A' when i<11000 then 'B'||lpad(i::varchar,6,'0') when i<12000 then '𠮷' else '葛' end as label, i::int as n from range(13000) r(i)) to '${file}' (format parquet)`,
   );
   const destination = {
-    host: r2(),
+    host: objectStorage(),
     path: "d",
     manifest: "m.json",
     pin: { version: "one" },

@@ -1,4 +1,4 @@
-import { r2 } from "static-db-builder/host/r2";
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, manifestOf } from "./manifest.mjs";
 import { test } from "node:test";
@@ -94,7 +94,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   assert.deepEqual(await load(), manifest);
   const pinned = (version) => ({
     indexes,
-    destination: { ...destination, limits: { maxReadBytes: 4 }, host: r2(), pin: { version } },
+    destination: { ...destination, limits: { maxReadBytes: 4 }, host: objectStorage(), pin: { version } },
     outDir,
     source: { version, files: [join(outDir, "src.parquet")] },
   });

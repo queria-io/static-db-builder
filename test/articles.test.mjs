@@ -1,4 +1,4 @@
-import { r2 } from "static-db-builder/host/r2";
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -133,7 +133,7 @@ test("native output participates in query replay, budgets and immutable publicat
   await writeFile(path, "id,title,kind,hidden\nfirst,Map,a,secret\nsecond,Map,b,hidden\n");
   await writeFile(input, JSON.stringify("map"));
   const destination = {
-    host: r2(),
+    host: objectStorage(),
     path: "data",
     manifest: "manifest.json",
     pin: { version: "v1" },

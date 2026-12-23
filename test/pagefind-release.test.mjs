@@ -1,5 +1,5 @@
 // CHROME=/absolute/path/to/chromium node --test test/pagefind-release.test.mjs
-import { r2 } from "static-db-builder/host/r2";
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ function declare(table, text, pagefind) {
     }),
   };
 }
-const destination = { host: r2(), path: "articles", manifest: "index.json" };
+const destination = { host: objectStorage(), path: "articles", manifest: "index.json" };
 async function config(t, version) {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-pagefind-version-"));
   t.after(() => rm(outDir, { recursive: true, force: true }));

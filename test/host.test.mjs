@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { exact } from "static-db-builder";
-import { r2 } from "static-db-builder/host/r2";
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { build, defaultPlanner } from "static-db-builder/build";
 import { createTableClient as createClient } from "static-db-builder/client";
@@ -16,9 +16,9 @@ import { encodeDirectory } from "../dist/plugins/engine/parquet/planner/director
 
 test("built-in destinations and custom profiles bound the planner", () => {
   // Earlier releases took these names. Say what to write instead.
-  for (const host of ["r2", undefined, r2])
-    assert.throws(() => limitsOf({ host }), /Invalid host\. Use a host plugin, such as r2\(\)/);
-  assert.equal(limitsOf({ host: r2({ latencyMs: 30 }) }).latencyMs, 30);
+  for (const host of ["r2", undefined, objectStorage])
+    assert.throws(() => limitsOf({ host }), /Invalid host\. Use a host plugin, such as objectStorage\(\)/);
+  assert.equal(limitsOf({ host: objectStorage({ latencyMs: 30 }) }).latencyMs, 30);
   assert.deepEqual(
     limitsOf({ host: workersAssets(), limits: { maxFiles: 100001, maxFile: 2 ** 30 } }),
     {
@@ -29,7 +29,7 @@ test("built-in destinations and custom profiles bound the planner", () => {
       maxReadBytes: 65536,
     },
   );
-  assert.equal(limitsOf({ host: r2() }).maxFile, 5 * 2 ** 40 - 5 * 2 ** 30);
+  assert.equal(limitsOf({ host: objectStorage() }).maxFile, 5 * 2 ** 40 - 5 * 2 ** 30);
   for (const props of [
     { range: 0 },
     { maxFiles: 0 },
@@ -74,7 +74,7 @@ test("same input and limits use whole files without Range and groups with Range"
     instance.closeSync();
   }
   for (const range of [false, true]) {
-    const host = { ...r2(), maxFiles: 2, maxFile: 2 ** 20, range, latencyMs: 12 };
+    const host = { ...objectStorage(), maxFiles: 2, maxFile: 2 ** 20, range, latencyMs: 12 };
     let passed;
     const config = {
       indexes: { byLabel: exact("label", { key: (q) => q, accept: () => true }) },

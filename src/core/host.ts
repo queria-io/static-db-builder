@@ -26,7 +26,7 @@ export function checkHost(host: HostPlugin): HostPlugin {
     (host.latencyMs !== null && (!Number.isFinite(host.latencyMs) || host.latencyMs < 0))
   )
     throw Error(
-      "Invalid host. Use a host plugin, such as r2() from static-db-builder/host/r2, or an object with the same settings",
+      "Invalid host. Use a host plugin, such as objectStorage() from static-db-builder/host/object-storage, or an object with the same settings",
     );
   return host;
 }

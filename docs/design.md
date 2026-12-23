@@ -20,7 +20,7 @@ SDB は、`source` から表を読み、`engine` が索引を作り、`host` に
 import { csv } from "static-db-builder/source/csv"
 import { exact } from "static-db-builder/engine/parquet"
 import { pagefind } from "static-db-builder/engine/pagefind"
-import { r2 } from "static-db-builder/host/r2"
+import { objectStorage } from "static-db-builder/host/object-storage"
 
 export default {
   source: csv("./items.csv"), // どこから読むか
@@ -31,7 +31,7 @@ export default {
       search: pagefind({ fields: ["title"], select: ["id", "title"], language: "ja" }),
     },
   },
-  host: r2(), // どこに置くか
+  host: objectStorage(), // どこに置くか
 }
 ```
 
@@ -102,7 +102,7 @@ sdb.config.ts
   → 索引と生成コードを切り替える（失敗したら前のものを残す）
 
 アプリ → src/sdb.generated.ts → manifest.json → 必要なファイル
-（R2 では、manifest.json の前に current.json を読む）
+（オブジェクトストレージでは、manifest.json の前に current.json を読む）
 ```
 
 - 利用者が書くのは `sdb.config.ts` だけです。アプリは生成されたファイルだけを読み込むので、元データの場所やビルド用の依存はアプリに入りません。

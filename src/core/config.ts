@@ -36,7 +36,7 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   outDir?: string;
   /** Generated TypeScript for the app. Default "./src/sdb.generated.ts". */
   output?: string;
-  /** Where the files are served from, such as r2(). Default: workersAssets(). */
+  /** Where the files are served from, such as objectStorage(). Default: workersAssets(). */
   host?: HostPlugin;
   /** Directory of the index inside outDir. Default "data". */
   path?: string;

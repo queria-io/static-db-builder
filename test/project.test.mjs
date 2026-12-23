@@ -217,7 +217,7 @@ test("config mistakes name the setting and the available columns", async (t) => 
     "sdb.config.ts",
     config(`host: "r2",`).replace("./items.csv", "./missing.csv"),
   );
-  assert.match(p.run("build").err, /Invalid host\. Use a host plugin, such as r2\(\)/);
+  assert.match(p.run("build").err, /Invalid host\. Use a host plugin, such as objectStorage\(\)/);
   await p.write("sdb.config.ts", "export default { index: {} };");
   assert.match(p.run("build").err, /needs indexes .*Found: index/);
   const attempt = async (index, extra = "") => {
@@ -391,8 +391,8 @@ import { fullText } from "static-db-builder/engine/parquet";
 test("R2 projects publish a current pointer and can be checked", async (t) => {
   const p = await project(
     t,
-    'import { r2 } from "static-db-builder/host/r2";' +
-      config(`host: r2(), check: { reference: null,
+    'import { objectStorage } from "static-db-builder/host/object-storage";' +
+      config(`host: objectStorage(), check: { reference: null,
       inputs: [new URL("./q.jsonl", import.meta.url)], answer: (db, q) => db.items.byId(q.id) },`),
     {
       "items.csv": items,
