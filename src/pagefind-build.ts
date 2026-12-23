@@ -13,6 +13,17 @@ function checked<T extends { errors: string[] }>(result: T) {
   return result;
 }
 
+/**
+ * Pagefind takes the search language from <html lang>, not from an option. This makes the
+ * script read the language of the index instead, so every page and Node.js split words alike.
+ */
+async function setLanguage(path: string, language: string) {
+  const page = `const document = { currentScript: null, querySelector: () => ({ getAttribute: () => ${JSON.stringify(language)} }) };\n`;
+  const code = Buffer.from(page + (await readFile(path, "utf8")));
+  await writeFile(path, code);
+  return digest(code);
+}
+
 async function documents({ db, rows }: Output, { fields, filterBy, select }: Description) {
   const columns = [...new Set([...fields, ...filterBy, ...select])];
   const sql = columns.map((key) => '"' + key + '"').join(", ");
@@ -57,7 +68,7 @@ export async function writePagefind(
       );
     }
     checked(await index.writeFiles({ outputPath: ctx.out }));
-    const script = digest(await readFile(join(ctx.out, "pagefind.js")));
+    const script = await setLanguage(join(ctx.out, "pagefind.js"), spec.language);
     const limit = Math.min(ctx.limits.maxReadBytes, ctx.limits.maxFile);
     const rows = data.map((row) => JSON.stringify(project(row, spec.select)));
     const sizes = rows.map((row) => Buffer.byteLength(row));

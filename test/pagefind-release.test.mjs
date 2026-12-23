@@ -75,7 +75,7 @@ test("a build searches Pagefind without a browser and compares it with the publi
   await assert.rejects(build(again), /pagefind.js differs/);
   layout.script = "0".repeat(64);
   await writeFile(join(old, "index.json"), JSON.stringify(manifest));
-  await assert.rejects(build(again), /another version of Pagefind/);
+  await assert.rejects(build(again), /another language, or another version of static-db-builder or Pagefind/);
 });
 
 test("read limits also apply to Pagefind searches next to Parquet searches", async (t) => {
@@ -248,6 +248,9 @@ test(
          bySlug: exact("slug"),
          search: pagefind({ fields: ["title", "body"], select: ["slug", "title"],
            filterBy: ["kind"], language: "ja" }),
+       } }, check: { async expect(db) {
+         const slugs = async (q) => (await db.posts.search(q)).map((hit) => hit.row.slug).join();
+         return (await slugs("地図を表示")) === "map" && (await slugs("図書館の地図")) === "";
        } } };`,
     );
     const cli = spawnSync(process.execPath, [join(root, "dist/cli.js"), "build"], {
@@ -270,9 +273,10 @@ test(
     const browser = await chromium.launch({ executablePath: process.env.CHROME });
     t.after(() => browser.close());
     const tab = await browser.newPage();
+    let html = "<title>Local</title>";
     await tab.route("**/*", async (route) => {
       const path = new URL(route.request().url()).pathname.slice(1);
-      if (!path) return route.fulfill({ body: "<title>Local</title>", contentType: "text/html" });
+      if (!path) return route.fulfill({ body: html, contentType: "text/html" });
       const body =
         path === "entry.js"
           ? Buffer.from(entry.outputFiles[0].contents)
@@ -296,5 +300,16 @@ test(
       none: [],
       body: "日本の地図を表示する",
     });
+    // The page language must not change the answers that check.expect saw in Node.js.
+    for (const lang of ["", ' lang="en"', ' lang="ja"']) {
+      html = `<html${lang}><title>Local</title>`;
+      await tab.goto("http://localhost:8080/");
+      const found = await tab.evaluate(async () => {
+        const db = await (await import("./entry.js")).open();
+        const queries = ["地図を表示", "図書館の地図"];
+        return Promise.all(queries.map(async (q) => (await db.posts.search(q)).length));
+      });
+      assert.deepEqual(found, [1, 0], html);
+    }
   },
 );

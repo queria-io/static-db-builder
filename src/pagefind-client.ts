@@ -35,7 +35,7 @@ type Layouts = Record<string, { script?: unknown } | undefined>;
 function sameScript(published?: { script?: unknown }, next?: { script?: unknown }) {
   if (!published?.script || published.script !== next?.script)
     throw Error(
-      "The published index was built with another version of Pagefind. Set check.reference to null for this build",
+      "The published index was built with another language, or another version of static-db-builder or Pagefind. Set check.reference to null for this build",
     );
 }
 

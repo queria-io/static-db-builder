@@ -372,6 +372,8 @@ indexes: { articles: {
 } }
 ```
 
+検索する語も `language` の言語で分けます。ページの `<html lang>` が違っていても、`check.expect` や `sdb benchmark` と同じ結果になります。
+
 ### 日本語の表記の違いに対応する
 
 `language: "ja"` は、日本語の文を語に分けます。読みや送り仮名の違いにも対応する場合は、`"ja"` の代わりに `japanese()` を渡します。
@@ -419,7 +421,7 @@ const [article] = await db.articles.byId(hits[0].row.id)
 // 画面を破棄するときに detach()
 ```
 
-設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を検査できます。ブラウザの用意は要りません。`check` の書き方は[期待する検索結果を確かめる](#期待する検索結果を確かめる)と[検索を比較する場合](#検索を比較する場合)にあります。Pagefind のバージョンを上げたときは、公開中の索引と比べられないので、最初のビルドだけ `check.reference` を `null` にします。
+設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を検査できます。ブラウザの用意は要りません。`check` の書き方は[期待する検索結果を確かめる](#期待する検索結果を確かめる)と[検索を比較する場合](#検索を比較する場合)にあります。Pagefind のバージョンか `language` の言語を変えたときは、公開中の索引と比べられません。SDB の更新で比べられなくなることもあります。その場合はエラーで知らせるので、最初のビルドだけ `check.reference` を `null` にします。
 
 コードで宣言する場合は、`static-db-builder/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
 
