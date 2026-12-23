@@ -539,6 +539,7 @@ export const destination: Destination = {
 `build(config)` の返り値と `SDB audit` の `fileBudget` を見ます。
 
 - `limit` は置き場所と設定を合わせた上限です。`used` は各プラグインが書いたファイルと manifest の合計です。Parquet の表ごとの実ファイル数は `engines.parquet.allocation`、外部範囲一覧の数は `engines.parquet.directories` に出ます。
+- 残りのファイル数は、必要な数が少ない表から順に割り当てます。設定に書いた順番は、分割数に影響しません。
 - `constrained` は枠で分割を減らした表だけを示します。`requested` は枠がない場合の分割数、`planned` は採用した分割数です。空の区画や専用ファイルがあると実ファイル数とは異なります。
 - `queries` は検査で再生した件数、`increasedQueries` は枠の影響で読取量が増えた件数です。複数の表を読む検索も入力 1 件につき 1 回数えます。同じ順序で比較し、前方一致を含む場合は最初の検索に範囲一覧の取得も含めます。枠で減らした表があり、検査用の検索がない場合は `null` です。
 
