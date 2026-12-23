@@ -1,26 +1,37 @@
 import { table, type LogicalSchema } from "./logical.js";
-import type { PluginInput, PluginOutput, PluginSettings, SearchPlugin } from "./plugin.js";
+import type {
+  PluginInput,
+  PluginOutput,
+  PluginSettings,
+  SearchPlugin,
+  SearchSetting,
+} from "./plugin.js";
 import * as client from "./pagefind-client.js";
 
-export type PagefindSettings = {
+export type PagefindSettings<C = string> = {
   /** Text columns to search. */
-  fields: readonly string[];
+  fields: readonly C[];
   /** Columns returned with each hit. */
-  select: readonly string[];
+  select: readonly C[];
   /** Text columns that can be passed as where when searching. */
-  filterBy?: readonly string[];
+  filterBy?: readonly C[];
   /** Language of the text, such as "ja". Decides how Pagefind splits words. */
   language: string;
   /** Weights passed to Pagefind. */
   ranking?: Parameters<typeof client.pagefind>[1]["ranking"];
 };
-export type PagefindSetting = PagefindSettings & { plugin: SearchPlugin };
+export type PagefindSetting<K = string> = PagefindSettings<K> & SearchSetting<K>;
 
 const module = "static-db-builder/pagefind/client";
 const plugin: SearchPlugin = { name: "pagefind", validate, compile };
 
 /** Word search in the browser with Pagefind. Needs the pagefind package to build. */
-export const pagefind = (settings: PagefindSettings): PagefindSetting => ({ ...settings, plugin });
+export const pagefind = <K extends string>(
+  settings: PagefindSettings<NoInfer<K>>,
+): PagefindSetting<K> => ({
+  ...settings,
+  plugin,
+});
 
 function validate({ tables, queries }: PluginSettings) {
   for (const [name, group] of Object.entries(tables))

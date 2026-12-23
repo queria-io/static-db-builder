@@ -60,6 +60,20 @@ const items = `id,title,category,price,code,big,rate,version,day,sold,note
 3,木製スピーカー,音響,5000,000044,13,0.25,1.3,2026-01-04,true,
 `;
 
+test("the first build runs a config that imports Rows before the file exists", async (t) => {
+  const typed = config()
+    .replace(
+      "import { csv }",
+      'import type { Rows } from "./src/sdb.generated.ts";\nimport { csv, defineConfig }',
+    )
+    .replace("export default {", "export default defineConfig<Rows>({")
+    .replace(/};\s*$/, "});");
+  const p = await project(t, typed, { "items.csv": items });
+  p.built();
+  p.built();
+  assert.match(await p.generated(), /export type Rows/);
+});
+
 test("one config infers columns, writes typed client code and searches", async (t) => {
   const p = await project(t, config(), { "items.csv": items });
   const out = p.built();

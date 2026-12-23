@@ -46,6 +46,27 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 type Item = Rows["items"]
 ```
 
+### 設定ファイルで列名を補完する
+
+最初のビルドが終わったら、設定を `defineConfig<Rows>()` で囲みます。エディタが表と列の名前を補完し、存在しない列名をエラーにします。
+
+```ts
+// sdb.config.ts
+import { csv, defineConfig } from "static-db-builder/config"
+import { exact, prefix } from "static-db-builder/parquet"
+import type { Rows } from "./src/sdb.generated.ts" // sdb build が作るファイル
+
+export default defineConfig<Rows>({
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id"), suggest: prefix("title") } },
+})
+```
+
+- 補完に出る列は、最後にビルドしたときのものです。元データの列を変えたら、`npx sdb build --update` で型を作り直します。型が古いままその列を書くと、エラーの中に `RunSdbBuild` と表示されます
+- 生成ファイルがまだないときは、`import type` の行がエラーになります。`sdb build` はそのまま実行でき、終わるとエラーは消えます
+- `order` には DuckDB の式を書けるので、列名の検査はビルド時に行います
+- `defineConfig` で囲まなくても、ビルドの結果は同じです
+
 アプリは `sdb.config.ts` を読み込みません。元データの場所や DuckDB はアプリに含まれません。
 
 Cloudflare Workers の静的アセットから読む場合は、`files` を `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))` にします。
@@ -159,6 +180,7 @@ const rows = await db.sql<{ category: string; n: number }>`
 - 生成するコードで使う関数は、`input.use("モジュール", "関数名")` で読み込みます。返り値が、コードに書く名前です。別のプラグインが同じ名前の関数を読み込む場合は、SDB が `exact2` のような別名を付けます。
 - `write` には、1 ファイルの大きさ、1 回の読取量、残りのファイル数の上限を `limits` で渡します。Parquet の表は最後に書き、残ったファイル数の範囲で分割数を決めます。合計が配布先の上限を超えると、ビルドを止めます。
 - `bind` には、ファイル全体を読む `files(path)` を渡します。アプリが `createClient` に `range` を渡した場合は、ファイルの一部を読む `range(path, offset, length)` も渡します。どちらで読んだ量も `onRead` と検索の検査で数えます。
+- 設定で列名を補完できるようにするには、検索の関数を `<K extends string>` とし、列名の引数を `NoInfer<K>`、返り値を `SearchSetting<K>` にします。
 - `check` の検索は Node.js で実行します。ブラウザ用のライブラリを使うプラグインは、`baseURL` が渡されないときに Node.js で動かす方法も用意してください。
 - ファイルは `data/<プラグインの engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
 - 複数の表のファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のプラグインはこの方法で作っています。

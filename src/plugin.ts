@@ -14,10 +14,25 @@ export {
 export type { LogicalSchema } from "./logical.js";
 
 /**
+ * Never a value. Type errors about a column list the valid names and this one as a hint.
+ * An enum, because editors leave enum members out when they complete a string.
+ */
+export declare enum RunSdbBuild {
+  IfTheDataChanged = "",
+}
+
+/**
  * Returned by the search functions used in sdb.config.ts. SDB reads only `plugin`.
  * Every other property belongs to the plugin.
+ *
+ * A search function that takes column names as NoInfer<K> and returns SearchSetting<K> gets
+ * them completed and checked in defineConfig<Rows>().
  */
-export type SearchSetting = { readonly plugin: SearchPlugin };
+export type SearchSetting<K = any> = {
+  readonly plugin: SearchPlugin;
+  /** For types only. */
+  readonly columns?: (name: K) => void;
+};
 
 export type PluginSettings = {
   tables: Record<string, Record<string, SearchSetting>>;

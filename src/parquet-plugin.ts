@@ -4,15 +4,21 @@ import { table, type Column, type LogicalSchema } from "./logical.js";
 import { normalizer, type Normalize } from "./normalize.js";
 import * as client from "./parquet.js";
 import { plan, schemas } from "./planner/plan.js";
-import type { PluginInput, PluginOutput, PluginSettings, SearchPlugin } from "./plugin.js";
+import type {
+  PluginInput,
+  PluginOutput,
+  PluginSettings,
+  SearchPlugin,
+  SearchSetting,
+} from "./plugin.js";
 
 /** DuckDB sort expressions, such as a column name or "length(title)". */
 type Order = { order?: readonly string[] };
-export type TextSettings = Order & {
+export type TextSettings<C = string> = Order & {
   /** Text column whose values can be passed as where when searching. */
-  filterBy?: string;
+  filterBy?: C;
   /** Column that identifies one document when several rows describe the same one. */
-  document?: string;
+  document?: C;
   /** Changes applied before comparing text. Rows keep their original text. Default: none. */
   normalize?: Normalize;
 } & (
@@ -36,27 +42,36 @@ type Search =
   | ({ type: "query" } & Order)
   | ({ type: "fullText"; column: string } & TextSettings);
 type Setting = Search | { type: "sql" };
-export type ParquetSetting = Setting & { plugin: SearchPlugin };
+export type ParquetSetting<K = any> = Setting & SearchSetting<K>;
 
 const module = "static-db-builder/parquet/client";
 const plugin: SearchPlugin = { name: "parquet", validate, compile };
 
 /** Rows whose column equals the value. */
-export const exact = (column: string, options: Order = {}): ParquetSetting => ({
+export const exact = <K extends string>(
+  column: NoInfer<K>,
+  options: Order = {},
+): ParquetSetting<K> => ({
   plugin,
   type: "exact",
   column,
   ...options,
 });
 /** Rows whose column starts with the text. */
-export const prefix = (column: string, options: Order = {}): ParquetSetting => ({
+export const prefix = <K extends string>(
+  column: NoInfer<K>,
+  options: Order = {},
+): ParquetSetting<K> => ({
   plugin,
   type: "prefix",
   column,
   ...options,
 });
 /** Rows whose column contains the text. */
-export const fullText = (column: string, options: TextSettings = {}): ParquetSetting => ({
+export const fullText = <K extends string>(
+  column: NoInfer<K>,
+  options: TextSettings<NoInfer<K>> = {},
+): ParquetSetting<K> => ({
   plugin,
   type: "fullText",
   column,
