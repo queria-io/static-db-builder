@@ -61,7 +61,7 @@
     "./engine/pagefind/japanese": "./dist/plugins/engine/pagefind/japanese.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc",
     "test": "npm run build && tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext test/client-types.mts test/articles-inference.mts && node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "prepare": "npm run build",
