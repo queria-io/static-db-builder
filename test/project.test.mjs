@@ -207,7 +207,10 @@ test("output locations are configurable and foreign files are never overwritten"
 });
 
 test("config mistakes name the setting and the available columns", async (t) => {
-  const p = await project(t, "", { "items.csv": items });
+  const p = await project(t, "", { "items.csv": items, q: "1\n" });
+  assert.match(p.run("build").err, /must export the settings/);
+  await p.write("sdb.config.ts", "export default { index: {} };");
+  assert.match(p.run("build").err, /needs indexes .*Found: index/);
   const attempt = async (index, extra = "") => {
     await p.write(
       "sdb.config.ts",
@@ -233,6 +236,18 @@ test("config mistakes name the setting and the available columns", async (t) => 
     await attempt(`{ type: "exact", column: "id" }`),
     /indexes\.items\.x: unknown search/,
   );
+  assert.match(
+    await attempt(`p.exact("id")`, `outdir: "dist"`),
+    /Unknown setting outdir. Use one of: .*outDir/,
+  );
+  // Nothing but the message: frames inside SDB would lead readers to the wrong file.
+  assert.equal((await attempt(`p.exact("idd")`)).trim().split("\n").length, 1);
+  const thrown = await attempt(
+    `p.exact("id")`,
+    `check: { reference: null, inputs: ["q"], answer() { throw Error("mine") } }`,
+  );
+  assert.match(thrown, /^Error: mine\n +at .*sdb\.config\.ts:\d+/);
+  assert.doesNotMatch(thrown, /dist\//);
   assert.match(await attempt(`p.sql()`), /indexes\.items\.x: put sql\(\) in queries/);
   assert.match(
     await attempt(`p.exact("id")`, `queries: { items: p.sql() }`),

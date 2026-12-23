@@ -30,14 +30,33 @@ export function isProject(config: object): config is Config {
   );
 }
 
+const settings: Record<keyof Config, true> = {
+  source: true,
+  schema: true,
+  indexes: true,
+  queries: true,
+  select: true,
+  outDir: true,
+  output: true,
+  target: true,
+  tables: true,
+  check: true,
+};
+
 async function validate(config: Config) {
+  for (const key of Object.keys(config))
+    if (!Object.hasOwn(settings, key))
+      throw Error(`Unknown setting ${key}. Use one of: ${Object.keys(settings).join(", ")}`);
+  if (!config.source) throw Error('Set source, such as csv("./items.csv")');
   const usable = (id: string, place: string) => {
     if (!word.test(id) || reserved.has(id))
       throw Error(`Rename ${JSON.stringify(id)} in ${place}. Use ASCII letters, digits and _.`);
   };
   const declared = (setting: SearchSetting, label: string) => {
     if (typeof setting?.plugin?.compile !== "function")
-      throw Error(label + ": unknown search " + JSON.stringify(setting));
+      throw Error(
+        `${label}: unknown search ${JSON.stringify(setting)}. Call a search function, such as exact("id")`,
+      );
   };
   for (const [name, group] of Object.entries(config.indexes)) {
     const searches = Object.entries(group);

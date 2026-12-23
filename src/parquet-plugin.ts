@@ -126,7 +126,9 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
     if (!Object.hasOwn(schema, key))
       throw Error(`${label}: unknown column ${key}. Found: ${Object.keys(schema).join(", ")}`);
     if (!kinds.includes(schema[key].kind))
-      throw Error(`${label}: ${key} is ${schema[key].kind}, expected ${kinds.join(" or ")}`);
+      throw Error(
+        `${label}: ${key} is ${schema[key].kind}, expected ${kinds.join(" or ")}. Use another column or search, or change the type in the source`,
+      );
     return columns[key];
   };
   type Text = Column<LogicalSchema> & { kind: "text" };

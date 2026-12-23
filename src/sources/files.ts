@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { existsSync, createReadStream } from "node:fs";
 import { copyFile, link, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { identifier } from "../planner/layout.js";
@@ -107,6 +107,8 @@ function local(input: LocalInput, format: "csv" | "parquet", options: CsvOptions
           const files = [];
           for (const path of typeof paths === "string" ? [paths] : paths) {
             if (!path || /[?*\[\]]/.test(path)) throw Error("expected explicit local paths");
+            if (!existsSync(path))
+              throw Error(`Source file not found: ${path}. Looked for ${resolve(path)}`);
             const temp = join(stage, "part.parquet");
             if (format === "csv") {
               // Freeze the input before sniffing and conversion. Never infer numeric identifiers.
