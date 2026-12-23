@@ -1,3 +1,4 @@
+import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
@@ -47,7 +48,7 @@ test("input drift stops a build before the previous release is replaced", async 
   await run("one");
   const manifest = () => readFile(join(cwd, "data/index.json"), "utf8");
   const first = await manifest();
-  assert.equal(JSON.parse(first).tables.articles.kind, "plain");
+  assert.equal(layoutIn(JSON.parse(first)).tables.articles.kind, "plain");
   for (const [name, error] of [
     ["missing", /suggest.id expected integer.*missing column.*declaration/],
     ["type", /suggest.id expected integer.*VARCHAR.*cast/],

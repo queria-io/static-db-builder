@@ -1,5 +1,5 @@
 import { columnName, schemaKey, type Column, type LogicalSchema, type Table } from "./logical.js";
-import type { AssetEngine } from "./engine.js";
+import type { SeparateFiles, SeparateOutput } from "./engine.js";
 
 export type Document = Record<string, string>;
 export type ArticleOptions<S extends LogicalSchema, F extends string, K extends string> = {
@@ -12,8 +12,8 @@ export type Request<F extends string> = {
   limit?: number;
   where?: [F] extends [never] ? never : Partial<Record<F, string>>;
 };
-export type Assets = Parameters<AssetEngine<unknown>["bindAssets"]>[0];
-export type Output = Parameters<AssetEngine<unknown>["write"]>[0];
+export type Assets = SeparateFiles;
+export type Output = SeparateOutput;
 
 export function description<S extends LogicalSchema, F extends string, K extends string>(
   table: Table<S>,
@@ -50,20 +50,6 @@ export function request<F extends string>(
 
 export function project(row: Document, columns: string[]): Document {
   return Object.fromEntries(columns.map((key) => [key, row[key]]));
-}
-
-export function loadRows({ files }: Assets) {
-  let pending: Promise<Document[]> | undefined;
-  return () =>
-    (pending ??= files("rows.json")
-      .then((bytes) => {
-        if (!bytes) throw Error("Missing rows.json");
-        return JSON.parse(new TextDecoder().decode(bytes)) as Document[];
-      })
-      .catch((error) => {
-        pending = undefined;
-        throw error;
-      }));
 }
 
 // A structural type keeps DOM libraries optional for Worker and Node consumers.

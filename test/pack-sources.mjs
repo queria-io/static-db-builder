@@ -61,7 +61,7 @@ try {
     await write(
       "sdb.config.ts",
       `
-      import { exact, prefix, parquet as engine } from "static-db-builder/parquet";
+      import { exact, prefix, parquet as engine } from "static-db-builder/parquet/client";
       import { table, text } from "static-db-builder";
       import { ${kind} } from "static-db-builder/build";
       const items = table({ id: text(), title: text() });

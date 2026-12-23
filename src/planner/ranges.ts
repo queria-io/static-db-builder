@@ -1,5 +1,5 @@
 import { validateColumns, type Columns } from "./schema.js";
-import { parquetMetadata, parquetReadObjects } from "#sdb-parquet";
+import { parquetMetadata, parquetReadObjects } from "hyparquet";
 
 export type RangeIndex = {
   footer: string;

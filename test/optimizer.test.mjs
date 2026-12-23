@@ -1,3 +1,4 @@
+import { layoutIn } from "./manifest.mjs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -61,7 +62,8 @@ test("equal row counts can choose different layouts, with a legacy override", as
       },
       outDir: root,
     });
-    return JSON.parse(await readFile(join(root, "data/index.json"), "utf8")).tables.labels.buckets;
+    const manifest = JSON.parse(await readFile(join(root, "data/index.json"), "utf8"));
+    return layoutIn(manifest).tables.labels.buckets;
   };
   const small = await buildCount("'x'");
   assert.ok((await buildCount("sha256(i::varchar)")) > small);

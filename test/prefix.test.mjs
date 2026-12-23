@@ -1,3 +1,4 @@
+import { layoutIn, manifestOf } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -49,10 +50,11 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   const load = async () => JSON.parse(await readFile(join(outDir, "data/v.json")));
   await build(config);
   const manifest = await load();
-  assert.deepEqual(manifest.zstd.labels, { defaultLevel: 3, level: 5 });
-  assert.equal(manifest.zstd.tags.level, 3);
-  assert.equal(manifest.directories, undefined);
-  assert.equal(manifest.bounds.labels.length, manifest.allocation.labels);
+  const layout = layoutIn(manifest);
+  assert.deepEqual(layout.zstd.labels, { defaultLevel: 3, level: 5 });
+  assert.equal(layout.zstd.tags.level, 3);
+  assert.equal(layout.directories, undefined);
+  assert.equal(layout.bounds.labels.length, layout.allocation.labels);
   const warn = t.mock.method(console, "warn", () => {});
   const client = await createClient(config, { files });
   assert.deepEqual(paths, ["data/v.json"]);
@@ -64,7 +66,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
     (await client.suggest("𠮷田")).map((r) => r.id),
     [1, 2, 5],
   );
-  assert.ok(paths.length >= 2 && paths.length < manifest.bounds.labels.length);
+  assert.ok(paths.length >= 2 && paths.length < layout.bounds.labels.length);
   assert.deepEqual(
     (await client.suggest("𠮷")).map((r) => r.id),
     [1, 2, 5, 7],
@@ -78,7 +80,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   await assert.rejects(
     createClient(config, {
       files,
-      manifest: { ...manifest, bounds: { labels: [] } },
+      manifest: manifestOf({ ...layout, bounds: { labels: [] } }),
     }),
     /bounds/,
   );
@@ -114,18 +116,18 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   });
   await inline.publish(put);
   const original = pointer();
-  assert.deepEqual(original.prefixPreload, []);
+  assert.deepEqual(original.preload, {});
   // A stale hint requests a missing directory. Inline bounds remain authoritative.
   await put(
     "current.json",
-    Buffer.from(JSON.stringify({ ...original, prefixPreload: ["labels"] })),
+    Buffer.from(JSON.stringify({ ...original, preload: { parquet: ["labels"] } })),
   );
   const extra = await createClient(published, remote);
   assert.equal(warn.mock.callCount(), 1);
-  assert.match(warn.mock.calls[0].arguments[0], /prefixPreload.*manifest/);
+  assert.match(warn.mock.calls[0].arguments[0], /preload.*manifest/);
   await put("current.json", Buffer.from(JSON.stringify(original)));
   await build(older);
-  const previousPage = await files("data/v.json.ve789882f31.labels.0.json");
+  const previousPage = await files("data/parquet/v.json.ve789882f31.labels.0.json");
   const built = await build(current);
   await assert.rejects(
     built.publish(async (k, v) => {
@@ -137,12 +139,12 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   assert.deepEqual(pointer(), original);
   await built.publish(put);
   const active = pointer();
-  assert.deepEqual(active.prefixPreload, ["labels"]);
+  assert.deepEqual(active.preload, { parquet: ["labels"] });
   assert.equal(active.version, "版/2");
   // The original client still reads only its pinned build after the switch.
   assert.deepEqual(await extra.suggest("東"), await client.suggest("東"));
   const base = "builds/" + active.revision + "/";
-  const path = "data/v.json.ve789882f32.labels.0.json";
+  const path = "data/parquet/v.json.ve789882f32.labels.0.json";
   paths.length = 0;
   const standalone = await createClient(published, remote);
   assert.deepEqual(paths, ["current.json", base + "data/v.json", base + path]);
@@ -154,7 +156,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   assert.deepEqual(await rolledBack.suggest("東"), await extra.suggest("東"));
   assert.deepEqual([...objects.keys()], keys);
   assert.equal(pointer().revision, original.revision);
-  await put("current.json", Buffer.from(JSON.stringify({ ...active, prefixPreload: [] })));
+  await put("current.json", Buffer.from(JSON.stringify({ ...active, preload: {} })));
   paths.length = 0;
   const missing = await createClient(published, remote);
   assert.deepEqual(paths, ["current.json", base + "data/v.json"]);
@@ -203,12 +205,12 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   };
   await build(config);
   const manifest = JSON.parse(await readFile(join(outDir, "data/v.json")));
-  const info = manifest.directories.labels;
+  const info = layoutIn(manifest).directories.labels;
   const key = (n) => "a".repeat(4100) + String(n).padStart(3, "0");
   assert.equal(info.files, 280);
   assert.equal(info.pages.length, 3);
   assert.equal(manifest.files, 284);
-  const page = (i) => "data/v.json.bundled.labels." + i + ".json";
+  const page = (i) => "data/parquet/v.json.bundled.labels." + i + ".json";
   const paths = [];
   let fault = "missing";
   const io = {
@@ -261,7 +263,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   assert.deepEqual(paths, [page(0)]);
   paths.length = 0;
   assert.deepEqual(await client.suggest(key(0)), [{ label: key(0), id: 0 }]);
-  assert.deepEqual(paths, ["data/labels/0.parquet"]);
+  assert.deepEqual(paths, ["data/parquet/labels/0.parquet"]);
   paths.length = 0;
   await assert.rejects(client.suggest(key(160)), /missing/);
   assert.deepEqual(paths, [page(1)]);
@@ -272,7 +274,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   fault = null;
   paths.length = 0;
   assert.deepEqual(await client.suggest(key(160)), [{ label: key(160), id: 160 }]);
-  assert.deepEqual(paths, [page(1), "data/labels/160.parquet"]);
+  assert.deepEqual(paths, [page(1), "data/parquet/labels/160.parquet"]);
   paths.length = 0;
   const expected = Array.from({ length: 50 }, (_, i) => 220 + i);
   const tied = async (c) => (await c.suggest(key(220))).map((r) => r.id);
@@ -291,9 +293,9 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   assert.deepEqual(result, expected);
   // 280 partitions plus three pages would exceed the remaining slots.
   config.destination.limits.maxFiles = 282;
-  const { fileBudget } = await build(config);
+  const { fileBudget, engines } = await build(config);
   assert.ok(fileBudget.used <= 282);
-  assert.equal(fileBudget.directories, 2);
+  assert.equal(engines.parquet.directories, 2);
   assert.deepEqual(fileBudget.constrained.labels, { requested: 280, planned: 140 });
   assert.deepEqual(await tied(await createClient(config, io)), expected);
 });

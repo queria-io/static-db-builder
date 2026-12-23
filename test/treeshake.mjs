@@ -19,7 +19,7 @@ for (const n of [1, 2, 3]) {
     stdin: {
       contents: `
 import {table,text} from "static-db-builder";
-import {${baseline ? "" : "parquet,"}exact,prefix,fullText} from "static-db-builder${baseline ? "" : "/parquet"}";
+import {${baseline ? "" : "parquet,"}exact,prefix,fullText} from "static-db-builder${baseline ? "" : "/parquet/client"}";
 import {createClient} from "static-db-builder/client";
 const destination={host:"workers-assets",path:"data",manifest:"manifest.json",pin:{bundled:true}};
 const t=table({number:text(),name:text()${n === 3 ? ",city:text()" : ""}});

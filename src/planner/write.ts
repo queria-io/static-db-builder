@@ -9,6 +9,7 @@ import { statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { limitsOf, lookupPlan, batchPlan, filterPlan } from "./optimizer.js";
 import { rangeIndex } from "./range-build.js";
+import { parquetFiles } from "./inspect.js";
 import { register } from "./udf.js";
 import { identifier, size } from "./layout.js";
 import { layoutOf, type Tables } from "./plan.js";
@@ -106,14 +107,17 @@ export function defaultPlanner({
     prepared,
     verify: verifyRows,
     unlimited,
+    reservedFiles = 0,
   }: {
     out: string;
     temp: string;
     prepared: Record<string, string>;
     verify: boolean;
     unlimited?: boolean;
+    /** Files already written by other plugins, taken from the same limit. */
+    reservedFiles?: number;
   }) {
-    const limits = { ...configured };
+    const limits = { ...configured, maxFiles: configured.maxFiles - reservedFiles };
     if (unlimited) limits.maxFiles = Number.MAX_SAFE_INTEGER;
     const directoryCosts: Record<string, ReturnType<typeof encodeDirectory>["cost"]> =
       Object.create(null);
@@ -162,7 +166,10 @@ export function defaultPlanner({
     let count = 0;
     function account(n: number) {
       count++;
-      enforce({ files: count + 1, maxFile: n }, limits);
+      enforce(
+        { files: reservedFiles + count + 1, maxFile: n },
+        { ...limits, maxFiles: limits.maxFiles + reservedFiles },
+      );
     }
     async function emit(table: string, t: Tables[string], stripe?: number) {
       if (t.kind === "filtered" && t.buckets === "auto") throw Error("unresolved filter");
@@ -210,21 +217,29 @@ export function defaultPlanner({
       const parts = hot ? [hot.group, "bucket"] : key ? [shard] : [];
       const valueExpr = hot && `cast(${id(hot.column)} as varchar)`;
       const expr = hot && `sdb_hash(${valueExpr},${size(hot.buckets)})`;
-      const sequence = [...(key ? [id(key)] : []), ...t.order].join(",");
+      // DuckDB does not keep the order of equal rows, and it differs between machines.
+      // A source column named rowid hides DuckDB's own, so number the rows here instead.
+      const position = fields.has("rowid") ? unused("sdb_row") : "rowid";
+      const numbered = position !== "rowid";
+      const input = numbered
+        ? `(select *, row_number() over () as ${position} from ${from})`
+        : from;
+      const all = numbered ? `* exclude(${position})` : "*";
+      const sequence = [...(key ? [id(key)] : []), ...t.order, position].join(",");
       const kind = key ? logical?.[table]?.[key]?.kind : undefined;
       const udf =
         kind === "integer" || kind === "bigint" ? "integer" : overrides.size ? "lookup" : "hash";
       const extra = stripe
-        ? `*, ((row_number() over (order by ${sequence}) - 1) // ${stripe})::int as ${id(shard)}`
+        ? `${all}, ((row_number() over (order by ${sequence}) - 1) // ${stripe})::int as ${id(shard)}`
         : hot
-          ? `columns(lambda c: c not in ('bucket','${identifier(hot.group)}')),${id(hot.group)},${hot.nullBucket ? `case when ${valueExpr} is null then ${hot.buckets} else ${expr} end` : expr} as bucket`
+          ? `columns(lambda c: c not in ('bucket','${position}','${identifier(hot.group)}')),${id(hot.group)},${hot.nullBucket ? `case when ${valueExpr} is null then ${hot.buckets} else ${expr} end` : expr} as bucket`
           : key
-            ? `*,sdb_${udf}(${id(key)},${size(buckets!)}) as ${id(shard)}`
-            : "*";
-      const sort = [...parts.map(id), ...(key ? [id(key)] : []), ...t.order].join(",");
+            ? `${all},sdb_${udf}(${id(key)},${size(buckets!)}) as ${id(shard)}`
+            : all;
+      const sort = [...parts.map(id), sequence].join(",");
       const partition = parts.length ? ", partition_by (" + parts.map(id).join(",") + ")" : "";
       const written = await db.runAndReadAll(
-        `copy (select ${extra} from ${from} ${sort ? "order by " + sort : ""}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
+        `copy (select ${extra} from ${input} order by ${sort}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
       );
       async function verify() {
         const t0 = performance.now();
@@ -236,7 +251,7 @@ export function defaultPlanner({
           : key
             ? `* exclude(${filename}),(${bucket}${stripe || overrides.size ? "" : " % " + buckets})::int as ${id(shard)}`
             : `* exclude(${filename})`;
-        const source = `select ${extra} from ${from}`;
+        const source = `select ${extra} from ${input}`;
         // Compare complete rows including the partition and multiplicity in one aggregation.
         const sql = `with expected as (${source}),
               actual as (select ${restored} from read_parquet('${quote(pattern)}', filename='${filename}', hive_partitioning=false)),
@@ -396,7 +411,12 @@ export function defaultPlanner({
           const slots = Math.floor((limits.maxFiles - count - 1) / shares);
           filters--;
           const { requested, buckets } = filterPlan(
-            { ...stats, values: Number(values), groups: Number(groups), nullGroups: Number(missing) },
+            {
+              ...stats,
+              values: Number(values),
+              groups: Number(groups),
+              nullGroups: Number(missing),
+            },
             slots,
             limits,
           );
@@ -603,9 +623,13 @@ export function defaultPlanner({
       const entries = (ranges[name] ??= {});
       entries[folder + "/" + path] = index;
     }
+    if (logical && Object.keys(logical).some((name) => Object.hasOwn(selected, name)))
+      manifest.format = "parquet";
+    const { columns, inspect } = parquetFiles(checkFile);
     return {
       manifest,
-      checkFile,
+      inspect,
+      columns,
       count,
       checked,
       verifyMs,

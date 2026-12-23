@@ -1,3 +1,4 @@
+import { engine } from "./parquet-client.js";
 import { planFallbackConcurrency } from "./planner/concurrency.js";
 import type { Read, open } from "./search.js";
 import type { TextOperations, TextResult } from "./full-text.js";
@@ -81,6 +82,7 @@ export function exactThenText<E extends string, T extends string, Q, R>(
   }
 
   return Object.assign(search, {
+    engine,
     client:
       (db: ReturnType<typeof open>, read: Read, stream: Read) =>
       <A, C = never, Both extends boolean = false>(

@@ -1,3 +1,4 @@
+import { layoutIn, parquetTarget } from "./manifest.mjs";
 import { prepareIndexes } from "../dist/prepare.js";
 import { zstdDecompressSync } from "node:zlib";
 import { test } from "node:test";
@@ -30,6 +31,7 @@ const destination = {
   manifest: "meta.json",
   pin: { version: "r1" },
 };
+const target = parquetTarget(destination);
 test("compile and read a non-numeric filtered index and two exact indexes", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-plugin-"));
   const instance = await DuckDBInstance.create(":memory:");
@@ -52,13 +54,13 @@ test("compile and read a non-numeric filtered index and two exact indexes", asyn
     destination,
     prepare: () => prepareIndexes(con, indexes, "items"),
   });
-  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
   for (const table of Object.values(manifest.tables)) {
     if (table.kind === "hash" || table.kind === "filtered")
       assert.equal(table.hash, `bucket[${table.buckets}]`);
   }
-  assert.equal(verifyLayout(tables, manifest, destination), "r1");
-  const db = open(manifest, destination);
+  assert.equal(verifyLayout(tables, manifest, target), "r1");
+  const db = open(manifest, target);
   const read = async (p) => {
     try {
       return await parquetReadObjects({
@@ -84,9 +86,9 @@ test("compile and read a non-numeric filtered index and two exact indexes", asyn
   assert.throws(() => db.bucket("words_hot", "  "));
   assert.throws(() => db.bucket("words_hot", ""));
   assert.throws(() => db.bucket("words_hot", null));
-  assert.throws(() => open(manifest, { ...destination, path: "../bad" }));
-  assert.throws(() => open(manifest, { ...destination, manifest: "../bad.json" }));
-  assert.throws(() => open(manifest, { ...destination, pin: { bundled: true } }));
+  assert.throws(() => open(manifest, { ...target, path: "../bad" }));
+  assert.throws(() => open(manifest, { ...target, manifest: "../bad.json" }));
+  assert.throws(() => open(manifest, { ...target, pin: { bundled: true } }));
 });
 test("unrestricted hot term fan-out trips the individual budget", async () => {
   assert.deepEqual(bigram("ABAB"), ["AB", "BA"]);
@@ -94,7 +96,10 @@ test("unrestricted hot term fan-out trips the individual budget", async () => {
   const query = async (unfilteredDfLimit) => {
     const words = fullText("label", { ...match, unfilteredDfLimit });
     const db = open(
-      { ...layoutOf(plan({ words }), "r1", destination, () => 64), filtered: { words_rare: { AB: 1 } } },
+      {
+        ...layoutOf(plan({ words }), "r1", destination, () => 64),
+        filtered: { words_rare: { AB: 1 } },
+      },
       destination,
     );
     const result = await waves(
@@ -155,9 +160,9 @@ test("missing filter value uses a dedicated bucket when enabled, blank text alwa
     (await write("NULL", true)).checked.segments,
     process.env.CI === "true" && process.env.SDB_CI_REPRODUCE === "1" ? 1 : undefined,
   );
-  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
   assert.equal(manifest.tables.segments.hash, "bucket[3]");
-  assert.ok((await readFile(join(root, "objects/r1/segments/1/3.parquet"))).length);
+  assert.ok((await readFile(join(root, "objects/r1/parquet/segments/1/3.parquet"))).length);
 });
 
 test("reuse token lists only within one pass and preserve projected column names", async (t) => {
@@ -213,12 +218,12 @@ test("automatic text preserves selection order and filter scope on hash collisio
     destination,
     outDir: root,
   });
-  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
-  assert.equal(verifyLayout(plan(indexes), manifest, destination), "r1");
+  const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
+  assert.equal(verifyLayout(plan(indexes), manifest, target), "r1");
   assert.equal(manifest.tables.words_rare.buckets, 1);
   assert.equal(manifest.tables.words_rare.batchSize, undefined);
 
-  const text = words.bind(open(manifest, destination), "words", async (path) => {
+  const text = words.bind(open(manifest, target), "words", async (path) => {
     return parquetReadObjects({
       file: new Uint8Array(await readFile(join(root, path))).buffer,
       compressors: { ZSTD: (data) => zstdDecompressSync(data) },
@@ -259,19 +264,19 @@ test("exact and postings share a large-key map without confusing row count with 
     destination,
     outDir: root,
   });
-  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
   assert.equal(manifest.sdb, 3);
   assert.ok(manifest.large.labels.AB >= manifest.tables.labels.buckets);
   assert.equal(manifest.large.words_terms, undefined);
   const part = manifest.large.words_rare.AB;
   assert.equal(part, manifest.tables.words_rare.buckets);
-  assert.throws(() => open({ ...manifest, large: undefined }, destination));
+  assert.throws(() => open({ ...manifest, large: undefined }, target));
   assert.throws(
-    () => open({ ...manifest, large: { words_rare: { AB: 0 } } }, destination),
+    () => open({ ...manifest, large: { words_rare: { AB: 0 } } }, target),
     /invalid dedicated/,
   );
   const paths = [];
-  const dbIndex = open(manifest, destination);
+  const dbIndex = open(manifest, target);
   const read = async (path) => {
     paths.push(path);
     return parquetReadObjects({
@@ -310,10 +315,10 @@ test("only over-budget terms use filter buckets, independent of document count",
       throw err;
     }
   };
-  const manifest = JSON.parse(await readFile(join(root, "objects/r1/meta.json")));
+  const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
   assert.deepEqual(Object.keys(manifest.filtered.words_rare), ["AB"]);
   assert.equal(manifest.tables.words_hot.hash, "bucket[2]");
-  const dbIndex = open(manifest, destination);
+  const dbIndex = open(manifest, target);
   const { decompress } = await import("fzstd");
   const read = async (path) => {
     const file = await files(path);
@@ -324,9 +329,9 @@ test("only over-budget terms use filter buckets, independent of document count",
   assert.equal(all.filter((row) => row.zone === null).length, 3334);
   assert.equal(
     Object.values(manifest.allocation).reduce((a, b) => a + b, 1),
-    manifest.files,
+    JSON.parse(await readFile(join(root, "objects/r1/meta.json"))).files,
   );
-  assert.throws(() => open({ ...manifest, filtered: undefined }, destination), /filter layout/);
+  assert.throws(() => open({ ...manifest, filtered: undefined }, target), /filter layout/);
   const { createTableClient: createClient } = await import("static-db-builder/client");
   const paths = [];
   const client = await createClient(
@@ -357,7 +362,9 @@ test("a custom index prepares its own relation and reads it through the client",
   const folded = {
     tables: (name) => ({ [name]: { by: "key", key: "folded", order: [] } }),
     async prepare(name, { db, rows }) {
-      await db.run(`create or replace temp view folded_rows as select label, lower(label) as folded from ${rows}`);
+      await db.run(
+        `create or replace temp view folded_rows as select label, lower(label) as folded from ${rows}`,
+      );
       return { [name]: "folded_rows" };
     },
     bind(reader, name, read) {
@@ -365,8 +372,12 @@ test("a custom index prepares its own relation and reads it through the client",
     },
   };
   const config = {
-    source: { catalog, version: "r1" }, schema: "main", table: "items",
-    indexes: { folded }, outDir, destination,
+    source: { catalog, version: "r1" },
+    schema: "main",
+    table: "items",
+    indexes: { folded },
+    outDir,
+    destination,
   };
   await build(config);
   const client = await createClient(config, {

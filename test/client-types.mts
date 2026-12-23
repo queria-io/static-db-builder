@@ -183,3 +183,55 @@ const truncated: string = await custom.counts("alpha", 3);
 custom.counts("alpha");
 
 import "./engines.mjs";
+
+// query: columns, value types and the returned columns come from the declaration.
+import { parquet as grouped, query as conditions } from "static-db-builder/parquet/client";
+import {
+  integer as int,
+  table as declare,
+  text as str,
+  nullable as opt,
+  list as many,
+} from "static-db-builder";
+const products = declare({ id: int(), title: opt(str()), tags: many(str()) });
+const shop = await createClient(
+  {
+    indexes: { products: grouped(products, { query: conditions(products) }) },
+    destination: { host: "workers-assets", path: "d", manifest: "m.json", pin: { bundled: true } },
+  },
+  { files: async () => null },
+);
+const picked = await shop.products.query({
+  where: { id: { gte: 1 }, OR: [{ title: null }, { title: { contains: "a" } }] },
+  orderBy: [{ title: "asc" }, { id: "desc" }],
+  select: ["title"],
+});
+const pickedTitle: string | null = picked[0].title;
+void pickedTitle;
+// @ts-expect-error id was not selected
+void picked[0].id;
+// @ts-expect-error a number column takes a number
+void shop.products.query({ where: { id: "1" } });
+// @ts-expect-error text conditions do not apply to numbers
+void shop.products.query({ where: { id: { contains: "1" } } });
+// @ts-expect-error lists cannot be sorted
+void shop.products.query({ orderBy: { tags: "asc" } });
+// @ts-expect-error unknown column
+void shop.products.query({ where: { price: 1 } });
+
+import { sql } from "static-db-builder/parquet/sql";
+const withSql = await createClient(
+  {
+    indexes: { products: grouped(products, { query: conditions(products) }) },
+    queries: { sql: sql({ products: ["products_query", products] }) },
+    destination: { host: "workers-assets", path: "d", manifest: "m.json", pin: { bundled: true } },
+  },
+  { files: async () => null },
+);
+const counted = await withSql.sql<{
+  n: number;
+}>`select count(*) as n from products where id > ${1}`;
+const total: number = counted[0].n;
+void total;
+// @ts-expect-error objects are not SQL values
+void withSql.sql`select ${{ a: 1 }}`;

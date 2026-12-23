@@ -1,14 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { Access } from "./access.js";
-import { withSource, configuredOn, check as checkBuilt, type BuildConfig } from "./build.js";
-import type { Config, IndexSetting } from "./config.js";
-import { readGenerated, render, stageGenerated, textOptions } from "./generate.js";
+import { byEngine, type SearchIndex, type SearchQuery, type SeparateIndex } from "./engine.js";
+import type { EngineBuild } from "./release.js";
+import { buildOn, checkOutput, withSource, type Build } from "./run.js";
+import { separateBuilder } from "./separate-build.js";
+import type { Config } from "./config.js";
+import { importer, readGenerated, reference, render, stageGenerated } from "./generate.js";
 import { resolveColumns } from "./infer.js";
-import { table, type Column, type LogicalSchema } from "./logical.js";
-import { allRows, exact, fullText, parquet, prefix } from "./parquet.js";
+import type { LogicalSchema } from "./logical.js";
+import type { PluginOutput, PluginSettings, SearchPlugin, SearchSetting } from "./plugin.js";
 import type { SourceTable } from "./sources/source.js";
-import { prefix as prefixOf, type Target } from "./target.js";
+import { prefix as prefixOf, targetPlugin, type Target } from "./target.js";
 
 const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -23,129 +25,139 @@ export function isProject(config: object): config is Config {
       (group) =>
         !!group &&
         typeof group === "object" &&
+        !Array.isArray(group) &&
         !Object.values(group).some((value) => typeof value === "function"),
     )
   );
 }
 
-function validate(config: Config) {
-  const files = new Map<string, string>();
+const settings: Record<keyof Config, true> = {
+  source: true,
+  schema: true,
+  indexes: true,
+  queries: true,
+  select: true,
+  outDir: true,
+  output: true,
+  target: true,
+  tables: true,
+  check: true,
+};
+
+async function validate(config: Config) {
+  for (const key of Object.keys(config))
+    if (!Object.hasOwn(settings, key))
+      throw Error(`Unknown setting ${key}. Use one of: ${Object.keys(settings).join(", ")}`);
+  if (!config.source) throw Error('Set source, such as csv("./items.csv")');
+  const usable = (id: string, place: string) => {
+    if (!word.test(id) || reserved.has(id))
+      throw Error(`Rename ${JSON.stringify(id)} in ${place}. Use ASCII letters, digits and _.`);
+  };
+  const declared = (setting: SearchSetting, label: string) => {
+    if (typeof setting?.plugin?.compile !== "function")
+      throw Error(
+        `${label}: unknown search ${JSON.stringify(setting)}. Call a search function, such as exact("id")`,
+      );
+  };
   for (const [name, group] of Object.entries(config.indexes)) {
-    if (!Object.keys(group).length) throw Error("Declare a search for " + name);
-    for (const id of [name, ...Object.keys(group)])
-      if (!word.test(id) || reserved.has(id))
-        throw Error(`Rename ${JSON.stringify(id)} in indexes. Use ASCII letters, digits and _.`);
-    for (const id of Object.keys(group)) {
-      const file = name + "_" + id;
-      const label = `indexes.${name}.${id}`;
-      if (files.has(file))
-        throw Error(`${files.get(file)} and ${label} use the same file name. Rename one of them.`);
-      files.set(file, label);
+    const searches = Object.entries(group);
+    if (!searches.length) throw Error("Declare a search for " + name);
+    usable(name, "indexes");
+    for (const [id, setting] of searches) {
+      usable(id, "indexes");
+      declared(setting, `indexes.${name}.${id}`);
     }
+  }
+  for (const [id, setting] of Object.entries(config.queries ?? {})) {
+    usable(id, "queries");
+    declared(setting, "queries." + id);
+    if (Object.hasOwn(config.indexes, id))
+      throw Error(`Rename ${id} in queries or indexes. Both would be db.${id}`);
   }
   for (const name of Object.keys(config.select ?? {}))
     if (!Object.hasOwn(config.indexes, name)) throw Error("select names an unknown table " + name);
-}
-
-/** Row order within a file. Only the build uses it, so the generated code omits it. */
-function ordered<I extends { tables(name: string): Record<string, Access> }>(
-  index: I,
-  order: readonly string[] | undefined,
-): I {
-  if (!order) return index;
-  const tables = (name: string) =>
-    Object.fromEntries(
-      Object.entries(index.tables(name)).map(([key, access]) => [
-        key,
-        access.by === "key" && access.distinct ? access : { ...access, order },
-      ]),
-    );
-  return { ...index, tables };
-}
-
-function indexOf(name: string, schema: LogicalSchema, id: string, setting: IndexSetting) {
-  const columns = table(schema);
-  const label = `indexes.${name}.${id}`;
-  const column = (key: string, kinds: readonly string[]) => {
-    if (!Object.hasOwn(schema, key))
-      throw Error(`${label}: unknown column ${key}. Found: ${Object.keys(schema).join(", ")}`);
-    if (!kinds.includes(schema[key].kind))
-      throw Error(`${label}: ${key} is ${schema[key].kind}, expected ${kinds.join(" or ")}`);
-    return columns[key];
+  const plugins = new Map<SearchPlugin, PluginSettings>();
+  const settingsOf = ({ plugin }: SearchSetting) => {
+    const settings = plugins.get(plugin) ?? { tables: {}, queries: {} };
+    plugins.set(plugin, settings);
+    return settings;
   };
-  type Text = Column<LogicalSchema> & { kind: "text" };
-  type Key = Column<LogicalSchema> & { kind: "text" | "integer" | "bigint" };
-  const keys = ["text", "integer", "bigint"];
-  if (setting.type === "exact")
-    return exact(column(setting.column, keys) as Key, { order: setting.order });
-  if (setting.type === "prefix") {
-    const index = prefix(column(setting.column, ["text"]) as Text);
-    return ordered(index, setting.order);
-  }
-  if (setting.type === "all") return allRows(columns, { order: setting.order });
-  if (setting.type === "fullText") {
-    const { columns: refs, values } = textOptions(setting);
-    const options = {
-      ...(refs.document ? { document: column(refs.document, keys) as Key } : {}),
-      ...(refs.filterBy ? { filterBy: column(refs.filterBy, ["text"]) as Text } : {}),
-    };
-    const ref = column(setting.column, ["text"]) as Text;
-    if (setting.match === undefined || setting.match === "contains")
-      return ordered(fullText(ref, options), setting.order);
-    if (values.match !== "partial") throw Error(label + ": match must be contains or partial");
-    return ordered(fullText(ref, { ...options, ...values }), setting.order);
-  }
-  throw Error(label + ": unknown search " + JSON.stringify(setting));
+  for (const [name, group] of Object.entries(config.indexes))
+    for (const [id, setting] of Object.entries(group))
+      (settingsOf(setting).tables[name] ??= {})[id] = setting;
+  for (const [id, setting] of Object.entries(config.queries ?? {}))
+    settingsOf(setting).queries[id] = setting;
+  for (const [plugin, settings] of plugins) await plugin.validate?.(settings);
+  return plugins;
 }
 
-function compile(
+async function compile(
   config: Config,
+  plugins: Map<SearchPlugin, PluginSettings>,
   schemas: Record<string, LogicalSchema>,
-  relations: Record<string, string>,
   version: string,
 ) {
-  const indexes = Object.fromEntries(
-    Object.entries(config.indexes).map(([name, group]) => {
-      const schema = schemas[name];
-      if (!schema) throw Error(`Missing columns for ${name}. Run sdb build first.`);
-      const declared = parquet(
-        table(schema),
-        Object.fromEntries(
-          Object.entries(group).map(([id, setting]) => [id, indexOf(name, schema, id, setting)]),
+  const { use, lines } = importer();
+  const outputs: PluginOutput[] = [];
+  // One at a time, so that the same config always generates the same imports.
+  for (const [plugin, { tables, queries }] of plugins)
+    outputs.push(
+      await plugin.compile({
+        tables: Object.fromEntries(
+          Object.entries(tables).map(([name, searches]) => {
+            const schema = schemas[name];
+            if (!schema) throw Error(`Missing columns for ${name}. Run sdb build first.`);
+            return [name, { schema, searches }];
+          }),
         ),
-        { namespace: name },
-      );
-      // Each table feeds its own searches.
-      const prepare: typeof declared.prepare = (key, ctx) =>
-        declared.prepare(key, { ...ctx, rows: relations[name], primaryTable: undefined });
-      return [name, { ...declared, prepare }];
-    }),
-  );
+        queries,
+        reference,
+        use,
+        overrides: config.tables,
+      }),
+    );
+  const engines = new Map<string, EngineBuild>();
+  const indexes: Record<string, SearchIndex[]> = Object.create(null);
+  const queries: Record<string, SearchQuery> = Object.create(null);
+  for (const output of outputs) {
+    const groups = [...byEngine(output.indexes, output.queries).values()];
+    if (groups.length !== 1) throw Error("A plugin must declare its searches with one engine");
+    const [{ engine }] = groups;
+    if (engines.has(engine.name)) throw Error("Two plugins use the engine name " + engine.name);
+    const builder =
+      output.builder ?? separateBuilder(output.indexes as Record<string, SeparateIndex>);
+    engines.set(engine.name, { engine, builder });
+    for (const [name, index] of Object.entries(output.indexes)) (indexes[name] ??= []).push(index);
+    Object.assign(queries, output.queries);
+  }
   const {
     host = "workers-assets",
     path = "data",
     manifest = "manifest.json",
   } = config.target ?? {};
   const target = { host, path, manifest };
-  const destination = {
-    ...target,
-    pin: host === "r2" ? { version } : { bundled: true },
-  } as Target;
-  const compiled = {
+  const versioned = targetPlugin(host).delivery === "versioned";
+  const build: Build<unknown> = {
     indexes,
-    destination,
+    queries,
+    engines: [...engines.values()],
+    destination: { ...target, pin: versioned ? { version } : { bundled: true } } as Target,
     outDir: config.outDir ?? "./public",
-    format: config.format,
-    tables: config.tables,
     check: config.check,
-  } as Omit<BuildConfig<unknown>, "source">;
-  // R2 readers follow the current version, so data updates need no redeploy.
-  const client = { ...target, pin: host === "r2" ? { current: true } : { bundled: true } };
-  return { compiled, client: client as Parameters<typeof render>[2] };
+  };
+  // Versioned readers follow the current version, so data updates need no redeploy.
+  const client = { ...target, pin: versioned ? { current: true } : { bundled: true } };
+  const code = render(
+    schemas,
+    client as Parameters<typeof render>[1],
+    outputs.map((o) => o.code),
+    lines(),
+  );
+  return { build, code };
 }
 
 export async function buildProject(config: Config, { update = false } = {}) {
-  validate(config);
+  const plugins = await validate(config);
   const output = outputOf(config);
   const generated = await readGenerated(output).catch((error) => {
     if (update && String(error.message).startsWith("Cannot read")) return null;
@@ -194,22 +206,24 @@ export async function buildProject(config: Config, { update = false } = {}) {
             "Fix the source, or run sdb build --update to accept the change. The previous index is unchanged.",
           ].join("\n"),
         );
-      const { compiled, client } = compile(config, schemas, relations, input.version);
-      const staged = await stageGenerated(output, render(config.indexes, schemas, client));
-      const result = await configuredOn(
+      const { build, code } = await compile(config, plugins, schemas, input.version);
+      const staged = await stageGenerated(output, code);
+      const result = await buildOn(
         {
           ...ctx,
           relation: tables[names[0]].relation,
           input: { ...input, tables, unnamed: false },
         },
-        { ...compiled, source: config.source, table: names[0] },
-        relations,
-        ({ fileBudget: { constrained, limit } }) => {
-          const names = Object.keys(constrained);
-          if (names.length)
-            console.log(
-              `warning: larger files for ${names.join(", ")} to stay within ${limit} files, so each search reads more`,
-            );
+        build,
+        {
+          relations,
+          report({ fileBudget: { constrained, limit } }) {
+            const names = Object.keys(constrained);
+            if (names.length)
+              console.log(
+                `warning: larger files for ${names.join(", ")} to stay within ${limit} files, so each search reads more`,
+              );
+          },
         },
       ).catch(async (error) => {
         await staged.discard();
@@ -223,12 +237,12 @@ export async function buildProject(config: Config, { update = false } = {}) {
 }
 
 export async function checkProject(config: Config) {
-  validate(config);
+  const plugins = await validate(config);
   const schemas = await readGenerated(outputOf(config));
   if (!schemas) throw Error("Run sdb build first");
-  const first = compile(config, schemas, {}, "unknown").compiled;
+  const { build: first } = await compile(config, plugins, schemas, "unknown");
   const directory = resolve(first.outDir, prefixOf(first.destination));
   const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
-  const { compiled } = compile(config, schemas, {}, JSON.parse(manifest).version);
-  await checkBuilt({ ...compiled, source: config.source });
+  const { build } = await compile(config, plugins, schemas, JSON.parse(manifest).version);
+  await checkOutput(build);
 }

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compare, enforce, scan } from "../dist/audit.js";
+import { parquetFiles } from "../dist/planner/inspect.js";
 import { waves, checkReads } from "../dist/check.js";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
@@ -35,7 +36,7 @@ test("mixed types across partitions", async () => {
       await db.run(
         `copy (select 1::${type} as id) to '${root}/names/${i}.parquet' (format parquet)`,
       );
-    assert.throws(() => scan(root, "manifest.json"), /column mismatch/);
+    assert.throws(() => scan(root, "manifest.json", parquetFiles().inspect), /column mismatch/);
   } finally {
     db.closeSync();
     instance.closeSync();

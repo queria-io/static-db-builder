@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "../dist/logical.js";
-import { json } from "static-db-builder/json";
-import { pagefind } from "static-db-builder/pagefind";
+import { pagefind } from "static-db-builder/pagefind/client";
+import { scan } from "./scan-engine.mjs";
 
 const t = table({ id: text(), title: text(), kind: text(), hidden: text() });
 const opts = { fields: [t.title], filterBy: [t.kind], select: [t.id], language: "en" };
@@ -33,24 +33,13 @@ async function setup(t, engine) {
   return {
     out,
     layout,
-    client: engine.bindAssets({
+    client: engine.bind({
       layout,
       files,
       baseURL: pathToFileURL((await realpath(out)) + "/").href,
     }),
   };
 }
-
-test("JSON applies filters before limit and searches only declared columns", async (context) => {
-  const { client } = await setup(context, json(t, opts));
-  assert.deepEqual(await client.search("ＭＡＰ", { limit: 1, where: { kind: "b" } }), [
-    { row: { id: "second" } },
-  ]);
-  assert.deepEqual(await client.search("second"), []);
-  assert.deepEqual(await client.search("secret"), []);
-  await assert.rejects(client.search("map", { where: { id: "first" } }), /Invalid filter/);
-  await assert.rejects(client.search("map", { limit: -1 }), /Invalid limit/);
-});
 
 test("Pagefind emits a real bundle and keeps projected data out of the index", async (context) => {
   const engine = pagefind(t, { ...opts, projection: "grouped" });
@@ -83,15 +72,14 @@ test("Pagefind emits a real bundle and keeps projected data out of the index", a
 
 test("Article adapters reject columns from other tables", () => {
   const foreign = table({ title: text() });
-  for (const create of [json, pagefind])
-    assert.throws(() => create(t, { ...opts, fields: [foreign.title] }), /different table/);
+  assert.throws(() => pagefind(t, { ...opts, fields: [foreign.title] }), /different table/);
 });
 
 import { build, csv } from "static-db-builder/build";
 import { createClient } from "static-db-builder/client";
-import { parquet, exact } from "static-db-builder/parquet";
+import { parquet, exact, prefix } from "static-db-builder/parquet/client";
 
-test("one snapshot supports Parquet + JSON + Pagefind and rejects stale selectors", async (context) => {
+test("one snapshot supports Parquet, Pagefind and another engine and rejects stale selectors", async (context) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-article-bundle-"));
   context.after(() => rm(root, { recursive: true, force: true }));
   const sourceFile = join(root, "articles.csv");
@@ -100,7 +88,7 @@ test("one snapshot supports Parquet + JSON + Pagefind and rejects stale selector
   const config = {
     indexes: {
       metadata: parquet(t, { byId: exact(t.id) }),
-      articles: json(t, opts),
+      articles: scan(t, opts),
       pages: pagefind(t, opts),
     },
     destination: {
@@ -120,12 +108,12 @@ test("one snapshot supports Parquet + JSON + Pagefind and rejects stale selector
   ]);
   assert.equal((await db.metadata.byId("second"))[0].kind, "b");
   assert.deepEqual(
-    JSON.parse(await readFile(join(outDir, "data/assets/pages/rows.json"), "utf8")),
+    JSON.parse(await readFile(join(outDir, "data/pagefind/pages/rows.json"), "utf8")),
     [{ id: "first" }, { id: "second" }],
   );
   await assert.rejects(
     createClient(
-      { ...config, indexes: { articles: json(t, { ...opts, fields: [t.hidden] }) } },
+      { ...config, indexes: { articles: scan(t, { ...opts, fields: [t.hidden] }) } },
       io,
     ),
     /incompatible engine/,
@@ -147,7 +135,7 @@ test("native output participates in query replay, budgets and immutable publicat
     pin: { version: "v1" },
   };
   const config = {
-    indexes: { articles: json(t, opts) },
+    indexes: { articles: scan(t, opts) },
     source: {
       async snapshot(ctx) {
         return {
@@ -248,7 +236,7 @@ test("Pagefind caches selected rows per client and retries failed reads", async 
     `export const createInstance=()=>({async search(){return {results:[0,1].map(id=>({data:async()=>({raw_url:"/"+id})}))}}})`,
   );
   const paths = [];
-  const client = engine.bindAssets({
+  const client = engine.bind({
     layout,
     baseURL: pathToFileURL((await realpath(out)) + "/").href,
     files: async (path) => {
@@ -290,25 +278,26 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
         limits: { maxReadBytes },
       },
     });
-  assert.equal((await run(bytes(5))).assetLayouts.pages.mode, "single");
-  assert.equal((await run(bytes(5) - 1)).assetLayouts.pages.mode, "grouped");
-  const {
-    assetLayouts: { pages: layout },
-  } = await run(bytes(2));
+  assert.equal((await run(bytes(5))).engines.pagefind.layouts.pages.mode, "single");
+  assert.equal((await run(bytes(5) - 1)).engines.pagefind.layouts.pages.mode, "grouped");
+  const { layouts } = (await run(bytes(2))).engines.pagefind;
+  const layout = layouts.pages;
+  assert.match(layout.script, /^[0-9a-f]{64}$/);
   assert.deepEqual(layout, {
+    script: layout.script,
     mode: "grouped",
     files: 3,
     starts: [0, 2, 4],
     limit: bytes(2),
     bytes: bytes(5),
   });
-  const dir = join(root, "public/data/assets/pages");
+  const dir = join(root, "public/data/pagefind/pages");
   await writeFile(
     join(dir, "pagefind.js"),
     `export const createInstance=()=>({init(){},async search(){return {results:[3,2,0,4].map(id=>({data:async()=>({raw_url:"/"+id})}))}}})`,
   );
   const reads = [];
-  const client = pages.bindAssets({
+  const client = pages.bind({
     layout,
     baseURL: pathToFileURL((await realpath(dir)) + "/").href,
     files: async (path) => {
@@ -348,7 +337,7 @@ test("single projection and native initialization overlap and feed the same quer
   const init = await import(baseURL + "pagefind.js");
   const rows = Promise.withResolvers();
   let calls = 0;
-  const client = engine.bindAssets({
+  const client = engine.bind({
     layout,
     baseURL,
     files: async (path) => {
@@ -369,4 +358,39 @@ test("single projection and native initialization overlap and feed the same quer
   await ready;
   assert.deepEqual(await hits, [{ row: { id: "second" } }]);
   assert.equal(calls, 1);
+});
+
+test("tables divide up the files that other plugins leave", async (context) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-shared-limit-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, "rows.csv");
+  const lines = Array.from({ length: 1000 }, (_, i) => `id${i},${(i * 7919) % 99991},a,x`);
+  await writeFile(path, "id,title,kind,hidden\n" + lines.join("\n") + "\n");
+  let left;
+  const fixed = {
+    ...scan(t, opts),
+    async write({ out, limits }) {
+      left = limits.maxFiles;
+      for (let i = 0; i < 6; i++) await writeFile(join(out, i + ".json"), "[]");
+    },
+  };
+  const config = {
+    source: csv(path),
+    outDir: join(root, "public"),
+    destination: {
+      host: "workers-assets",
+      path: "data",
+      manifest: "manifest.json",
+      pin: { bundled: true },
+      limits: { maxFiles: 10, maxReadBytes: 4096 },
+    },
+  };
+  const rows = parquet(t, { suggest: prefix(t.title) });
+  const alone = await build({ ...config, indexes: { rows } });
+  assert.ok(alone.engines.parquet.allocation.suggest > 3);
+  const { fileBudget, engines } = await build({ ...config, indexes: { rows, fixed } });
+  assert.equal(left, 9);
+  assert.ok(fileBudget.used <= 10);
+  assert.ok(engines.parquet.allocation.suggest <= 3);
+  assert.ok(fileBudget.constrained.suggest);
 });

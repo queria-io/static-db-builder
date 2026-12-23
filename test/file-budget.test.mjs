@@ -1,3 +1,4 @@
+import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -6,6 +7,8 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { prefix } from "static-db-builder";
 import { build } from "static-db-builder/build";
+import { parquetBuilder } from "../dist/parquet-build.js";
+import { parquetEngine } from "../dist/parquet-client.js";
 
 test("compare each query to the same data with the file limit removed", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-cap-"));
@@ -35,14 +38,14 @@ test("compare each query to the same data with the file limit removed", async (t
     source: { version: "1", files: [source] },
     indexes: { suggest: prefix("labels", "label", { order: ["id"] }) },
   };
-  const { fileBudget } = await build(config);
+  const { fileBudget, engines } = await build(config);
   assert.equal(fileBudget.increasedQueries, null);
   assert.equal(fileBudget.limit, 3);
   assert.equal(fileBudget.used, 3);
-  assert.equal(fileBudget.directories, 0);
+  assert.equal(engines.parquet.directories, 0);
   assert.equal(fileBudget.constrained.labels.planned, 2);
   assert.ok(fileBudget.constrained.labels.requested > 1);
-  assert.equal(fileBudget.allocation.labels, 2);
+  assert.equal(engines.parquet.allocation.labels, 2);
   await writeFile(work, '"f0"\n"z"\n');
   const result = await build({
     ...config,
@@ -84,29 +87,31 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
     indexes,
     source: { version: "v", files: [source] },
   });
-  assert.equal(built.fileBudget.directories, 1);
+  assert.equal(built.engines.parquet.directories, 1);
   const dir = join(outDir, "data"),
     reference = join(outDir, "old");
-  await mkdir(reference);
-  await cp(join(dir, "labels"), join(reference, "labels"), { recursive: true });
+  await mkdir(join(reference, "parquet"), { recursive: true });
+  await cp(join(dir, "parquet/labels"), join(reference, "parquet/labels"), { recursive: true });
   const file = join(dir, "meta.json");
   const raw = await readFile(file, "utf8");
   const manifest = JSON.parse(raw);
+  const layout = layoutIn(manifest);
   const [, , pairs] = JSON.parse(
-    await readFile(join(dir, "meta.json.bundled.labels.0.json"), "utf8"),
+    await readFile(join(dir, "parquet/meta.json.bundled.labels.0.json"), "utf8"),
   );
-  delete manifest.directories;
-  manifest.bounds = { labels: pairs.map(([min, max]) => ({ min, max })) };
+  delete layout.directories;
+  layout.bounds = { labels: pairs.map(([min, max]) => ({ min, max })) };
   await writeFile(join(reference, "meta.json"), JSON.stringify(manifest));
   await writeFile(work, '"f0"\n"f0"\n');
+  const engine = parquetEngine();
+  const builder = parquetBuilder({ tables: plan(indexes) });
   const replay = (reference) =>
-    checkSearch(
-      { reference, inputs: [work], answer: (db, q) => db.suggest(q) },
-      dir,
-      plan(indexes),
-      { indexes },
+    checkSearch({ reference, inputs: [work], answer: (db, q) => db.suggest(q) }, dir, {
+      indexes,
       destination,
-    );
+      engines: [{ engine, builder }],
+      fallback: engine,
+    });
   const [cold, warm] = await replay(null);
   assert.deepEqual(cold.byStage, [1, 2]);
   assert.equal(cold.stages, 2);

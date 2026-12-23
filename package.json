@@ -21,17 +21,6 @@
       "node": "./dist/full-text-build.js",
       "default": "./dist/no-text-build.js"
     },
-    "#sdb-parquet": {
-      "sdb-json": "./dist/planner/json-only.js",
-      "default": "./dist/planner/parquet.js"
-    },
-    "#sdb-json-build": {
-      "types": "./dist/json-build.d.ts",
-      "workerd": "./dist/no-json-build.js",
-      "browser": "./dist/no-json-build.js",
-      "node": "./dist/json-build.js",
-      "default": "./dist/no-json-build.js"
-    },
     "#sdb-pagefind-build": {
       "types": "./dist/pagefind-build.d.ts",
       "workerd": "./dist/no-pagefind-build.js",
@@ -49,9 +38,12 @@
     "./check": "./dist/check.js",
     "./audit": "./dist/audit.js",
     "./full-text-build": "./dist/full-text-build.js",
-    "./parquet": "./dist/parquet.js",
-    "./json": "./dist/json.js",
-    "./pagefind": "./dist/pagefind.js",
+    "./plugin": "./dist/plugin.js",
+    "./parquet": "./dist/parquet-plugin.js",
+    "./parquet/client": "./dist/parquet.js",
+    "./parquet/sql": "./dist/sql.js",
+    "./pagefind": "./dist/pagefind-plugin.js",
+    "./pagefind/client": "./dist/pagefind-client.js",
     "./benchmark": "./dist/benchmark.js"
   },
   "scripts": {
@@ -62,9 +54,10 @@
     "prepublishOnly": "npm test"
   },
   "peerDependencies": {
-    "pagefind": "^1.6.0",
     "esbuild": "^0.27.2",
-    "playwright-core": "^1.57.0"
+    "pagefind": "^1.6.0",
+    "playwright-core": "^1.57.0",
+    "squirreling": "0.17.17"
   },
   "peerDependenciesMeta": {
     "pagefind": {
@@ -75,14 +68,18 @@
     },
     "playwright-core": {
       "optional": true
+    },
+    "squirreling": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@types/node": "22.20.8",
-    "typescript": "5.9.3",
-    "pagefind": "1.6.0",
     "esbuild": "0.27.2",
-    "playwright-core": "1.57.0"
+    "pagefind": "1.6.0",
+    "playwright-core": "1.57.0",
+    "squirreling": "0.17.17",
+    "typescript": "5.9.3"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.0-r.1",

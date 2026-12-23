@@ -1,14 +1,14 @@
-import { openAssets } from "./engine.js";
-import { writePagefind } from "#sdb-pagefind-build";
+import { separate, type SeparateFiles } from "./engine.js";
+import { openInNode, writePagefind, writeSearches } from "#sdb-pagefind-build";
 import {
   description,
   request,
   type Request,
   type SearchInput,
   type ArticleOptions,
-  type Assets,
   type Output,
 } from "./articles.js";
+import { copyRow } from "./copy.js";
 import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
 
 type Ranking = Partial<
@@ -26,6 +26,18 @@ type Pagefind = {
   }>;
 };
 
+const engine = separate("pagefind");
+
+type Layouts = Record<string, { script?: unknown } | undefined>;
+/** Checks run the script of the published index, so it must be the one this build wrote. */
+function sameScript(published?: { script?: unknown }, next?: { script?: unknown }) {
+  if (!published?.script || published.script !== next?.script)
+    throw Error(
+      "The published index was built with another version of Pagefind. Set check.reference to null for this build",
+    );
+}
+
+/** A Pagefind index of one table, declared in code. */
 export function pagefind<
   S extends LogicalSchema,
   K extends keyof S & string,
@@ -36,8 +48,7 @@ export function pagefind<
 ) {
   const spec = description(table, options);
   return {
-    openAssets,
-    engine: "pagefind",
+    engine,
     logical: table[schemaKey],
     contract: { ...spec, projection: "ranges-v1" },
     capabilities: { match: "language-specific words", score: false, filterBeforeK: true },
@@ -52,7 +63,8 @@ export function pagefind<
       tunable: { ranking: options.ranking ?? {} },
     },
     write: (ctx: Output) => writePagefind(ctx, spec, options.projection),
-    bindAssets(ctx: Assets) {
+    verify: sameScript,
+    bind(ctx: SeparateFiles) {
       const layout = ctx.layout;
       const single = layout?.mode === "single";
       const starts = single ? [0] : layout?.starts;
@@ -99,7 +111,10 @@ export function pagefind<
       }
       let pending: Promise<Pagefind> | undefined;
       async function open(): Promise<Pagefind> {
-        if (!ctx.baseURL) throw Error("Pagefind requires a browser and pinned baseURL");
+        if (!ctx.baseURL)
+          return (await openInNode(ctx.files, layout?.script, {
+            ranking: options.ranking,
+          })) as Pagefind;
         const module = await import(/* @vite-ignore */ ctx.baseURL + "pagefind.js");
         return module.createInstance({ basePath: ctx.baseURL, ranking: options.ranking });
       }
@@ -140,7 +155,7 @@ export function pagefind<
         ]);
         return Promise.all(
           results.slice(0, limit).map(async (hit) => ({
-            row: await readRow((await hit.data()).raw_url),
+            row: copyRow(await readRow((await hit.data()).raw_url)),
           })),
         );
       }
@@ -152,6 +167,43 @@ export function pagefind<
           preload: async (q: string) => (await native()).preload(q),
         }),
       };
+    },
+  };
+}
+
+type Declared = ReturnType<typeof pagefind>;
+type Searches<I extends Record<string, { bind(ctx: SeparateFiles): { search: unknown } }>> = {
+  [K in keyof I]: ReturnType<I[K]["bind"]>["search"] & Pick<ReturnType<Declared["bind"]>, "attach">;
+};
+
+/** Named Pagefind searches of one table. sdb build generates this from pagefind() in the config. */
+export function pagefindSearches<
+  I extends Record<
+    string,
+    Omit<Declared, "bind"> & { bind(ctx: SeparateFiles): { search: unknown; attach: unknown } }
+  >,
+>(searches: I) {
+  const entries = Object.entries(searches);
+  const { logical } = entries[0][1];
+  return {
+    engine,
+    logical,
+    contract: Object.fromEntries(entries.map(([id, { contract }]) => [id, contract])),
+    write: (ctx: Output) => writeSearches(ctx, searches),
+    verify(published: Layouts, next: Layouts) {
+      for (const [id] of entries) sameScript(published[id], next[id]);
+    },
+    bind(ctx: SeparateFiles): Searches<I> {
+      return Object.fromEntries(
+        entries.map(([id, index]) => {
+          const { search, attach } = index.bind({
+            layout: ctx.layout?.[id] as Record<string, unknown>,
+            files: (path) => ctx.files(id + "/" + path),
+            baseURL: ctx.baseURL && new URL(id + "/", ctx.baseURL).href,
+          });
+          return [id, Object.assign(search as object, { attach })];
+        }),
+      ) as Searches<I>;
     },
   };
 }

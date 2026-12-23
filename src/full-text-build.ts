@@ -1,4 +1,5 @@
-import type { DuckDBConnection } from "@duckdb/node-api";
+import { DuckDBScalarFunction, VARCHAR, type DuckDBConnection } from "@duckdb/node-api";
+import { normalizer, type Normalize } from "./normalize.js";
 import { identifier } from "./planner/layout.js";
 
 type TextSource = {
@@ -7,7 +8,35 @@ type TextSource = {
   filterBy?: string;
   documents?: number;
   projection?: readonly string[];
+  normalize?: Normalize;
 };
+
+// DuckDB has no NFKC function. Running the client's own function keeps both sides equal.
+const registered = new WeakMap<DuckDBConnection, Set<string>>();
+function registerNormalizer(db: DuckDBConnection, steps: Normalize) {
+  const name = ["sdb_normalize", ...steps].join("_");
+  const names = registered.get(db) ?? new Set();
+  registered.set(db, names);
+  if (names.has(name)) return name;
+  names.add(name);
+  const normalize = normalizer(steps);
+  db.registerScalarFunction(
+    DuckDBScalarFunction.create({
+      name,
+      parameterTypes: [VARCHAR],
+      returnType: VARCHAR,
+      mainFunction(_info, input, output) {
+        const texts = input.getColumnVector(0);
+        for (let i = 0; i < input.rowCount; i++) {
+          const text = texts.getItem(i);
+          output.setItem(i, text === null ? null : normalize(String(text)));
+        }
+        output.flush();
+      },
+    }),
+  );
+  return name;
+}
 
 // source is a materialized relation in the current connection. The input must stay
 // pinned until both views have been written. Keep the wide postings out of JS.
@@ -32,12 +61,15 @@ export async function prepareText(
   const postings = quote(names.postings);
   if (dictionary === postings) throw Error("duplicate table name");
   const total = documents ?? `(SELECT count(${id ? "DISTINCT " + id : "*"}) FROM "${source}")`;
+  const normalize = options.normalize?.length && registerNormalizer(db, options.normalize);
+  const text = normalize ? `${normalize}(${key})` : key;
   // Keep one list per source row. Both consumers share it only within this pass.
   const staged = quote("__sdb_tokens_" + names.dictionary);
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
-    SELECT struct_pack(*columns(*)) AS payload, CASE WHEN length(${key}) = 1 THEN [${key}]
-    ELSE list_distinct([substr(${key}, i, 2) FOR i IN range(1, length(${key}))]) END AS tokens
-    FROM (SELECT ${fields?.join(", ") ?? "*"} FROM "${source}")`);
+    SELECT payload, CASE WHEN length(text) = 1 THEN [text]
+    ELSE list_distinct([substr(text, i, 2) FOR i IN range(1, length(text))]) END AS tokens
+    FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text
+      FROM (SELECT ${fields?.join(", ") ?? "*"} FROM "${source}"))`);
 
   // Tokens are distinct within a row. With an id, DF counts each document once, while the postings retain every source row.
   await db.run(`CREATE OR REPLACE TEMP TABLE ${dictionary} AS

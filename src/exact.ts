@@ -1,3 +1,4 @@
+import { copyRow } from "./copy.js";
 import type { PrepareContext } from "./prepare.js";
 import type { Access, Match } from "./access.js";
 import type { Read, open } from "./planner/reader.js";
@@ -44,7 +45,9 @@ function keyed<Q, R>(
     },
     lookup(db: ReturnType<typeof open>, name: string, read: Read) {
       return async (q: Q, value: string) =>
-        value ? (await db.get<R>(read, name, value)).filter((r) => o.accept(q, r)) : [];
+        value
+          ? (await db.get<R>(read, name, value)).filter((r) => o.accept(q, r)).map(copyRow)
+          : [];
     },
   };
 }

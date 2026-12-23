@@ -184,7 +184,7 @@ export async function benchmark(
       version = manifest.version;
       builds.push({
         name,
-        layout: manifest.assetLayouts?.[index],
+        layout: manifest.engines[engine.engine.name]?.metadata?.[index]?.layout,
         indexBytes: bytes,
         files: count,
         buildMs: ms,

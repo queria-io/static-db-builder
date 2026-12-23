@@ -8,6 +8,7 @@ import { exact, table, integer, bigint } from "static-db-builder";
 import { build } from "static-db-builder/build";
 import { createTableClient as createClient } from "static-db-builder/client";
 import { hash } from "../dist/planner/layout.js";
+import { layoutIn } from "./manifest.mjs";
 
 test("Iceberg promotes int to long, distinct from UTF-8 text", () => {
   // https://iceberg.apache.org/spec/#appendix-b-32-bit-hash-requirements
@@ -46,9 +47,10 @@ test("exact handles negative integers and 64-bit keys in buckets and range reads
     await build(config);
     const get = (p) => readFile(join(config.outDir, p));
     const manifest = JSON.parse(await get("data/manifest.json"));
-    assert.equal(!!manifest.ranges?.byId, partial);
-    assert.equal(!!manifest.ranges?.byN, partial);
-    if (!partial) assert.ok(manifest.tables.byId.buckets > 1);
+    const layout = layoutIn(manifest);
+    assert.equal(!!layout.ranges?.byId, partial);
+    assert.equal(!!layout.ranges?.byN, partial);
+    if (!partial) assert.ok(layout.tables.byId.buckets > 1);
     const client = await createClient(config, {
       manifest,
       files: async (p) => {

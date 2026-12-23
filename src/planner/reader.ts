@@ -21,8 +21,6 @@ export type Partition =
 export const filteredTable = (name: string) =>
   name.endsWith("_rare") ? name.slice(0, -5) + "_hot" : name + "_hot";
 export type Layout = {
-  assetLayouts?: Record<string, Record<string, unknown>>;
-  assets?: Record<string, ReturnType<typeof import("../engine.js").assetContract>>;
   directories?: Record<string, Directory>;
   bounds?: Record<string, { min: string; max: string }[]>;
   zstd?: Record<string, { defaultLevel: number; level: number }>;
@@ -30,7 +28,7 @@ export type Layout = {
   filtered?: Record<string, Record<string, number>>;
 
   logical?: Record<string, import("../logical.js").LogicalSchema>;
-  format?: "json" | "parquet";
+  format?: "parquet";
   sdb: number;
   columns?: Columns;
   version: string;
@@ -55,18 +53,15 @@ export function openWith(
 ) {
   if (
     layout.sdb !== (layout.logical ? 4 : layout.large ? 3 : 1) ||
-    (layout.logical
-      ? !["parquet", "json"].includes(layout.format ?? "")
-      : layout.format !== undefined) ||
-    (layout.format === "json" && layout.ranges) ||
+    layout.format !== (layout.logical ? "parquet" : undefined) ||
     !layout.version ||
     ("version" in target.pin && target.pin.version !== layout.version) ||
-    (!Object.keys(layout.tables).length && !Object.keys(layout.assets ?? {}).length)
+    !Object.keys(layout.tables).length
   )
     throw Error("invalid index version or layout");
   if (layout.ranges && !targetPlugin(target.host).range)
     throw Error("target does not support range reads");
-  const suffix = layout.format === "json" ? ".json" : ".parquet";
+  const suffix = ".parquet";
   const tables = new Map(
     Object.entries(layout.tables).map(([name, t]) => {
       if (t.path !== location(target, name)) throw Error("invalid path");

@@ -57,3 +57,36 @@ test("sdb build uses the current project's config and preserves output on failed
   assert.match(failed.stderr, /incompatible columns/);
   assert.deepEqual(await readFile(manifest), previous);
 });
+
+test("sdb runs configs that declare several plugins in code, and keeps the cause of an error", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "sdb cli-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  const run = () => spawnSync(process.execPath, [cli, "build"], { cwd, encoding: "utf8" });
+  const write = (name, body) => writeFile(join(cwd, name), body);
+  const from = (path) => JSON.stringify(import.meta.resolve("static-db-builder" + path));
+  await write("items.csv", "id,title\n1,apple\n");
+  await write(
+    "sdb.config.ts",
+    `import { table, text } from ${from("")};
+     import { exact, parquet } from ${from("/parquet/client")};
+     import { pagefind } from ${from("/pagefind/client")};
+     import { csv } from ${from("/build")};
+     const items = table({ id: text(), title: text() });
+     export default {
+       source: csv("./items.csv"), table: "items", outDir: "out",
+       indexes: { items: [
+         parquet(items, { byId: exact(items.id) }),
+         pagefind(items, { fields: [items.title], select: [items.id], language: "en" }),
+       ] },
+       destination: { host: "workers-assets", pin: { bundled: true }, path: "data", manifest: "index.json" },
+     };`,
+  );
+  const built = run();
+  assert.equal(built.status, 0, built.stderr);
+  await write(
+    "sdb.config.ts",
+    `throw new TypeError("fetch failed", { cause: Error("bad port") });`,
+  );
+  assert.match(run().stderr, /TypeError: fetch failed[^]*cause[^]*bad port/);
+});

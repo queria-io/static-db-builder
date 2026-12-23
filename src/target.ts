@@ -48,7 +48,7 @@ export function targetPlugin(host: Target["host"]): TargetPlugin {
 }
 
 export type Target = {
-  reader?: { versions: readonly number[]; formats: readonly ("json" | "parquet")[] };
+  reader?: { versions: readonly number[] };
   host: "workers-assets" | "r2" | TargetPlugin;
   path: string;
   manifest: string;
@@ -78,18 +78,11 @@ export function location(target: Target, name: string) {
   return prefix(target) + "/" + fileName(name);
 }
 
-export function assertReadable(
-  target: Target,
-  layout: { sdb: number; format?: "json" | "parquet" },
-) {
-  const format = layout.format ?? "parquet";
-  const reader = target.reader ?? { versions: [1, 3, 4], formats: ["json", "parquet"] };
-  if (!reader.versions.includes(layout.sdb) || !reader.formats.includes(format))
+export function assertReadable(target: Target, layout: { sdb: number }) {
+  if (!(target.reader?.versions ?? [1, 3, 4]).includes(layout.sdb))
     throw Error(
       "Unsupported manifest v" +
         layout.sdb +
-        " (" +
-        format +
-        "). Update the deployed reader and destination.reader before publishing.",
+        ". Update the deployed reader and destination.reader before publishing.",
     );
 }

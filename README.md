@@ -14,7 +14,8 @@ npm install static-db-builder
 
 ```ts
 // sdb.config.ts
-import { csv, exact, prefix, fullText } from "static-db-builder/config"
+import { csv } from "static-db-builder/config"
+import { exact, prefix, fullText } from "static-db-builder/parquet"
 
 export default {
   source: csv("./items.csv"),
@@ -45,6 +46,54 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 type Item = Rows["items"]
 ```
 
+### 設定ファイルで列名を補完する
+
+最初のビルドが終わったら、設定を `defineConfig<Rows>()` で囲みます。エディタが表と列の名前を補完し、存在しない列名をエラーにします。
+
+```ts
+// sdb.config.ts
+import { csv, defineConfig } from "static-db-builder/config"
+import { exact, prefix } from "static-db-builder/parquet"
+import type { Rows } from "./src/sdb.generated.ts" // sdb build が作るファイル
+
+export default defineConfig<Rows>({
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id"), suggest: prefix("title") } },
+})
+```
+
+- 補完に出る列は、最後にビルドしたときのものです。元データの列を変えたら、`npx sdb build --update` で型を作り直します。型が古いままその列を書くと、エラーの中に `RunSdbBuild` と表示されます
+- 生成ファイルがまだないときは、`import type` の行がエラーになります。`sdb build` はそのまま実行でき、終わるとエラーは消えます
+- `order` には DuckDB の式を書けるので、列名の検査はビルド時に行います
+- `defineConfig` で囲まなくても、ビルドの結果は同じです
+
+### 期待する検索結果を確かめる
+
+設定の `check.expect` に、検索と期待する結果を書きます。`sdb build` は、新しい索引に切り替える前にこの関数を実行します。
+
+```ts
+// sdb.config.ts
+import assert from "node:assert/strict"
+import type { Database, Rows } from "./src/sdb.generated.ts"
+
+export default defineConfig<Rows>({
+  source, indexes,
+  check: {
+    async expect(db: Database) {
+      const hits = await db.items.search("スピーカー")
+      assert.equal(hits[0].row.id, 1)
+      assert.equal((await db.items.byId(2))[0].title, "防水ケース")
+    },
+  },
+})
+```
+
+- 関数がエラーを投げるか `false` を返すと、ビルドを止めて前の索引を残します。
+- 生成した `Database` 型を使うと、検索の引数と返却列を型検査できます。[設定の全文と併用例](docs/check.md)
+- `db` の使い方はアプリと同じです。`pagefind()` の検索も Node.js で実行するので、ブラウザは要りません。
+- `sdb check` は、いま手元にある索引で同じ関数を実行します。
+- 前回の索引と答えや読取量を比べる方法は、[検索を比較する場合](#検索を比較する場合)にあります。両方を書くこともできます。
+
 アプリは `sdb.config.ts` を読み込みません。元データの場所や DuckDB はアプリに含まれません。
 
 Cloudflare Workers の静的アセットから読む場合は、`files` を `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))` にします。
@@ -58,13 +107,118 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 | `fullText("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
 | `fullText("title", { match: "partial" })` | 入力と 2 文字の並びを共有する行と、その一致度 |
 | `all()` | すべての行 |
+| `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](#自由な条件で検索する)を参照 |
+| `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を Pagefind で検索する](#記事を-pagefind-で検索する)を参照 |
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
+- `normalize` には、文字を比べる前にかける変換を順に並べます。検索語と元データの両方に同じ変換をかけます。返す行の文字は元のままです。指定しない場合は変換しません。
+
+  | 変換 | 内容 |
+  |---|---|
+  | `"nfkc"` | Unicode の NFKC 正規化。全角と半角などをそろえる。`①` と `1`、`㈱` と `(株)` も同じ文字になる |
+  | `"lowercase"` | 小文字にする |
+
+  `fullText("title", { normalize: ["nfkc", "lowercase"] })` とすると、`ｽﾋﾟｰｶｰ` で「スピーカー」が見つかります。
 - 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
 - `order` には、行の並べ替えに使う列名か DuckDB の式を指定します。
 - 完全一致で見つからないときだけ全文検索する場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
 - 1 つの表に検索をいくつでも付けられます。検索ごとに専用のファイルを作るので、検索を足すと索引の容量が増えます。
+
+### 自由な条件で検索する
+
+`query()` を付けた表は、絞り込み、並べ替え、件数、返す列を呼び出すときに指定できます。
+
+```ts
+// sdb.config.ts
+import { query } from "static-db-builder/parquet"
+
+indexes: { items: { query: query() } }
+```
+
+```ts
+await db.items.query({
+  where: { category: "音響", price: { lt: 5000 } },
+  orderBy: { price: "asc" },
+  limit: 20,
+  select: ["id", "title", "price"],
+})
+```
+
+初回に表の全行を読み、2 回目からは読み込んだ行を使います。行が多い表を `id` などの決まった列で引く場合は、`exact` などを使うと読取量が減ります。
+
+| 条件 | 書き方 |
+|---|---|
+| 一致、空欄 | `category: "音響"`、`note: null` |
+| 不一致、空欄以外 | `{ not: "音響" }`、`{ not: null }` |
+| いずれかに一致 | `{ in: ["音響", "小物"] }` |
+| 大小 | `{ gte: 100, lt: 500 }`（`lt`、`lte`、`gt`、`gte`） |
+| 文字列 | `{ contains: "防水" }`、`{ startsWith: "防水" }`。大文字と小文字、全角と半角を区別する |
+| 文字列（変換してから比べる） | `{ contains: "ｽﾋﾟｰｶｰ", normalize: ["nfkc", "lowercase"] }` |
+| どれかの条件に合う | `OR: [{ category: "音響" }, { price: { lt: 500 } }]` |
+
+- 並べた条件は、すべてに合う行を返します。空欄の行は、`null` と `{ not: null }` 以外の条件には合いません。
+- `orderBy` は、昇順でも降順でも空欄を最後に並べます。複数の列で並べる場合は `[{ category: "asc" }, { price: "desc" }]` と書きます。`orderBy` がない場合は、設定の `order` の順に返します。
+- 値が `undefined` の条件はエラーになります。条件を付けない場合は、その列を `where` に書かないでください。
+- リストの列は、絞り込みと並べ替えに使えません。
+- フォームやリクエストの値を渡すときは、`String(value)` などで型をそろえてください。`{ not: null }` のようなオブジェクトを受け取ると、別の条件として扱います。
+- 索引のファイルを配信していれば、`where` で外した行も `select` で外した列も読めます。見せてはいけないデータは、設定の `select` か元データで除いてください。
+
+### SQL で集計や結合をする
+
+設定の `queries` に `sql()` を書くと、`query()` か `all()` を付けた表を SQL で検索できます。SQL の実行には [Squirreling](https://github.com/hyparam/squirreling) を使うので、一緒にインストールします。
+
+```sh
+npm install --save-exact squirreling@0.17.17
+```
+
+```ts
+// sdb.config.ts
+import { query, sql } from "static-db-builder/parquet"
+
+indexes: { items: { query: query() } },
+queries: { sql: sql() },
+```
+
+```ts
+const max = 5000
+const rows = await db.sql<{ category: string; n: number }>`
+  select category, count(*) as n from items where price < ${max} group by category
+`
+```
+
+- `${max}` のように埋め込んだ値は、SQL の文字列にはつながず、値として渡します。複数の値は `category in (${["音響", "小物"]})` と書きます。列名や表名は埋め込めません。
+- 使う表の全行を読んでから実行します。アプリのコードは gzip で約 56 KB 増えます。条件が決まっている検索には `query()` を使ってください。
+- 結果の型は SQL から決まらないので、必要な場合は `db.sql<型>` と書きます。
+- 使える構文は Squirreling の README にあります。空欄は `query()` と同じく最後に並べます。件数や整数の合計は `number` で返し、2 の 53 乗を超える合計は誤差が出ます。
+- 絵文字などの U+FFFF を超える文字と、全角英数字など U+E000 から U+FFFF の文字が混ざる列では、文字列の順序が `query()` や DuckDB と異なります。
+
+### 検索プラグインを作る
+
+`exact()` や `query()` は、Parquet を使う検索プラグインの関数です。ファイルの形式、分け方、読み方、検索の設定はプラグインが決めます。SDB は元データの列の型を決め、プラグインが作ったファイルの数と容量を検査し、アプリ用のコードを生成します。
+
+別の形式で保存する場合は、`static-db-builder/plugin` の `SearchPlugin` に合わせて作ります。設定に書く関数は、`plugin` とプラグイン独自の設定を持つオブジェクトを返します。
+
+| 関数 | 内容 |
+|---|---|
+| `validate(settings)` | 元データを読む前に、設定の誤りを調べる。省略できる |
+| `compile(input)` | 表の列と設定から、ビルドで使う索引の宣言と、生成するコードを返す |
+
+- 索引の宣言は、`engine`、ファイルを書く `write`、アプリで検索の関数を返す `bind` を持つオブジェクトです。型は `SeparateIndex` です。`engine` には `separate("名前")` の返り値を指定します。
+- ファイルの形式を変えて以前の索引を読めなくする場合は、`separate("名前", 2)` のように番号を上げます。番号の違う索引をアプリが開くと、エラーになります。
+- 生成するコードで使う関数は、`input.use("モジュール", "関数名")` で読み込みます。返り値が、コードに書く名前です。別のプラグインが同じ名前の関数を読み込む場合は、SDB が `exact2` のような別名を付けます。
+- `write` には、1 ファイルの大きさ、1 回の読取量、残りのファイル数の上限を `limits` で渡します。Parquet の表は最後に書き、残ったファイル数の範囲で分割数を決めます。合計が配布先の上限を超えると、ビルドを止めます。
+- `bind` には、ファイル全体を読む `files(path)` を渡します。アプリが `createClient` に `range` を渡した場合は、ファイルの一部を読む `range(path, offset, length)` も渡します。どちらで読んだ量も `onRead` と検索の検査で数えます。
+- 設定で列名を補完できるようにするには、検索の関数を `<K extends string>` とし、列名の引数を `NoInfer<K>`、返り値を `SearchSetting<K>` にします。
+- `check` の検索は Node.js で実行します。ブラウザ用のライブラリを使うプラグインは、`baseURL` が渡されないときに Node.js で動かす方法も用意してください。
+- ファイルは `data/<プラグインの engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
+- 複数の表のファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のプラグインはこの方法で作っています。
+
+1 つの表に、別のプラグインの検索を並べて書けます。
+
+```ts
+indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
+```
 
 ### 列の型
 
@@ -99,6 +253,8 @@ export default {
 }
 ```
 
+`target.host` には、配布先の上限を書いたオブジェクトも指定できます。項目は[配布先を選ぶ](#配布先を選ぶ)にあります。
+
 `output` に別のファイルがある場合は、上書きせずに止まります。R2 に置く場合は `target: { host: "r2" }` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[配布先を選ぶ](#配布先を選ぶ)にあります。
 
 ```ts
@@ -130,8 +286,8 @@ FDL の表を使う場合は、`source` を `fdl(url, client)` にして `schema
 `search-spec.ts` に列と検索を書き、ビルドとアプリで共有します。
 
 ```ts
-import { all, integer, table, text } from "static-db-builder"
-import { parquet, exact, prefix } from "static-db-builder/parquet"
+import { integer, table, text } from "static-db-builder"
+import { allRows, parquet, exact, prefix } from "static-db-builder/parquet/client"
 
 const articles = table({ id: integer(), title: text() })
 export const spec = {
@@ -139,9 +295,9 @@ export const spec = {
     catalog: parquet(articles, {
       byId: exact(articles.id),
       suggest: prefix(articles.title),
+      all: allRows(articles, { order: ["id"] }),
     }),
   },
-  auxiliary: { articles: all(articles, { order: [articles.id] }) },
   destination: {
     host: "workers-assets", pin: { bundled: true },
     path: "data", manifest: "manifest.json",
@@ -177,59 +333,55 @@ const db = await createClient(spec, {
 })
 const hits = await db.catalog.suggest("地図") // { id: number, title: string }[]
 const rows = await db.catalog.byId(42)       // 文字列を渡すと型エラー
-const list = await db.articles.all()
+const list = await db.catalog.all()
 ```
 
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。
 - `nullable(list(nullable(text())))` は `(string | null)[] | null` です。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
 - ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
-- 出力は既定で Parquet です。`format: "json"` では同じ区画を JSON に変換します。部分読みが必要な配置や論理型のない表には使えません。JSON 専用のクライアントはバンドラーの解決条件に `sdb-json` を加えると Parquet の依存を省けます。
-- 宣言付きの目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3], formats: ["parquet"] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
-- 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `fileBudget.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
+- 宣言付きの Parquet の目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
+- 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `engines.parquet.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
 
 [3サービスの例](examples/README.md) では地域条件や配列も扱います。
 
-## 記事検索のエンジンを選ぶ
+## 記事を Pagefind で検索する
+
+`query()` と `fullText()` は、入力した文字を含む行を返します。語の一致で探し、関連の強い順に並べる場合は Pagefind を使います。
 
 ```ts
-import { table, text } from "static-db-builder"
-import { json as engine } from "static-db-builder/json"
-// Pagefind を使う場合は上の import を次の行に替える
-// import { pagefind as engine } from "static-db-builder/pagefind"
+// sdb.config.ts
+import { exact } from "static-db-builder/parquet"
+import { pagefind } from "static-db-builder/pagefind"
 
-const articles = table({ id: text(), title: text(), body: text(), kind: text() })
-export const indexes = {
-  articles: engine(articles, {
-    fields: [articles.title, articles.body],
-    filterBy: [articles.kind],
-    select: [articles.id, articles.title],
+indexes: { articles: {
+  byId: exact("id"),
+  search: pagefind({
+    fields: ["title", "body"],  // 検索する列
+    filterBy: ["kind"],         // where で絞り込む列
+    select: ["id", "title"],    // 返す列
     language: "ja",
   }),
-}
+} }
 ```
 
-この indexes をビルドとブラウザに渡します。配布先と出力先は最初の例と同じです。
+ブラウザでは、`createClient` に `baseURL` も渡します。
 
 ```ts
-const baseURL = new URL("/", location.href).href
-const db = await createClient({ indexes, destination }, {
-  baseURL,
-  async files(path) {
-    const res = await fetch(new URL(path, baseURL))
-    if (!res.ok) throw Error(String(res.status))
-    return res.arrayBuffer()
-  },
-})
-const detach = db.articles.attach(document.querySelector('input[type="search"]')!)
+const db = await createClient(search, { files: httpFiles("/"), baseURL: location.origin + "/" })
+const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
 // 入力後
 const hits = await db.articles.search("地図", { limit: 10, where: { kind: "記事" } })
-const ids = hits.map(hit => hit.row.id)
+const [article] = await db.articles.byId(hits[0].row.id)
 // 画面を破棄するときに detach()
 ```
 
-- 記事に使える列は NULL を含まない文字列です。JSON は検索対象と絞り込み列も含めて取得し、NFKC 正規化と小文字化をして部分一致を入力順で返します。select は返却列の指定です。公開できないデータは入力から除いてください。
-- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。JSON は同じ呼び方で通信を行いません。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
-- 両者とも絞り込みを件数制限より先に行います。ヒットする記事と順番は異なります。Pagefind の検索はブラウザ専用です。Node の check.answer では使えません。[sdb benchmark](docs/benchmark.md) で両者を Chromium 上で比較できます。
+設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を検査できます。ブラウザの用意は要りません。`check` の書き方は[期待する検索結果を確かめる](#期待する検索結果を確かめる)と[検索を比較する場合](#検索を比較する場合)にあります。Pagefind のバージョンを上げたときは、公開中の索引と比べられないので、最初のビルドだけ `check.reference` を `null` にします。
+
+コードで宣言する場合は、`static-db-builder/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
+
+- 記事に使える列は NULL を含まない文字列です。select は返却列の指定です。公開できないデータは入力から除いてください。
+- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.search.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
+- 絞り込みは件数制限より先に行います。返却列の配置は [sdb benchmark](docs/benchmark.md) で Chromium 上で比較できます。
 
 ## 独自の検索条件を渡す場合
 
@@ -297,7 +449,7 @@ export const destination: Target = {
 
 `build(config)` の返り値と `SDB audit` の `fileBudget` を見ます。
 
-- `limit` は配布先と設定を合わせた上限です。`used` は各表の実ファイル数（`allocation`）と manifest、外部目録（`directories`）の合計です。
+- `limit` は配布先と設定を合わせた上限です。`used` は各プラグインが書いたファイルと manifest の合計です。Parquet の表ごとの実ファイル数は `engines.parquet.allocation`、外部目録の数は `engines.parquet.directories` に出ます。
 - `constrained` は枠で分割を減らした表だけを示します。`requested` は枠がない場合の分割数、`planned` は採用した分割数です。空の区画や専用ファイルがあると実ファイル数とは異なります。
 - `queries` は検査で再生した件数、`increasedQueries` は枠の影響で読取量が増えた件数です。複数の表を読む検索も入力 1 件につき 1 回数えます。同じ順序で比較し、前方一致を含む場合は最初の検索に目録の取得も含めます。枠で減らした表があり、検査用の検索がない場合は `null` です。
 
@@ -338,7 +490,7 @@ const db = await createClient({
 
 `builds/<revision>/` に全ファイルを書いた後、`current.json` に版と先読み対象を記録します。クライアントは起動時に一度だけこれを読み、同じ版の manifest と先頭ページを並列取得します。先読みの一覧が manifest と違えば警告し、余分な先読みは無視し、不足分は検索時に読みます。必要な目録の破損や版の不一致はエラーです。既存の固定版を直接読む `pin: { version }` では current.json を使いません。
 
-各 Parquet の最小・最大は出力した鍵列から求めます。目録を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
+各 Parquet の最小・最大は出力した鍵列から求めます。目録を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `engines.parquet.metadata.directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
 
 前方一致の比較では、検索ごとに段数が増えないことを検査します。取得が増えた場合は、その取得が既存の段に並列に加わり、その検索の総バイト数が前より小さいときだけ許可します。同じ量や別の検索での削減では通りません。
 
@@ -354,7 +506,7 @@ tables: {
 }
 ```
 
-`fileBudget.directoryCosts.labels` で manifest 内の `inlineBytes`、外部目録と参照情報の `externalBytes`、外部目録単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
+`engines.parquet.directoryCosts.labels` で manifest 内の `inlineBytes`、外部目録と参照情報の `externalBytes`、外部目録単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
 
 短い入力で大量の候補がある場合、全行を取得してから上位だけを表示すると読取量が増えます。アプリで順位を前計算できる場合は、補助表を `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` と宣言し、`db.ranked.get(key)` で引けます。全行を使う補助表は `all("code")` で並び順を指定します。どちらもパッケージのルートから import します。
 
@@ -447,7 +599,7 @@ await build(config)
 ```ts
 // sdb.config.ts
 import { table, text } from "static-db-builder"
-import { parquet, exact, fullText, prefix } from "static-db-builder/parquet"
+import { parquet, exact, fullText, prefix } from "static-db-builder/parquet/client"
 import { csv } from "static-db-builder/build"
 
 const items = table({ id: text(), title: text(), category: text() })
@@ -495,7 +647,7 @@ await build({ source, indexes, destination, outDir: "./dist" })
 
 ### 検索を比較する場合
 
-設定に `check` を追加すると、指定した質問をビルド後の切り替え前に実行します。省略時と `false` のときは前回版に接続しません。既存の出力だけを再検査するには `pnpm exec sdb check` を実行します。検索入力が未設定の場合、このコマンドは失敗します。
+設定の `check` に `reference`、`inputs`、`answer` を書くと、指定した質問をビルド後の切り替え前に実行し、前回版と比べます。省略時と `false` のときは前回版に接続しません。既存の出力だけを再検査するには `pnpm exec sdb check` を実行します。`check` が未設定の場合、このコマンドは失敗します。
 
 ```ts
 import { httpPublished } from "static-db-builder/build"

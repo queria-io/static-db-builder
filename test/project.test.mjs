@@ -43,7 +43,8 @@ async function project(t, config, files = {}) {
 }
 
 const config = (extra = "", options = "") => `
-import { csv, exact, prefix, fullText } from "static-db-builder/config";
+import { csv } from "static-db-builder/config";
+import { exact, prefix, fullText } from "static-db-builder/parquet";
 export default {
   source: csv("./items.csv"${options}),
   indexes: { items: {
@@ -58,6 +59,20 @@ const items = `id,title,category,price,code,big,rate,version,day,sold,note
 2,防水ケース,小物,800,000043,12,2,1.2,2026-01-03,false,
 3,木製スピーカー,音響,5000,000044,13,0.25,1.3,2026-01-04,true,
 `;
+
+test("the first build runs a config that imports Rows before the file exists", async (t) => {
+  const typed = config()
+    .replace(
+      "import { csv }",
+      'import type { Rows } from "./src/sdb.generated.ts";\nimport { csv, defineConfig }',
+    )
+    .replace("export default {", "export default defineConfig<Rows>({")
+    .replace(/};\s*$/, "});");
+  const p = await project(t, typed, { "items.csv": items });
+  p.built();
+  p.built();
+  assert.match(await p.generated(), /export type Rows/);
+});
 
 test("one config infers columns, writes typed client code and searches", async (t) => {
   const p = await project(t, config(), { "items.csv": items });
@@ -192,11 +207,15 @@ test("output locations are configurable and foreign files are never overwritten"
 });
 
 test("config mistakes name the setting and the available columns", async (t) => {
-  const p = await project(t, "", { "items.csv": items });
+  const p = await project(t, "", { "items.csv": items, q: "1\n" });
+  assert.match(p.run("build").err, /must export the settings/);
+  await p.write("sdb.config.ts", "export default { index: {} };");
+  assert.match(p.run("build").err, /needs indexes .*Found: index/);
   const attempt = async (index, extra = "") => {
     await p.write(
       "sdb.config.ts",
       `import * as c from "static-db-builder/config";
+       import * as p from "static-db-builder/parquet";
        export default { source: c.csv("./items.csv"), indexes: { items: { x: ${index} } }, ${extra} };`,
     );
     const r = p.run("build");
@@ -204,22 +223,48 @@ test("config mistakes name the setting and the available columns", async (t) => 
     return r.err;
   };
   assert.match(
-    await attempt(`c.exact("idd")`),
+    await attempt(`p.exact("idd")`),
     /indexes\.items\.x: unknown column idd\. Found: id,/,
   );
-  assert.match(await attempt(`c.prefix("price")`), /price is integer, expected text/);
-  assert.match(await attempt(`c.fullText("title", { match: "fuzzy" })`), /match must be/);
-  assert.match(await attempt(`c.exact("id")`, `select: { other: ["id"] }`), /unknown table other/);
+  assert.match(await attempt(`p.prefix("price")`), /price is integer, expected text/);
+  assert.match(await attempt(`p.fullText("title", { match: "fuzzy" })`), /match must be/);
+  assert.match(
+    await attempt(`p.fullText("title", { normalize: ["kana"] })`),
+    /indexes\.items\.x: unknown normalize step kana\. Found: nfkc, lowercase/,
+  );
+  assert.match(
+    await attempt(`{ type: "exact", column: "id" }`),
+    /indexes\.items\.x: unknown search/,
+  );
+  assert.match(
+    await attempt(`p.exact("id")`, `outdir: "dist"`),
+    /Unknown setting outdir. Use one of: .*outDir/,
+  );
+  // Nothing but the message: frames inside SDB would lead readers to the wrong file.
+  assert.equal((await attempt(`p.exact("idd")`)).trim().split("\n").length, 1);
+  const thrown = await attempt(
+    `p.exact("id")`,
+    `check: { reference: null, inputs: ["q"], answer() { throw Error("mine") } }`,
+  );
+  assert.match(thrown, /^Error: mine\n +at .*sdb\.config\.ts:\d+/);
+  assert.doesNotMatch(thrown, /dist\//);
+  assert.match(await attempt(`p.sql()`), /indexes\.items\.x: put sql\(\) in queries/);
+  assert.match(
+    await attempt(`p.exact("id")`, `queries: { items: p.sql() }`),
+    /Both would be db\.items/,
+  );
+  assert.match(await attempt(`p.exact("id")`, `select: { other: ["id"] }`), /unknown table other/);
   for (const [indexes, error] of [
     ["{ items: {} }", /Declare a search for items/],
     [
-      `{ a: { b_c: c.exact("id") }, a_b: { c: c.exact("id") } }`,
+      `{ a: { b_c: p.exact("id") }, a_b: { c: p.exact("id") } }`,
       /indexes\.a\.b_c and indexes\.a_b\.c/,
     ],
   ]) {
     await p.write(
       "sdb.config.ts",
       `import * as c from "static-db-builder/config";
+       import * as p from "static-db-builder/parquet";
        export default { source: c.csv("./items.csv"), indexes: ${indexes} };`,
     );
     assert.match(p.run("build").err, error);
@@ -229,7 +274,8 @@ test("config mistakes name the setting and the available columns", async (t) => 
 test("column names may use Japanese letters", async (t) => {
   const p = await project(
     t,
-    `import { csv, exact, prefix, fullText } from "static-db-builder/config";
+    `import { csv } from "static-db-builder/config";
+import { exact, prefix, fullText } from "static-db-builder/parquet";
      export default { source: csv("./items.csv"), indexes: { items: {
        byId: exact("番号"), suggest: prefix("商品名"), search: fullText("商品名", { filterBy: "分類" }) } } };`,
     { "items.csv": "番号,商品名,分類\n1,地図帳,本\n2,地図,紙\n" },
@@ -250,7 +296,7 @@ test("column names may use Japanese letters", async (t) => {
 test("several catalog tables share search names, partial matches and all rows", async (t) => {
   const p = await project(
     t,
-    `import { exact, fullText, all } from "static-db-builder/config";
+    `import { exact, fullText, all } from "static-db-builder/parquet";
      import { plugin } from "./source.js";
      export default { source: plugin, indexes: {
        companies: { byId: exact("id", { order: ["name"] }),
@@ -317,7 +363,8 @@ test("full text without filterBy, blank filter values and larger data", async (t
   );
   const p = await project(
     t,
-    `import { csv, fullText } from "static-db-builder/config";
+    `import { csv } from "static-db-builder/config";
+import { fullText } from "static-db-builder/parquet";
      export default { source: csv("./items.csv"), indexes: { items: {
        a: fullText("title"), b: fullText("title", { match: "partial" }),
        c: fullText("title", { filterBy: "category" }) } } };`,
@@ -390,7 +437,7 @@ test("httpFiles reads from a base path and reports missing files as null", async
 test("a catalog keeps its own column types and rejects unsupported ones clearly", async (t) => {
   const p = await project(
     t,
-    `import { exact } from "static-db-builder/config";
+    `import { exact } from "static-db-builder/parquet";
      import { catalogSource } from "./node_modules/static-db-builder/dist/sources/source.js";
      export default { source: catalogSource({ catalog: "data.db", version: "v1" }),
        indexes: { items: { byId: exact("id") } }, ...(process.env.PICK && { select: { items: ["id", "size"] } }) };`,
@@ -432,4 +479,559 @@ test("where reads only the matching part of a frequent term", async (t) => {
     total += some.bytes;
   }
   assert.ok(total / 8 < every.bytes / 2, JSON.stringify({ every, average: total / 8 }));
+});
+
+test("query filters, sorts and types rows", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/config";
+import { exact, query } from "static-db-builder/parquet";
+export default { source: csv("./items.csv"),
+indexes: { items: { byId: exact("id"), query: query() } } };`,
+    { "items.csv": items },
+  );
+  p.built();
+  assert.ok((await p.generated()).includes("query: query(columns.items),"));
+  const reads = [];
+  const db = await p.open({ onRead: (path) => reads.push(path) });
+  const cheap = await db.items.query({
+    where: { category: "音響", price: { lt: 5000 } },
+    orderBy: { price: "asc" },
+    select: ["id", "day"],
+  });
+  assert.deepEqual(cheap, [{ id: 1, day: new Date("2026-01-02") }]);
+  assert.equal((await db.items.query()).length, 3);
+  assert.equal(reads.length, 1);
+});
+
+test("sql() adds db.sql, and other projects do not import the SQL engine", async (t) => {
+  const source = (withSql) => `import { csv } from "static-db-builder/config";
+import { all, exact, query, sql } from "static-db-builder/parquet";
+export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), ${withSql ? "queries: { sql: sql() }," : ""}
+  indexes: { items: { byId: exact("id"), query: query() }, shops: { all: all() } },
+  check: { reference: null, inputs: ["inputs.jsonl"], answer: (db, q) => ${withSql ? "db.sql`select id from items where category = ${q}`" : "db.items.query({ where: { category: q } })"} } };`;
+  const p = await project(t, source(true), {
+    "items.csv": items,
+    "shops.csv": "id,category\n1,音響\n2,小物\n",
+    "inputs.jsonl": '"音響"\n',
+  });
+  p.built();
+  const db = await p.open();
+  const max = 5000;
+  assert.deepEqual(
+    await db.sql`select s.id, count(*) as n from items i join shops s on i.category = s.category
+      where i.price < ${max} group by s.id order by s.id`,
+    [
+      { id: 1, n: 1 },
+      { id: 2, n: 1 },
+    ],
+  );
+  const checked = p.run("check");
+  assert.ok(checked.ok, checked.err);
+  await p.write("sdb.config.ts", source(false));
+  p.built();
+  assert.ok(!(await p.generated()).includes("parquet/sql"));
+  assert.equal((await p.open()).sql, undefined);
+  await p.write(
+    "sdb.config.ts",
+    config("queries: { sql: sql() }").replace("prefix,", "prefix, sql,"),
+  );
+  const failed = p.run("build");
+  assert.ok(!failed.ok);
+  assert.match(failed.err, /queries\.sql: sql\(\) needs a table with query\(\) or all\(\)/);
+});
+
+test("normalize finds other spellings and keeps the stored text", async (t) => {
+  const titles = [
+    "防水スピーカー",
+    "ＪＢＬ ｽﾋﾟｰｶｰ",
+    "jbl ケース",
+    "①番 ㈱山田",
+    "が ぎ",
+    "ﾀﾞﾝﾎﾞｰﾙ",
+    "",
+  ];
+  const steps = ["nfkc", "lowercase"];
+  const source = (normalize) => `import { csv } from "static-db-builder/config";
+import { fullText, query } from "static-db-builder/parquet";
+export default { source: csv("./items.csv"), indexes: { items: {
+  search: fullText("title", { normalize: ${JSON.stringify(normalize)}, filterBy: "category" }),
+  ranked: fullText("title", { normalize: ${JSON.stringify(normalize)}, match: "partial" }),
+  query: query() } } };`;
+  const p = await project(t, source(steps), {
+    "items.csv":
+      "id,title,category\n" +
+      titles.map((v, i) => `${i},${v},${i % 2 ? "a" : "b"}`).join("\n") +
+      "\n",
+  });
+  p.built();
+  const db = await p.open();
+  const spell = (v) => v.normalize("NFKC").toLowerCase();
+  for (const text of [
+    "ｽﾋﾟｰｶｰ",
+    "スピーカー",
+    "jbl",
+    "ＪＢＬ",
+    "1番",
+    "(株)",
+    "ダン",
+    "が ぎ",
+    "zz",
+  ]) {
+    const expected = titles.filter((v) => spell(v).includes(spell(text)));
+    assert.equal(expected.length > 0, text !== "zz");
+    const found = (await db.items.search(text)).map((hit) => hit.row.title);
+    assert.deepEqual(found, expected, text);
+    const rows = await db.items.query({ where: { title: { contains: text, normalize: steps } } });
+    assert.deepEqual(
+      rows.map((row) => row.title),
+      expected,
+      text,
+    );
+  }
+  assert.deepEqual(
+    (await db.items.search("JBL", { where: { category: "a" } })).map((hit) => hit.row.title),
+    ["ＪＢＬ ｽﾋﾟｰｶｰ"],
+  );
+  assert.equal((await db.items.ranked("JBLｽﾋﾟｰｶｰ")).matches[0].row.title, "ＪＢＬ ｽﾋﾟｰｶｰ");
+  assert.equal((await db.items.query({ where: { title: { contains: "ｽﾋﾟｰｶｰ" } } })).length, 1);
+
+  // Generated code must not read an index built with other steps.
+  await p.write("src/old.ts", await p.generated());
+  await p.write("sdb.config.ts", source(["nfkc"]));
+  p.built();
+  await assert.rejects(p.open({ path: "src/old.ts" }), /incompatible index/);
+  assert.deepEqual(
+    (await (await p.open()).items.search("jbl")).map((hit) => hit.row.title),
+    ["jbl ケース"],
+  );
+});
+
+test("a plugin with its own file format works from the config beside Parquet", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/config";
+     import { exact } from "static-db-builder/parquet";
+     import { lines } from "./lines-plugin.js";
+     export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), indexes: {
+       items: { byId: exact("id") }, shops: { has: lines("name", { loud: true }) } },
+       check: { reference: null, inputs: ["q.jsonl"], answer: (db, q) => db.shops.has(q) } };`,
+    {
+      "items.csv": items,
+      "shops.csv": "id,name\n1,east\n2,west\n",
+      "q.jsonl": '"EAST"\n',
+      "lines-plugin.js": `import { lines as client } from "./lines-client.js";
+        import { writeFile } from "node:fs/promises";
+        const plugin = {
+          name: "lines",
+          validate({ queries }) { if (Object.keys(queries).length) throw Error("no queries"); },
+          async compile({ tables, reference, use }) {
+            const indexes = {}, code = { indexes: {} };
+            const lines = use("../lines-client.js", "lines"), logicalOf = use("static-db-builder/plugin", "logicalOf");
+            for (const [name, { schema, searches }] of Object.entries(tables)) {
+              const [[id, { column, loud }]] = Object.entries(searches);
+              if (!schema[column]) throw Error("unknown column " + column);
+              indexes[name] = { ...client(id, loud), logical: schema, async write({ db, rows, out }) {
+                const result = await db.runAndReadAll("select " + column + " from " + rows);
+                await writeFile(out + "/values.txt", result.getRows().flat().join("\\n"));
+              } };
+              code.indexes[name] = "{ ..." + lines + "(" + JSON.stringify(id) + ", " + loud + "), logical: " + logicalOf + "(" + reference(name) + ") }";
+            }
+            return { indexes, code };
+          },
+        };
+        export const lines = (column, options) => ({ plugin, column, ...options });`,
+      "lines-client.js": `import { separate } from "static-db-builder/plugin";
+        export const lines = (id, loud) => ({
+          engine: separate("lines"), contract: { id, loud },
+          bind: ({ files }) => ({
+            async [id](text) {
+              const all = new TextDecoder().decode(await files("values.txt")).split("\\n");
+              return all.includes(loud ? text.toLowerCase() : text);
+            },
+          }),
+        });`,
+    },
+  );
+  p.built();
+  assert.match(await p.generated(), /from "\.\.\/lines-client\.js"/);
+  const db = await p.open();
+  assert.equal(await db.shops.has("WEST"), true);
+  assert.equal(await db.shops.has("north"), false);
+  assert.equal((await db.items.byId(1)).length, 1);
+  const checked = p.run("check");
+  assert.ok(checked.ok, checked.err);
+});
+
+test("the build core loads Parquet code only when a plugin asks for it", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/config";
+     import { count } from "./count-plugin.js";
+     export default { source: csv("./items.csv"), indexes: { items: { total: count() } } };`,
+    {
+      "items.csv": items,
+      "count-client.js": `import { separate } from "static-db-builder/plugin";
+        export const count = (logical) => ({ engine: separate("count"), logical,
+          bind: ({ files }) => ({ total: async () =>
+            Number(new TextDecoder().decode(await files("count.txt"))) }) });`,
+      "count-plugin.js": `import { writeFile } from "node:fs/promises";
+        import { count as client } from "./count-client.js";
+        const compile = async ({ tables, reference, use }) => {
+          const [[name, { schema }]] = Object.entries(tables);
+          return {
+            indexes: { [name]: { ...client(schema), async write({ db, rows, out }) {
+              const result = await db.runAndReadAll("select count(*) from " + rows);
+              await writeFile(out + "/count.txt", String(result.value(0, 0)));
+            } } },
+            code: {
+              indexes: { [name]: use("../count-client.js", "count") + "(" +
+                use("static-db-builder/plugin", "logicalOf") + "(" + reference(name) + "))" },
+            },
+          };
+        };
+        const plugin = { name: "count", compile };
+        export const count = () => ({ plugin });`,
+      // Fails as soon as anything loads the Parquet library.
+      "guard.mjs": `import { registerHooks } from "node:module";
+        registerHooks({ resolve(specifier, context, next) {
+          if (/hyparquet|fzstd|parquet-build|parquet-client|planner\\/write/.test(specifier))
+            throw Error("loaded " + specifier + " from " + context.parentURL);
+          return next(specifier, context);
+        } });`,
+      "run.mjs": `import "./guard.mjs";
+        const { buildProject } = await import("./node_modules/static-db-builder/dist/project.js");
+        const { default: config } = await import("./sdb.config.ts");
+        await buildProject(config);`,
+    },
+  );
+  const r = spawnSync(process.execPath, ["run.mjs"], { cwd: p.cwd, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(await (await p.open()).items.total(), 3);
+});
+
+test("changing a result never changes a later search, and normalize ignores source column names", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/config";
+     import { all, exact, prefix, fullText, query, sql } from "static-db-builder/parquet";
+     import { pagefind } from "static-db-builder/pagefind";
+     export default { source: csv("./items.csv"), queries: { sql: sql() }, indexes: { items: {
+       words: pagefind({ fields: ["title"], select: ["title"], language: "en" }), byId: exact("id"), byTitle: prefix("title"), all: all(), query: query(),
+       search: fullText("title", { normalize: ["lowercase"] }) } } };`,
+    { "items.csv": "id,title,__sdb_text,day\n1,ABC map,zzz,2026-01-02\n2,other,yyy,2026-01-03\n" },
+  );
+  p.built();
+  const db = await p.open();
+  const searches = {
+    byId: () => db.items.byId(1),
+    byTitle: () => db.items.byTitle("ABC"),
+    all: () => db.items.all(),
+    query: () => db.items.query({ where: { id: 1 } }),
+    search: async () => (await db.items.search("abc")).map((hit) => hit.row),
+    sql: () => db.sql`select * from items where id = 1`,
+    words: async () => (await db.items.words("abc")).map((hit) => hit.row),
+  };
+  for (const [name, search] of Object.entries(searches)) {
+    const [row] = await search();
+    const before = structuredClone(row);
+    assert.equal(before.title, "ABC map", name);
+    row.title = "changed";
+    row.day?.setFullYear(1999);
+    assert.deepEqual({ ...(await search())[0] }, before, name);
+  }
+});
+
+test("one table mixes plugins, and generated names never clash", async (t) => {
+  const word = (name) => `import { writeFile } from "node:fs/promises";
+    import { exact as client } from "./${name}-client.js";
+    const plugin = { name: "${name}", async compile({ tables, reference, use }) {
+      const indexes = {}, code = {};
+      for (const [table, { schema, searches }] of Object.entries(tables)) {
+        const [[id, { column }]] = Object.entries(searches);
+        indexes[table] = { ...client(schema, id), async write({ db, rows, out }) {
+          const result = await db.runAndReadAll("select " + column + " from " + rows);
+          await writeFile(out + "/values.txt", result.getRows().flat().join("\\n"));
+        } };
+        // Every name below is also used by the generated file or by the Parquet plugin.
+        code[table] = use("../${name}-client.js", "exact") + "(" +
+          use("../${name}-client.js", "columns") + "(" + reference(table) + "), " + JSON.stringify(id) + ")";
+      }
+      return { indexes, code: { indexes: code } };
+    } };
+    export const ${name} = (column) => ({ plugin, column });`;
+  const reader = (name) => `import { separate, logicalOf } from "static-db-builder/plugin";
+    export const columns = logicalOf;
+    export const exact = (logical, id) => ({ engine: separate("${name}"), logical, contract: { id },
+      bind: ({ files, range }) => ({ [id]: async (text) => {
+        const found = new TextDecoder().decode(await files("values.txt")).split("\\n").includes(text);
+        const start = range && new TextDecoder().decode(await range("values.txt", 0, 3));
+        return { plugin: "${name}", found, start };
+      } }) });`;
+  const config = (searches) => `import { csv } from "static-db-builder/config";
+    import { exact } from "static-db-builder/parquet";
+    import { first } from "./first-plugin.js";
+    import { second } from "./second-plugin.js";
+    export default { source: csv("./items.csv"), indexes: { items: { ${searches} } } };`;
+  const p = await project(
+    t,
+    config(`a: first("title"), byId: exact("id"), b: second("category")`),
+    {
+      "items.csv": items,
+      "first-plugin.js": word("first"),
+      "first-client.js": reader("first"),
+      "second-plugin.js": word("second"),
+      "second-client.js": reader("second"),
+    },
+  );
+  p.built();
+  const code = await p.generated();
+  assert.match(code, /exact as exact2/);
+  assert.match(code, /exact as exact3/);
+  const { items: db } = await p.open();
+  assert.deepEqual(Object.keys(db).sort(), ["a", "b", "byId"]);
+  assert.equal((await db.byId(1))[0].title, "防水スピーカー");
+  assert.deepEqual(await db.a("防水ケース"), { plugin: "first", found: true, start: undefined });
+  assert.equal((await db.b("小物")).found, true);
+  // Each engine reads only its own files, and every read is measured.
+  const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
+  const reads = [];
+  const load = async (path) => {
+    const body = await readFile(join(p.cwd, "public", path)).catch(() => null);
+    return body && new Uint8Array(body).buffer;
+  };
+  const partial = await createClient(search, {
+    files: load,
+    range: async (path, offset, length) => (await load(path)).slice(offset, offset + length),
+    onRead: (path, bytes) => reads.push([path, bytes]),
+  });
+  reads.length = 0;
+  assert.equal((await partial.items.a("防水ケース")).start, "防");
+  assert.deepEqual(reads.at(-1), ["data/first/items/values.txt", 3]);
+  assert.ok(reads.every(([path]) => path.startsWith("data/first/")));
+
+  const manifest = JSON.parse(await readFile(join(p.cwd, "public/data/manifest.json"), "utf8"));
+  assert.deepEqual(Object.keys(manifest.engines).sort(), ["first", "parquet", "second"]);
+  manifest.engines.first.format = 2;
+  await assert.rejects(createClient(search, { files: load, manifest }), /first files use format 2/);
+  // The same config generates the same code.
+  p.built();
+  assert.equal(await p.generated(), code);
+});
+
+test("check.expect reads both Pagefind and exact in Node without a query file", async (t) => {
+  const p = await project(
+    t,
+    `
+    import { csv } from "static-db-builder/config";
+    import { exact } from "static-db-builder/parquet";
+    import { pagefind } from "static-db-builder/pagefind";
+    import type { Database } from "./src/sdb.generated.js";
+    import assert from "node:assert/strict";
+    export default {
+      source:csv("./articles.csv"),
+      indexes:{ articles:{byId:exact("slug"), search:pagefind({fields:["title"],select:["slug"],language:"en"})}},
+      check:{async expect(db: Database){
+        const [hit]=await db.articles.search("coffee",{limit:1});
+        assert.equal(hit.row.slug,"a");
+        assert.equal((await db.articles.byId(hit.row.slug))[0].title,"coffee");
+        if(false){
+          // @ts-expect-error slug is text
+          await db.articles.byId(1);
+          // @ts-expect-error title is absent from the projection
+          hit.row.title;
+        }
+      }}
+    };`,
+    { "articles.csv": "slug,title\na,coffee\nb,tea\n" },
+  );
+  p.built();
+  const result = p.run("check");
+  assert.ok(result.ok, result.err);
+  const tsc = spawnSync(
+    join(root, "node_modules/.bin/tsc"),
+    [
+      "--strict",
+      "--skipLibCheck",
+      "--target",
+      "es2022",
+      "--module",
+      "nodenext",
+      "--noEmit",
+      "--typeRoots",
+      join(root, "node_modules/@types"),
+      "sdb.config.ts",
+    ],
+    { cwd: p.cwd, encoding: "utf8" },
+  );
+  assert.equal(tsc.status, 0, tsc.stdout);
+});
+
+test("pagefind() and exact() share one table from the config", async (t) => {
+  const config = (settings) => `import { csv } from "static-db-builder/config";
+    import { exact } from "static-db-builder/parquet";
+    import { pagefind } from "static-db-builder/pagefind";
+    export default { source: csv("./items.csv"), indexes: { items: {
+      byId: exact("id"), search: pagefind(${settings}) } } };`;
+  const settings = `{ fields: ["title"], select: ["title", "category"], filterBy: ["category"], language: "ja" }`;
+  const p = await project(t, config(settings), { "items.csv": items });
+  p.built();
+  const db = await p.open();
+  assert.equal((await db.items.byId(2))[0].category, "小物");
+  assert.equal(typeof db.items.search, "function");
+  assert.equal(typeof db.items.search.attach, "function");
+  const rows = await readFile(join(p.cwd, "public/data/pagefind/items/search/rows.json"), "utf8");
+  assert.deepEqual(JSON.parse(rows)[1], { title: "防水ケース", category: "小物" });
+  await p.write(
+    "app.ts",
+    `import { createClient, httpFiles } from "static-db-builder/client";
+import { search } from "./src/sdb.generated.ts";
+const db = await createClient(search, { files: httpFiles("/"), baseURL: "/" });
+const [hit] = await db.items.search("ab", { limit: 3, where: { category: "a" } });
+const title: string = hit.row.title;
+const price: number = (await db.items.byId(1))[0].price;
+// @ts-expect-error not selected
+hit.row.price;
+// @ts-expect-error not a filter
+await db.items.search("ab", { where: { title: "a" } });
+console.log(title, price);
+`,
+  );
+  const flags =
+    "--noEmit --strict --skipLibCheck --allowImportingTsExtensions --target es2022 --module nodenext app.ts";
+  const tsc = spawnSync(
+    process.execPath,
+    [join(root, "node_modules/typescript/bin/tsc"), ...flags.split(" ")],
+    { cwd: p.cwd, encoding: "utf8" },
+  );
+  assert.equal(tsc.status, 0, tsc.stdout);
+  // Searches of both plugins are checked in one answer, with nothing but the config.
+  const checked = (count) =>
+    config(settings).replace(
+      "} } };",
+      `} }, check: { reference: null, inputs: ["q.jsonl"], async answer(db, q) {
+        const hits = await db.items.search(q, { where: { category: "音響" } });
+        if (hits.length !== ${count}) throw Error("found " + hits.length);
+        return [hits, await db.items.byId(1)];
+      } } };`,
+    );
+  await p.write("q.jsonl", '"スピーカー"\n');
+  await p.write("sdb.config.ts", checked(2));
+  p.built();
+  const check = p.run("check");
+  assert.ok(check.ok, check.err);
+  await p.write("sdb.config.ts", checked(3));
+  assert.match(p.run("build").err, /found 2/);
+  await p.write("sdb.config.ts", config(settings.replace('["title"]', '["name"]')));
+  assert.match(p.run("build").err, /indexes\.items\.search: unknown column name/);
+  await p.write("sdb.config.ts", config(settings.replace('["title"]', '["price"]')));
+  assert.match(p.run("build").err, /price must be text/);
+});
+
+test("a config can describe its own target", async (t) => {
+  const host = (delivery, maxFiles) =>
+    `target: { host: { delivery: "${delivery}", maxFiles: ${maxFiles}, maxFile: 1e6, range: false, latencyMs: null } }`;
+  const p = await project(t, config(host("bundled", 20)), { "items.csv": items });
+  p.built();
+  assert.equal((await (await p.open()).items.byId(1)).length, 1);
+  assert.match(await p.generated(), /"maxFiles":20.*"bundled":true/);
+  // Data that changes without a deploy is found through current.json.
+  await p.write("sdb.config.ts", config(host("versioned", null)));
+  p.built();
+  assert.match(await p.generated(), /"delivery":"versioned".*"current":true/);
+  await p.write("sdb.config.ts", config(host("bundled", 2)));
+  assert.match(p.run("build").err, /budget/);
+});
+
+test("check.expect stops the build before the switch and says what differed", async (t) => {
+  const p = await project(t, "", { "items.csv": items, "q.jsonl": '"スピーカー"\n' });
+  const write = (body, extra = "") =>
+    p.write(
+      "sdb.config.ts",
+      `import assert from "node:assert/strict";
+       import { csv, defineConfig } from "static-db-builder/config";
+       import { exact, fullText } from "static-db-builder/parquet";
+       import { pagefind } from "static-db-builder/pagefind";
+       export default defineConfig({ source: csv("./items.csv"), indexes: { items: {
+         byId: exact("id"), search: fullText("title"),
+         words: pagefind({ fields: ["title"], select: ["title"], language: "ja" }),
+       } }, check: { ${extra} ${body} } });`,
+    );
+  const passing = `async expect(db) {
+    const hits = await db.items.search("スピーカー");
+    assert.deepEqual(hits.map((hit) => hit.row.id), [1, 3]);
+    assert.equal((await db.items.words("ケース"))[0].row.title, "防水ケース");
+    assert.equal((await db.items.byId(2))[0].title, "防水ケース");
+  }`;
+  await write(passing);
+  assert.match(p.built(), /SDB expectations passed/);
+  const files = async () => [
+    await readFile(join(p.cwd, "public/data/manifest.json"), "utf8"),
+    await p.generated(),
+  ];
+  const before = await files();
+  await p.write("items.csv", items.replace("木製スピーカー", "木製の机"));
+  const failed = p.run("build");
+  assert.ok(!failed.ok);
+  assert.match(failed.err, /strictly deep-equal[^]*3[^]*at .*sdb\.config\.ts:\d+/);
+  assert.doesNotMatch(failed.err, /dist\/|generatedMessage/);
+  assert.deepEqual(await files(), before);
+  const again = p.run("check");
+  assert.ok(again.ok, again.err);
+  assert.match(again.out, /SDB expectations passed/);
+
+  // Both kinds of checks run when both are set.
+  const compare = 'reference: null, inputs: ["q.jsonl"], answer: (db, q) => db.items.search(q),';
+  await write("reference: undefined, inputs: undefined, expect: () => {}");
+  assert.match(p.built(), /SDB expectations passed/);
+  await write("expect: () => {}", compare);
+  assert.match(p.built(), /SDB search checked 1[^]*SDB expectations passed/);
+  for (const [body, error] of [
+    ["expect: async () => false", /check\.expect returned false/],
+    ["expect: true", /check\.expect must be a function/],
+    ["", /check needs expect\(db\), or/],
+    ["expected() {}", /missing search inputs/],
+    ['inputs: ["q.jsonl"]', /check\.inputs needs check\.answer/],
+  ]) {
+    await write(body);
+    assert.match(p.run("build").err, error, body);
+  }
+});
+
+test("rows with the same key keep the order of the source", async (t) => {
+  const rows = Array.from(
+    { length: 3000 },
+    (_, i) => `${i},k${(i * 7919) % 5},same ${i % 3},${i % 2 ? "a" : "b"},${(i * 7) % 3}`,
+  );
+  // A source column can hide DuckDB's own rowid, in any case.
+  for (const last of ["other", "rowid", "ROWID"]) {
+    const p = await project(
+      t,
+      `import { csv } from "static-db-builder/config";
+       import { all, exact, fullText, prefix, query } from "static-db-builder/parquet";
+       export default { source: csv("./items.csv"), indexes: { items: {
+         byKey: exact("k"), start: prefix("k"), all: all(), query: query(),
+         search: fullText("title", { filterBy: "kind" }) } } };`,
+      { "items.csv": `id,k,title,kind,${last}\n` + rows.join("\n") + "\n" },
+    );
+    p.built();
+    const { items } = await p.open();
+    const results = {
+      byKey: [600, await items.byKey("k1")],
+      start: [600, await items.start("k1")],
+      all: [3000, await items.all()],
+      query: [3000, await items.query()],
+      search: [3000, (await items.search("same")).map((hit) => hit.row)],
+    };
+    for (const [name, [count, found]] of Object.entries(results)) {
+      const ids = found.map((row) => row.id);
+      assert.equal(ids.length, count, name);
+      assert.deepEqual(
+        ids,
+        ids.toSorted((a, b) => a - b),
+        last + " " + name,
+      );
+      assert.deepEqual(Object.keys(found[0]).sort(), ["id", "k", "title", "kind", last].sort());
+    }
+  }
 });

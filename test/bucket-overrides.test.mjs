@@ -1,3 +1,4 @@
+import { layoutIn } from "./manifest.mjs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -35,15 +36,15 @@ test("a hash layout override reports its baseline and remains subject to the bui
   };
   const load = async () => JSON.parse(await readFile(join(outDir, "data/index.json"), "utf8"));
   await build(config);
-  const defaultBuckets = (await load()).tables.lookup.buckets;
+  const defaultBuckets = layoutIn(await load()).tables.lookup.buckets;
   const run = (buckets, indexes = config.indexes) =>
     build({ ...config, indexes, tables: { lookup: { layout: { buckets } } } });
   const warn = t.mock.method(console, "warn", () => {});
   const buckets = defaultBuckets + 1;
-  const { fileBudget } = await run(buckets);
+  const { engines } = await run(buckets);
   const actual = await load();
-  assert.equal(actual.tables.lookup.buckets, buckets);
-  assert.deepEqual(fileBudget.bucketOverrides.lookup, { defaultBuckets, buckets });
+  assert.equal(layoutIn(actual).tables.lookup.buckets, buckets);
+  assert.deepEqual(engines.parquet.bucketOverrides.lookup, { defaultBuckets, buckets });
   assert.deepEqual(
     warn.mock.calls.map((c) => c.arguments),
     [["SDB bucket override", "lookup", { defaultBuckets, buckets }]],

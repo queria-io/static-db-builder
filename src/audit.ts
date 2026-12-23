@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { signature as columnSignature } from "./planner/schema.js";
-import { parquetMetadata } from "hyparquet";
 
 export type Limits = { maxFiles: number; maxFile: number };
 export function enforce(s: { files: number; maxFile: number }, limits: Limits) {
@@ -23,19 +21,16 @@ export function enforce(s: { files: number; maxFile: number }, limits: Limits) {
         " bytes. Increase buckets or change the target.",
     );
 }
+/** inspect checks a file by its own format and returns the group it is counted in, or null. */
 export function scan(
   root: string,
   manifest: string,
-  inspect?: (table: string, name: string, data: Uint8Array) => void,
+  inspect: (name: string, data: Uint8Array) => string | null,
   directories: Record<string, number> = {},
-  json = false,
-  native: ReadonlySet<string> = new Set(),
 ) {
   const expected = new Map(Object.entries(directories));
   const inventory = new Map<string, string>();
-  const columns: Record<string, string[][]> = {};
   const parts: Record<string, { bytes: number; files: number; maxFile: number; skew: number }> = {};
-  const schemas = new Map<string, string>();
   let bytes = 0,
     maxFile = 0;
   for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) {
@@ -44,42 +39,30 @@ export function scan(
       name = relative(root, path);
     if (!file.isFile()) throw Error("unexpected link " + name);
     if (name === manifest) continue;
-    if (native.has(name) || expected.has(name)) {
+    if (expected.has(name)) {
       const data = readFileSync(path);
-      if (expected.has(name) && data.length !== expected.get(name))
-        throw Error("directory size " + name);
+      if (data.length !== expected.get(name)) throw Error("directory size " + name);
       inventory.set(name, createHash("sha256").update(data).digest("hex"));
       bytes += data.length;
       maxFile = Math.max(maxFile, data.length);
       expected.delete(name);
       continue;
     }
-    if (!name.endsWith(json ? ".json" : ".parquet")) throw Error("unexpected asset " + name);
-    const table = name.split(/[/.]/)[0],
-      data = readFileSync(path);
-    inspect?.(table, name, data);
-    if (!json) {
-      const fields = parquetMetadata(data).schema,
-        signature = JSON.stringify(fields);
-      if (schemas.has(table) && schemas.get(table) !== signature)
-        throw Error("column mismatch " + name);
-      if (!schemas.has(table)) {
-        schemas.set(table, signature);
-        columns[table] = columnSignature(fields);
-      }
-    }
+    const data = readFileSync(path);
+    const group = inspect(name, data);
     inventory.set(name, createHash("sha256").update(data).digest("hex"));
-    const p = (parts[table] ??= { bytes: 0, files: 0, maxFile: 0, skew: 0 });
-    p.bytes += data.length;
-    p.files++;
-    p.maxFile = Math.max(p.maxFile, data.length);
+    if (group !== null) {
+      const p = (parts[group] ??= { bytes: 0, files: 0, maxFile: 0, skew: 0 });
+      p.bytes += data.length;
+      p.files++;
+      p.maxFile = Math.max(p.maxFile, data.length);
+    }
     bytes += data.length;
     maxFile = Math.max(maxFile, data.length);
   }
-  if (expected.size) throw Error("missing prefix directory");
+  if (expected.size) throw Error("missing file " + [...expected.keys()][0]);
   for (const p of Object.values(parts)) p.skew = (p.files * p.maxFile) / p.bytes;
   return {
-    columns,
     inventory,
     finish(body: string) {
       inventory.set(manifest, createHash("sha256").update(body).digest("hex"));

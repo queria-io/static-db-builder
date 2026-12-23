@@ -4,6 +4,7 @@ const destination = {
   path: "data",
   manifest: "index.json",
 };
+import { layoutIn, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -79,9 +80,9 @@ test("check multiplicity, layout changes, failed candidates and deletion", async
     assert.equal(empty.names, ci ? 0 : undefined);
     const last = await files();
     assert.equal(last.length, 1);
-    const m = JSON.parse(last[0][2]);
-    assert.equal(verifyLayout(revised, m, destination), "v3");
-    assert.throws(() => verifyLayout(tables, m, destination), /incompatible index/);
+    const m = layoutIn(JSON.parse(last[0][2]));
+    assert.equal(verifyLayout(revised, m, parquetTarget(destination)), "v3");
+    assert.throws(() => verifyLayout(tables, m, parquetTarget(destination)), /incompatible index/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
