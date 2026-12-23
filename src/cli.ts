@@ -34,7 +34,7 @@ async function runBenchmarks(config: Config, options: string[]) {
     throw Error(`No benchmarks. Write ${folder}/<name>${suffix} with defineBenchmark({ ... })`);
   if (names[0] && !found.includes(names[0]))
     throw Error(`Unknown benchmark ${names[0]}. Found: ${found.join(", ")}`);
-  const { printed, runBenchmark, saved } = await import("./benchmark.js");
+  const { compare, printed, runBenchmark, saved } = await import("./benchmark.js");
   const { page } = await import("./benchmark-page.js");
   const { version } = JSON.parse(
     await readFile(new URL("../package.json", import.meta.url), "utf8"),
@@ -42,6 +42,9 @@ async function runBenchmarks(config: Config, options: string[]) {
   for (const name of names.length ? names : found) {
     const { default: benchmark } = await import(pathToFileURL(`${folder}/${name}${suffix}`).href);
     const report = await runBenchmark(config, benchmark, name);
+    const file = `${folder}/${name}.result.json`;
+    const text = saved(report, version);
+    if (existsSync(file)) report.since = compare(await readFile(file, "utf8"), text);
     console.log(printed(report));
     // Queries and results can be private, so the page stays out of Git with other local files.
     const path = `.sdb/${folder}/${name}.html`;
@@ -49,8 +52,8 @@ async function runBenchmarks(config: Config, options: string[]) {
     await writeFile(path, page(report));
     console.log(`\n${path}`);
     if (options.includes("--save")) {
-      await writeFile(`${folder}/${name}.result.json`, saved(report, version));
-      console.log(`${folder}/${name}.result.json`);
+      await writeFile(file, text);
+      console.log(file);
     }
     if (options.includes("--open")) open(path);
   }

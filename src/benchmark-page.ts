@@ -1,12 +1,15 @@
 import {
+  adopt,
+  amount,
   current,
-  editText,
   format,
   graded,
   metricNames,
   metrics,
   requirement,
+  unmet,
   type Answer,
+  type Candidate,
   type Report,
 } from "./benchmark.js";
 
@@ -15,6 +18,11 @@ const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCode
 const plain = (json: string) => {
   const value: unknown = JSON.parse(json);
   return typeof value === "string" ? value : json;
+};
+/** The first values of a list that can be long. */
+const some = (values: string[]) => {
+  const rest = values.length - 5;
+  return values.slice(0, 5).map(plain).join(", ") + (rest > 0 ? ` and ${rest} more` : "");
 };
 /** Query fields as "name: value", which is easier to scan than JSON. */
 const queryText = (query: unknown) => {
@@ -30,7 +38,7 @@ const style = `
 @media(prefers-color-scheme:dark){:root{--surface:#191919;--page:#101010;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--bar:#338ced;--good:#53c556;--bad:#f07071}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
-main{max-width:1240px;margin:0 auto;padding:32px 20px 64px}
+main{max-width:1440px;margin:0 auto;padding:32px 20px 64px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:32px 0 8px}h3{font-size:14px;margin:16px 0 0}
 p{margin:0 0 8px}.soft{color:var(--soft)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:16px}
@@ -52,6 +60,7 @@ button:focus-visible{outline:2px solid var(--bar);outline-offset:2px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 ol{margin:0;padding-left:20px}.cases td,.cases th{overflow-wrap:anywhere;min-width:180px;font-weight:400}
 .cases details summary{cursor:pointer;color:var(--soft)}
+.after{margin-top:12px}pre+button{margin-top:8px}
 [hidden]{display:none}
 `;
 
@@ -62,8 +71,7 @@ function show(filter){for(const b of buttons)b.setAttribute("aria-pressed",b.dat
 let n=0;for(const r of rows){r.hidden=filter!=="all"&&!r.dataset.case.split(" ").includes(filter);n+=!r.hidden}none.hidden=n>0}
 for(const b of buttons)b.onclick=()=>show(b.dataset.filter);
 show(buttons.find(b=>b.dataset.count>0)?.dataset.filter??"all");
-const copy=document.querySelector("#copy");
-if(copy)copy.onclick=async()=>{await navigator.clipboard.writeText(document.querySelector("#code").textContent);copy.textContent="Copied"};
+for(const b of document.querySelectorAll("[data-copy]"))b.onclick=async()=>{await navigator.clipboard.writeText(b.dataset.copy);b.textContent="Copied"};
 `;
 
 function numbers(report: Report) {
@@ -79,7 +87,8 @@ function numbers(report: Report) {
       ...(c.name === current ? ["sdb.config.ts"] : []),
       ...(c.name === report.picked ? ["Chosen"] : []),
     ];
-    const label = `<th scope="row">${escape(c.name)}${tags.map((t) => `<span class="tag">${t}</span>`).join("")}</th>`;
+    const missed = report.pick && !c.error ? unmet(report.candidates, c, report.pick) : [];
+    const label = `<th scope="row">${escape(c.name)}${tags.map((t) => `<span class="tag">${t}</span>`).join("")}${missed.map((t) => `<span class="tag worse">${escape(t)}</span>`).join("")}</th>`;
     const cells = c.error
       ? `<td colspan="${metricNames.length}"><span class="worse">Not built:</span> ${escape(c.error)}</td>`
       : metricNames
@@ -101,7 +110,7 @@ function numbers(report: Report) {
               delta = `<span class="delta ${improved ? "better" : "worse"}">${change} ${improved ? "better" : "worse"}</span>`;
             }
             const bar =
-              better === "less" && m !== "failed" && most[m]
+              better === "less" && !["failed", "regressions"].includes(m) && most[m]
                 ? `<div class="track"><i style="width:${((value / most[m]) * 100).toFixed(1)}%"></i></div>`
                 : "";
             return `<td>${text}${bar}${delta}</td>`;
@@ -112,7 +121,7 @@ function numbers(report: Report) {
   return `<div class="wide"><table class="numbers"><thead><tr><th scope="col">Settings</th>${head}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
-function result(answer: Answer, expected: string[] | null) {
+function result(answer: Answer, expected: string[] | null, match: Report["match"]) {
   if (answer.error) return `<span class="worse">Failed:</span> ${escape(answer.error)}`;
   const wanted = new Set(expected);
   const item = (value: string) =>
@@ -124,38 +133,78 @@ function result(answer: Answer, expected: string[] | null) {
     ? `<details><summary>${rest.length} more</summary><ol start="6">${rest.map(item).join("")}</ol></details>`
     : "";
   const missing = (expected ?? []).filter((value) => !answer.values.includes(value));
-  const wrong = missing.length
-    ? `<div class="worse">Missing: ${escape(missing.map(plain).join(", "))}</div>`
-    : answer.correct === false
-      ? '<div class="worse">Expected no results</div>'
-      : "";
-  return list + more + wrong;
+  const extra = answer.values.filter((value) => !wanted.has(value));
+  const problem =
+    answer.correct !== false
+      ? ""
+      : missing.length
+        ? `Missing: ${some(missing)}`
+        : !expected?.length
+          ? "Expected no results"
+          : extra.length
+            ? `Not expected: ${some(extra)}`
+            : `Expected in this ${match}: ${some(expected)}`;
+  const wrong = problem ? `<div class="worse">${escape(problem)}</div>` : "";
+  const later = answer.laterError
+    ? `<div class="worse">Failed after another search: ${escape(answer.laterError)}</div>`
+    : "";
+  const cost = `<div class="soft">${amount("bytes", answer.bytes)}, ${answer.reads} reads, ${answer.trips} round trips</div>`;
+  return list + more + wrong + later + cost;
 }
 
 function cases(report: Report) {
   const built = report.candidates.filter((c) => c.answers);
-  const count = { wrong: 0, different: 0 };
+  const count = { regressed: 0, wrong: 0, different: 0 };
   const rows = report.cases.map(({ query, expected }, i) => {
     const answers = built.map((c) => c.answers![i]);
-    const wrong = answers.some((a) => a.correct === false || a.error);
+    const wrong = answers.some((a) => a.correct === false || a.error || a.laterError);
+    const regressed = answers[0].correct && answers.some((a) => !a.correct);
+    count.regressed += Number(regressed);
     const different = new Set(answers.map((a) => JSON.stringify([a.values, a.error]))).size > 1;
     count.wrong += Number(wrong);
     count.different += Number(different);
-    const kinds = [...(different ? ["different"] : []), ...(wrong ? ["wrong"] : [])].join(" ");
-    return `<tr data-case="${kinds}"><th scope="row">${escape(queryText(query))}</th>${answers.map((a) => `<td>${result(a, expected)}</td>`).join("")}</tr>`;
+    const kinds = [
+      ...(regressed ? ["regressed"] : []),
+      ...(different ? ["different"] : []),
+      ...(wrong ? ["wrong"] : []),
+    ].join(" ");
+    return `<tr data-case="${kinds}"><th scope="row">${escape(queryText(query))}</th>${answers.map((a) => `<td>${result(a, expected, report.match)}</td>`).join("")}</tr>`;
   });
   const button = (id: string, label: string, n: number) =>
     `<button type="button" data-filter="${id}" data-count="${n}">${label} (${n})</button>`;
   return [
     '<h2>Searches</h2><div class="filters">',
+    button("regressed", "Regressions", count.regressed),
     button("different", "Different results", count.different),
-    button("wrong", "Missed expected results", count.wrong),
+    button("wrong", "Not correct or failed", count.wrong),
     button("all", "All", rows.length),
     '</div><div class="wide"><table class="cases"><thead><tr><th scope="col">Query</th>',
     ...built.map((c) => `<th scope="col">${escape(c.name)}</th>`),
     `</tr></thead><tbody>${rows.join("")}</tbody></table></div>`,
     '<p id="none" class="soft" hidden>No searches here.</p>',
   ].join("");
+}
+
+/** The change as a diff, and buttons that copy only what goes into the config. */
+function change({ edits }: Candidate) {
+  if (!edits.length) return '<p class="soft">Same as the current settings.</p>';
+  const copy = (label: string, text: string) =>
+    `<button type="button" data-copy="${escape(text)}">${label}</button>`;
+  const imports = [...new Set(edits.flatMap((e) => e.imports ?? []))].join("\n");
+  return [
+    imports ? `<pre>${escape(imports)}</pre>${copy("Copy the import", imports)}` : "",
+    ...edits.map(
+      ({ path, before, after, code }) =>
+        `<pre>${escape(`${path}\n- ${before}\n+ ${after}`)}</pre>${code ? copy("Copy the new setting", code) : ""}`,
+    ),
+  ].join("");
+}
+
+function history({ since }: Report) {
+  if (!since) return "";
+  const list = (lines: string[]) =>
+    lines.length ? `<ul>${lines.map((line) => `<li>${escape(line)}</li>`).join("")}</ul>` : "";
+  return `<h2>Since the saved result</h2><div class="card">${list(since.notes)}${list(since.changes) || "Same numbers."}</div>`;
 }
 
 function choice(report: Report) {
@@ -170,9 +219,9 @@ function choice(report: Report) {
   const candidate = report.candidates.find((c) => c.name === picked)!;
   return [
     `<div class="card"><strong>Chosen: ${escape(picked)}</strong><p class="soft">Rule: ${rule}</p>`,
-    "<p>Edit <code>sdb.config.ts</code>, run <code>sdb build</code>, then type-check code that uses the changed searches.</p>",
-    '<button type="button" id="copy">Copy the change</button>',
-    `<pre id="code">${escape(editText(candidate))}</pre></div>`,
+    "<p>Edit <code>sdb.config.ts</code>:</p>",
+    change(candidate),
+    `<p class="after">${escape(adopt)}</p></div>`,
   ].join("");
 }
 
@@ -188,7 +237,8 @@ export function page(report: Report) {
 ${choice(report)}
 <h2>Settings compared</h2>${numbers(report)}
 <details class="card"><summary>What the numbers mean</summary><ul>${metricNames.map((m) => `<li><strong>${metrics[m].label}</strong> (<code>${m}</code>): ${escape(metrics[m].about)}</li>`).join("")}</ul></details>
-${others.length ? `<details class="card"><summary>Changes for the other candidates</summary>${others.map((c) => `<h3>${escape(c.name)}</h3><pre>${escape(editText(c))}</pre>`).join("")}</details>` : ""}
+${others.length ? `<details class="card"><summary>Changes for the other candidates</summary>${others.map((c) => `<h3>${escape(c.name)}</h3>${change(c)}`).join("")}</details>` : ""}
+${history(report)}
 ${cases(report)}
 </main><script>${script}</script></body></html>
 `;

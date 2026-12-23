@@ -13,21 +13,43 @@ import { prefix } from "./target.js";
 
 /** What each number means, and which direction is better. */
 export const metrics: Record<Metric, { label: string; better: "more" | "less"; about: string }> = {
-  correct: { label: "Correct", better: "more", about: "Cases that returned every expected value" },
+  correct: {
+    label: "Correct",
+    better: "more",
+    about: "Cases that returned what match and expected ask for",
+  },
   first: { label: "First hit", better: "more", about: "Cases whose first result was expected" },
-  failed: { label: "Failed", better: "less", about: "Searches that ended with an error" },
+  regressions: {
+    label: "Regressions",
+    better: "less",
+    about: "Cases that are correct with the current settings but not with these",
+  },
+  failed: {
+    label: "Failed",
+    better: "less",
+    about: "Cases that ended with an error, in a new client or after another search",
+  },
   bytes: {
     label: "First search",
     better: "less",
     about:
       "Mean bytes read by the first search of a client, including code it loads but not the manifest",
   },
+  maxBytes: {
+    label: "Heaviest",
+    better: "less",
+    about: "Bytes read by the first search of a client that reads the most",
+  },
   nextBytes: {
     label: "Next search",
     better: "less",
     about: "Mean bytes read by the search after that, without files already read",
   },
-  reads: { label: "Reads", better: "less", about: "Mean requests of a first search" },
+  reads: {
+    label: "Reads",
+    better: "less",
+    about: "Mean files and ranges read by a first search. The same one counts once",
+  },
   trips: {
     label: "Round trips",
     better: "less",
@@ -52,8 +74,17 @@ export type Answer = {
   reads: number;
   trips: number;
   error?: string;
+  /** The search worked in a new client, but failed after another search. */
+  laterError?: string;
 };
-export type Edit = { path: string; before: string | null; after: string; imports: string | null };
+export type Edit = {
+  path: string;
+  before: string;
+  after: string;
+  /** Code to paste, or null when the plugin does not describe it. */
+  code: string | null;
+  imports: string | null;
+};
 export type Candidate = {
   name: string;
   /** Code of every search, by path. */
@@ -68,13 +99,20 @@ export type Candidate = {
 export type Report = {
   name: string;
   source: string;
-  /** Changes when the cases or the search function change. */
+  /** Changes when the cases, match or the text of the search function change. */
   workload: string;
+  match: Match;
   cases: { query: unknown; expected: string[] | null }[];
   pick: Benchmark["pick"] | null;
   picked: string | null;
   candidates: Candidate[];
+  /** What differs from the saved result. */
+  since?: { notes: string[]; changes: string[] };
 };
+type Match = NonNullable<Benchmark["match"]>;
+const matches: Match[] = ["contains", "set", "order"];
+const digest = (value: unknown) =>
+  createHash("sha256").update(json(value)).digest("hex").slice(0, 16);
 
 type Indexes = Record<string, Record<string, SearchSetting>>;
 
@@ -97,10 +135,10 @@ function validate(benchmark: Benchmark, name: string) {
   };
   if (!benchmark || typeof benchmark !== "object")
     fail("export the benchmark with export default defineBenchmark({ ... })");
-  const known = ["search", "cases", "candidates", "pick"];
+  const known = ["search", "cases", "match", "candidates", "pick"];
   for (const key of Object.keys(benchmark))
     if (!known.includes(key)) fail(`unknown setting ${key}. Use one of: ${known.join(", ")}`);
-  const { search, cases, candidates, pick } = benchmark;
+  const { search, cases, match, candidates, pick } = benchmark;
   if (typeof search !== "function") fail("search must be a function, such as (db, query) => ...");
   if (!Array.isArray(cases) || !cases.length) fail("cases needs at least one { query, expected }");
   for (const [i, c] of cases.entries()) {
@@ -108,6 +146,8 @@ function validate(benchmark: Benchmark, name: string) {
     if (c.expected !== undefined && !Array.isArray(c.expected))
       fail(`cases[${i}].expected must be an array`);
   }
+  if (match !== undefined && !matches.includes(match))
+    fail(`unknown match ${match}. Use one of: ${matches.join(", ")}`);
   if (!Object.keys(candidates ?? {}).length) fail("candidates needs at least one entry");
   if (Object.hasOwn(candidates, current))
     fail(`rename the candidate "${current}". That name is the settings in sdb.config.ts`);
@@ -118,7 +158,10 @@ function validate(benchmark: Benchmark, name: string) {
   for (const metric of used) {
     if (!metricNames.includes(metric))
       fail(`pick uses unknown metric ${metric}. Use one of: ${metricNames.join(", ")}`);
-    if (["correct", "first"].includes(metric) && !cases.some((c) => c.expected?.length))
+    if (
+      ["correct", "first", "regressions"].includes(metric) &&
+      !cases.some((c) => c.expected?.length)
+    )
       fail(`pick uses ${metric}, but no case has expected values`);
   }
   for (const [metric, limit] of Object.entries(pick.require ?? {}))
@@ -129,22 +172,30 @@ function validate(benchmark: Benchmark, name: string) {
 const required = (pick: NonNullable<Benchmark["pick"]>) =>
   Object.entries({ failed: current, ...pick.require }) as [Metric, number | "current"][];
 
-/** The best candidate that meets every requirement. A tie keeps the current settings. */
-export function choose(
-  candidates: readonly Pick<Candidate, "name" | "metrics">[],
+type Measured = Pick<Candidate, "name" | "metrics">;
+
+/** Requirements that a candidate does not meet, such as "failed is 4, needs <= 0". */
+export function unmet(
+  candidates: readonly Measured[],
+  candidate: Measured,
   pick: NonNullable<Benchmark["pick"]>,
 ) {
   const base = candidates.find(({ name }) => name === current)?.metrics ?? {};
+  return required(pick).flatMap(([metric, limit]) => {
+    const value = candidate.metrics?.[metric];
+    const bound = limit === current ? base[metric] : limit;
+    const more = metrics[metric].better === "more";
+    if (value !== undefined && bound !== undefined && (more ? value >= bound : value <= bound))
+      return [];
+    return [`${metric} is ${value ?? "unknown"}, needs ${more ? ">=" : "<="} ${bound ?? limit}`];
+  });
+}
+
+/** The best candidate that meets every requirement. A tie keeps the current settings. */
+export function choose(candidates: readonly Measured[], pick: NonNullable<Benchmark["pick"]>) {
   const goal = (pick.minimize ?? pick.maximize)!;
   const sign = pick.minimize ? 1 : -1;
-  const passed = candidates.filter(({ metrics: found }) =>
-    required(pick).every(([metric, limit]) => {
-      const value = found?.[metric];
-      const bound = limit === current ? base[metric] : limit;
-      if (value === undefined || bound === undefined) return false;
-      return metrics[metric].better === "more" ? value >= bound : value <= bound;
-    }),
-  );
+  const passed = candidates.filter((candidate) => !unmet(candidates, candidate, pick).length);
   const ranked = passed
     .filter(({ metrics: found }) => found?.[goal] !== undefined)
     .sort(
@@ -155,12 +206,23 @@ export function choose(
   return ranked[0]?.name ?? null;
 }
 
-async function measure(build: Build<unknown>, { cases, search }: Benchmark): Promise<Answer[]> {
+function grade(values: string[], expected: string[], match: Match) {
+  if (!expected.length) return !values.length;
+  if (match === "order") return json(values) === json(expected);
+  const contains = expected.every((value) => values.includes(value));
+  return contains && (match === "contains" || values.every((value) => expected.includes(value)));
+}
+
+async function measure(
+  build: Build<unknown>,
+  { cases, search, match = "contains" }: Benchmark,
+): Promise<Answer[]> {
   const { destination } = build;
   const directory = resolve(build.outDir, prefix(destination));
   const manifest = JSON.parse(await readFile(join(directory, destination.manifest), "utf8"));
   const files = local(directory, destination);
   const answers: Answer[] = [];
+  const later = new Map<number, string>();
   for (const [i, { query, expected }] of cases.entries()) {
     let bytes = 0;
     // A browser keeps files it has read, so the next search does not read them again.
@@ -172,7 +234,8 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
     };
     let db: unknown;
     const run = async (at: number) => {
-      const result = await search(db, cases[at].query);
+      // A search that changes its query must not change what later searches get.
+      const result = await search(db, structuredClone(cases[at].query));
       if (!Array.isArray(result))
         throw Error("search must return an array, such as hits.map((hit) => hit.row.id)");
       // Searches differ in what they return, such as rows or { row }.
@@ -181,7 +244,7 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
       return result.map(json);
     };
     try {
-      const { answer, stages, reads } = await waves(
+      const { answer, stages } = await waves(
         async (_read, _once, fetchFile) => {
           db = await bindClient(
             build,
@@ -207,18 +270,19 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
         async () => [],
       );
       const first = bytes;
-      const next = await run((i + 1) % cases.length).then(
+      const reads = seen.size;
+      const following = (i + 1) % cases.length;
+      const next = await run(following).then(
         () => bytes - first,
-        () => null,
+        (error) => {
+          later.set(following, error.message);
+          return null;
+        },
       );
       const wanted = expected?.map(json);
       answers.push({
         values: answer,
-        correct: wanted
-          ? wanted.length
-            ? wanted.every((value) => answer.includes(value))
-            : !answer.length
-          : null,
+        correct: wanted ? grade(answer, wanted, match) : null,
         first: wanted?.length ? wanted.includes(answer[0]) : null,
         bytes: first,
         nextBytes: next,
@@ -239,10 +303,15 @@ async function measure(build: Build<unknown>, { cases, search }: Benchmark): Pro
       });
     }
   }
+  for (const [i, message] of later) if (!answers[i].error) answers[i].laterError = message;
   return answers;
 }
 
-function summarize(answers: Answer[], { count, bytes }: { count: number; bytes: number }) {
+function summarize(
+  answers: Answer[],
+  base: Answer[],
+  { count, bytes }: { count: number; bytes: number },
+) {
   const ran = answers.filter((a) => a.error === undefined);
   const mean = (key: "bytes" | "nextBytes" | "reads" | "trips", digits = 0) => {
     const values = ran.map((a) => a[key]).filter((value) => value !== null);
@@ -255,8 +324,12 @@ function summarize(answers: Answer[], { count, bytes }: { count: number; bytes: 
   return {
     correct: total("correct"),
     first: total("first"),
-    failed: answers.length - ran.length,
+    regressions: base.some((a) => a.correct !== null)
+      ? answers.filter((a, i) => base[i].correct && !a.correct).length
+      : undefined,
+    failed: answers.filter((a) => a.error ?? a.laterError).length,
     bytes: mean("bytes"),
+    maxBytes: ran.length ? Math.max(...ran.map((a) => a.bytes)) : undefined,
     nextBytes: mean("nextBytes"),
     reads: mean("reads", 2),
     trips: mean("trips", 2),
@@ -269,17 +342,31 @@ function summarize(answers: Answer[], { count, bytes }: { count: number; bytes: 
 export async function runBenchmark(
   config: Config,
   benchmark: Benchmark,
-  name: string,
+  label: string,
 ): Promise<Report> {
-  validate(benchmark, name);
-  const { cases, pick, candidates } = benchmark;
+  validate(benchmark, label);
+  const { pick, candidates, match = "contains" } = benchmark;
+  // Describe the cases before running anything.
+  const cases = benchmark.cases.map(({ query, expected }) => ({
+    query: JSON.parse(json(query)),
+    expected: expected?.map(json) ?? null,
+  }));
+  const workload = digest([cases, match, String(benchmark.search)]);
   const base = config.indexes as Indexes;
   const variants = [
     { name: current, indexes: base },
     ...Object.entries(candidates as Record<string, Indexes>).map(([name, changes]) => {
       const indexes = { ...base };
-      for (const [table, searches] of Object.entries(changes))
+      for (const [table, searches] of Object.entries(changes)) {
+        const unknown = (path: string, found: object) =>
+          Error(
+            `${label}: ${name}: sdb.config.ts has no ${path}. Found: ${Object.keys(found).join(", ")}`,
+          );
+        if (!Object.hasOwn(base, table)) throw unknown(`indexes.${table}`, base);
+        for (const id of Object.keys(searches))
+          if (!Object.hasOwn(base[table], id)) throw unknown(`indexes.${table}.${id}`, base[table]);
         indexes[table] = { ...base[table], ...searches };
+      }
       return { name, indexes };
     }),
   ];
@@ -289,42 +376,41 @@ export async function runBenchmark(
     for (const [table, group] of Object.entries(indexes))
       for (const [id, setting] of Object.entries(group)) {
         const path = `indexes.${table}.${id}`;
-        const before = base[table]?.[id];
+        const before = base[table][id];
         searches[path] = codeOf(setting);
-        if (before && same(before, setting)) continue;
+        if (same(before, setting)) continue;
         const imports = importOf(setting);
         const imported = Object.values(base).some((g) =>
           Object.values(g).some((s) => importOf(s) === imports),
         );
         edits.push({
           path,
-          before: before ? codeOf(before) : null,
+          before: codeOf(before),
           after: codeOf(setting),
+          code: setting.code?.text ?? null,
           imports: imported ? null : imports,
         });
       }
     return { name, searches, edits };
   };
+  let reference: Answer[] | undefined;
   const root = await mkdtemp(join(tmpdir(), "sdb-benchmark-"));
   try {
     const { version, results } = await tryProject(config, variants, root, async (build, output) => {
       const answers = await measure(build, benchmark);
-      return { answers, metrics: summarize(answers, output) };
+      // The current settings are built first.
+      reference ??= answers;
+      return { answers, metrics: summarize(answers, reference, output) };
     });
     const measured = variants.map((variant, i) => ({ ...describe(variant), ...results[i] }));
     const failed = measured[0].error;
-    if (failed) throw Error(`${name}: sdb.config.ts itself does not build: ${failed}`);
+    if (failed) throw Error(`${label}: sdb.config.ts itself does not build: ${failed}`);
     return {
-      name,
+      name: label,
       source: version,
-      workload: createHash("sha256")
-        .update(json([cases, String(benchmark.search)]))
-        .digest("hex")
-        .slice(0, 16),
-      cases: cases.map(({ query, expected }) => ({
-        query: JSON.parse(json(query)),
-        expected: expected?.map(json) ?? null,
-      })),
+      workload,
+      match,
+      cases,
       pick: pick ?? null,
       picked: pick ? choose(measured, pick) : null,
       candidates: measured,
@@ -335,22 +421,69 @@ export async function runBenchmark(
 }
 
 /** The part to keep in Git. It has no times, so running again gives the same file. */
-export function saved({ name: _, cases, candidates, ...rest }: Report, sdb: string) {
-  const kept = candidates.map(({ name, searches, metrics, error }) => ({
+export function saved({ name: _, since: __, cases, candidates, ...rest }: Report, sdb: string) {
+  const kept = candidates.map(({ name, searches, metrics, answers = [], error }) => ({
     name,
-    ...(error ? { error } : { metrics }),
+    ...(error ? { error } : { metrics, answers: digest(answers.map((a) => a.error ?? a.values)) }),
     searches,
   }));
   return JSON.stringify({ sdb, ...rest, cases: cases.length, candidates: kept }, null, 2) + "\n";
 }
 
-export function format(metric: Metric, value: number | undefined, cases = 0) {
+/** Compares two saved results. Notes say why numbers may differ for reasons other than settings. */
+export function compare(before: string, after: string): NonNullable<Report["since"]> {
+  type Saved = Record<"sdb" | "source" | "workload", string> & {
+    candidates: (Pick<Candidate, "name" | "searches" | "metrics" | "error"> & {
+      answers?: string;
+    })[];
+  };
+  let old: Saved;
+  const now: Saved = JSON.parse(after);
+  try {
+    old = JSON.parse(before);
+    if (!Array.isArray(old.candidates)) throw Error("no candidates");
+  } catch {
+    return {
+      notes: ["The saved result cannot be read. Run with --save to replace it."],
+      changes: [],
+    };
+  }
+  const notes = [
+    ...(old.source === now.source ? [] : ["The source data changed."]),
+    ...(old.workload === now.workload
+      ? []
+      : ["The cases or the search function changed, so correct and bytes are not comparable."]),
+    ...(old.sdb === now.sdb ? [] : [`SDB changed from ${old.sdb} to ${now.sdb}.`]),
+  ];
+  const changes = now.candidates.flatMap((c) => {
+    const last = old.candidates.find(({ name }) => name === c.name);
+    if (!last) return [`${c.name}: new`];
+    const parts = [
+      ...(json(last.searches) === json(c.searches) ? [] : ["settings changed"]),
+      ...(last.answers === c.answers ? [] : ["results changed"]),
+      ...metricNames.flatMap((m) => {
+        const [from, to] = [last.metrics?.[m], c.metrics?.[m]];
+        return from === to ? [] : [`${m} ${amount(m, from)} -> ${amount(m, to)}`];
+      }),
+    ];
+    return parts.length ? [`${c.name}: ${parts.join(", ")}`] : [];
+  });
+  const removed = old.candidates.filter((c) => now.candidates.every(({ name }) => name !== c.name));
+  return { notes, changes: [...changes, ...removed.map(({ name }) => `${name}: removed`)] };
+}
+
+export function amount(metric: Metric, value: number | undefined) {
   if (value === undefined) return "-";
-  if (metric === "correct" || metric === "first") return `${value}/${cases}`;
-  if (!["bytes", "nextBytes", "size"].includes(metric)) return value.toLocaleString("en-US");
+  if (!["bytes", "maxBytes", "nextBytes", "size"].includes(metric))
+    return value.toLocaleString("en-US");
   if (value < 1024) return value + " B";
   if (value < 1024 ** 2) return (value / 1024).toFixed(1) + " KiB";
   return (value / 1024 ** 2).toFixed(1) + " MiB";
+}
+
+export function format(metric: Metric, value: number | undefined, cases = 0) {
+  const text = amount(metric, value);
+  return value !== undefined && ["correct", "first"].includes(metric) ? `${text}/${cases}` : text;
 }
 
 /** Cases that each quality metric counts. */
@@ -370,13 +503,13 @@ export function requirement(pick: NonNullable<Report["pick"]>) {
 export function editText({ edits }: Pick<Candidate, "edits">) {
   return [
     ...new Set(edits.flatMap(({ imports }) => (imports ? ["+ " + imports] : []))),
-    ...edits.flatMap(({ path, before, after }) => [
-      path,
-      ...(before === null ? [] : ["- " + before]),
-      "+ " + after,
-    ]),
+    ...edits.flatMap(({ path, before, after }) => [path, "- " + before, "+ " + after]),
   ].join("\n");
 }
+
+/** A benchmark does not run check of sdb.config.ts, so the build decides whether it is safe. */
+export const adopt =
+  "Then run sdb build, which runs check of sdb.config.ts, and type-check code that uses the changed searches.";
 
 export function printed(report: Report) {
   const rows = [
@@ -397,13 +530,22 @@ export function printed(report: Report) {
       .join("  ")
       .trimEnd(),
   );
-  const failed = report.candidates.flatMap(({ name, answers = [] }) => {
-    const errors = answers.filter((a) => a.error);
-    return errors.length
-      ? [`${name}: ${errors.length} searches failed, such as: ${errors[0].error}`]
-      : [];
+  const { pick, picked, since } = report;
+  const reasons = report.candidates.flatMap((c) => {
+    const errors = (c.answers ?? []).flatMap((a) => a.error ?? a.laterError ?? []);
+    const missed = pick && !c.error ? unmet(report.candidates, c, pick) : [];
+    return [
+      ...(errors.length ? [`${c.name}: ${errors.length} cases failed, such as: ${errors[0]}`] : []),
+      ...(missed.length ? [`${c.name}: not chosen because ${missed.join(" and ")}`] : []),
+    ];
   });
-  const { pick, picked } = report;
+  const history = since
+    ? [
+        "",
+        since.changes.length ? "Since the saved result:" : "Same numbers as the saved result.",
+        ...[...since.notes, ...since.changes].map((line) => "  " + line),
+      ]
+    : [];
   const chosen = report.candidates.find((c) => c.name === picked);
   const verdict = !pick
     ? ["Add pick to the benchmark to choose a candidate by its numbers."]
@@ -416,7 +558,7 @@ export function printed(report: Report) {
             "",
             editText(chosen),
             "",
-            "Then run sdb build, and type-check code that uses the changed searches.",
+            adopt,
           ];
-  return [report.name, "", ...lines, "", ...failed, ...verdict].join("\n");
+  return [report.name, "", ...lines, "", ...reasons, ...verdict, ...history].join("\n");
 }

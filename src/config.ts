@@ -49,8 +49,10 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
 export type Metric =
   | "correct"
   | "first"
+  | "regressions"
   | "failed"
   | "bytes"
+  | "maxBytes"
   | "nextBytes"
   | "reads"
   | "trips"
@@ -61,8 +63,14 @@ export type Metric =
 export type Benchmark<R extends AnyRows = AnyRows> = {
   /** Runs one case and returns an array of values that identify the results, in order. */
   search(db: any, query: any): readonly unknown[] | Promise<readonly unknown[]>;
-  /** expected lists values that must be returned, in any order. An empty list expects no result. */
+  /** expected lists the values to be returned. An empty list expects no result. */
   cases: readonly { query: unknown; expected?: readonly unknown[] }[];
+  /**
+   * When a case is correct. "contains": every expected value is returned, and others may be too.
+   * "set": exactly the expected values, in any order. "order": exactly the expected list.
+   * The default is "contains".
+   */
+  match?: "contains" | "set" | "order";
   /** Searches that replace the ones in sdb.config.ts, by table and name. */
   candidates: Record<string, Indexes<R>>;
   /**
