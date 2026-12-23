@@ -1,4 +1,5 @@
 // Reads FDL datasets over HTTP. DuckDB downloads its ducklake and httpfs extensions.
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -101,7 +102,7 @@ try {
     indexes: { byId: exact(items.id) },
     outDir: join(root, "out"),
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "manifest.json",
       pin: { bundled: true },

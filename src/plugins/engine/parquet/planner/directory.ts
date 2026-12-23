@@ -1,23 +1,23 @@
 import { fileName } from "../../../../core/names.js";
-import { prefix, type Target } from "../../../../core/target.js";
+import { prefix, type Destination } from "../../../../core/host.js";
 import type { RangeRead } from "../../../../core/read.js";
 export type Bound = { min: string; max: string };
 type Page = { first: number; bytes: number; min?: string; max?: string };
 export type Directory = { files: number; pages: Page[] };
 export type DirectoryFiles = (path: string) => Promise<ArrayBuffer | null>;
 
-export function directoryName(target: Target, name: string, page: number) {
+export function directoryName(destination: Destination, name: string, page: number) {
   const tag =
-    "version" in target.pin
+    "version" in destination.pin
       ? "v" +
-        Array.from(new TextEncoder().encode(target.pin.version), (b) =>
+        Array.from(new TextEncoder().encode(destination.pin.version), (b) =>
           b.toString(16).padStart(2, "0"),
         ).join("")
       : "bundled";
-  return target.manifest + "." + tag + "." + fileName(name) + "." + page + ".json";
+  return destination.manifest + "." + tag + "." + fileName(name) + "." + page + ".json";
 }
-export function directoryPath(target: Target, name: string, page: number) {
-  return prefix(target) + "/" + directoryName(target, name, page);
+export function directoryPath(destination: Destination, name: string, page: number) {
+  return prefix(destination) + "/" + directoryName(destination, name, page);
 }
 
 export function validate(parts: Bound[], size: number) {
@@ -36,7 +36,7 @@ export function validate(parts: Bound[], size: number) {
 }
 export function directory(
   info: Directory,
-  target: Target,
+  destination: Destination,
   name: string,
   size: number,
   version: string,
@@ -61,7 +61,7 @@ export function directory(
   if (pages.length > 1) validate(pages as Bound[], pages.length);
   const cache = new Map<number, Promise<Bound[]>>();
   async function get(i: number, range?: RangeRead) {
-    const path = directoryPath(target, name, i),
+    const path = directoryPath(destination, name, i),
       page = pages[i];
     const input = load ? await load(path) : await range?.(path, 0, page.bytes);
     if (!input || input.byteLength !== page.bytes)

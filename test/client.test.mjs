@@ -1,3 +1,4 @@
+import { r2 } from "static-db-builder/host/r2";
 import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ import { createTableClient as createClient, loadManifest } from "static-db-build
 import { build, defaultPlanner } from "static-db-builder/build";
 
 const destination = {
-  host: "r2",
+  host: r2(),
   path: "objects/r1",
   manifest: "index.json",
   pin: { version: "r1" },

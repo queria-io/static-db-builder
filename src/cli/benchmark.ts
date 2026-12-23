@@ -9,7 +9,7 @@ import type { SearchSetting } from "../core/plugin.js";
 import { tryProject } from "../core/project.js";
 import { local } from "../core/queries.js";
 import type { Build } from "../core/run.js";
-import { prefix } from "../core/target.js";
+import { prefix } from "../core/host.js";
 
 /** What each number means, and which direction is better. */
 export const metrics: Record<Metric, { label: string; better: "more" | "less"; about: string }> = {

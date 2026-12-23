@@ -1,3 +1,5 @@
+import { r2 } from "static-db-builder/host/r2";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -36,7 +38,7 @@ test("exact handles negative integers and 64-bit keys in buckets and range reads
       indexes: { byId: exact(items.id), byN: exact(items.n) },
       source: { version: "one", files: [file] },
       destination: {
-        host: partial ? "r2" : "workers-assets",
+        host: partial ? r2() : workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: partial ? { version: "one" } : { bundled: true },

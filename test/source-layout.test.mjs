@@ -22,7 +22,7 @@ const allowed = (area) =>
     : {
         core: [],
         cli: ["core", "entry"],
-        entry: ["core", "plugins/engine/parquet"],
+        entry: ["core", "plugins/engine/parquet", "plugins/host/workers-assets"],
       }[area];
 
 /** Imports in the file that break the rules. Covers import types and import() too. */
@@ -52,6 +52,7 @@ test("source folders import only what they may depend on", async () => {
   assert.deepEqual(names.filter((name) => !name.includes(sep)).sort(), [
     "build.ts",
     "client.ts",
+    "project.ts",
     "search.ts",
   ]);
 });

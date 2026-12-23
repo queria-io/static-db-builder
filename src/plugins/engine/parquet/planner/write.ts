@@ -2,7 +2,7 @@ import { encodeDirectory } from "./directory-build.js";
 import type { Overrides } from "../../../../core/overrides.js";
 import { directoryName } from "./directory.js";
 import { splitFiltered } from "./filter.js";
-import { prefix, type Target } from "../../../../core/target.js";
+import { prefix, type Destination } from "../../../../core/host.js";
 import { open, type Layout } from "./reader.js";
 import { enforce } from "../../../../core/audit.js";
 import type { DuckDBConnection } from "@duckdb/node-api";
@@ -42,7 +42,7 @@ export function defaultPlanner({
   db: DuckDBConnection;
   tables: Tables;
   schema: string;
-  destination: Target;
+  destination: Destination;
   version: string;
   sourceBytes?: number;
   logical?: Record<string, import("../../../../core/logical.js").LogicalSchema>;

@@ -193,7 +193,7 @@ test("select publishes only the named columns", async (t) => {
 test("output locations are configurable and foreign files are never overwritten", async (t) => {
   const p = await project(
     t,
-    config(`outDir: "./site", output: "./packages/web/lib/search.ts", target: { path: "idx" },`),
+    config(`outDir: "./site", output: "./packages/web/lib/search.ts", path: "idx",`),
     { "items.csv": items },
   );
   p.built();
@@ -385,7 +385,8 @@ import { fullText } from "static-db-builder/engine/parquet";
 test("R2 projects publish a current pointer and can be checked", async (t) => {
   const p = await project(
     t,
-    config(`target: { host: "r2" }, check: { reference: null,
+    'import { r2 } from "static-db-builder/host/r2";' +
+      config(`host: r2(), check: { reference: null,
       inputs: [new URL("./q.jsonl", import.meta.url)], answer: (db, q) => db.items.byId(q.id) },`),
     {
       "items.csv": items,
@@ -704,8 +705,9 @@ test("the build core loads Parquet code only when a plugin asks for it", async (
         } });`,
       "run.mjs": `import "./guard.mjs";
         const { buildProject } = await import("./node_modules/static-db-builder/dist/core/project.js");
+        const { workersAssets } = await import("static-db-builder/host/workers-assets");
         const { default: config } = await import("./sdb.config.ts");
-        await buildProject(config);`,
+        await buildProject({ ...config, host: workersAssets() });`,
     },
   );
   const r = spawnSync(process.execPath, ["run.mjs"], { cwd: p.cwd, encoding: "utf8" });
@@ -931,9 +933,9 @@ console.log(title, price);
   assert.match(p.run("build").err, /price must be text/);
 });
 
-test("a config can describe its own target", async (t) => {
+test("a config can describe its own host", async (t) => {
   const host = (delivery, maxFiles) =>
-    `target: { host: { delivery: "${delivery}", maxFiles: ${maxFiles}, maxFile: 1e6, range: false, latencyMs: null } }`;
+    `host: { delivery: "${delivery}", maxFiles: ${maxFiles}, maxFile: 1e6, range: false, latencyMs: null }`;
   const p = await project(t, config(host("bundled", 20)), { "items.csv": items });
   p.built();
   assert.equal((await (await p.open()).items.byId(1)).length, 1);

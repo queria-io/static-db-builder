@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { createClient } from "static-db-builder/client";
 import { table, text } from "../dist/core/logical.js";
 import { pagefind } from "static-db-builder/engine/pagefind/client";
@@ -8,7 +9,7 @@ for (const index of [pagefind(t, opts)]) {
     {
       indexes: { articles: index },
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: { bundled: true },

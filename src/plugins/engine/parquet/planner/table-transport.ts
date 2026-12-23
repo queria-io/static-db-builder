@@ -1,6 +1,6 @@
 import { decompress } from "fzstd";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
-import type { Target } from "../../../../core/target.js";
+import type { Destination } from "../../../../core/host.js";
 import { directoryPath } from "./directory.js";
 import type { Layout, RangeRead, Read } from "./reader.js";
 import { validateColumns } from "./schema.js";
@@ -8,8 +8,8 @@ import { decodeRows } from "./values.js";
 
 const compressors = { ZSTD: (data: Uint8Array) => decompress(data) };
 
-const tableOf = (target: Target, path: string) =>
-  path.slice(target.path.length + 1).split(/[/.]/)[0];
+const tableOf = (destination: Destination, path: string) =>
+  path.slice(destination.path.length + 1).split(/[/.]/)[0];
 
 type Files = (path: string) => Promise<ArrayBuffer | null>;
 export type TableFiles = { layout: Promise<Layout>; files: Files; range?: RangeRead };
@@ -22,13 +22,13 @@ async function decodeFile<T>(layout: Layout, name: string, file: ArrayBuffer) {
 }
 
 /** Reads the first directory page of each named table along with the layout. */
-export async function preloadDirectory(target: Target, io: TableFiles, sorted: string[] = []) {
+export async function preloadDirectory(destination: Destination, io: TableFiles, sorted: string[] = []) {
   const prefetched = new Map<string, ArrayBuffer>();
   const [layout, initial] = await Promise.all([
     io.layout,
     Promise.all(
       sorted.map(async (name) => {
-        const path = directoryPath(target, name, 0);
+        const path = directoryPath(destination, name, 0);
         try {
           return { name, path, data: await io.files(path) };
         } catch (error) {
@@ -54,13 +54,13 @@ export async function preloadDirectory(target: Target, io: TableFiles, sorted: s
 }
 
 export async function connect(
-  target: Target,
+  destination: Destination,
   io: TableFiles,
   sorted?: typeof preloadDirectory,
   names?: string[],
 ) {
   const { layout, directoryFiles } = sorted
-    ? await sorted(target, io, names)
+    ? await sorted(destination, io, names)
     : { layout: await io.layout, directoryFiles: undefined };
   for (const name of Object.keys(layout.tables))
     if (!Array.isArray(layout.columns?.[name])) throw Error("missing columns " + name);
@@ -68,7 +68,7 @@ export async function connect(
   const load = async <T>(path: string) => {
     const file = await io.files(path);
     if (!file) return [];
-    const name = tableOf(target, path);
+    const name = tableOf(destination, path);
     return decodeRows(await decodeFile<T>(layout, name, file), layout.logical?.[name], name);
   };
   // Searches running together often need the same file. Share the read, not the memory.

@@ -5,7 +5,9 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { workersAssets, r2, exact } from "static-db-builder";
+import { exact } from "static-db-builder";
+import { r2 } from "static-db-builder/host/r2";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { build, defaultPlanner } from "static-db-builder/build";
 import { createTableClient as createClient } from "static-db-builder/client";
 import { limitsOf } from "../dist/core/limits.js";
@@ -13,13 +15,12 @@ import { lookupPlan } from "../dist/plugins/engine/parquet/planner/optimizer.js"
 import { encodeDirectory } from "../dist/plugins/engine/parquet/planner/directory-build.js";
 
 test("built-in destinations and custom profiles bound the planner", () => {
-  for (const [name, plugin] of [
-    ["workers-assets", workersAssets],
-    ["r2", r2],
-  ])
-    assert.deepEqual(limitsOf({ host: name }), limitsOf({ host: plugin }));
+  // Earlier releases took these names. Say what to write instead.
+  for (const host of ["r2", undefined, r2])
+    assert.throws(() => limitsOf({ host }), /Invalid host\. Use a host plugin, such as r2\(\)/);
+  assert.equal(limitsOf({ host: r2({ latencyMs: 30 }) }).latencyMs, 30);
   assert.deepEqual(
-    limitsOf({ host: workersAssets, limits: { maxFiles: 100001, maxFile: 2 ** 30 } }),
+    limitsOf({ host: workersAssets(), limits: { maxFiles: 100001, maxFile: 2 ** 30 } }),
     {
       maxFiles: 95000,
       maxFile: 25 * 2 ** 20,
@@ -28,7 +29,7 @@ test("built-in destinations and custom profiles bound the planner", () => {
       maxReadBytes: 65536,
     },
   );
-  assert.equal(limitsOf({ host: r2 }).maxFile, 5 * 2 ** 40 - 5 * 2 ** 30);
+  assert.equal(limitsOf({ host: r2() }).maxFile, 5 * 2 ** 40 - 5 * 2 ** 30);
   for (const props of [
     { range: 0 },
     { maxFiles: 0 },
@@ -37,7 +38,7 @@ test("built-in destinations and custom profiles bound the planner", () => {
     { latencyMs: NaN },
     { delivery: "other" },
   ])
-    assert.throws(() => limitsOf({ host: { ...workersAssets, ...props } }), /invalid target/);
+    assert.throws(() => limitsOf({ host: { ...workersAssets(), ...props } }), /Invalid host/);
   for (const range of [true, false]) {
     assert.equal(lookupPlan(65536, 4, 2 ** 20, 65536, range).partial, false);
     assert.equal(lookupPlan(65536, 3, 2 ** 20, 65536, range).partial, range);
@@ -59,7 +60,7 @@ test("latency is a directory planning input and table overrides have priority", 
 });
 
 test("same input and limits use whole files without Range and groups with Range", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "sdb-target-"));
+  const dir = await mkdtemp(join(tmpdir(), "sdb-host-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = join(dir, "keys.parquet");
   const instance = await DuckDBInstance.create(":memory:");
@@ -73,7 +74,7 @@ test("same input and limits use whole files without Range and groups with Range"
     instance.closeSync();
   }
   for (const range of [false, true]) {
-    const host = { ...r2, maxFiles: 2, maxFile: 2 ** 20, range, latencyMs: 12 };
+    const host = { ...r2(), maxFiles: 2, maxFile: 2 ** 20, range, latencyMs: 12 };
     let passed;
     const config = {
       indexes: { byLabel: exact("label", { key: (q) => q, accept: () => true }) },
@@ -95,7 +96,7 @@ test("same input and limits use whole files without Range and groups with Range"
       latencyMs: 12,
       maxReadBytes: 65536,
     });
-    assert.deepEqual(result.target, passed);
+    assert.deepEqual(result.limits, passed);
     const manifest = JSON.parse(await readFile(join(dir, "data/v.json")));
     assert.equal(!!layoutIn(manifest).ranges, range);
     const objects = new Map();

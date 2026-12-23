@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,7 +36,7 @@ test("input drift stops a build before the previous release is replaced", async 
   const cfg = {
     outDir: cwd,
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "index.json",
       pin: { bundled: true },

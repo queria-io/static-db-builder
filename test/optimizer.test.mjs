@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn } from "./manifest.mjs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,7 +23,7 @@ test("byte planning respects the remaining slots and the individual file budget"
 
 test("automatic lookup takes counts from each manifest but still checks the key", () => {
   const target = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "index.json",
     pin: { bundled: true },
@@ -55,7 +56,7 @@ test("equal row counts can choose different layouts, with a legacy override", as
       source: { files: [path], version: "v1" },
       indexes: { labels: exact("label", { key: (q) => q, accept: () => true, ...options }) },
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "index.json",
         pin: { bundled: true },

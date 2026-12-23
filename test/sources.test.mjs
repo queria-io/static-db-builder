@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
@@ -21,7 +22,7 @@ async function setup(t) {
   const config = {
     outDir: join(root, "public"),
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "manifest.json",
       pin: { bundled: true },

@@ -1,6 +1,6 @@
 import { fileName } from "./names.js";
-/** Hard ceilings, plus optional local planning assumptions. */
-export type TargetPlugin = Readonly<{
+/** What the place that serves the files allows. SDB plans the files with it and does not upload. */
+export type HostPlugin = Readonly<{
   delivery: "bundled" | "versioned";
   maxFiles: number | null;
   maxFile: number;
@@ -9,25 +9,7 @@ export type TargetPlugin = Readonly<{
   reserveFiles?: number;
 }>;
 
-export const workersAssets = Object.freeze({
-  delivery: "bundled",
-  maxFiles: 100_000,
-  reserveFiles: 5_000,
-  maxFile: 25 * 1024 ** 2,
-  range: false,
-  latencyMs: null,
-} satisfies TargetPlugin);
-export const r2 = Object.freeze({
-  delivery: "versioned",
-  maxFiles: null,
-  maxFile: 5 * 1024 ** 4 - 5 * 1024 ** 3,
-  range: true,
-  latencyMs: null,
-} satisfies TargetPlugin);
-
-export function targetPlugin(host: Target["host"]): TargetPlugin {
-  if (host === "workers-assets") return workersAssets;
-  if (host === "r2") return r2;
+export function checkHost(host: HostPlugin): HostPlugin {
   if (
     !host ||
     typeof host !== "object" ||
@@ -43,13 +25,15 @@ export function targetPlugin(host: Target["host"]): TargetPlugin {
         host.reserveFiles >= host.maxFiles)) ||
     (host.latencyMs !== null && (!Number.isFinite(host.latencyMs) || host.latencyMs < 0))
   )
-    throw Error("invalid target plugin");
+    throw Error(
+      "Invalid host. Use a host plugin, such as r2() from static-db-builder/host/r2, or an object with the same settings",
+    );
   return host;
 }
 
-export type Target = {
+export type Destination = {
   reader?: { versions: readonly number[] };
-  host: "workers-assets" | "r2" | TargetPlugin;
+  host: HostPlugin;
   path: string;
   manifest: string;
   limits?: { maxFiles?: number; maxFile?: number; maxReadBytes?: number };
@@ -64,22 +48,22 @@ export function revisionRoot(revision: string) {
   return "builds/" + revision + "/";
 }
 
-export function prefix(target: Target) {
-  if (!/^[a-zA-Z0-9_-]+\.json$/.test(target.manifest)) throw Error("invalid target");
-  if (targetPlugin(target.host).delivery === "versioned" && !("version" in target.pin))
+export function prefix(destination: Destination) {
+  if (!/^[a-zA-Z0-9_-]+\.json$/.test(destination.manifest)) throw Error("invalid manifest name");
+  if (checkHost(destination.host).delivery === "versioned" && !("version" in destination.pin))
     throw Error("pin the object version");
-  if ("version" in target.pin && !target.pin.version) throw Error("missing version");
-  const path = target.path.split("/");
+  if ("version" in destination.pin && !destination.pin.version) throw Error("missing version");
+  const path = destination.path.split("/");
   if (!path.every((p) => /^[a-zA-Z0-9_-]+$/.test(p))) throw Error("invalid path");
-  if ("bundled" in target.pin && target.pin.bundled !== true) throw Error("invalid pin");
-  return target.path;
+  if ("bundled" in destination.pin && destination.pin.bundled !== true) throw Error("invalid pin");
+  return destination.path;
 }
-export function location(target: Target, name: string) {
-  return prefix(target) + "/" + fileName(name);
+export function location(destination: Destination, name: string) {
+  return prefix(destination) + "/" + fileName(name);
 }
 
-export function assertReadable(target: Target, layout: { sdb: number }) {
-  if (!(target.reader?.versions ?? [1, 3, 4]).includes(layout.sdb))
+export function assertReadable(destination: Destination, layout: { sdb: number }) {
+  if (!(destination.reader?.versions ?? [1, 3, 4]).includes(layout.sdb))
     throw Error(
       "Unsupported manifest v" +
         layout.sdb +

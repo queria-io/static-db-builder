@@ -6,7 +6,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import type { Config } from "../core/config.js";
-import { buildProject, checkProject, isProject } from "../core/project.js";
+import { checkProject, isProject } from "../core/project.js";
+import { buildProject, withHost } from "../project.js";
 
 const usage = "Usage: sdb build [--update] | sdb check | sdb benchmark [name] [--save] [--open]";
 const folder = "benchmarks";
@@ -89,8 +90,8 @@ async function main() {
   const project = isProject(settings);
   if (command === "benchmark") {
     if (!project) throw Error("sdb benchmark needs a config that names columns by string");
-    await runBenchmarks(settings, options);
-  } else if (project && command === "check") await checkProject(settings);
+    await runBenchmarks(withHost(settings), options);
+  } else if (project && command === "check") await checkProject(withHost(settings));
   else if (project) {
     const { count, bytes, output } = await buildProject(settings, { update });
     console.log(`${count} files, ${bytes} bytes\n${output}`);

@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -52,7 +53,7 @@ test("logical values survive a storage change, incompatible readers cannot publi
     tags: list(nullable(text())),
   });
   const destination = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "v.json",
     pin: { bundled: true },

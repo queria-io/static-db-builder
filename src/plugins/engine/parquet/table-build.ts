@@ -11,7 +11,7 @@ import type { LogicalSchema } from "../../../core/logical.js";
 import { parquetBuilder } from "./builder.js";
 import { parquetEngine, type Binding } from "./engine.js";
 import { identifier } from "../../../core/names.js";
-import { readPlanner, type Planner, type Tables, type Target } from "./planner/plan.js";
+import { readPlanner, type Planner, type Tables, type Destination } from "./planner/plan.js";
 import { defaultPlanner as write, type WritePlanner } from "./planner/write.js";
 import { type Overrides } from "../../../core/overrides.js";
 import { prepareIndexes, type BuildIndex } from "./prepare.js";
@@ -36,7 +36,7 @@ export type BuildConfig<Q> = {
   indexes: Record<string, Declared | readonly Declared[]>;
   tables?: Overrides;
   planner?: Planner & { write?: WritePlanner };
-  destination: Target;
+  destination: Destination;
   outDir: string;
   /** Combined searches for the client, such as exactThenText. Used by check. */
   queries?: Record<string, SearchQuery | { client(...args: never[]): unknown }>;

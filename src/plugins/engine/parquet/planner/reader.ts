@@ -1,7 +1,7 @@
 import { decodeRows } from "./values.js";
 import { directory, matches, validate, type Directory, type DirectoryFiles } from "./directory.js";
 import type { Columns } from "./schema.js";
-import { location, targetPlugin, type Target } from "../../../../core/target.js";
+import { location, checkHost, type Destination } from "../../../../core/host.js";
 import { bucketTransform, hash, size } from "./layout.js";
 import { identifier } from "../../../../core/names.js";
 import type { Read, RangeRead } from "../../../../core/read.js";
@@ -42,13 +42,13 @@ type Part = Layout["tables"][string];
 type Parts = Map<string, Part>;
 type Features = { sorted?: typeof sortedReader; filtered?: typeof filteredReader };
 
-export function open(layout: Layout, target: Target, range?: RangeRead, load?: DirectoryFiles) {
-  return openWith({ sorted: sortedReader, filtered: filteredReader }, layout, target, range, load);
+export function open(layout: Layout, destination: Destination, range?: RangeRead, load?: DirectoryFiles) {
+  return openWith({ sorted: sortedReader, filtered: filteredReader }, layout, destination, range, load);
 }
 export function openWith(
   features: Features,
   layout: Layout,
-  target: Target,
+  destination: Destination,
   range?: RangeRead,
   load?: DirectoryFiles,
 ) {
@@ -56,16 +56,16 @@ export function openWith(
     layout.sdb !== (layout.logical ? 4 : layout.large ? 3 : 1) ||
     layout.format !== (layout.logical ? "parquet" : undefined) ||
     !layout.version ||
-    ("version" in target.pin && target.pin.version !== layout.version) ||
+    ("version" in destination.pin && destination.pin.version !== layout.version) ||
     !Object.keys(layout.tables).length
   )
     throw Error("invalid index version or layout");
-  if (layout.ranges && !targetPlugin(target.host).range)
-    throw Error("target does not support range reads");
+  if (layout.ranges && !checkHost(destination.host).range)
+    throw Error("the host does not support range reads");
   const suffix = ".parquet";
   const tables = new Map(
     Object.entries(layout.tables).map(([name, t]) => {
-      if (t.path !== location(target, name)) throw Error("invalid path");
+      if (t.path !== location(destination, name)) throw Error("invalid path");
       if (t.kind === "hash") {
         identifier(t.key);
         size(t.buckets);
@@ -110,7 +110,7 @@ export function openWith(
       throw Error("invalid dedicated partition");
   }
   const filtered = features.filtered?.(tables, suffix);
-  const sorted = features.sorted?.(tables, suffix, layout, target, range, load);
+  const sorted = features.sorted?.(tables, suffix, layout, destination, range, load);
   function unavailable(): never {
     throw Error("undeclared table operation");
   }
@@ -193,7 +193,7 @@ export function sortedReader(
   tables: Parts,
   suffix: string,
   layout: Layout,
-  target: Target,
+  destination: Destination,
   range?: RangeRead,
   load?: DirectoryFiles,
 ) {
@@ -205,7 +205,7 @@ export function sortedReader(
       if (info)
         indexes.set(
           name,
-          directory(info, target, name, layout.allocation?.[name]!, layout.version, load),
+          directory(info, destination, name, layout.allocation?.[name]!, layout.version, load),
         );
       else validate(layout.bounds?.[name]!, layout.allocation?.[name]!);
     }

@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { integer, nullable, table, text } from "static-db-builder";
 import { createClient } from "static-db-builder/client";
 import { exact, fullText, parquet, prefix } from "static-db-builder/engine/parquet/client";
@@ -13,7 +14,7 @@ const indexes = {
   entries: parquet(t),
 };
 const destination = {
-  host: "workers-assets",
+  host: workersAssets(),
   path: "data",
   manifest: "index.json",
   pin: { bundled: true },

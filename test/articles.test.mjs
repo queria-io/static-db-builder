@@ -1,3 +1,5 @@
+import { r2 } from "static-db-builder/host/r2";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, readFile, rm, writeFile } from "node:fs/promises";
@@ -94,7 +96,7 @@ test("one snapshot supports Parquet, Pagefind and another engine and rejects sta
       pages: pagefind(t, opts),
     },
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "manifest.json",
       pin: { bundled: true },
@@ -131,7 +133,7 @@ test("native output participates in query replay, budgets and immutable publicat
   await writeFile(path, "id,title,kind,hidden\nfirst,Map,a,secret\nsecond,Map,b,hidden\n");
   await writeFile(input, JSON.stringify("map"));
   const destination = {
-    host: "r2",
+    host: r2(),
     path: "data",
     manifest: "manifest.json",
     pin: { version: "v1" },
@@ -273,7 +275,7 @@ test("Pagefind filters before the limit in both layouts of returned columns", as
       source: csv(path, { snapshotDir: join(root, "cache") }),
       outDir,
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: { bundled: true },
@@ -312,7 +314,7 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
       source: csv(path, { snapshotDir: join(root, "cache") }),
       outDir: join(root, "public"),
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: { bundled: true },
@@ -420,7 +422,7 @@ test("tables divide up the files that other plugins leave", async (context) => {
     source: csv(path),
     outDir: join(root, "public"),
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "manifest.json",
       pin: { bundled: true },

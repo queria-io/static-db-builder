@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -22,7 +23,7 @@ test("config pins the source once and rejects changed answers before replacing t
     table: "items",
     indexes: { labels: exact("label", { order: [], key: (q) => q, accept: () => true }) },
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       pin: { bundled: true },
       path: "data",
       manifest: "index.json",

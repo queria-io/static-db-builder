@@ -17,7 +17,7 @@ import { resolveColumns } from "./infer.js";
 import type { LogicalSchema } from "./logical.js";
 import type { PluginOutput, PluginSettings, EnginePlugin, SearchSetting } from "./plugin.js";
 import type { SourceTable } from "./source.js";
-import { prefix as prefixOf, targetPlugin, type Target } from "./target.js";
+import { prefix as prefixOf, checkHost, type Destination } from "./host.js";
 
 const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -46,7 +46,9 @@ const settings: Record<keyof Config, true> = {
   select: true,
   outDir: true,
   output: true,
-  target: true,
+  host: true,
+  path: true,
+  manifest: true,
   tables: true,
   check: true,
 };
@@ -137,24 +139,21 @@ async function compile(
     for (const [name, index] of Object.entries(output.indexes)) (indexes[name] ??= []).push(index);
     Object.assign(queries, output.queries);
   }
-  const {
-    host = "workers-assets",
-    path = "data",
-    manifest = "manifest.json",
-  } = config.target ?? {};
-  const target = { host, path, manifest };
-  const versioned = targetPlugin(host).delivery === "versioned";
+  const { host, path = "data", manifest = "manifest.json" } = config;
+  if (!host) throw Error("Set host, such as workersAssets()");
+  const place = { host, path, manifest };
+  const versioned = checkHost(host).delivery === "versioned";
   const build: Build<unknown> = {
     indexes,
     queries,
     engines: [...engines.values()],
-    destination: { ...target, pin: versioned ? { version } : { bundled: true } } as Target,
+    destination: { ...place, pin: versioned ? { version } : { bundled: true } } as Destination,
     outDir: config.outDir ?? "./public",
     check: config.check,
   };
   const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
   // Versioned readers follow the current version, so data updates need no redeploy.
-  const client = { ...target, pin: versioned ? { current: true } : { bundled: true } };
+  const client = { ...place, pin: versioned ? { current: true } : { bundled: true } };
   const code = render(
     schemas,
     client as Parameters<typeof render>[1],

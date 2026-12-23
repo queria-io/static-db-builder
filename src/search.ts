@@ -1,5 +1,5 @@
 export * from "./plugins/engine/parquet/planner/plan.js";
-export { workersAssets, r2, type TargetPlugin } from "./core/target.js";
+export type { HostPlugin } from "./core/host.js";
 export type { Match, Index } from "./plugins/engine/parquet/access.js";
 export { exact } from "./plugins/engine/parquet/exact.js";
 export {

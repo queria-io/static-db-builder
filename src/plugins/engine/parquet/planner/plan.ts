@@ -1,6 +1,6 @@
 import { bucketTransform } from "./layout.js";
 import type { Index, Access } from "../access.js";
-import { location, type Target } from "../../../../core/target.js";
+import { location, type Destination } from "../../../../core/host.js";
 import { filteredTable, open, type Layout, type Partition, type Read } from "./reader.js";
 export { hash } from "./layout.js";
 
@@ -29,7 +29,7 @@ function autoCount(name: string, resolve?: (name: string) => number) {
 export function layoutOf(
   tables: Tables,
   version: string,
-  target: Target,
+  destination: Destination,
   resolveCount?: (name: string) => number,
 ): Layout {
   return {
@@ -57,7 +57,7 @@ export function layoutOf(
             ...t
           },
         ]) => {
-          const path = location(target, name);
+          const path = location(destination, name);
           if (t.kind === "plain" || t.kind === "sorted") return [name, { ...t, path }];
           const buckets = t.buckets === "auto" ? autoCount(name, resolveCount) : t.buckets;
           const hash = bucketTransform(buckets);
@@ -70,19 +70,19 @@ export function layoutOf(
 export function verifyLayout(
   tables: Tables,
   actual: Layout & { columns?: Record<string, readonly (readonly string[])[]> },
-  target: Target,
+  destination: Destination,
   expectedColumns?: Record<string, readonly (readonly string[])[]>,
 ) {
-  open(actual, target);
-  return compareLayout(tables, actual, target, expectedColumns);
+  open(actual, destination);
+  return compareLayout(tables, actual, destination, expectedColumns);
 }
 export function compareLayout(
   tables: Tables,
   actual: Layout,
-  target: Target,
+  destination: Destination,
   expectedColumns?: Record<string, readonly (readonly string[])[]>,
 ) {
-  const expected = layoutOf(tables, actual.version, target, (name) => {
+  const expected = layoutOf(tables, actual.version, destination, (name) => {
     const table = actual.tables[name];
     if (!table && tables[name].optional) return 1;
     if (table?.kind !== "hash" && table?.kind !== "filtered")
@@ -104,7 +104,7 @@ export function compareLayout(
   return actual.version;
 }
 
-export { open, type Read, type Target };
+export { open, type Read, type Destination };
 export function physical(a: Access): Tables[string] {
   if (a.by === "all") return { kind: "plain", order: a.order };
   if (a.by === "prefix") return { kind: "sorted", key: a.key, order: a.order };

@@ -21,7 +21,8 @@ for (const n of [1, 2, 3]) {
 import {table,text} from "static-db-builder";
 import {${baseline ? "" : "parquet,"}exact,prefix,fullText} from "static-db-builder${baseline ? "" : "/engine/parquet/client"}";
 import {createClient} from "static-db-builder/client";
-const destination={host:"workers-assets",path:"data",manifest:"manifest.json",pin:{bundled:true}};
+import {workersAssets} from "static-db-builder/host/workers-assets";
+const destination={host:workersAssets(),path:"data",manifest:"manifest.json",pin:{bundled:true}};
 const t=table({number:text(),name:text()${n === 3 ? ",city:text()" : ""}});
 export async function run(io,q) {
 const db=await createClient({indexes:{${baseline ? declarations : "people:parquet(t,{" + declarations + "})"}},destination},io);

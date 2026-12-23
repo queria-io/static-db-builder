@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promise
 import { join, resolve } from "node:path";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { compare, enforce, scan } from "./audit.js";
-import { targetOf, type Engine, type EngineBuilder, type Limits, type Written } from "./engine.js";
+import { destinationOf, type Engine, type EngineBuilder, type Limits, type Written } from "./engine.js";
 import { limitsOf } from "./limits.js";
 import { manifestFormat, type Manifest } from "./transport.js";
-import { currentKey, prefix, revisionRoot, targetPlugin, type Target } from "./target.js";
+import { currentKey, prefix, revisionRoot, checkHost, type Destination } from "./host.js";
 
 export type EngineBuild = { engine: Pick<Engine, "name" | "format">; builder: EngineBuilder };
 type Constrained = NonNullable<Written["constrained"]>;
@@ -19,7 +19,7 @@ export async function release(
   version: string,
   created_at: string | null,
   options: {
-    destination: Target;
+    destination: Destination;
     engines: readonly EngineBuild[];
     /** Rows of a table, as a relation name. */
     rows: (table: string) => string;
@@ -48,7 +48,7 @@ export async function release(
         engine,
         write: await builder.start({
           db,
-          target: targetOf(destination, engine.name),
+          destination: destinationOf(destination, engine.name),
           version,
           limits: { ...limits },
           sourceBytes: options.sourceBytes,
@@ -171,7 +171,7 @@ export async function release(
       increasedQueries = samples.filter((q, i) => q.bytes > other[i].bytes).length;
     }
     const summary = {
-      target: limits,
+      limits,
       engines: first.details,
       fileBudget: { ...first.budget, queries: samples?.length ?? 0, increasedQueries },
       passes: second ? [first.metrics, second.metrics] : [first.metrics],
@@ -217,7 +217,7 @@ export async function release(
     return {
       count: first.count,
       bytes: first.bytes,
-      ...(targetPlugin(destination.host).delivery === "versioned" && { publish }),
+      ...(checkHost(destination.host).delivery === "versioned" && { publish }),
       ...summary,
     };
   } finally {

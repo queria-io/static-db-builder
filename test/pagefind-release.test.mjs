@@ -1,4 +1,6 @@
 // CHROME=/absolute/path/to/chromium node --test test/pagefind-release.test.mjs
+import { r2 } from "static-db-builder/host/r2";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -23,7 +25,7 @@ function declare(table, text, pagefind) {
     }),
   };
 }
-const destination = { host: "r2", path: "articles", manifest: "index.json" };
+const destination = { host: r2(), path: "articles", manifest: "index.json" };
 async function config(t, version) {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-pagefind-version-"));
   t.after(() => rm(outDir, { recursive: true, force: true }));
@@ -94,7 +96,7 @@ test("checks open indexes of several languages in one process", async (t) => {
       indexes: { first: search(first), english: search("en") },
       outDir: join(root, "public"),
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: { bundled: true },
@@ -141,7 +143,7 @@ test("read limits also apply to Pagefind searches next to Parquet searches", asy
       indexes: { items: declared },
       table: "items",
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "m.json",
         pin: { bundled: true },

@@ -45,6 +45,8 @@
     "./source/csv": "./dist/plugins/source/files/csv.js",
     "./source/parquet": "./dist/plugins/source/files/parquet.js",
     "./source/fdl": "./dist/plugins/source/fdl/plugin.js",
+    "./host/workers-assets": "./dist/plugins/host/workers-assets/plugin.js",
+    "./host/r2": "./dist/plugins/host/r2/plugin.js",
     "./engine/parquet": "./dist/plugins/engine/parquet/plugin.js",
     "./engine/parquet/client": "./dist/plugins/engine/parquet/client.js",
     "./engine/parquet/sql": "./dist/plugins/engine/parquet/sql.js",

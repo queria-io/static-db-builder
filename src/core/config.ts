@@ -2,8 +2,8 @@ import type { Check } from "./queries.js";
 import type { RunSdbBuild, SearchSetting } from "./plugin.js";
 import type { SourcePlugin } from "./source.js";
 import type { Overrides } from "./overrides.js";
-import type { Target } from "./target.js";
-export type { TargetPlugin } from "./target.js";
+import type { HostPlugin } from "./host.js";
+export type { HostPlugin } from "./host.js";
 export { httpPublished } from "./queries.js";
 export type { EnginePlugin, SearchSetting } from "./plugin.js";
 
@@ -36,8 +36,12 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   outDir?: string;
   /** Generated TypeScript for the app. Default "./src/sdb.generated.ts". */
   output?: string;
-  /** Where the files are served from. Default: Workers static assets under data/. */
-  target?: { host: Target["host"]; path?: string; manifest?: string };
+  /** Where the files are served from, such as r2(). Default: workersAssets(). */
+  host?: HostPlugin;
+  /** Directory of the index inside outDir. Default "data". */
+  path?: string;
+  /** Name of the file that describes the index. Default "manifest.json". */
+  manifest?: string;
   tables?: Overrides;
   // The client type depends on the generated file, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

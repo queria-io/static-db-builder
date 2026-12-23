@@ -1,3 +1,5 @@
+import { r2 } from "static-db-builder/host/r2";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
 import { createTableClient as createClient } from "static-db-builder/client";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
@@ -25,7 +27,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
     `copy (select case when i<3000 then 'A' when i<11000 then 'B'||lpad(i::varchar,6,'0') when i<12000 then '𠮷' else '葛' end as label, i::int as n from range(13000) r(i)) to '${file}' (format parquet)`,
   );
   const destination = {
-    host: "r2",
+    host: r2(),
     path: "d",
     manifest: "m.json",
     pin: { version: "one" },
@@ -44,7 +46,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
   const layout = layoutIn(manifest);
   const target = parquetTarget(destination);
   assert.throws(
-    () => open(layout, { ...target, host: "workers-assets" }),
+    () => open(layout, { ...target, host: workersAssets() }),
     /does not support range/,
   );
   const path = "d/parquet/labels/0.parquet";
@@ -145,7 +147,7 @@ test("automatic lookup compares the distribution without capping a query as a si
   const root = await mkdtemp(join(tmpdir(), "range-queries-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const destination = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "m.json",
     pin: { bundled: true },

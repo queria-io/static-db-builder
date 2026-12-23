@@ -3,10 +3,10 @@ import { readFile, open } from "node:fs/promises";
 import { join } from "node:path";
 import { checkReads, waves, type Sample } from "./check.js";
 import { bindClient } from "./client.js";
-import { targetOf, type Engine } from "./engine.js";
+import { destinationOf, type Engine } from "./engine.js";
 import { assertManifest, type Manifest, type Transport } from "./transport.js";
 import type { EngineBuild } from "./release.js";
-import { targetPlugin, type Target } from "./target.js";
+import { checkHost, type Destination } from "./host.js";
 
 export type Files = Transport["files"] & { range?: Transport["range"] };
 export type Published = { manifest: Manifest; read: Files };
@@ -15,14 +15,14 @@ export type Published = { manifest: Manifest; read: Files };
 export type CheckTarget = {
   indexes: Record<string, object>;
   queries?: Record<string, object>;
-  destination: Target;
+  destination: Destination;
   engines: readonly EngineBuild[];
   /** Opens declarations that name no engine. */
   fallback?: Engine;
 };
 
 /** Files of an index on disk, under the paths a client asks for. */
-export function local(root: string, destination: Target): Files {
+export function local(root: string, destination: Destination): Files {
   const locate = (path: string) => {
     const prefix = destination.path + "/";
     if (!path.startsWith(prefix) || path.split("/").includes("..") || path.includes("\\"))
@@ -52,7 +52,7 @@ export function local(root: string, destination: Target): Files {
 }
 export async function published(
   reference: SearchCheck<unknown>["reference"],
-  target: Target,
+  destination: Destination,
 ): Promise<Published | null> {
   if (reference === null) return null;
   if (typeof reference === "function") {
@@ -62,8 +62,8 @@ export async function published(
   }
   if (!reference?.trim()) throw Error("missing reference directory");
   return {
-    manifest: JSON.parse(await readFile(join(reference, target.manifest), "utf8")),
-    read: local(reference, target),
+    manifest: JSON.parse(await readFile(join(reference, destination.manifest), "utf8")),
+    read: local(reference, destination),
   };
 }
 
@@ -132,8 +132,8 @@ export async function checkSearch<Q, D, P>(
     for (const build of engines) {
       const metadata = metadataOf(manifest, build);
       if (!metadata) throw Error("The index has no files for " + build.engine.name);
-      const target = targetOf(destination, build.engine.name);
-      build.builder.verify?.(metadata, target, metadataOf(candidate, build));
+      const own = destinationOf(destination, build.engine.name);
+      build.builder.verify?.(metadata, own, metadataOf(candidate, build));
     }
   };
   verify(candidate);
@@ -162,8 +162,8 @@ export async function checkSearch<Q, D, P>(
     const startup = new Map<string, ArrayBuffer>();
     const early = engines.flatMap((build) => {
       const { startup } = build.builder;
-      const target = targetOf(destination, build.engine.name);
-      const paths = startup?.(metadataOf(manifest, build), target);
+      const own = destinationOf(destination, build.engine.name);
+      const paths = startup?.(metadataOf(manifest, build), own);
       return paths ? [paths] : [];
     });
     const hasStartup = early.length > 0;
@@ -184,7 +184,7 @@ export async function checkSearch<Q, D, P>(
     }
     // The local consistency read of a bundled manifest is not a network request.
     const initialReads =
-      startup.size - Number(hasStartup && targetPlugin(destination.host).delivery === "bundled");
+      startup.size - Number(hasStartup && checkHost(destination.host).delivery === "bundled");
     let bytes = 0;
     const counted: Files = async (path) => {
       if (startup.has(path)) return startup.get(path)!;
@@ -261,7 +261,7 @@ export async function checkSearch<Q, D, P>(
 
 // A missing shard is distinct from a missing release. Only an authenticated
 // 204 carrying the pinned ETag means that the partition is empty.
-export function httpPublished(base: URL, token: string, destination: Target, get = fetch) {
+export function httpPublished(base: URL, token: string, destination: Destination, get = fetch) {
   return async (): Promise<Published> => {
     if (!token || base.protocol !== "https:" || !base.pathname.endsWith("/"))
       throw Error("missing HTTPS publication endpoint or token");

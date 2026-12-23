@@ -2,10 +2,10 @@ import {
   currentKey,
   revisionRoot,
   prefix,
-  targetPlugin,
-  type Target,
-  type TargetPlugin,
-} from "./target.js";
+  checkHost,
+  type Destination,
+  type HostPlugin,
+} from "./host.js";
 
 /** SDB reads these fields. metadata belongs to the engine that wrote it. */
 export type Manifest = {
@@ -26,7 +26,7 @@ export type Transport = {
   range?: (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
 };
 
-export function assertManifest(destination: Target, manifest: Manifest, revision?: string) {
+export function assertManifest(destination: Destination, manifest: Manifest, revision?: string) {
   if (manifest.sdb !== manifestFormat || !manifest.engines)
     throw Error(
       `Unsupported manifest v${manifest.sdb}. Build the index and deploy the client with the same version of static-db-builder.`,
@@ -40,7 +40,7 @@ export function assertManifest(destination: Target, manifest: Manifest, revision
 }
 
 export async function loadManifest(
-  destination: Target,
+  destination: Destination,
   files: Transport["files"],
 ): Promise<Manifest> {
   const data = await files(prefix(destination) + "/" + destination.manifest);
@@ -48,17 +48,17 @@ export async function loadManifest(
   return JSON.parse(new TextDecoder().decode(data));
 }
 
-export type ClientTarget =
-  | Target
-  | (Omit<Target, "pin"> & {
-      host: "r2" | (TargetPlugin & { delivery: "versioned" });
+export type ClientDestination =
+  | Destination
+  | (Omit<Destination, "pin"> & {
+      host: HostPlugin & { delivery: "versioned" };
       pin: { current: true };
     });
 
 // Resolve current once. All subsequent reads, including Range, use the immutable build.
-export async function resolveClient(target: ClientTarget, io: Transport) {
-  if ("current" in target.pin) {
-    if (targetPlugin(target.host).delivery !== "versioned" || io.manifest)
+export async function resolveClient(from: ClientDestination, io: Transport) {
+  if ("current" in from.pin) {
+    if (checkHost(from.host).delivery !== "versioned" || io.manifest)
       throw Error("current requires versioned files without a pinned manifest");
     const data = await io.files(currentKey);
     if (!data) throw Error("missing current.json");
@@ -74,14 +74,14 @@ export async function resolveClient(target: ClientTarget, io: Transport) {
       onRead: io.onRead,
     };
     return {
-      destination: { ...target, pin: { version: version as string } },
+      destination: { ...from, pin: { version: version as string } },
       io: pinned,
       revision: revision as string,
       preload: (preload ?? {}) as Record<string, readonly string[]>,
     };
   }
-  const destination: Target = { ...target, pin: target.pin };
-  if (targetPlugin(target.host).delivery === "bundled" && !io.manifest)
+  const destination: Destination = { ...from, pin: from.pin };
+  if (checkHost(destination.host).delivery === "bundled" && !io.manifest)
     return { destination, io: { ...io, manifest: await loadManifest(destination, io.files) } };
   return { destination, io };
 }

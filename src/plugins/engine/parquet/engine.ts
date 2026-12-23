@@ -1,7 +1,7 @@
 import { copyRow } from "../../../core/copy.js";
 import { contracts, verifyContracts } from "./contracts.js";
 import type { Engine, OpenContext } from "../../../core/engine.js";
-import { assertReadable } from "../../../core/target.js";
+import { assertReadable } from "../../../core/host.js";
 import { connect } from "./planner/table-transport.js";
 import { plan, schemas, compareLayout, type Planner } from "./planner/plan.js";
 import type { Tables } from "./planner/plan.js";
@@ -21,18 +21,18 @@ async function openTables(
   queries: Record<string, Compose>,
   { auxiliary, planner: custom, reader: chosen }: Options,
 ) {
-  const { target, metadata, preload, ready } = context;
+  const { destination, metadata, preload, ready } = context;
   const planner = { plan, schemas, verify: compareLayout, ...custom };
   const tables = planner.plan(indexes, auxiliary);
   const features: NonNullable<Binding["features"]> = Object.assign(
     {},
     ...Object.values(indexes).map((index) => index.features),
   );
-  const own = (path: string) => path.slice(target.path.length + 1);
+  const own = (path: string) => path.slice(destination.path.length + 1);
   const { files, range } = context;
   const known = ready ? ((await metadata) as Layout) : undefined;
   const connection = await connect(
-    target,
+    destination,
     {
       layout: metadata as Promise<Layout>,
       files: (path) => files(own(path)),
@@ -45,8 +45,8 @@ async function openTables(
     ),
   );
   const { layout, read, stream, directoryFiles } = connection;
-  assertReadable(target, layout);
-  planner.verify(tables, layout, target);
+  assertReadable(destination, layout);
+  planner.verify(tables, layout, destination);
   verifyContracts(planner.schemas(tables, contracts(indexes, auxiliary)), layout);
   if (preload) {
     const actual = Object.keys(layout.directories ?? {});
@@ -55,8 +55,8 @@ async function openTables(
   }
   const reader = chosen ?? planner.open;
   const db = reader
-    ? reader(layout, target, connection.range, directoryFiles)
-    : openWith(features, layout, target, connection.range, directoryFiles);
+    ? reader(layout, destination, connection.range, directoryFiles)
+    : openWith(features, layout, destination, connection.range, directoryFiles);
 
   const members: Record<string, unknown> = Object.create(null);
   for (const [name, index] of Object.entries(indexes))

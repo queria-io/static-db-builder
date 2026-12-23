@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +27,7 @@ test("compare each query to the same data with the file limit removed", async (t
     instance.closeSync();
   }
   const destination = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "meta.json",
     pin: { bundled: true },
@@ -74,7 +75,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
     instance.closeSync();
   }
   const destination = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "meta.json",
     pin: { bundled: true },

@@ -79,11 +79,12 @@ try {
       import { exact, prefix, parquet as engine } from "static-db-builder/engine/parquet/client";
       import { table, text } from "static-db-builder";
       import { ${kind} } from "static-db-builder/source/${kind}";
+      import { workersAssets } from "static-db-builder/host/workers-assets";
       const items = table({ id: text(), title: text() });
       export default {
         source: ${kind}("./items.${kind}"),
         indexes: { items: engine(items,{ byId: exact(items.id), suggest: prefix(items.title) }) },
-        destination: { host: "workers-assets", path: "data", manifest: "manifest.json", pin: { bundled: true } },
+        destination: { host: workersAssets(), path: "data", manifest: "manifest.json", pin: { bundled: true } },
         outDir: "./out-${kind}",
       };
     `,

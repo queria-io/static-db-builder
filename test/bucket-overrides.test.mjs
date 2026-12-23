@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn } from "./manifest.mjs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ test("a hash layout override reports its baseline and remains subject to the bui
     source: { files: [input], version: "v1" },
     indexes: { lookup: exact(articles.name) },
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "index.json",
       pin: { bundled: true },

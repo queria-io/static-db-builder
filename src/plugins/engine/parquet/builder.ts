@@ -7,7 +7,7 @@ import { automatic, readPlanner, type Planner, type Tables } from "./planner/pla
 import type { Layout } from "./planner/reader.js";
 import { defaultPlanner, type WritePlanner } from "./planner/write.js";
 import { type Overrides } from "../../../core/overrides.js";
-import { assertReadable } from "../../../core/target.js";
+import { assertReadable } from "../../../core/host.js";
 
 type Columns = Record<string, readonly (readonly string[])[]>;
 export type ParquetBuild = {
@@ -36,7 +36,7 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
   const sorted = kinds.some((t) => t.kind === "sorted");
   return {
     adjustsFiles: true,
-    async start({ db, target, version, limits, sourceBytes }) {
+    async start({ db, destination, version, limits, sourceBytes }) {
       const available = await config.available?.();
       const selected = Object.fromEntries(
         Object.entries(tables).filter(([name, t]) => !t.optional || available?.has(name)),
@@ -46,7 +46,7 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
         tables: selected,
         limits: { ...limits },
         schema: config.schema ?? "main",
-        destination: target,
+        destination,
         version,
         sourceBytes,
         layouts: config.overrides,
@@ -67,7 +67,7 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
         const { manifest: layout, inspect, columns: physical } = written;
         if (layout.version !== version) throw Error("unexpected manifest version");
         const directories = Object.entries(layout.directories ?? {}).flatMap(([name, dir]) =>
-          dir.pages.map((page, i) => [directoryName(target, name, i), page.bytes] as const),
+          dir.pages.map((page, i) => [directoryName(destination, name, i), page.bytes] as const),
         );
         return {
           inspect,
@@ -91,8 +91,8 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
               layout.logical = own;
               layout.sdb = 4;
             }
-            if (layout.ranges && !limits.range) throw Error("target does not support range reads");
-            assertReadable(target, layout);
+            if (layout.ranges && !limits.range) throw Error("the host does not support range reads");
+            assertReadable(destination, layout);
             const columns: Columns = {};
             for (const name of Object.keys(selected)) {
               const fields = physical[name] ?? expected?.[name] ?? [];
@@ -105,14 +105,14 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
         };
       };
     },
-    verify(metadata, target, candidate) {
+    verify(metadata, destination, candidate) {
       const columns = expected ?? (candidate as Layout | undefined)?.columns;
-      planner.verify(tables, metadata as Layout, target, columns as Columns | undefined);
+      planner.verify(tables, metadata as Layout, destination, columns as Columns | undefined);
     },
-    startup: (metadata, target) =>
+    startup: (metadata, destination) =>
       sorted
         ? Object.keys((metadata as Layout).directories ?? {}).map((name) =>
-            directoryPath(target, name, 0),
+            directoryPath(destination, name, 0),
           )
         : null,
     compare(base, trial, sentinels, growth) {

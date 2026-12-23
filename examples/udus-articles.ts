@@ -1,4 +1,5 @@
 // Build one language at a time. The site supplies the rows and their canonical URLs.
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { table, text } from "static-db-builder";
 import { pagefind } from "static-db-builder/engine/pagefind/client";
 import { createClient, type Transport } from "static-db-builder/client";
@@ -14,7 +15,7 @@ const options = {
 // The build and browser import the same declaration.
 export const engine = pagefind(articles, options);
 export const destination = {
-  host: "workers-assets",
+  host: workersAssets(),
   path: "data",
   manifest: "index.json",
   pin: { bundled: true },
