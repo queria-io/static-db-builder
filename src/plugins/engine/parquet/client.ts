@@ -7,7 +7,8 @@ import { engine, type Binding } from "./engine.js";
 import type { Read, open } from "./planner/reader.js";
 export { covers, type Point } from "./covers.js";
 export { exact } from "./exact.js";
-export { fullText } from "./full-text.js";
+export { contains } from "./contains.js";
+export { inverted, type Term, type TermAccess, type TermMatch } from "./inverted.js";
 export { prefix } from "./prefix.js";
 export { query, type Query, type Where, type OrderBy } from "./query.js";
 

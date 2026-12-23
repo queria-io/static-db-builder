@@ -17,7 +17,7 @@ SDB の[用語](docs/design.md#用語)と考え方、本体とプラグインの
 ```ts
 // sdb.config.ts
 import { csv } from "static-db-builder/source/csv"
-import { exact, prefix, fullText } from "static-db-builder/engine/parquet"
+import { contains, exact, prefix } from "static-db-builder/engine/parquet"
 
 export default {
   source: csv("./items.csv"),
@@ -25,7 +25,7 @@ export default {
     items: {
       byId: exact("id"),
       suggest: prefix("title"),
-      search: fullText("title", { filterBy: "category" }),
+      search: contains("title", { filterBy: "category" }),
     },
   },
 }
@@ -84,7 +84,7 @@ export default defineConfig<Rows>({
   check: {
     async expect(db: Database) {
       const hits = await db.items.search("スピーカー")
-      assert.equal(hits[0].row.id, 1)
+      assert.equal(hits[0].id, 1)
       assert.equal((await db.items.byId(2))[0].title, "防水ケース")
     },
   },
@@ -111,15 +111,15 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 |---|---|
 | `exact("id")` | 列の値が一致する行 |
 | `prefix("title")` | 列の値が入力で始まる行 |
-| `fullText("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
-| `fullText("title", { match: "partial" })` | 入力と 2 文字の並びを共有する行と、その一致度 |
+| `contains("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
+| `inverted("title")` | 入力から作った語のどれかを含む行と、その行に一致した語。[似た文字列を探す](#似た文字列を探す)を参照 |
 | `covers("geometry")` | 指定した緯度と経度を含む区域。[点を含む区域を探す](#点を含む区域を探す)を参照 |
 | `all()` | すべての行 |
 | `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](#自由な条件で検索する)を参照 |
 | `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を Pagefind で検索する](#記事を-pagefind-で検索する)を参照 |
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
-- `match: "partial"` は `{ matches, queryScore }` を返します。`matches` の各要素は `row`、`score`、`matchedTerms` です。`queryScore` は、選んだ語がすべて一致した場合の値です。読む語の数は `maxTerms`（既定は 8）で決まります。`unfilteredDfLimit` を指定すると、`where` のない検索で読む語を、件数の合計がその値に収まる範囲に限ります。
+- `contains` と `inverted` は、列の値を短い語に分けた転置索引を使います。分け方は `tokenize` で選びます。`"bigram"`（既定）は 2 文字ずつ、`"trigram"` は 3 文字ずつ、1 文字ずらしながら分けます。`trigram` は 1 語に一致する行が減る代わりに、語の種類が増え、`contains` の入力は 3 文字以上になります。
 - `normalize` には、文字を比べる前にかける変換を順に並べます。検索語と元データの両方に同じ変換をかけます。返す行の文字は元のままです。指定しない場合は変換しません。
 
   | 変換 | 内容 |
@@ -127,10 +127,10 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
   | `"nfkc"` | Unicode の NFKC 正規化。全角と半角などをそろえる。`①` と `1`、`㈱` と `(株)` も同じ文字になる |
   | `"lowercase"` | 小文字にする |
 
-  `fullText("title", { normalize: ["nfkc", "lowercase"] })` とすると、`ｽﾋﾟｰｶｰ` で「スピーカー」が見つかります。
+  `contains("title", { normalize: ["nfkc", "lowercase"] })` とすると、`ｽﾋﾟｰｶｰ` で「スピーカー」が見つかります。
 - 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
 - `order` には、行の並べ替えに使う列名か DuckDB の式を指定します。
-- 完全一致で見つからないときだけ全文検索する場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
+- 完全一致で見つからないときだけ `contains` で探す場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
 - 1 つの表に検索をいくつでも付けられます。検索ごとに専用のファイルを作るので、検索を足すと索引の容量が増えます。
 
 ### 点を含む区域を探す
@@ -151,6 +151,32 @@ const rows = await db.areas.at({ latitude: 35.6812, longitude: 139.7671 })
 - 返す行には、形の列が入りません。含む区域がなければ空の配列を返し、区域が重なる場所では複数の行を返します。隣り合う区域が共有する境界線の上の点は、どちらか一方の区域だけに含めます。形の列が NULL の行と、座標のない空の区域は索引に入りません。
 - 区域は地図のタイルと同じ格子で切り分け、1 回の検索で 1 ファイルを読みます。格子の細かさは `covers("geometry", { level: 14 })` のように 1 から 15 で指定します。既定は 15 で、東京付近では約 1 km 四方です。小さくすると区域を切り分ける数が減り、1 つの格子に入る境界が増えます。
 - 座標は約 1 cm の単位に丸めて保存します。経度 180 度をまたぐ区域は、180 度で分けた `MultiPolygon` にします。緯度が約 ±85.05 度より外の点には対応せず、空の配列を返します。
+
+### 似た文字列を探す
+
+`inverted("title")` は、語を引く `terms` と、行を引く `matches` に分かれています。読む語の選び方と点数の付け方は、アプリのコードに書きます。次の例は、件数の少ない語を 8 つまで選び、一致した語の重みを足して並べます。
+
+```ts
+// sdb.config.ts の indexes.items に similar: inverted("title") と書いた場合
+const terms = (await db.items.similar.terms("防水スピーカ"))
+  .sort((a, b) => a.df - b.df)
+  .slice(0, 8)
+const hits = await db.items.similar.matches(terms)
+const ranked = hits
+  .map((hit) => ({ row: hit.row, score: hit.terms.reduce((sum, term) => sum + term.idf, 0) }))
+  .sort((a, b) => b.score - a.score)
+```
+
+- `terms(text)` は、入力から作った語のうち索引にあるものを返します。`df` は語を含む文書の数、`idf` は `ln(全文書数 / df)` です。珍しい語ほど `idf` が大きくなります。
+- `matches(terms)` は、渡した語のどれかを含む行を `{ row, terms }` の配列で返します。`terms` は、渡した語のうちその行に一致したものです。全列の値が同じ行は 1 つにまとめます。
+- `filterBy` を指定した場合は、`matches(terms, { where: { category: "音響" } })` のように絞り込めます。
+- 件数の多い語を渡すと、その語を含む行をすべて読みます。`df` を見て、読む語を選んでください。
+- `access` には、よく使う検索の大きさを書きます。ファイルの分け方だけに使うので、この値を超える検索も同じ結果を返します。
+
+  | 設定 | 内容 |
+  |---|---|
+  | `termsPerQuery` | 1 回の検索で引く語の数。既定は 8 |
+  | `unfilteredDf` | `where` を付けずに読む語の、`df` の上限。これより件数が多く、1 回で読むには大きい語は、`filterBy` の値ごとにファイルを分ける。既定は 1。`filterBy` を指定した場合だけ使える |
 
 ### 自由な条件で検索する
 
@@ -376,7 +402,7 @@ const list = await db.catalog.all()
 
 ## 記事を Pagefind で検索する
 
-`query()` と `fullText()` は、入力した文字を含む行を返します。語の一致で探し、関連の強い順に並べる場合は Pagefind を使います。
+`query()` と `contains()` は、入力した文字を含む行を返します。語の一致で探し、関連の強い順に並べる場合は Pagefind を使います。
 
 ```ts
 // sdb.config.ts
@@ -456,22 +482,16 @@ const [article] = await db.articles.byId(hits[0].row.id)
 以下の関数を使った低水準の表宣言は createTableClient で開きます。通常の検索は上のエンジン宣言と createClient を使います。Parquet の索引名は物理表の名前にも使うため、グループをまたいで一意にしてください。
 
 ```ts
-import { exact, fullText, type Destination } from "static-db-builder"
+import { exact, type Destination } from "static-db-builder"
 import { workersAssets } from "static-db-builder/host/workers-assets"
 
 type Item = { id: string, label: string, category: string }
 type Query = { value: string, categories: Set<string> }
-const match = {
-  key: (q: Query) => q.value,
-  order: ["id"],
-  accept: (_q: Query, _row: Item) => true,
-}
 export const indexes = {
-  byLabel: exact<Query, Item>("label", match),
-  words: fullText<Query, Item>("label", {
-    ...match, document: "id", filterBy: "category",
-    filterValues: q => q.categories, tokenize: "bigram",
-    unfilteredDfLimit: 800, maxTerms: 4,
+  byLabel: exact<Query, Item>("label", {
+    key: (q) => q.value,
+    order: ["id"],
+    accept: (q, row) => q.categories.has(row.category),
   }),
 }
 export const auxiliary = { categories: { kind: "plain", order: ["category"] } } as const
@@ -497,19 +517,19 @@ export const destination: Destination = {
 
 ### 文字列キーの分割
 
-完全一致、全文検索の語辞書と転置表、絞り込み列の値で分ける表では、[Iceberg の文字列の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。たとえば 17 分割なら manifest の表に `"hash": "bucket[17]"` と記録します。数字だけのコードも文字列として扱い、先頭のゼロを保持します。
+完全一致、語の辞書と転置表、絞り込み列の値で分ける表では、[Iceberg の文字列の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。たとえば 17 分割なら manifest の表に `"hash": "bucket[17]"` と記録します。数字だけのコードも文字列として扱い、先頭のゼロを保持します。
 
 以前の `poly131` とは分割先が変わります。旧 manifest は読み取りと参照版の検査で拒否します。移行時は同じ入力から索引を再生成し、旧 Reader で得た検索結果と照合してから、manifest・索引・Reader を一緒に切り替えてください。manifest だけを書き換えると正しいファイルを引けません。
 
-### 全文検索の自動配置
+### 転置索引の自動配置
 
-`fullText` の `rows` を省くと、語辞書と転置表を別々に見積もります。どちらも語をキーにしたハッシュ表です。クライアントはビルドが生成した manifest から分割先を引きます。
+`contains` と `inverted` では、語辞書と転置表を別々に見積もります。どちらも語をキーにしたハッシュ表です。クライアントはビルドが生成した manifest から分割先を引きます。
 
-- 各表の先頭最大 65,536 行を Zstd 圧縮して全体の容量を推計します。読取量の目安を B（既定 64 KiB）とすると、語辞書は平均 B / (2 × maxTerms)、転置表は平均 B / 8 が目安です。maxTerms が 1 の場合は両方とも B / 8 を使います。語の選択前に読む辞書のキー数は maxTerms を超えることがあります。
+- 各表の先頭最大 65,536 行を Zstd 圧縮して全体の容量を推計します。読取量の目安を B（既定 64 KiB）とすると、語辞書は平均 B / (2 × termsPerQuery)、転置表は平均 B / 8 が目安です。`contains` と、termsPerQuery が 1 の場合は両方とも B / 8 を使います。辞書は入力から作った語をすべて引くので、読むキー数は termsPerQuery を超えることがあります。
 - 転置表では、キーごとの実際の行数に平均行幅を掛けた値が B / 4 を超えると、ファイル枠の範囲で行数の多い順に単独のファイルに分けます。該当するキーとファイル番号を manifest の `large` に記録します。この場合は manifest の版が 3 になるため、先に Reader を更新します。
-- 複数語はファイル単位で読み、枠が足りなければ分割数を枠内の 2 のべき乗に抑えます。B は全文検索の配置の目安です。置き場所のファイル数・単体サイズの上限は厳守します。前回版と比較するときは全応答、合計、p95 に加え、質問群の先頭の読取予算も検査します。
+- 複数語はファイル単位で読み、枠が足りなければ分割数を枠内の 2 のべき乗に抑えます。B は配置の目安です。置き場所のファイル数・単体サイズの上限は厳守します。前回版と比較するときは全応答、合計、p95 に加え、質問群の先頭の読取予算も検査します。
 - 1 語の転置表を単独の Zstd Parquet にしたサイズが B を超える語を大きな語として扱います。小さな語を除くため、試し書きの候補は行の JSON バイト数と列数から見積もります。この見積もりは厳密な上界ではありません。
-- `unfilteredDfLimit` は、文書数の少ない順に語を選ぶときの、絞り込みなしの検索の累積上限です。大きな語でも絞り込みなしの検索の対象になり得るなら単独ファイルにまとめます。必ず絞り込みを伴う大きな語だけ、`filterBy` の値を `bucket[N]` で分けます。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても絞り込みの対象外の行を返しません。
+- 大きな語のうち、文書数が `unfilteredDf` 以下のものは、絞り込みなしで読むことがあるので単独ファイルにまとめます。`unfilteredDf` を超えるものは、`filterBy` の値を `bucket[N]` で分けます。`contains` は `unfilteredDf` が 1 の場合と同じです。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても絞り込みの対象外の行を返しません。
 - 分割数は、対象の語を個別に試し書きした平均バイト数と読取予算から求めます。最大の語がファイル上限に収まるために必要な数も考慮します。列の値の種類と、NULL 用の枠を引いた後の語あたりのファイル枠を上限に、2 のべき乗で決めます。配置後に実際のファイル数とサイズも検査します。
 - manifest の `filtered` に絞り込み列の値ごとに読む語とグループ番号、`allocation` に各表が使用するファイル数を記録します。manifest 自身は含みません。旧版からの移行では辞書の列も変わるので、同じ入力を新旧の読み手で別々に検査してください。旧版と新しい読み手の混在はサポートしません。
 
@@ -658,7 +678,7 @@ await build(config)
 ```
 
 - `fdl(url)` は、データセットの既定のブランチの最新バージョンを読みます。`fdl(url, { version })` でバージョン ID かタグを指定すると、そのバージョンを読みます。`npm install -D @queria-io/fdl` で FDL.js を入れておきます。期限切れや取り下げの場合は処理を止めます。ビューが別のデータセットを参照している場合は、そのデータセットも読みます。版固定先の指定があれば、その版と一致する必要があります。手元の入力は `{ catalog: "./items.db", version: "local" }` でも指定できます。
-- table は全索引に共有する入力表です。全文検索の文書数には文書 ID の異なり数を使います。別の表の行数を使う場合は documents に表名を指定します。既存の出力用の表は auxiliary に渡せます。
+- table は全索引に共有する入力表です。転置索引の文書数には文書 ID の異なり数を使います。別の表の行数を使う場合は documents に表名を指定します。既存の出力用の表は auxiliary に渡せます。
 - 毎回、置き場所の上限と列の型を確認します。Workers 用は manifest を含めて 95,000 ファイル、各 25 MiB までです。出力ファイルの型とハッシュを読み、manifest に記録します。容量の増加率と分割の偏りで停止する処理はありません。
 - 全行の照合と再現性の確認は SDB のテスト用 CI（`CI=true SDB_CI_REPRODUCE=1`）で行います。通常は 1 回生成します。ファイル枠による影響を測る場合に限り、下記の比較用出力も作ります。
 
@@ -669,7 +689,7 @@ await build(config)
 ```ts
 // sdb.config.ts
 import { table, text } from "static-db-builder"
-import { parquet, exact, fullText, prefix } from "static-db-builder/engine/parquet/client"
+import { contains, exact, parquet, prefix } from "static-db-builder/engine/parquet/client"
 import { csv } from "static-db-builder/source/csv"
 import { workersAssets } from "static-db-builder/host/workers-assets"
 
@@ -679,7 +699,7 @@ export default {
   indexes: { items: parquet(items, {
     byId: exact(items.id),
     suggest: prefix(items.title),
-    search: fullText(items.title, { filterBy: items.category }),
+    search: contains(items.title, { filterBy: items.category }),
   }) },
   destination: {
     host: workersAssets(), path: "data", manifest: "manifest.json", pin: { bundled: true },
@@ -735,7 +755,7 @@ const check = {
 
 `inputs` は質問を 1 行に 1 つ書いた JSON Lines のファイルです。各ファイルの先頭の質問は、全体とは別に読取量と回数も確認します。`answer` は質問から答えを返す関数で、SDB が前回版と今回の版のそれぞれでクライアントを作って渡します。読取量、取得の回数、段数は SDB が数えます。クライアントは質問ごとに作り直すので、キャッシュは質問をまたぎません。`prepare` は任意で、版ごとに 1 回だけ呼ばれ、計測しません。市区町村の一覧のように、どの質問でも使う値を読んでおくときに使います。`prepare` の結果はモジュールの変数に覚えず、返り値として `answer` に渡してください。前回版と今回の版が同じ値を共有すると、版の違いを比べられません。
 
-複数の検索を組み合わせる `queries`（`exactThenText` など）を答えに使うときは、ビルドの設定にも `queries` を書きます。
+複数の検索を組み合わせる `queries`を答えに使うときは、ビルドの設定にも `queries` を書きます。
 
 httpPublished は HTTPS で manifest を一度読み、必要な区画だけ同じ ETag で取得します。配布側で Bearer 認証を行い、If-Match が異なれば 412、存在しない区画には同じ ETag を付けて 204 を返します。取得エラーでは停止します。初回だけ reference に null を渡すと候補を検索しますが、前回との比較はできません。
 
@@ -748,26 +768,9 @@ import { createTableClient as createClient } from "static-db-builder/client"
 import { indexes, auxiliary, destination } from "./search-spec.ts"
 
 const db = await createClient({ indexes, auxiliary, destination }, { files })
-const query = { value: "sample", categories: new Set(["guide"]) }
-const matches = await db.byLabel(query)
-const hits = await db.words(query)
-const ranked = [...hits].sort((a, b) => b.score - a.score)
+const rows = await db.byLabel({ value: "sample", categories: new Set(["guide"]) })
 const categories = await db.categories.all<{ category: string }>()
 ```
-
-全文検索の既定の戻り値は `{ row, score, matchedTerms }[]` です。`filterValues` が返す値で絞り込み、該当する行だけを返します。`matchedTerms` は選んだ語のうちその行に一致した語、`score` はそれぞれの IDF を 1 回ずつ加えた値です。結果の並び順は利用側で決めます。
-
-列宣言による部分一致検索では、最も珍しい語から候補を読み、対象の文字列全体が含まれるかを確かめるので、全ての一致語を加点できます。検索条件を関数で渡す形式では、転置索引の同じ出力行に対して一致した語を集計します。
-
-絞り込みなしの候補も必要な検索だけ、次のように指定します。絞り込みなしの候補は `unfilteredDfLimit` の範囲内で選んだ語で採点します。絞り込みを伴う検索でだけ使う語は、絞り込みなしのスコアには加わりません。
-
-```ts
-const { filtered, unfiltered, queryScore } = await db.words(query, {
-  includeUnfiltered: true,
-})
-```
-
-`queryScore` は選んだ全語の IDF の合計です。辞書に該当語がなければ `null`、該当語の重みがすべてゼロなら `0` です。
 
 `files` は置き場所の相対パスを受け、ファイルの ArrayBuffer を返す関数です。空の区画なら null、通信エラーなら例外を返します。丸読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
 
@@ -791,30 +794,3 @@ export const planner: Planner = {
 ```
 
 `planner.open` で読み先の決定、`planner.verify` で manifest との照合も差し替えられます。書き出しを変える場合はビルド側だけで `planner: { ...planner, write }` を設定します。既定の書き出しは `static-db-builder/build` の `defaultPlanner.write` です。現在の差し替え範囲は同じ表・manifest 契約を使う Parquet の配置です。
-
-## 完全一致で決まらないときだけ全文検索する
-
-上の indexes を使い、読み方を Worker と共有するファイルに宣言します。
-
-```ts
-import { exactThenText } from "static-db-builder"
-
-const search = exactThenText(indexes, {
-  exact: "byLabel", text: "words", prefetch: true,
-})
-
-const db = await createClient(
-  { indexes, destination, queries: { search } },
-  { files },
-)
-const results = await db.search([query], {
-  resolveExact: (_, rows) => rows.length === 1 ? rows : null,
-  resolveText: (q, rows, hits) => rank(q, rows, hits),
-})
-```
-
-`resolveText` の第 3 引数は直接検索と同じ配列です。`db.search` の第 2 引数に `includeUnfiltered: true` を追加すると、直接検索と同じく `{ filtered, unfiltered, queryScore }` が渡ります。完全一致の行を候補に加えるか、どれだけ加点するかは利用側で決めます。
-
-何を確定とするか、候補をどう並べるかは利用側が決めます。resolveExact が null を返した問い合わせだけ転置索引の候補を読み、入力順で返します。追加の調査が必要なら context(q, rows, lookup) を渡すと、候補取得と並列に実行し、結果を resolveText の第 4 引数に渡します。lookup は別のキーで同じ完全一致表を引きます。
-
-既定では完全一致と同時に語辞書を読みます。先読みの失敗は、該当する入力で全文検索が必要になった場合だけ伝えます。完全一致で答えが確定した入力の先読みが失敗しても、ほかの入力の処理を続けます。全文検索が必要な入力で取得に失敗した場合は一括検索全体が失敗します。`prefetch` は `false` または問い合わせごとの判定関数にできます。プランナーはメモリ使用量を抑えるため、未確定分を既定で 1 件ずつ処理します。並列化する場合だけ第 2 引数に `overrides: { concurrency: 2 }` を加えます。実際の並列数は未確定件数までです。先読みの件数には影響しません。転置表の候補と追加調査の行はクライアントが読み終えた後に保持しません。

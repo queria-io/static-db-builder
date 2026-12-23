@@ -3,12 +3,12 @@ export type { HostPlugin } from "./core/host.js";
 export type { Match, Index } from "./plugins/engine/parquet/access.js";
 export { exact } from "./plugins/engine/parquet/exact.js";
 export {
-  fullText,
-  type TextCandidates,
-  type TextMatch,
-  type TextOperations,
-} from "./plugins/engine/parquet/full-text.js";
-export { exactThenText } from "./plugins/engine/parquet/exact-then-text.js";
+  inverted,
+  type Term,
+  type TermAccess,
+  type TermMatch,
+} from "./plugins/engine/parquet/inverted.js";
+export { contains } from "./plugins/engine/parquet/contains.js";
 export { prefix, all, lookup } from "./plugins/engine/parquet/prefix.js";
 export {
   table,

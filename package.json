@@ -17,12 +17,12 @@
     "dist"
   ],
   "imports": {
-    "#sdb-text-build": {
-      "types": "./dist/plugins/engine/parquet/full-text-build.d.ts",
-      "workerd": "./dist/plugins/engine/parquet/no-text-build.js",
-      "browser": "./dist/plugins/engine/parquet/no-text-build.js",
-      "node": "./dist/plugins/engine/parquet/full-text-build.js",
-      "default": "./dist/plugins/engine/parquet/no-text-build.js"
+    "#sdb-inverted-build": {
+      "types": "./dist/plugins/engine/parquet/inverted-build.d.ts",
+      "workerd": "./dist/plugins/engine/parquet/no-inverted-build.js",
+      "browser": "./dist/plugins/engine/parquet/no-inverted-build.js",
+      "node": "./dist/plugins/engine/parquet/inverted-build.js",
+      "default": "./dist/plugins/engine/parquet/no-inverted-build.js"
     },
     "#sdb-pagefind-build": {
       "types": "./dist/plugins/engine/pagefind/build.d.ts",
@@ -47,7 +47,6 @@
     "./build": "./dist/build.js",
     "./check": "./dist/core/check.js",
     "./audit": "./dist/core/audit.js",
-    "./full-text-build": "./dist/plugins/engine/parquet/full-text-build.js",
     "./plugin": "./dist/core/plugin.js",
     "./source/csv": "./dist/plugins/source/files/csv.js",
     "./source/parquet": "./dist/plugins/source/files/parquet.js",

@@ -30,7 +30,7 @@ async function project(t, benchmarks) {
     await write(
       `benchmarks/${name}.bench.ts`,
       `import { defineBenchmark } from "static-db-builder/config";
-       import { exact, fullText } from "static-db-builder/engine/parquet";
+       import { exact, contains } from "static-db-builder/engine/parquet";
        import { pagefind } from "static-db-builder/engine/pagefind";
        export default defineBenchmark(${body});`,
     );
@@ -57,7 +57,7 @@ test("a benchmark compares candidates with the config and says how to adopt the 
   const { run, read, write } = await project(t, {
     items: `{ ${search}, ${cases}, candidates: {
       words: { items: { search: pagefind({ fields: ["title"], select: ["id"], language: "en" }) } },
-      part: { items: { search: fullText("title", { filterBy: "kind", normalize: undefined }) } },
+      part: { items: { search: contains("title", { filterBy: "kind", normalize: undefined }) } },
     }, pick: { require: { correct: "current" }, maximize: "correct" } }`,
   });
   const result = run("--save");
@@ -69,13 +69,13 @@ test("a benchmark compares candidates with the config and says how to adopt the 
     [
       ["current", 2, 1, 0],
       ["words", 4, 3, 0],
-      // One letter is too short for fullText.
+      // One letter is too short for contains.
       ["part", 4, 3, 1],
     ],
   );
   assert.equal(report.picked, "words");
   assert.equal(base.searches["indexes.items.search"], 'prefix("title", { order: ["id"] })');
-  assert.equal(part.searches["indexes.items.search"], 'fullText("title", { filterBy: "kind" })');
+  assert.equal(part.searches["indexes.items.search"], 'contains("title", { filterBy: "kind" })');
   assert.equal(words.searches["indexes.items.byId"], 'exact("id")');
   for (const { metrics } of [base, words]) {
     assert.ok(metrics.bytes > 0 && metrics.reads > 0 && metrics.trips > 0 && metrics.size > 0);
@@ -84,7 +84,7 @@ test("a benchmark compares candidates with the config and says how to adopt the 
   const { stdout } = result;
   assert.match(stdout, /\+ import \{ pagefind \} from "static-db-builder\/engine\/pagefind"/);
   assert.match(stdout, /indexes\.items\.search\n- prefix\("title".*\n\+ pagefind\(\{ fields/);
-  assert.match(stdout, /part: 1 cases failed, such as: fullText requires/);
+  assert.match(stdout, /part: 1 cases failed, such as: contains requires/);
 
   // The page escapes data. Nothing is published, and running again changes nothing.
   const html = await read(".sdb/benchmarks/items.html");
@@ -126,7 +126,7 @@ test("a benchmark page escapes names, queries and results", async (t) => {
 test("a candidate that does not fit the host is reported, not chosen", async (t) => {
   const { run, write } = await project(t, {
     items: `{ ${search}, ${cases}, candidates: {
-      wrong: { items: { search: fullText("title", { filterBy: "missing" }) } },
+      wrong: { items: { search: contains("title", { filterBy: "missing" }) } },
     }, pick: { minimize: "files" } }`,
   });
   const result = run();
@@ -147,13 +147,13 @@ test("the next search that fails does not lower the mean", async (t) => {
     items: `{
       search: async (db, q) => (await db.items.search(q)).map((hit) => (hit.row ?? hit).id),
       cases: ["river", "r", "hill", "h"].map((query) => ({ query })),
-      candidates: { part: { items: { search: fullText("title") } } },
+      candidates: { part: { items: { search: contains("title") } } },
       pick: { require: { failed: 2 }, minimize: "nextBytes" },
     }`,
   });
   assert.equal(run("--save").status, 0);
   const { candidates, picked } = JSON.parse(await read("benchmarks/items.result.json"));
-  // Every search that follows a successful one is too short for fullText.
+  // Every search that follows a successful one is too short for contains.
   assert.equal(candidates[1].metrics.failed, 2);
   assert.equal(candidates[1].metrics.nextBytes, undefined);
   assert.equal(picked, "current");
@@ -208,12 +208,12 @@ test("a search that fails only after another one counts as failed", async (t) =>
       search: async (db, q) => {
         const used = (globalThis.used ??= new WeakSet());
         const hits = await db.items.search(q);
-        if (hits[0]?.row && used.has(db)) throw Error("broken after one search");
+        if (db.items.search.preload && used.has(db)) throw Error("broken after one search");
         used.add(db);
         return hits.map((hit) => (hit.row ?? hit).id);
       },
       cases: [{ query: "river" }, { query: "hill" }],
-      candidates: { part: { items: { search: fullText("title") } } },
+      candidates: { part: { items: { search: contains("title") } } },
       pick: { maximize: "size" },
     }`,
   });
@@ -234,21 +234,21 @@ test("a case is tried after another search even when that search fails", async (
     ["r", "river", "hill"],
     ["hill", "river", "r"],
   ]) {
-    // fullText rejects "r". Only "river" fails on a client that has searched before.
+    // contains rejects "r". Only "river" fails on a client that has searched before.
     await write(
       "benchmarks/a.bench.ts",
-      `import { fullText } from "static-db-builder/engine/parquet";
+      `import { contains } from "static-db-builder/engine/parquet";
        const used = new WeakSet();
        export default {
          search: async (db, q) => {
            const again = used.has(db);
            used.add(db);
            const hits = await db.items.search(q);
-           if (hits[0]?.row && again && q === "river") throw Error("broken after one search");
+           if (db.items.search.preload && again && q === "river") throw Error("broken after one search");
            return hits.map((hit) => (hit.row ?? hit).id);
          },
          cases: ${JSON.stringify(queries.map((query) => ({ query })))},
-         candidates: { part: { items: { search: fullText("title") } } },
+         candidates: { part: { items: { search: contains("title") } } },
        };`,
     );
     assert.equal(run("--save").status, 0);
@@ -265,7 +265,7 @@ test("every candidate gets the query as written, even if a search changes it", a
     items: `{
       search: (db, q) => [q.words.shift()],
       cases: [{ query: { words: ["first", "second", "third"] }, expected: ["first"] }],
-      candidates: { part: { items: { search: fullText("title") } } },
+      candidates: { part: { items: { search: contains("title") } } },
     }`,
   });
   assert.equal(run("--save").status, 0);
@@ -281,7 +281,7 @@ test("match decides what is correct, and regressions count cases that got worse"
     // prefix() returns a and b for "river" in this order, and nothing for "bank".
     await write(
       "benchmarks/a.bench.ts",
-      `import { fullText } from "static-db-builder/engine/parquet";
+      `import { contains } from "static-db-builder/engine/parquet";
        export default {
          search: async (db, q) => (await db.items.search(q)).map((hit) => (hit.row ?? hit).id),
          match: ${JSON.stringify(match)},
@@ -292,7 +292,7 @@ test("match decides what is correct, and regressions count cases that got worse"
            { query: "bank", expected: [] },
            { query: "bank", expected: ["b"] },
          ],
-         candidates: { part: { items: { search: fullText("title") } } },
+         candidates: { part: { items: { search: contains("title") } } },
          pick: { require: { regressions: 0 }, maximize: "correct" },
        };`,
     );
@@ -301,7 +301,7 @@ test("match decides what is correct, and regressions count cases that got worse"
     assert.equal(picked, "current", stderr);
     results[match] = candidates.map(({ metrics }) => [metrics.correct, metrics.regressions]);
   }
-  // "bank" is found by fullText only, so one case gets better and another gets worse.
+  // "bank" is found by contains only, so one case gets better and another gets worse.
   assert.deepEqual(results, {
     undefined: [
       [4, 0],
@@ -315,7 +315,7 @@ test("match decides what is correct, and regressions count cases that got worse"
       [3, 0],
       [3, 1],
     ],
-    // fullText returns b first.
+    // contains returns b first.
     order: [
       [2, 0],
       [2, 2],
@@ -364,7 +364,7 @@ test("a search that reads a value the candidate does not return counts as failed
     items: `{
       search: async (db, q) => (await db.items.search(q)).map((row) => row.id),
       cases: [{ query: "river", expected: ["a"] }],
-      candidates: { part: { items: { search: fullText("title") } } },
+      candidates: { part: { items: { search: pagefind({ fields: ["title"], select: ["id"], language: "en" }) } } },
     }`,
   });
   assert.match(run().stdout, /part: 1 cases failed, such as: search returned undefined/);

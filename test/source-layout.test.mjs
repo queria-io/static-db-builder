@@ -63,7 +63,7 @@ test("the check finds imports in the wrong direction", () => {
   assert.equal(find("core/a.ts", 'type B = import("../plugins/engine/parquet/b.js").B;'), 1);
   assert.equal(find("core/a.ts", 'export * from "../search.js";'), 1);
   assert.equal(find("plugins/engine/pagefind/a.ts", 'await import("../parquet/b.js");'), 1);
-  assert.equal(find("plugins/engine/pagefind/a.ts", 'await import("#sdb-text-build");'), 1);
+  assert.equal(find("plugins/engine/pagefind/a.ts", 'await import("#sdb-inverted-build");'), 1);
   assert.equal(find("plugins/source/a/b.ts", 'import "../../engine/parquet/b.js";'), 1);
   assert.equal(find("core/a.ts", 'await import("static-db-builder/engine/parquet");'), 1);
   assert.equal(find("plugins/engine/pagefind/a.ts", 'import { b } from "../../../core/b.js";'), 0);

@@ -1,0 +1,207 @@
+import { copyRow } from "../../../core/copy.js";
+import { filteredReader } from "./planner/reader.js";
+import type { PrepareContext } from "./prepare.js";
+import {
+  text,
+  bigint,
+  real,
+  columnName,
+  type LogicalSchema,
+  type Column,
+  type Row,
+  type Value,
+} from "../../../core/logical.js";
+import { normalizer, type Normalize } from "../../../core/normalize.js";
+import type { Access } from "./access.js";
+import type { Read, open } from "./planner/reader.js";
+import { termSize, termsOf, type Tokenize } from "./terms.js";
+
+/** A term found in the index. */
+export type Term = {
+  text: string;
+  /** Documents that contain the term. */
+  df: number;
+  /** ln(all documents / df). Rare terms weigh more. */
+  idf: number;
+};
+/** One row and the requested terms it contains, in the order they were requested. */
+export type TermMatch<R, T> = { row: R; terms: T[] };
+export type TermOptions<S extends LogicalSchema, F extends keyof S & string> = {
+  /** Column that identifies one document when several rows describe the same one. */
+  document?: Column<S> & { kind: "integer" | "bigint" | "text" };
+  /** Text column whose values can be passed as where when searching. */
+  filterBy?: Column<S, F> & { kind: "text" };
+  /** Changes applied before comparing text. Rows keep their original text. */
+  normalize?: Normalize;
+  /** Default: bigram. */
+  tokenize?: Tokenize;
+};
+/**
+ * The largest usual search. It sizes the files and never limits a search: other searches give
+ * the same rows but read more.
+ */
+export type TermAccess = {
+  /** Terms looked up at once. Default 8. */
+  termsPerQuery?: number;
+  /**
+   * Largest df of a term searched without where. Larger terms are split by the filterBy value.
+   * Default 1: every term too large for one read is split. Requires filterBy.
+   */
+  unfilteredDf?: number;
+};
+export type TermWhere<S extends LogicalSchema, F extends keyof S & string> = {
+  /** Several values match any of them. An empty list matches nothing. */
+  where?: { [K in F]: NonNullable<Value<S[K]>> | readonly NonNullable<Value<S[K]>>[] };
+};
+
+export function checkAccess(access: TermAccess = {}, filterBy?: string) {
+  if (access.unfilteredDf !== undefined && !filterBy)
+    throw Error("access.unfilteredDf requires filterBy");
+  for (const name of ["termsPerQuery", "unfilteredDf"] as const) {
+    const value = access[name];
+    if (value !== undefined && !(Number.isSafeInteger(value) && value >= 1))
+      throw Error(`access.${name} must be a positive integer`);
+  }
+}
+
+/** Term dictionary and postings shared by inverted() and contains(). */
+export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
+  column: Column<S>,
+  options: TermOptions<S, F>,
+  { termsPerQuery = 8, unfilteredDf }: TermAccess = {},
+) {
+  const { logical, name: key } = column;
+  if (Object.keys(logical).some((k) => k.toLowerCase() === "g"))
+    throw Error('Column "g" is reserved by the term index');
+  const { tokenize = "bigram", normalize } = options;
+  const size = termSize(tokenize);
+  const spell = normalizer(normalize);
+  const filterBy = options.filterBy && columnName(logical, options.filterBy);
+  const id = options.document && columnName(logical, options.document);
+  checkAccess({ termsPerQuery, unfilteredDf }, filterBy);
+  // Separate names stop a client from reading terms spelled or cut the other way.
+  const suffix = [...(tokenize === "bigram" ? [] : [tokenize]), ...(normalize ?? [])]
+    .map((step) => "_" + step)
+    .join("");
+  const names = (name: string) => ({
+    dictionary: name + suffix + "_terms",
+    postings: name + suffix + "_rare",
+  });
+
+  function filterValues({ where }: TermWhere<S, F> = {}) {
+    if (!where) return undefined;
+    const keys = Object.keys(where);
+    if (!filterBy || keys.length !== 1 || keys[0] !== filterBy)
+      throw Error(filterBy ? "where accepts only " + filterBy : "where requires filterBy");
+    const value = where[filterBy as F] as unknown;
+    if (value == null) throw Error("missing where value for " + filterBy);
+    return new Set((Array.isArray(value) ? value : [value]).map(String));
+  }
+
+  return {
+    size,
+    spell,
+    logical,
+    features: filterBy ? { filtered: filteredReader } : {},
+    tables(name: string): Record<string, Access> {
+      const { dictionary, postings } = names(name);
+      return {
+        [dictionary]: {
+          by: "key",
+          key: "g",
+          distinct: true,
+          keysPerQuery: termsPerQuery,
+          order: [],
+          logical: { g: text(), df: bigint(), idf: real() },
+        },
+        [postings]: {
+          by: "key",
+          key: "g",
+          // Rows repeat per term, so size this table from its own rows.
+          keysPerQuery: 1,
+          order: [],
+          logical: { g: text(), ...logical },
+          ...(filterBy && {
+            filterBy,
+            blankValues: true,
+            unfiltered: { table: dictionary, column: "df", max: unfilteredDf ?? 1 },
+          }),
+        },
+      };
+    },
+    async prepare(name: string, { db, rows, documents }: PrepareContext) {
+      const { prepareTerms } = await import("#sdb-inverted-build");
+      const projection = Object.keys(logical);
+      return prepareTerms(
+        db,
+        rows,
+        { key, id, filterBy, projection, documents, normalize, size },
+        names(name),
+      );
+    },
+    open(db: ReturnType<typeof open>, name: string, read: Read, stream: Read) {
+      const { dictionary, postings } = names(name);
+      return {
+        async terms(input: string): Promise<Term[]> {
+          type Entry = { g: string; df: number | bigint; idf: number };
+          const entries = await db.getMany<Entry>(read, dictionary, termsOf(spell(input), size));
+          return entries.map(({ g, df, idf }) => ({ text: g, df: Number(df), idf }));
+        },
+        /** Rows with one term, as many times as the source has them. */
+        async rows(term: string, options?: TermWhere<S, F>): Promise<Row<S>[]> {
+          const values = filterValues(options);
+          if (values && !values.size) return [];
+          const found = await db.get<{ g: string } & Row<S>>(stream, postings, term, values);
+          return found
+            .filter((row) => !values || values.has(row[filterBy!] as string))
+            .map(({ g: _, ...row }) => copyRow(row) as unknown as Row<S>);
+        },
+      };
+    },
+  };
+}
+
+/**
+ * Terms of a text column and the rows that contain them. The caller picks the terms to read and
+ * ranks the rows.
+ */
+export function inverted<
+  S extends LogicalSchema,
+  F extends keyof S & string = never,
+  C extends Column<S> & { kind: "text" } = Column<S> & { kind: "text" },
+>(column: C & Column<S>, options: TermOptions<NoInfer<S>, F> & { access?: TermAccess } = {}) {
+  const {
+    size: _size,
+    spell: _spell,
+    open: openTerms,
+    ...index
+  } = termIndex<S, F>(column, options, options.access);
+  return {
+    ...index,
+    bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
+      const { terms, rows } = openTerms(db, name, read, stream);
+      return {
+        /** Terms of the text that the index knows. The client keeps the files it read. */
+        terms,
+        /** Rows with at least one of the terms. Equal rows are returned once. */
+        async matches<T extends { text: string }>(
+          selected: readonly T[],
+          options?: TermWhere<S, F>,
+        ): Promise<TermMatch<Row<S>, T>[]> {
+          const unique = [...new Map(selected.map((term) => [term.text, term])).values()];
+          const groups = await Promise.all(unique.map((term) => rows(term.text, options)));
+          const hits = new Map<string, TermMatch<Row<S>, T>>();
+          groups.forEach((group, i) => {
+            for (const row of group) {
+              const id = JSON.stringify(row, (_, v) => (typeof v === "bigint" ? String(v) : v));
+              const hit = hits.get(id);
+              if (!hit) hits.set(id, { row, terms: [unique[i]] });
+              else if (hit.terms.at(-1) !== unique[i]) hit.terms.push(unique[i]);
+            }
+          });
+          return [...hits.values()];
+        },
+      };
+    },
+  };
+}

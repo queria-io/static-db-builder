@@ -9,23 +9,25 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parquetReadObjects } from "hyparquet";
-import { plan, open, exact, fullText, layoutOf, verifyLayout } from "static-db-builder";
+import {
+  bigint,
+  exact,
+  inverted,
+  layoutOf,
+  nullable,
+  open,
+  plan,
+  table,
+  text,
+  verifyLayout,
+} from "static-db-builder";
 import { build } from "static-db-builder/build";
-import { prepareText } from "static-db-builder/full-text-build";
+import { prepareTerms } from "../dist/plugins/engine/parquet/inverted-build.js";
 import { checkReads, waves } from "static-db-builder/check";
-import { bigram } from "../dist/plugins/engine/parquet/full-text.js";
-const match = {
-  document: "id",
-  filterBy: "zone",
-  order: ["id"],
-  key: (q) => q,
-  rows: 10,
-  accept: () => true,
-  filterValues: () => new Set(["west"]),
-  tokenize: "bigram",
-  maxTerms: 8,
-  unfilteredDfLimit: 1,
-};
+const match = { key: (q) => q, rows: 10, accept: () => true, order: ["id"] };
+const items = table({ id: text(), label: text(), zone: nullable(text()) });
+const words = inverted(items.label, { document: items.id, filterBy: items.zone });
+const west = { where: { zone: "west" } };
 const destination = {
   host: objectStorage(),
   path: "objects/r1",
@@ -45,7 +47,7 @@ test("compile and read a non-numeric filtered index and two exact indexes", asyn
   const indexes = {
     first: exact("label", match),
     second: exact("label", match),
-    words: fullText("label", match),
+    words,
   };
   const tables = plan(indexes);
   await con.run(
@@ -73,29 +75,21 @@ test("compile and read a non-numeric filtered index and two exact indexes", asyn
       throw e;
     }
   };
-  const text = indexes.words.bind(db, "words", read);
-  const [ab] = await db.get(read, "words_terms", "AB");
-  assert.equal(Number(ab.df), 2);
-  const both = await text("AB", { includeUnfiltered: true });
-  assert.deepEqual(both.unfiltered, []);
-  assert.deepEqual(
-    both.filtered.map((r) => r.row.id),
-    ["1"],
-  );
-  assert.equal(Number((await db.get(read, "words_terms", "𠮷"))[0].df), 1);
+  const { terms, matches } = indexes.words.bind(db, "words", read);
+  const found = await terms("AB");
+  assert.deepEqual(found, [{ text: "AB", df: 2, idf: 0 }]);
+  const row = { id: "1", label: "ABAB", zone: "west" };
+  assert.deepEqual(await matches(found, west), [{ row, terms: found }]);
+  assert.equal((await matches(found)).length, 2);
+  assert.equal((await terms("𠮷"))[0].df, 1);
   assert.equal((await indexes.second.bind(db, "second", read)("ABAB"))[0].id, "1");
-  assert.throws(() => db.bucket("words_hot", "  "));
-  assert.throws(() => db.bucket("words_hot", ""));
   assert.throws(() => db.bucket("words_hot", null));
   assert.throws(() => open(manifest, { ...target, path: "../bad" }));
   assert.throws(() => open(manifest, { ...target, manifest: "../bad.json" }));
   assert.throws(() => open(manifest, { ...target, pin: { bundled: true } }));
 });
 test("unrestricted hot term fan-out trips the individual budget", async () => {
-  assert.deepEqual(bigram("ABAB"), ["AB", "BA"]);
-  assert.deepEqual(bigram(""), []);
-  const query = async (unfilteredDfLimit) => {
-    const words = fullText("label", { ...match, unfilteredDfLimit });
+  const query = async (options) => {
     const db = open(
       {
         ...layoutOf(plan({ words }), "r1", destination, () => 64),
@@ -106,15 +100,15 @@ test("unrestricted hot term fan-out trips the individual budget", async () => {
     const result = await waves(
       async (read) => {
         const client = words.bind(db, "words", read);
-        await client("AB", { includeUnfiltered: true });
+        await client.matches(await client.terms("AB"), options);
         return "same";
       },
       async (p) => (p.includes("words_terms") ? [{ g: "AB", idf: 1, df: 2 }] : []),
     );
     return { ...result, bytes: 1 };
   };
-  const a = await query(1),
-    b = await query(2);
+  const a = await query(west),
+    b = await query();
   assert.equal(a.reads, 2);
   assert.equal(b.reads, 66);
   assert.throws(() => checkReads(Array(641).fill(a), [b, ...Array(640).fill(a)], [0]), /sentinel/);
@@ -179,6 +173,7 @@ test("reuse token lists only within one pass and preserve projected column names
     id: "payload",
     filterBy: "tokens",
     projection: ["tokens", "source_row", "payload"],
+    size: 2,
   };
   await db.run(
     "create temp table rows_in as select 'X' tokens, 'AAAA' source_row, 1 payload, 'hidden' extra",
@@ -188,7 +183,7 @@ test("reuse token lists only within one pass and preserve projected column names
     ["𠮷", "𠮷"],
   ]) {
     await db.run(`update rows_in set source_row='${key}'`);
-    await prepareText(db, "rows_in", options, names);
+    await prepareTerms(db, "rows_in", options, names);
     const result = await db.runAndReadAll("select * from cold");
     assert.deepEqual(result.columnNames(), ["g", "tokens", "source_row", "payload"]);
     assert.deepEqual(result.getRowObjects(), [
@@ -210,7 +205,6 @@ test("automatic text preserves selection order and filter scope on hash collisio
   await db.run(
     `copy (select * from (values ('2','AB','west'),('1','AB','east'),('3','BC','west')) x(id,label,zone)) to '${source.replaceAll("'", "''")}' (format parquet)`,
   );
-  const words = fullText("label", { ...match, rows: undefined, unfilteredDfLimit: 1 });
   const indexes = { words };
   const { build: generate } = await import("static-db-builder/build");
   await generate({
@@ -224,22 +218,22 @@ test("automatic text preserves selection order and filter scope on hash collisio
   assert.equal(manifest.tables.words_rare.buckets, 1);
   assert.equal(manifest.tables.words_rare.batchSize, undefined);
 
-  const text = words.bind(open(manifest, target), "words", async (path) => {
+  const { terms, matches } = words.bind(open(manifest, target), "words", async (path) => {
     return parquetReadObjects({
       file: new Uint8Array(await readFile(join(root, path))).buffer,
       compressors: { ZSTD: (data) => zstdDecompressSync(data) },
     });
   });
-  const both = await text("ABC", { includeUnfiltered: true });
+  const found = (await terms("ABC")).sort((a, b) => a.df - b.df);
   assert.deepEqual(
-    both.filtered.map((hit) => [hit.row.id, hit.matchedTerms]),
+    (await matches(found, west)).map((hit) => [hit.row.id, hit.terms.map((term) => term.text)]),
     [
       ["3", ["BC"]],
       ["2", ["AB"]],
     ],
   );
   assert.deepEqual(
-    both.unfiltered.map((hit) => hit.row.id),
+    (await matches(found.slice(0, 1))).map((hit) => hit.row.id),
     ["3"],
   );
 });
@@ -257,7 +251,8 @@ test("exact and postings share a large-key map without confusing row count with 
   await db.run(
     `copy (select 'one' as id, 'AB' as label, 'west' as zone,md5(i::varchar) as payload from range(6000) r(i)) to '${source.replaceAll("'", "''")}' (format parquet)`,
   );
-  const words = fullText("label", { ...match, rows: undefined });
+  const skewed = table({ id: text(), label: text(), zone: text(), payload: text() });
+  const words = inverted(skewed.label, { document: skewed.id, filterBy: skewed.zone });
   const { build: generate } = await import("static-db-builder/build");
   await generate({
     source: { version: "r1", files: [source] },
@@ -266,12 +261,12 @@ test("exact and postings share a large-key map without confusing row count with 
     outDir: root,
   });
   const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
-  assert.equal(manifest.sdb, 3);
+  assert.equal(manifest.sdb, 4);
   assert.ok(manifest.large.labels.AB >= manifest.tables.labels.buckets);
   assert.equal(manifest.large.words_terms, undefined);
   const part = manifest.large.words_rare.AB;
   assert.equal(part, manifest.tables.words_rare.buckets);
-  assert.throws(() => open({ ...manifest, large: undefined }, target));
+  assert.throws(() => open({ ...manifest, sdb: 3, large: undefined }, target));
   assert.throws(
     () => open({ ...manifest, large: { words_rare: { AB: 0 } } }, target),
     /invalid dedicated/,
@@ -285,8 +280,8 @@ test("exact and postings share a large-key map without confusing row count with 
       compressors: { ZSTD: (data) => zstdDecompressSync(data) },
     });
   };
-  const text = words.bind(dbIndex, "words", read);
-  assert.equal((await text("AB", { includeUnfiltered: true })).unfiltered.length, 6000);
+  const { terms, matches } = words.bind(dbIndex, "words", read);
+  assert.equal((await matches(await terms("AB"))).length, 6000);
   assert.ok(paths[1].endsWith("/words_rare/" + part + ".parquet"));
   assert.equal((await dbIndex.get(read, "labels", "AB")).length, 6000);
   assert.ok(paths[2].endsWith("/labels/" + manifest.large.labels.AB + ".parquet"));
@@ -305,7 +300,8 @@ test("only over-budget terms use filter buckets, independent of document count",
   await db.run(`copy (select i as id, label, case i%3 when 0 then null when 1 then 'west' else 'east' end as zone,
     if(label='AB',md5(i::varchar),'') as payload from range(5000) r(i) cross join (values ('AB'),('CD')) x(label))
     to '${source}' (format parquet)`);
-  const words = fullText("label", { ...match, rows: undefined });
+  const wide = table({ id: bigint(), label: text(), zone: nullable(text()), payload: text() });
+  const words = inverted(wide.label, { document: wide.id, filterBy: wide.zone });
   const indexes = { words };
   await build({ source: { files: [source], version: "r1" }, indexes, destination, outDir: root });
   const files = async (p) => {
@@ -340,7 +336,7 @@ test("only over-budget terms use filter buckets, independent of document count",
     { files, onRead: (p) => paths.push(p) },
   );
   for (const term of ["AB", "CD"]) {
-    const hits = await client.words(term);
+    const hits = await client.words.matches(await client.words.terms(term), west);
     assert.equal(hits.length, 1667);
     assert.ok(hits.every((r) => r.row.zone === "west"));
     assert.ok(paths.at(-1).includes(term === "AB" ? "words_hot/" : "words_rare/"));

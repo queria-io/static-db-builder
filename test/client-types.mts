@@ -1,5 +1,5 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { exact, exactThenText, fullText, type Destination } from "static-db-builder";
+import { contains, exact, type Destination } from "static-db-builder";
 import { createTableClient as createClient } from "static-db-builder/client";
 type Item = { id: string; label: string; zone: string };
 type Query = { value: string };
@@ -10,17 +10,7 @@ const match = {
 };
 const indexes = {
   byName: exact("label", match),
-  byText: fullText("label", {
-    ...match,
-    document: "id",
-    filterBy: "zone",
-    filterValues: () => new Set<string>(),
-    maxTerms: 8,
-    unfilteredDfLimit: 1,
-    tokenize: "bigram",
-  }),
 };
-const queries = { search: exactThenText(indexes, { exact: "byName", text: "byText" }) };
 const destination: Destination = {
   host: workersAssets(),
   path: "data",
@@ -28,17 +18,12 @@ const destination: Destination = {
   pin: { bundled: true },
 };
 const db = await createClient(
-  { indexes, queries, destination, auxiliary: { cities: { kind: "plain", order: [] } } },
+  { indexes, destination, auxiliary: { cities: { kind: "plain", order: [] } } },
   { files: async () => null },
 );
 const q = { value: "abc" };
 const a: Item[] = await db.byName(q);
-const b: Item[] = (await db.byText(q)).map((hit) => hit.row);
 const c: Item[] = await db.cities.all<Item>();
-const d: string[] = await db.search([q], {
-  resolveExact: (_, rows) => rows[0]?.id ?? null,
-  resolveText: (_q, _exact, hits) => hits[0].row.id,
-});
 // @ts-expect-error wrong query
 await db.byName(42);
 // @ts-expect-error unknown index
@@ -48,18 +33,6 @@ a[0].missing;
 
 // @ts-expect-error The Parquet reader owns the decoder.
 await createClient({ indexes, destination }, { files: async () => null, compressors: {} });
-// @ts-expect-error The planner owns the hot-key threshold.
-fullText("label", {
-  ...match,
-  document: "id",
-  filterBy: "zone",
-  filterValues: () => new Set<string>(),
-  tokenize: "bigram",
-  unfilteredDfLimit: 1,
-  maxTerms: 1,
-  hotDf: 2,
-});
-
 import { prefix, all } from "static-db-builder";
 const completion = prefix<Item>("items", "label", { order: ["id"] });
 const lists = await createClient(
@@ -101,7 +74,7 @@ const typed = await createClient(
     indexes: {
       suggest: prefix(articles.title, { order: [articles.id] }),
       find: exact(articles.id),
-      search: fullText(articles.title, { document: articles.id, filterBy: articles.zone }),
+      search: contains(articles.title, { document: articles.id, filterBy: articles.zone }),
     },
     auxiliary: { articles: all(articles) },
     destination,
@@ -112,13 +85,13 @@ const article: InferRow<typeof articles> = (await typed.suggest("ab"))[0];
 const words: (string | null)[] | null = article.tags;
 const city: string | null = (await typed.find(1))[0].zone;
 const published: Date = (await typed.articles.all())[0].published;
-const size: bigint = (await typed.search("ab", { where: { zone: "Z" } }))[0].row.bytes;
+const size: bigint = (await typed.search("ab", { where: { zone: "Z" } }))[0].bytes;
 // @ts-expect-error a numeric key cannot be looked up as a string
 await typed.find("1");
 // @ts-expect-error a nullable string may not be present
 const required: string = article.zone;
 // @ts-expect-error rows never include plugin columns
-(await typed.search("ab"))[0].row.g;
+(await typed.search("ab"))[0].g;
 // @ts-expect-error the filter must reference the declared column
 await typed.search("ab", { where: { title: "a" } });
 // @ts-expect-error all is tied to its table
@@ -135,7 +108,7 @@ await build({
   indexes: {
     suggest: prefix(articles.title),
     byId: exact(articles.id),
-    search: fullText(articles.title, { document: articles.id, filterBy: articles.zone }),
+    search: contains(articles.title, { document: articles.id, filterBy: articles.zone }),
   },
   auxiliary: { articles: all(articles, { order: [articles.id] }) },
   destination,
@@ -143,27 +116,6 @@ await build({
   outDir: "dist",
 });
 
-const [scored] = await db.byText(q);
-const score: number = scored.score;
-const matched: string[] = scored.matchedTerms;
-// @ts-expect-error dictionary metadata is internal
-scored.idf;
-// @ts-expect-error posting keys are not user columns
-scored.row.g;
-
-const both = await db.byText(q, { includeUnfiltered: true });
-const filteredRow: Item = both.filtered[0].row;
-const global: Item = both.unfiltered[0].row;
-const result: number[] = await db.search([q], {
-  includeUnfiltered: true,
-  resolveExact: () => null,
-  resolveText: (_, __, candidates) => candidates.unfiltered[0].score,
-});
-// @ts-expect-error no second set of candidates by default
-(await db.byText(q)).unfiltered;
-
-// @ts-expect-error only the declared query is exposed, not dictionary internals
-db.byText.terms(q);
 // @ts-expect-error the raw lookup key is for composition only
 db.byName(q, "override");
 

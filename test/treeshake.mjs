@@ -5,7 +5,7 @@ const { build, version } = createRequire(import.meta.url)(process.env.ESBUILD ||
 const indexes = [
   "byNumber:exact(t.number)",
   "suggest:prefix(t.name)",
-  "search:fullText(t.name,{document:t.number, filterBy:t.city})",
+  "search:contains(t.name,{document:t.number, filterBy:t.city})",
 ];
 const queries = ["db.people.byNumber(q)", "db.people.suggest(q)", "db.people.search({text:q})"];
 const baseline = process.argv.includes("--baseline");
@@ -19,7 +19,7 @@ for (const n of [1, 2, 3]) {
     stdin: {
       contents: `
 import {table,text} from "static-db-builder";
-import {${baseline ? "" : "parquet,"}exact,prefix,fullText} from "static-db-builder${baseline ? "" : "/engine/parquet/client"}";
+import {${baseline ? "" : "parquet,"}exact,prefix,contains} from "static-db-builder${baseline ? "" : "/engine/parquet/client"}";
 import {createClient} from "static-db-builder/client";
 import {workersAssets} from "static-db-builder/host/workers-assets";
 const destination={host:workersAssets(),path:"data",manifest:"manifest.json",pin:{bundled:true}};
