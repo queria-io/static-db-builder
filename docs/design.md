@@ -8,6 +8,47 @@ SDB の機能や設定を追加、変更するときの判断の基準です。�
 
 SDB は、1 つの設定から索引とアプリ用のコードの両方を作ります。データを差し替える前に検索結果を確かめ、問題があれば前の索引を残します。
 
+## 用語
+
+SDB は、`source` から表を読み、`engine` が索引を作り、`host` に置いたファイルをアプリが読む仕組みです。
+
+```ts
+import { csv } from "static-db-builder/source/csv"
+import { exact } from "static-db-builder/engine/parquet"
+import { pagefind } from "static-db-builder/engine/pagefind"
+import { r2 } from "static-db-builder/host/r2"
+
+export default {
+  source: csv("./items.csv"), // どこから読むか
+  indexes: {
+    // 表 items に、索引 byId と search を作る
+    items: {
+      byId: exact("id"),
+      search: pagefind({ fields: ["title"], select: ["id", "title"], language: "ja" }),
+    },
+  },
+  host: r2(), // どこに置くか
+}
+```
+
+| 用語 | 意味 | 名前が出る場所 |
+|---|---|---|
+| データソース | 元データを読み、バージョンを固定するプラグイン | 設定の `source` |
+| 表 | 元データの 1 つの表。列の型は元データから決める | `indexes` の 1 段目、`db.items` |
+| 索引 | 表の引き方の 1 つに名前を付けたもの。`all()` のように、行をそのまま返すものも含む | `indexes` の 2 段目、`db.items.byId()` |
+| エンジン | 索引のファイルを作り、アプリから読むプラグイン。1 つのエンジンが何種類もの索引を作れる | `static-db-builder/engine/…` |
+| 置き場所 | ファイルを配信する場所の上限と性質を表すプラグイン。アップロードはしない | 設定の `host` |
+| 本体 | 3 種類のプラグインを組み合わせ、検査と切り替えを行う部分 | `src/core/` |
+| 目録 | どのファイルに何があるかの一覧。アプリが最初に読む | `manifest.json` |
+| 生成コード | 列の型と索引の一覧。アプリが読み込む | `sdb.generated.ts` |
+| クライアント | 生成コードと目録を使い、必要なファイルだけを読むアプリ側の部分 | `createClient()` |
+
+間違えやすいもの:
+
+- Parquet は、データソースとエンジンの両方にあります。`source/parquet` は元データの Parquet を読み、`engine/parquet` は索引を Parquet で作ります。CSV から読んで Parquet のエンジンで索引を作ることもできます。
+- エンジンは、DuckDB などの SQL エンジンとは別のものです。
+- `outDir` は、ビルドしたファイルを書き出す手元のフォルダです。`host` は、それを配信する場所です。
+
 ## 判断の基準
 
 1. 独自の仕様を増やさない。独自に決める形式は、`manifest.json` とその補助ファイル、公開中のバージョンを示す `current.json`、検索結果の行を返すための JSON に限り、データは Parquet など既存の形式で保存する
@@ -70,7 +111,7 @@ sdb.config.ts
 
 - 利用者は検索の種類を選びます。ファイルの形式はエンジンが決め、実行時に選ぶ設定は置きません。
 - プラグインは、ほかのプラグインの内部に依存しません。1 つの表に、別のエンジンの検索を並べられます。
-- プラグインは `source`（データソース）、`engine`（エンジン）、`host`（置き場所）の 3 種類です。エンジンは、索引のファイルの形式、作り方、アプリでの読み方をまとめて受け持ちます。DuckDB などの SQL エンジンとは別のものです。
+- プラグインは `source`（データソース）、`engine`（エンジン）、`host`（置き場所）の 3 種類です。エンジンは、索引のファイルの形式、作り方、アプリでの読み方をまとめて受け持ちます。
 - 利用者が読み込む名前は `static-db-builder/<種類>/<名前>`、ソースコードのフォルダは `src/plugins/<種類>/<名前>/` です。手元のファイルを写して読む CSV と Parquet のデータソースは処理が同じなので、`src/plugins/source/files/` を共有します。言語ごとの処理は、それを使うプラグインのフォルダに置きます。
 - 本体は `src/core/`、コマンドは `src/cli/` に置きます。`src/` の直下には、本体と付属のプラグインを組み合わせる公開の入口と、既定の置き場所を選ぶ `project.ts` を置きます。
 - 本体は、プラグインを読み込みません。プラグインが読み込むのは本体だけです。この向きは `test/source-layout.test.mjs` で検査します。

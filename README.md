@@ -8,7 +8,7 @@ npm install static-db-builder
 
 ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
 
-SDB の考え方と、本体とプラグインの分担は[設計](docs/design.md)にあります。
+SDB の[用語](docs/design.md#用語)と考え方、本体とプラグインの分担は[設計](docs/design.md)にあります。
 
 ## 使い方
 
