@@ -1,4 +1,5 @@
-const target = { host: "r2", pin: { version: "v1" }, path: "data", manifest: "index.json" };
+const target = { host: objectStorage(), pin: { version: "v1" }, path: "data", manifest: "index.json" };
+import { objectStorage } from "static-db-builder/host/object-storage";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hash } from "static-db-builder";

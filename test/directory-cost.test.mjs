@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { encodeDirectory } from "../dist/plugins/parquet/planner/directory-build.js";
+import { encodeDirectory } from "../dist/plugins/engine/parquet/planner/directory-build.js";
 
 const entries = Array.from({ length: 2048 }, (_, i) => {
   const key = String(i).padStart(5, "0");

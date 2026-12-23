@@ -1,9 +1,10 @@
 const destination = {
-  host: "workers-assets",
+  host: workersAssets(),
   pin: { bundled: true },
   path: "data",
   manifest: "index.json",
 };
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,6 @@
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { layoutIn, parquetTarget } from "./manifest.mjs";
-import { prepareIndexes } from "../dist/plugins/parquet/prepare.js";
+import { prepareIndexes } from "../dist/plugins/engine/parquet/prepare.js";
 import { zstdDecompressSync } from "node:zlib";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import { plan, open, exact, fullText, layoutOf, verifyLayout } from "static-db-b
 import { build } from "static-db-builder/build";
 import { prepareText } from "static-db-builder/full-text-build";
 import { checkReads, waves } from "static-db-builder/check";
-import { bigram } from "../dist/plugins/parquet/full-text.js";
+import { bigram } from "../dist/plugins/engine/parquet/full-text.js";
 const match = {
   document: "id",
   filterBy: "zone",
@@ -26,7 +27,7 @@ const match = {
   unfilteredDfLimit: 1,
 };
 const destination = {
-  host: "r2",
+  host: objectStorage(),
   path: "objects/r1",
   manifest: "meta.json",
   pin: { version: "r1" },

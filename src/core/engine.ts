@@ -2,7 +2,7 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import type { Sample } from "./check.js";
 import type { LogicalSchema } from "./logical.js";
 import type { limitsOf } from "./limits.js";
-import type { Target } from "./target.js";
+import type { Destination } from "./host.js";
 
 /** Reads one part of a file. */
 export type RangeFiles = (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
@@ -10,7 +10,7 @@ export type RangeFiles = (path: string, offset: number, length: number) => Promi
 /** Everything an engine gets in the app. Paths are relative to the engine's own directory. */
 export type OpenContext = {
   /** The destination, with path set to the engine's own directory. */
-  target: Target;
+  destination: Destination;
   /** What the engine returned when it wrote the index. */
   metadata: Promise<unknown>;
   /** Whether metadata is at hand without a request. */
@@ -88,15 +88,15 @@ export type EngineBuilder = {
   adjustsFiles?: boolean;
   start(setup: {
     db: DuckDBConnection;
-    target: Target;
+    destination: Destination;
     version: string;
     limits: Limits;
     sourceBytes?: number;
   }): Promise<(context: WriteContext) => Promise<Written>>;
   /** Compare the declarations with an existing index. */
-  verify?(metadata: unknown, target: Target, candidate?: unknown): void;
+  verify?(metadata: unknown, destination: Destination, candidate?: unknown): void;
   /** Paths read before the first search, or null when nothing is read early. */
-  startup?(metadata: unknown, target: Target): string[] | null;
+  startup?(metadata: unknown, destination: Destination): string[] | null;
   /**
    * Limits on growth from the published index, used when this is the only engine. Return false
    * for the default: every query within limits.maxReadBytes and check.maxGrowth.
@@ -151,9 +151,9 @@ export function byEngine(
 }
 
 /** The destination as one engine sees it. */
-export const targetOf = <T extends { path: string }>(target: T, engine: string): T => ({
-  ...target,
-  path: target.path + "/" + engineName(engine),
+export const destinationOf = <T extends { path: string }>(destination: T, engine: string): T => ({
+  ...destination,
+  path: destination.path + "/" + engineName(engine),
 });
 export function engineName(name: string) {
   if (!/^[a-z][a-z0-9-]*$/.test(name)) throw Error("invalid engine name " + name);

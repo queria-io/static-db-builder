@@ -16,8 +16,8 @@ import {
   plugin,
   type SourceConfig as InputConfig,
   type SourceSnapshot,
-} from "../sources/source.js";
-import { prefix } from "./target.js";
+} from "./source.js";
+import { prefix } from "./host.js";
 export type { InputConfig };
 
 export type SourceConfig = Pick<InputConfig, "source" | "table" | "schema"> & {

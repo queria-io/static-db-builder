@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ test("exact keeps nested values and the input order of ties across Parquet files
     source: { files, version: "v1" },
     indexes: { labels: exact("label", { key: (q) => q, accept: () => true }) },
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       pin: { bundled: true },
       path: "data",
       manifest: "index.json",
@@ -129,7 +130,7 @@ test("small colliding keys cannot bypass the whole-file limit", async (t) => {
     source: { files: [file], version: "v1" },
     indexes: { labels: exact("label", { key: (q) => q, accept: () => true }) },
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       pin: { bundled: true },
       path: "data",
       manifest: "index.json",

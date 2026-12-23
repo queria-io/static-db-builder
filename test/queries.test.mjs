@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { manifestOf, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,11 +9,11 @@ import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { layoutOf } from "../dist/search.js";
 import { checkExact } from "../dist/core/check.js";
 import { checkSearch } from "../dist/core/queries.js";
-import { parquetBuilder } from "../dist/plugins/parquet/builder.js";
-import { parquetEngine } from "../dist/plugins/parquet/engine.js";
+import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";
+import { parquetEngine } from "../dist/plugins/engine/parquet/engine.js";
 
 const destination = {
-  host: "workers-assets",
+  host: workersAssets(),
   path: "db/2026",
   manifest: "meta.json",
   pin: { bundled: true },

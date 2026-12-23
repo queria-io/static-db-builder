@@ -20,8 +20,8 @@ async function project(t, benchmarks) {
   await write("items.csv", "id,title,kind\na,river stone,x\nb,river bank,y\nc,<b>hill</b>,x\n");
   await write(
     "sdb.config.ts",
-    `import { csv } from "static-db-builder/config";
-     import { exact, prefix } from "static-db-builder/parquet";
+    `import { csv } from "static-db-builder/source/csv";
+     import { exact, prefix } from "static-db-builder/engine/parquet";
      export default { source: csv("./items.csv"), indexes: { items: {
        byId: exact("id"), search: prefix("title", { order: ["id"] }) } },
        check: { expect() { throw Error("a benchmark does not run checks"); } } };`,
@@ -30,8 +30,8 @@ async function project(t, benchmarks) {
     await write(
       `benchmarks/${name}.bench.ts`,
       `import { defineBenchmark } from "static-db-builder/config";
-       import { exact, fullText } from "static-db-builder/parquet";
-       import { pagefind } from "static-db-builder/pagefind";
+       import { exact, fullText } from "static-db-builder/engine/parquet";
+       import { pagefind } from "static-db-builder/engine/pagefind";
        export default defineBenchmark(${body});`,
     );
   const run = (...args) =>
@@ -82,7 +82,7 @@ test("a benchmark compares candidates with the config and says how to adopt the 
     assert.ok(metrics.nextBytes < metrics.bytes);
   }
   const { stdout } = result;
-  assert.match(stdout, /\+ import \{ pagefind \} from "static-db-builder\/pagefind"/);
+  assert.match(stdout, /\+ import \{ pagefind \} from "static-db-builder\/engine\/pagefind"/);
   assert.match(stdout, /indexes\.items\.search\n- prefix\("title".*\n\+ pagefind\(\{ fields/);
   assert.match(stdout, /part: 1 cases failed, such as: fullText requires/);
 
@@ -135,8 +135,8 @@ test("a candidate that does not fit the host is reported, not chosen", async (t)
   assert.match(result.stdout, /\* The current settings/);
   await write(
     "sdb.config.ts",
-    `import { csv } from "static-db-builder/config";
-     import { exact } from "static-db-builder/parquet";
+    `import { csv } from "static-db-builder/source/csv";
+     import { exact } from "static-db-builder/engine/parquet";
      export default { source: csv("./items.csv"), indexes: { items: { search: exact("no") } } };`,
   );
   assert.match(run().stderr, /sdb\.config\.ts itself does not build: .*unknown column no/);
@@ -163,14 +163,14 @@ test("a plugin without code still says what to change, and numbers match BIGINT"
   const { run, read, write } = await project(t, {});
   await write(
     "mini.ts",
-    `import { exact } from "static-db-builder/parquet";
+    `import { exact } from "static-db-builder/engine/parquet";
      // The same plugin and searches, without the code of the call.
      export const mini = (order) => ({ ...exact("title", { order }), code: undefined });`,
   );
   await write("items.csv", "id,title,kind\n1,river,x\n2,hill,y\n");
   await write(
     "sdb.config.ts",
-    `import { csv } from "static-db-builder/config";
+    `import { csv } from "static-db-builder/source/csv";
      import { mini } from "./mini.ts";
      export default { source: csv("./items.csv", { types: { id: "BIGINT" } }),
        indexes: { items: { search: mini(["id"]) } } };`,
@@ -237,7 +237,7 @@ test("a case is tried after another search even when that search fails", async (
     // fullText rejects "r". Only "river" fails on a client that has searched before.
     await write(
       "benchmarks/a.bench.ts",
-      `import { fullText } from "static-db-builder/parquet";
+      `import { fullText } from "static-db-builder/engine/parquet";
        const used = new WeakSet();
        export default {
          search: async (db, q) => {
@@ -281,7 +281,7 @@ test("match decides what is correct, and regressions count cases that got worse"
     // prefix() returns a and b for "river" in this order, and nothing for "bank".
     await write(
       "benchmarks/a.bench.ts",
-      `import { fullText } from "static-db-builder/parquet";
+      `import { fullText } from "static-db-builder/engine/parquet";
        export default {
          search: async (db, q) => (await db.items.search(q)).map((hit) => (hit.row ?? hit).id),
          match: ${JSON.stringify(match)},
@@ -397,7 +397,7 @@ test("mistakes in a benchmark say what to change", async (t) => {
   ]) {
     await write(
       "benchmarks/a.bench.ts",
-      `import { exact } from "static-db-builder/parquet"; export default ${body};`,
+      `import { exact } from "static-db-builder/engine/parquet"; export default ${body};`,
     );
     const { status, stderr } = run();
     assert.equal(status, 1);
@@ -427,8 +427,8 @@ test("the page and the command list each new import once", async (t) => {
   await write(
     "benchmarks/words.bench.ts",
     `import { defineBenchmark } from "static-db-builder/config";
-     import { pagefind } from "static-db-builder/pagefind";
-     import { japanese } from "static-db-builder/pagefind/japanese";
+     import { pagefind } from "static-db-builder/engine/pagefind";
+     import { japanese } from "static-db-builder/engine/pagefind/japanese";
      const words = (language) => pagefind({ fields: ["title"], select: ["id"], language });
      export default defineBenchmark({ ${search}, ${cases}, candidates: {
        words: { items: { byId: words("en"), search: words(japanese()) } },

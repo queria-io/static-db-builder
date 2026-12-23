@@ -9,21 +9,20 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const src = join(root, "src");
 const { imports, name: self } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 
-/** core, sources, cli, plugins/<name> and so on. Files directly in src are entries. */
+/** core, cli, plugins/<role>/<name> and so on. Files directly in src are entries. */
 const areaOf = (file) => {
   const parts = relative(src, file).split(sep);
   if (parts.length === 1) return "entry";
-  return parts[0] === "plugins" ? parts.slice(0, 2).join("/") : parts[0];
+  return parts[0] === "plugins" ? parts.slice(0, 3).join("/") : parts[0];
 };
 /** What each area may import besides itself. Areas not listed here fail the test. */
 const allowed = (area) =>
   area.startsWith("plugins/")
     ? ["core"]
     : {
-        core: ["sources"],
-        sources: ["core"],
+        core: [],
         cli: ["core", "entry"],
-        entry: ["core", "sources", "plugins/parquet"],
+        entry: ["core", "plugins/engine/parquet", "plugins/host/workers-assets"],
       }[area];
 
 /** Imports in the file that break the rules. Covers import types and import() too. */
@@ -53,17 +52,19 @@ test("source folders import only what they may depend on", async () => {
   assert.deepEqual(names.filter((name) => !name.includes(sep)).sort(), [
     "build.ts",
     "client.ts",
+    "project.ts",
     "search.ts",
   ]);
 });
 
 test("the check finds imports in the wrong direction", () => {
   const find = (file, text) => broken(join(src, file), text).length;
-  assert.equal(find("core/a.ts", 'import { b } from "../plugins/parquet/b.js";'), 1);
-  assert.equal(find("core/a.ts", 'type B = import("../plugins/parquet/b.js").B;'), 1);
+  assert.equal(find("core/a.ts", 'import { b } from "../plugins/engine/parquet/b.js";'), 1);
+  assert.equal(find("core/a.ts", 'type B = import("../plugins/engine/parquet/b.js").B;'), 1);
   assert.equal(find("core/a.ts", 'export * from "../search.js";'), 1);
-  assert.equal(find("plugins/pagefind/a.ts", 'await import("../parquet/b.js");'), 1);
-  assert.equal(find("plugins/pagefind/a.ts", 'await import("#sdb-text-build");'), 1);
-  assert.equal(find("core/a.ts", 'await import("static-db-builder/parquet");'), 1);
-  assert.equal(find("plugins/pagefind/a.ts", 'import { b } from "../../core/b.js";'), 0);
+  assert.equal(find("plugins/engine/pagefind/a.ts", 'await import("../parquet/b.js");'), 1);
+  assert.equal(find("plugins/engine/pagefind/a.ts", 'await import("#sdb-text-build");'), 1);
+  assert.equal(find("plugins/source/a/b.ts", 'import "../../engine/parquet/b.js";'), 1);
+  assert.equal(find("core/a.ts", 'await import("static-db-builder/engine/parquet");'), 1);
+  assert.equal(find("plugins/engine/pagefind/a.ts", 'import { b } from "../../../core/b.js";'), 0);
 });

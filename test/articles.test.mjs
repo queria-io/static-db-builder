@@ -1,3 +1,5 @@
+import { objectStorage } from "static-db-builder/host/object-storage";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, readFile, rm, writeFile } from "node:fs/promises";
@@ -6,8 +8,8 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "../dist/core/logical.js";
-import { wordsOf } from "../dist/plugins/pagefind/words.js";
-import { pagefind } from "static-db-builder/pagefind/client";
+import { wordsOf } from "../dist/plugins/engine/pagefind/words.js";
+import { pagefind } from "static-db-builder/engine/pagefind/client";
 import { scan } from "./scan-engine.mjs";
 
 const t = table({ id: text(), title: text(), kind: text(), hidden: text() });
@@ -76,9 +78,10 @@ test("Article adapters reject columns from other tables", () => {
   assert.throws(() => pagefind(t, { ...opts, fields: [foreign.title] }), /different table/);
 });
 
-import { build, csv } from "static-db-builder/build";
+import { build } from "static-db-builder/build";
+import { csv } from "static-db-builder/source/csv";
 import { createClient } from "static-db-builder/client";
-import { parquet, exact, prefix } from "static-db-builder/parquet/client";
+import { parquet, exact, prefix } from "static-db-builder/engine/parquet/client";
 
 test("one snapshot supports Parquet, Pagefind and another engine and rejects stale selectors", async (context) => {
   const root = await mkdtemp(join(tmpdir(), "sdb-article-bundle-"));
@@ -93,7 +96,7 @@ test("one snapshot supports Parquet, Pagefind and another engine and rejects sta
       pages: pagefind(t, opts),
     },
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "manifest.json",
       pin: { bundled: true },
@@ -130,7 +133,7 @@ test("native output participates in query replay, budgets and immutable publicat
   await writeFile(path, "id,title,kind,hidden\nfirst,Map,a,secret\nsecond,Map,b,hidden\n");
   await writeFile(input, JSON.stringify("map"));
   const destination = {
-    host: "r2",
+    host: objectStorage(),
     path: "data",
     manifest: "manifest.json",
     pin: { version: "v1" },
@@ -272,7 +275,7 @@ test("Pagefind filters before the limit in both layouts of returned columns", as
       source: csv(path, { snapshotDir: join(root, "cache") }),
       outDir,
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: { bundled: true },
@@ -311,7 +314,7 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
       source: csv(path, { snapshotDir: join(root, "cache") }),
       outDir: join(root, "public"),
       destination: {
-        host: "workers-assets",
+        host: workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: { bundled: true },
@@ -419,7 +422,7 @@ test("tables divide up the files that other plugins leave", async (context) => {
     source: csv(path),
     outDir: join(root, "public"),
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "manifest.json",
       pin: { bundled: true },

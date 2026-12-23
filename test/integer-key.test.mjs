@@ -1,3 +1,5 @@
+import { objectStorage } from "static-db-builder/host/object-storage";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -7,7 +9,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { exact, table, integer, bigint } from "static-db-builder";
 import { build } from "static-db-builder/build";
 import { createTableClient as createClient } from "static-db-builder/client";
-import { hash } from "../dist/plugins/parquet/planner/layout.js";
+import { hash } from "../dist/plugins/engine/parquet/planner/layout.js";
 import { layoutIn } from "./manifest.mjs";
 
 test("Iceberg promotes int to long, distinct from UTF-8 text", () => {
@@ -36,7 +38,7 @@ test("exact handles negative integers and 64-bit keys in buckets and range reads
       indexes: { byId: exact(items.id), byN: exact(items.n) },
       source: { version: "one", files: [file] },
       destination: {
-        host: partial ? "r2" : "workers-assets",
+        host: partial ? objectStorage() : workersAssets(),
         path: "data",
         manifest: "manifest.json",
         pin: partial ? { version: "one" } : { bundled: true },

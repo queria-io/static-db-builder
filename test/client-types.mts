@@ -1,4 +1,5 @@
-import { exact, exactThenText, fullText, type Target } from "static-db-builder";
+import { workersAssets } from "static-db-builder/host/workers-assets";
+import { exact, exactThenText, fullText, type Destination } from "static-db-builder";
 import { createTableClient as createClient } from "static-db-builder/client";
 type Item = { id: string; label: string; zone: string };
 type Query = { value: string };
@@ -20,8 +21,8 @@ const indexes = {
   }),
 };
 const queries = { search: exactThenText(indexes, { exact: "byName", text: "byText" }) };
-const destination: Target = {
-  host: "workers-assets",
+const destination: Destination = {
+  host: workersAssets(),
   path: "data",
   manifest: "index.json",
   pin: { bundled: true },
@@ -185,7 +186,7 @@ custom.counts("alpha");
 import "./engines.mjs";
 
 // query: columns, value types and the returned columns come from the declaration.
-import { parquet as grouped, query as conditions } from "static-db-builder/parquet/client";
+import { parquet as grouped, query as conditions } from "static-db-builder/engine/parquet/client";
 import {
   integer as int,
   table as declare,
@@ -197,7 +198,7 @@ const products = declare({ id: int(), title: opt(str()), tags: many(str()) });
 const shop = await createClient(
   {
     indexes: { products: grouped(products, { query: conditions(products) }) },
-    destination: { host: "workers-assets", path: "d", manifest: "m.json", pin: { bundled: true } },
+    destination: { host: workersAssets(), path: "d", manifest: "m.json", pin: { bundled: true } },
   },
   { files: async () => null },
 );
@@ -219,12 +220,12 @@ void shop.products.query({ orderBy: { tags: "asc" } });
 // @ts-expect-error unknown column
 void shop.products.query({ where: { price: 1 } });
 
-import { sql } from "static-db-builder/parquet/sql";
+import { sql } from "static-db-builder/engine/parquet/sql";
 const withSql = await createClient(
   {
     indexes: { products: grouped(products, { query: conditions(products) }) },
     queries: { sql: sql({ products: ["products_query", products] }) },
-    destination: { host: "workers-assets", path: "d", manifest: "m.json", pin: { bundled: true } },
+    destination: { host: workersAssets(), path: "d", manifest: "m.json", pin: { bundled: true } },
   },
   { files: async () => null },
 );

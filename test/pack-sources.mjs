@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build as bundle } from "esbuild";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const cwd = await mkdtemp(join(tmpdir(), "sdb-consumer-"));
@@ -27,6 +28,20 @@ try {
     "./" + filename,
   );
   await write("items.csv", "id,title\nc,Other\nb,Alpine\na,Alpha\n");
+  // A bundler must accept a project without the packages that only other sources need.
+  await write(
+    "bundle.ts",
+    `export { defineConfig } from "static-db-builder/config";
+     export { csv } from "static-db-builder/source/csv";`,
+  );
+  await bundle({
+    absWorkingDir: cwd,
+    entryPoints: ["bundle.ts"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    write: false,
+  });
   run(
     process.execPath,
     "--input-type=module",
@@ -61,14 +76,15 @@ try {
     await write(
       "sdb.config.ts",
       `
-      import { exact, prefix, parquet as engine } from "static-db-builder/parquet/client";
+      import { exact, prefix, parquet as engine } from "static-db-builder/engine/parquet/client";
       import { table, text } from "static-db-builder";
-      import { ${kind} } from "static-db-builder/build";
+      import { ${kind} } from "static-db-builder/source/${kind}";
+      import { workersAssets } from "static-db-builder/host/workers-assets";
       const items = table({ id: text(), title: text() });
       export default {
         source: ${kind}("./items.${kind}"),
         indexes: { items: engine(items,{ byId: exact(items.id), suggest: prefix(items.title) }) },
-        destination: { host: "workers-assets", path: "data", manifest: "manifest.json", pin: { bundled: true } },
+        destination: { host: workersAssets(), path: "data", manifest: "manifest.json", pin: { bundled: true } },
         outDir: "./out-${kind}",
       };
     `,

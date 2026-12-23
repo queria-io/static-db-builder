@@ -1,7 +1,7 @@
 import {
   byEngine,
   entriesOf,
-  targetOf,
+  destinationOf,
   type Engine,
   type Entry,
   type OpenContext,
@@ -12,7 +12,7 @@ import {
   assertManifest,
   loadManifest,
   resolveClient,
-  type ClientTarget,
+  type ClientDestination,
   type Transport,
 } from "./transport.js";
 export { loadManifest, type Manifest, type Transport } from "./transport.js";
@@ -27,7 +27,7 @@ type ClientOf<T> = T extends readonly [infer Head, ...infer Rest]
 export type Client<I, C> = { [K in keyof I]: ClientOf<I[K]> } & {
   [K in keyof C]: C[K] extends Runnable ? ReturnType<C[K]["client"]> : never;
 };
-export type ClientConfig<I, C> = { indexes: I; queries?: C; destination: ClientTarget };
+export type ClientConfig<I, C> = { indexes: I; queries?: C; destination: ClientDestination };
 
 export async function createClient<
   const I extends Record<string, Entry>,
@@ -80,11 +80,11 @@ export async function bindClient(
   const { onRead, range, baseURL } = pinned;
 
   const contextOf = (engine: Engine): OpenContext => {
-    const target = targetOf(destination, engine.name);
+    const own = destinationOf(destination, engine.name);
     const locate = (path: string) => {
       if (!path.split("/").every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== ".."))
         throw Error("invalid engine path " + path);
-      return target.path + "/" + path;
+      return own.path + "/" + path;
     };
     const metadata = manifest.then(({ engines }) => {
       const found = Object.hasOwn(engines, engine.name) ? engines[engine.name] : undefined;
@@ -98,7 +98,7 @@ export async function bindClient(
     // An engine may fail before it looks at the metadata.
     metadata.catch(() => {});
     return {
-      target,
+      destination: own,
       metadata,
       ready,
       preload: preload && new Set(preload[engine.name] ?? []),
@@ -116,7 +116,7 @@ export async function bindClient(
           onRead?.(full, data.byteLength);
           return data;
         }),
-      baseURL: baseURL && new URL(target.path + "/", baseURL).href,
+      baseURL: baseURL && new URL(own.path + "/", baseURL).href,
     };
   };
 

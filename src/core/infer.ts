@@ -2,7 +2,7 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import type { LogicalColumn, LogicalSchema } from "./logical.js";
 import { identifier } from "./names.js";
 import { expression } from "./source-schema.js";
-import type { SourceTable } from "../sources/source.js";
+import type { SourceTable } from "./source.js";
 
 const quote = (name: string) => '"' + identifier(name) + '"';
 type Kind = "integer" | "real" | "boolean" | "date";

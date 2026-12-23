@@ -15,9 +15,9 @@ import {
 } from "./generate.js";
 import { resolveColumns } from "./infer.js";
 import type { LogicalSchema } from "./logical.js";
-import type { PluginOutput, PluginSettings, SearchPlugin, SearchSetting } from "./plugin.js";
-import type { SourceTable } from "../sources/source.js";
-import { prefix as prefixOf, targetPlugin, type Target } from "./target.js";
+import type { PluginOutput, PluginSettings, EnginePlugin, SearchSetting } from "./plugin.js";
+import type { SourceTable } from "./source.js";
+import { prefix as prefixOf, checkHost, type Destination } from "./host.js";
 
 const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -46,7 +46,9 @@ const settings: Record<keyof Config, true> = {
   select: true,
   outDir: true,
   output: true,
-  target: true,
+  host: true,
+  path: true,
+  manifest: true,
   tables: true,
   check: true,
 };
@@ -56,6 +58,8 @@ async function validate(config: Config) {
     if (!Object.hasOwn(settings, key))
       throw Error(`Unknown setting ${key}. Use one of: ${Object.keys(settings).join(", ")}`);
   if (!config.source) throw Error('Set source, such as csv("./items.csv")');
+  if (!config.host) throw Error("Set host, such as workersAssets()");
+  checkHost(config.host);
   const usable = (id: string, place: string) => {
     if (!word.test(id) || reserved.has(id))
       throw Error(`Rename ${JSON.stringify(id)} in ${place}. Use ASCII letters, digits and _.`);
@@ -83,7 +87,7 @@ async function validate(config: Config) {
   }
   for (const name of Object.keys(config.select ?? {}))
     if (!Object.hasOwn(config.indexes, name)) throw Error("select names an unknown table " + name);
-  const plugins = new Map<SearchPlugin, PluginSettings>();
+  const plugins = new Map<EnginePlugin, PluginSettings>();
   const settingsOf = ({ plugin }: SearchSetting) => {
     const settings = plugins.get(plugin) ?? { tables: {}, queries: {} };
     plugins.set(plugin, settings);
@@ -100,7 +104,7 @@ async function validate(config: Config) {
 
 async function compile(
   config: Config,
-  plugins: Map<SearchPlugin, PluginSettings>,
+  plugins: Map<EnginePlugin, PluginSettings>,
   schemas: Record<string, LogicalSchema>,
   version: string,
 ) {
@@ -137,24 +141,21 @@ async function compile(
     for (const [name, index] of Object.entries(output.indexes)) (indexes[name] ??= []).push(index);
     Object.assign(queries, output.queries);
   }
-  const {
-    host = "workers-assets",
-    path = "data",
-    manifest = "manifest.json",
-  } = config.target ?? {};
-  const target = { host, path, manifest };
-  const versioned = targetPlugin(host).delivery === "versioned";
+  const { path = "data", manifest = "manifest.json" } = config;
+  const host = config.host!;
+  const place = { host, path, manifest };
+  const versioned = checkHost(host).delivery === "versioned";
   const build: Build<unknown> = {
     indexes,
     queries,
     engines: [...engines.values()],
-    destination: { ...target, pin: versioned ? { version } : { bundled: true } } as Target,
+    destination: { ...place, pin: versioned ? { version } : { bundled: true } } as Destination,
     outDir: config.outDir ?? "./public",
     check: config.check,
   };
   const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
   // Versioned readers follow the current version, so data updates need no redeploy.
-  const client = { ...target, pin: versioned ? { current: true } : { bundled: true } };
+  const client = { ...place, pin: versioned ? { current: true } : { bundled: true } };
   const code = render(
     schemas,
     client as Parameters<typeof render>[1],

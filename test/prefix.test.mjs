@@ -1,3 +1,5 @@
+import { objectStorage } from "static-db-builder/host/object-storage";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, manifestOf } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +27,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
     instance.closeSync();
   }
   const destination = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "v.json",
     pin: { bundled: true },
@@ -92,7 +94,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   assert.deepEqual(await load(), manifest);
   const pinned = (version) => ({
     indexes,
-    destination: { ...destination, limits: { maxReadBytes: 4 }, host: "r2", pin: { version } },
+    destination: { ...destination, limits: { maxReadBytes: 4 }, host: objectStorage(), pin: { version } },
     outDir,
     source: { version, files: [join(outDir, "src.parquet")] },
   });
@@ -194,7 +196,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   const config = {
     indexes: { suggest: prefix("labels", "label", { order: ["id"] }) },
     destination: {
-      host: "workers-assets",
+      host: workersAssets(),
       path: "data",
       manifest: "v.json",
       pin: { bundled: true },

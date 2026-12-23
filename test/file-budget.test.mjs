@@ -1,3 +1,4 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,8 +8,8 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { prefix } from "static-db-builder";
 import { build } from "static-db-builder/build";
-import { parquetBuilder } from "../dist/plugins/parquet/builder.js";
-import { parquetEngine } from "../dist/plugins/parquet/engine.js";
+import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";
+import { parquetEngine } from "../dist/plugins/engine/parquet/engine.js";
 
 test("compare each query to the same data with the file limit removed", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-cap-"));
@@ -26,7 +27,7 @@ test("compare each query to the same data with the file limit removed", async (t
     instance.closeSync();
   }
   const destination = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "meta.json",
     pin: { bundled: true },
@@ -74,7 +75,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
     instance.closeSync();
   }
   const destination = {
-    host: "workers-assets",
+    host: workersAssets(),
     path: "data",
     manifest: "meta.json",
     pin: { bundled: true },

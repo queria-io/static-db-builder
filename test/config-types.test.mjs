@@ -13,12 +13,13 @@ function open(indexes, { generated = rows, type = "<Rows>", rest = "" } = {}) {
   const files = new Map([
     [
       config,
-      `import { csv, defineBenchmark, defineConfig, type SearchPlugin } from "static-db-builder/config";
-import { all, exact, fullText, prefix } from "static-db-builder/parquet";
-import { pagefind } from "static-db-builder/pagefind";
-import { japanese } from "static-db-builder/pagefind/japanese";
+      `import { defineBenchmark, defineConfig, type EnginePlugin } from "static-db-builder/config";
+import { csv } from "static-db-builder/source/csv";
+import { all, exact, fullText, prefix } from "static-db-builder/engine/parquet";
+import { pagefind } from "static-db-builder/engine/pagefind";
+import { japanese } from "static-db-builder/engine/pagefind/japanese";
 import type { Rows } from "./src/sdb.generated.ts";
-declare const plugin: SearchPlugin;
+declare const plugin: EnginePlugin;
 export default defineConfig${type}({ source: csv("./items.csv"), indexes: { ${indexes} } });
 ${rest}`,
     ],

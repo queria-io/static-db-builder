@@ -1,11 +1,12 @@
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { limitsOf } from "../dist/core/limits.js";
-import { filterPlan } from "../dist/plugins/parquet/planner/optimizer.js";
+import { filterPlan } from "../dist/plugins/engine/parquet/planner/optimizer.js";
 import { layoutOf, plan, verifyLayout } from "static-db-builder";
 
 const destination = {
-  host: "workers-assets",
+  host: workersAssets(),
   path: "data",
   manifest: "meta.json",
   pin: { bundled: true },

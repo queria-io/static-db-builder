@@ -22,11 +22,12 @@ test("sdb build uses the current project's config and preserves output on failed
       join(cwd, "sdb.config.ts"),
       `
     import { exact } from "${import.meta.resolve("static-db-builder")}"
+    import { workersAssets } from "${import.meta.resolve("static-db-builder/host/workers-assets")}"
     export default {
       source: { catalog: "input.db", version: "local" },
       schema: "main", table: "items", outDir: "out",
       indexes: { labels: exact("label", { rows: 1, order: [], key: q => q, accept: () => true }) },
-      destination: { host: "workers-assets", pin: { bundled: true }, path: "data", manifest: "index.json" },
+      destination: { host: workersAssets(), pin: { bundled: true }, path: "data", manifest: "index.json" },
       columns: { labels: [["label", "${type}", "UTF8", "OPTIONAL"]] },
       check: ${compare ? `{ reference: null, inputs: ["queries.jsonl"], answer: async () => true }` : "false"},
     }`,
@@ -69,9 +70,10 @@ test("sdb runs configs that declare several plugins in code, and keeps the cause
   await write(
     "sdb.config.ts",
     `import { table, text } from ${from("")};
-     import { exact, parquet } from ${from("/parquet/client")};
-     import { pagefind } from ${from("/pagefind/client")};
-     import { csv } from ${from("/build")};
+     import { exact, parquet } from ${from("/engine/parquet/client")};
+     import { pagefind } from ${from("/engine/pagefind/client")};
+     import { csv } from ${from("/source/csv")};
+     import { workersAssets } from ${from("/host/workers-assets")};
      const items = table({ id: text(), title: text() });
      export default {
        source: csv("./items.csv"), table: "items", outDir: "out",
@@ -79,7 +81,7 @@ test("sdb runs configs that declare several plugins in code, and keeps the cause
          parquet(items, { byId: exact(items.id) }),
          pagefind(items, { fields: [items.title], select: [items.id], language: "en" }),
        ] },
-       destination: { host: "workers-assets", pin: { bundled: true }, path: "data", manifest: "index.json" },
+       destination: { host: workersAssets(), pin: { bundled: true }, path: "data", manifest: "index.json" },
      };`,
   );
   const built = run();

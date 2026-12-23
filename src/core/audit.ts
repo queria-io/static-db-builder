@@ -18,7 +18,7 @@ export function enforce(s: { files: number; maxFile: number }, limits: Limits) {
         s.maxFile +
         " > destination.limits.maxFile=" +
         limits.maxFile +
-        " bytes. Increase buckets or change the target.",
+        " bytes. Increase buckets or change the host.",
     );
 }
 /** inspect checks a file by its own format and returns the group it is counted in, or null. */

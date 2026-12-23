@@ -8,7 +8,7 @@ npm install static-db-builder
 
 ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
 
-SDB の考え方と、本体とプラグインの分担は[設計](docs/design.md)にあります。
+SDB の[用語](docs/design.md#用語)と考え方、本体とプラグインの分担は[設計](docs/design.md)にあります。
 
 ## 使い方
 
@@ -16,8 +16,8 @@ SDB の考え方と、本体とプラグインの分担は[設計](docs/design.m
 
 ```ts
 // sdb.config.ts
-import { csv } from "static-db-builder/config"
-import { exact, prefix, fullText } from "static-db-builder/parquet"
+import { csv } from "static-db-builder/source/csv"
+import { exact, prefix, fullText } from "static-db-builder/engine/parquet"
 
 export default {
   source: csv("./items.csv"),
@@ -54,8 +54,9 @@ type Item = Rows["items"]
 
 ```ts
 // sdb.config.ts
-import { csv, defineConfig } from "static-db-builder/config"
-import { exact, prefix } from "static-db-builder/parquet"
+import { defineConfig } from "static-db-builder/config"
+import { csv } from "static-db-builder/source/csv"
+import { exact, prefix } from "static-db-builder/engine/parquet"
 import type { Rows } from "./src/sdb.generated.ts" // sdb build が作るファイル
 
 export default defineConfig<Rows>({
@@ -137,7 +138,7 @@ Cloudflare Workers の静的アセットから読む場合は、`files` を `htt
 
 ```ts
 // sdb.config.ts
-import { query } from "static-db-builder/parquet"
+import { query } from "static-db-builder/engine/parquet"
 
 indexes: { items: { query: query() } }
 ```
@@ -180,7 +181,7 @@ npm install --save-exact squirreling@0.17.17
 
 ```ts
 // sdb.config.ts
-import { query, sql } from "static-db-builder/parquet"
+import { query, sql } from "static-db-builder/engine/parquet"
 
 indexes: { items: { query: query() } },
 queries: { sql: sql() },
@@ -199,11 +200,11 @@ const rows = await db.sql<{ category: string; n: number }>`
 - 使える構文は Squirreling の README にあります。空欄は `query()` と同じく最後に並べます。件数や整数の合計は `number` で返し、2 の 53 乗を超える合計は誤差が出ます。
 - 絵文字などの U+FFFF を超える文字と、全角英数字など U+E000 から U+FFFF の文字が混ざる列では、文字列の順序が `query()` や DuckDB と異なります。
 
-### 検索プラグインを作る
+### エンジンを作る
 
-`exact()` や `query()` は、Parquet を使う検索プラグインの関数です。ファイルの形式、分け方、読み方、検索の設定はプラグインが決めます。SDB は元データの列の型を決め、プラグインが作ったファイルの数と容量を検査し、アプリ用のコードを生成します。
+`exact()` や `query()` は、Parquet のエンジンの関数です。エンジンは、索引のファイルを作り、アプリから読むプラグインです。ファイルの形式、分け方、読み方、検索の設定はエンジンが決めます。SDB は元データの列の型を決め、エンジンが作ったファイルの数と容量を検査し、アプリ用のコードを生成します。
 
-別の形式で保存する場合は、`static-db-builder/plugin` の `SearchPlugin` に合わせて作ります。設定に書く関数は、`plugin` とプラグイン独自の設定を持つオブジェクトを返します。
+別の形式で保存するエンジンは、`static-db-builder/plugin` の `EnginePlugin` に合わせて作ります。設定に書く関数は、`plugin` とプラグイン独自の設定を持つオブジェクトを返します。
 
 | 関数 | 内容 |
 |---|---|
@@ -213,15 +214,15 @@ const rows = await db.sql<{ category: string; n: number }>`
 - 索引の宣言は、`engine`、ファイルを書く `write`、アプリで検索の関数を返す `bind` を持つオブジェクトです。型は `SeparateIndex` です。`engine` には `separate("名前")` の返り値を指定します。
 - ファイルの形式を変えて以前の索引を読めなくする場合は、`separate("名前", 2)` のように番号を上げます。番号の違う索引をアプリが開くと、エラーになります。
 - 生成するコードで使う関数は、`input.use("モジュール", "関数名")` で読み込みます。返り値が、コードに書く名前です。別のプラグインが同じ名前の関数を読み込む場合は、SDB が `exact2` のような別名を付けます。
-- `write` には、1 ファイルの大きさ、1 回の読取量、残りのファイル数の上限を `limits` で渡します。Parquet の表は最後に書き、残ったファイル数の範囲で分割数を決めます。合計が配布先の上限を超えると、ビルドを止めます。
+- `write` には、1 ファイルの大きさ、1 回の読取量、残りのファイル数の上限を `limits` で渡します。Parquet の表は最後に書き、残ったファイル数の範囲で分割数を決めます。合計が置き場所の上限を超えると、ビルドを止めます。
 - `bind` には、ファイル全体を読む `files(path)` を渡します。アプリが `createClient` に `range` を渡した場合は、ファイルの一部を読む `range(path, offset, length)` も渡します。どちらで読んだ量も `onRead` と検索の検査で数えます。
 - 設定に書く関数の返り値に `code: callOf("モジュール", "関数名", 引数)` を加えると、`sdb benchmark` が `sdb.config.ts` に書くコードを表示できます。`callOf` は `static-db-builder/plugin` から読み込みます。`code` がない場合は、ベンチマークのファイルから写すように表示します。
 - 設定で列名を補完できるようにするには、検索の関数を `<K extends string>` とし、列名の引数を `NoInfer<K>`、返り値を `SearchSetting<K>` にします。
-- `check` の検索は Node.js で実行します。ブラウザ用のライブラリを使うプラグインは、`baseURL` が渡されないときに Node.js で動かす方法も用意してください。
-- ファイルは `data/<プラグインの engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
-- 複数の表のファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のプラグインはこの方法で作っています。
+- `check` の検索は Node.js で実行します。ブラウザ用のライブラリを使うエンジンは、`baseURL` が渡されないときに Node.js で動かす方法も用意してください。
+- ファイルは `data/<engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
+- 複数の表のファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のエンジンはこの方法で作っています。
 
-1 つの表に、別のプラグインの検索を並べて書けます。
+1 つの表に、別のエンジンの検索を並べて書けます。
 
 ```ts
 indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
@@ -257,13 +258,13 @@ export default {
   source, indexes,
   outDir: "./apps/web/public",               // 既定は ./public
   output: "./apps/web/src/sdb.generated.ts", // 既定は ./src/sdb.generated.ts
-  target: { path: "search" },                // 既定は data
+  path: "search",                            // outDir の中の置き場所。既定は data
 }
 ```
 
-`target.host` には、配布先の上限を書いたオブジェクトも指定できます。項目は[配布先を選ぶ](#配布先を選ぶ)にあります。
+ファイルを置く場所は `host` に書きます。省略すると、Workers の静的アセット用に作ります。項目は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
 
-`output` に別のファイルがある場合は、上書きせずに止まります。R2 に置く場合は `target: { host: "r2" }` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[配布先を選ぶ](#配布先を選ぶ)にあります。
+`output` に別のファイルがある場合は、上書きせずに止まります。R2 や S3 などのオブジェクトストレージに置く場合は `static-db-builder/host/object-storage` の `objectStorage()` を使って `host: objectStorage()` とし、CLI の代わりに次のスクリプトでビルドと保存を行います。`put` の書き方は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
 
 ```ts
 import { buildProject } from "static-db-builder/build"
@@ -285,7 +286,7 @@ indexes: {
 }
 ```
 
-FDL の表を使う場合は、`source` を `fdl(url, client)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
+FDL の表を使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
 
 ## コードで列を宣言する
 
@@ -295,7 +296,8 @@ FDL の表を使う場合は、`source` を `fdl(url, client)` にして `schema
 
 ```ts
 import { integer, table, text } from "static-db-builder"
-import { allRows, parquet, exact, prefix } from "static-db-builder/parquet/client"
+import { allRows, parquet, exact, prefix } from "static-db-builder/engine/parquet/client"
+import { workersAssets } from "static-db-builder/host/workers-assets"
 
 const articles = table({ id: integer(), title: text() })
 export const spec = {
@@ -307,7 +309,7 @@ export const spec = {
     }),
   },
   destination: {
-    host: "workers-assets", pin: { bundled: true },
+    host: workersAssets(), pin: { bundled: true },
     path: "data", manifest: "manifest.json",
   },
 } as const
@@ -315,7 +317,7 @@ export const spec = {
 
 ```ts
 // sdb.config.ts
-import { parquet } from "static-db-builder/build"
+import { parquet } from "static-db-builder/source/parquet"
 import { spec } from "./search-spec.ts"
 
 export default {
@@ -347,7 +349,7 @@ const list = await db.catalog.all()
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。
 - `nullable(list(nullable(text())))` は `(string | null)[] | null` です。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
 - ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
-- 宣言付きの Parquet の目録は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
+- 宣言付きの Parquet の manifest は v4 です。別に配備した読み手がある場合は、例えば `destination.reader: { versions: [1, 3] }` として対応範囲を明示します。この例では v4 の配布前に停止します。未指定時は同梱の通常版を想定します。
 - 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `engines.parquet.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
 
 [3サービスの例](examples/README.md) では地域条件や配列も扱います。
@@ -358,8 +360,8 @@ const list = await db.catalog.all()
 
 ```ts
 // sdb.config.ts
-import { exact } from "static-db-builder/parquet"
-import { pagefind } from "static-db-builder/pagefind"
+import { exact } from "static-db-builder/engine/parquet"
+import { pagefind } from "static-db-builder/engine/pagefind"
 
 indexes: { articles: {
   byId: exact("id"),
@@ -383,7 +385,7 @@ npm install -D kuromojin
 ```
 
 ```ts
-import { japanese } from "static-db-builder/pagefind/japanese"
+import { japanese } from "static-db-builder/engine/pagefind/japanese"
 
 search: pagefind({
   fields: ["title", "body"],
@@ -423,10 +425,10 @@ const [article] = await db.articles.byId(hits[0].row.id)
 
 設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を検査できます。ブラウザの用意は要りません。`check` の書き方は[期待する検索結果を確かめる](#期待する検索結果を確かめる)と[検索を比較する場合](#検索を比較する場合)にあります。Pagefind のバージョンか `language` の言語を変えたときは、公開中の索引と比べられません。SDB の更新で比べられなくなることもあります。その場合はエラーで知らせるので、最初のビルドだけ `check.reference` を `null` にします。
 
-コードで宣言する場合は、`static-db-builder/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
+コードで宣言する場合は、`static-db-builder/engine/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。この場合、`attach` は `db.articles.attach(input)` です。
 
 - 記事に使える列は NULL を含まない文字列です。select は返却列の指定です。公開できないデータは入力から除いてください。
-- Pagefind はビルド側に pagefind 1.6.0 を追加します。配布先には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する配布先を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.search.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
+- Pagefind はビルド側に pagefind 1.6.0 を追加します。置き場所には Pagefind の JS と WASM、索引、返却列をまとめた JSONを置きます。ブラウザが指定された baseURL のコードを実行するので、自分が管理する置き場所を指定します。入力列・絞り込み列・言語は required、版ごとのパスと初期化・先読みの処理は automatic、ランキングの重みは tunable です。検索欄を `db.articles.search.attach(input)` で指定すると、初回フォーカスで初期化します。返却列が1回の取得に収まるときは初期化と並列に読みます。収まらないときは行番号の範囲ごとにまとめ、上位 limit 件に必要な範囲だけを取得します。取得済みのファイルは同じクライアントで再利用します。旧版からの移行には再ビルドが必要です。接続時にフォーカス中ならその場で初期化します。検索欄を接続しない場合も検索できます。語ごとの先読みは任意で `db.articles.search.preload(q)` を呼びます。
 - 絞り込みは件数制限より先に行います。検索の設定ごとの結果と読取量は [sdb benchmark](docs/benchmark.md) で比較できます。
 
 ## 独自の検索条件を渡す場合
@@ -434,7 +436,8 @@ const [article] = await db.articles.byId(hits[0].row.id)
 以下の関数を使った低水準の表宣言は createTableClient で開きます。通常の検索は上のエンジン宣言と createClient を使います。Parquet の索引名は物理表の名前にも使うため、グループをまたいで一意にしてください。
 
 ```ts
-import { exact, fullText, type Target } from "static-db-builder"
+import { exact, fullText, type Destination } from "static-db-builder"
+import { workersAssets } from "static-db-builder/host/workers-assets"
 
 type Item = { id: string, label: string, category: string }
 type Query = { value: string, categories: Set<string> }
@@ -452,52 +455,52 @@ export const indexes = {
   }),
 }
 export const auxiliary = { categories: { kind: "plain", order: ["category"] } } as const
-export const destination: Target = {
-  host: "workers-assets", path: "data", manifest: "meta.json", pin: {bundled: true},
+export const destination: Destination = {
+  host: workersAssets(), path: "data", manifest: "meta.json", pin: {bundled: true},
 }
 ```
 
 完全一致では `rows` を省くと、入力 Parquet の合計バイト数を使います。カタログから読む場合は先頭最大 65,536 行を Zstd 圧縮した標本から全体の容量を推定します。先頭の行幅が偏ると見積もりも偏ります。
 
-完全一致の自動配置では、1 キーの読取上限を `max(64 KiB, そのキーだけの行の大きさ)` とします。分割の平均サイズは 64 KiB の 1/4 と単体サイズ上限の半分の小さい方を目安にします。64 KiB と 1/4 は仮の値です。将来は配布先の「遅延 × 帯域」から決める予定です。
+完全一致の自動配置では、1 キーの読取上限を `max(64 KiB, そのキーだけの行の大きさ)` とします。分割の平均サイズは 64 KiB の 1/4 と単体サイズ上限の半分の小さい方を目安にします。64 KiB と 1/4 は仮の値です。将来は置き場所の「遅延 × 帯域」から決める予定です。
 
-必要な分割数を 2 のべき乗に切り上げ、目録と固定出力を除いたファイル枠を自動索引間で分けます。
+必要な分割数を 2 のべき乗に切り上げ、manifest と固定出力を除いたファイル枠を自動索引間で分けます。
 
-- 枠内ならファイル全体を読みます。読取上限を超えた区画で、1 キーだけを通常の Zstd Parquet に書いてもフッター込みで上限を超える場合、そのキーだけ専用ファイルに移します。残りは元の区画に Parquet V2 エンコードで書き直します。なお上限を超える場合はビルドを止めます。目録には `large[表名][キー]` に専用ファイルの番号だけを記録します。専用ファイルがある場合は `sdb: 3`、ない場合は `sdb: 1` です。旧形式 2 の索引は再生成し、Reader と一緒に切り替えてください。
-- 枠を超えた場合、範囲指定ができない配布先では枠内の分割数で丸読みし、読取上限を守れなければ停止します。範囲指定ができる場合は平均 1 MiB を目安にまとめ、キー順に並べた Parquet を 2,048 行単位の行グループに分けます。目録には各グループのキーの最小・最大、開始位置、長さ、復号に使うフッターを記録します。目録の取得後は該当グループの連続範囲を 1 回で読みます。その範囲が上限を超えても、全行が同じキーなら許容します。他のキーを含むときはビルドを止めます。
+- 枠内ならファイル全体を読みます。読取上限を超えた区画で、1 キーだけを通常の Zstd Parquet に書いてもフッター込みで上限を超える場合、そのキーだけ専用ファイルに移します。残りは元の区画に Parquet V2 エンコードで書き直します。なお上限を超える場合はビルドを止めます。manifest には `large[表名][キー]` に専用ファイルの番号だけを記録します。専用ファイルがある場合は `sdb: 3`、ない場合は `sdb: 1` です。旧形式 2 の索引は再生成し、Reader と一緒に切り替えてください。
+- 枠を超えた場合、範囲指定ができない置き場所では枠内の分割数で丸読みし、読取上限を守れなければ停止します。範囲指定ができる場合は平均 1 MiB を目安にまとめ、キー順に並べた Parquet を 2,048 行単位の行グループに分けます。manifest には各グループのキーの最小・最大、開始位置、長さ、復号に使うフッターを記録します。manifest の取得後は該当グループの連続範囲を 1 回で読みます。その範囲が上限を超えても、全行が同じキーなら許容します。他のキーを含むときはビルドを止めます。
 
-`destination.limits` の `maxReadBytes` で 64 KiB を変更できます。分離後も配布先の `maxFiles` と `maxFile` は守ります。複数のキーを引く API 全体には、1 キーの上限を適用しません。
+`destination.limits` の `maxReadBytes` で 64 KiB を変更できます。分離後も置き場所の `maxFiles` と `maxFile` は守ります。複数のキーを引く API 全体には、1 キーの上限を適用しません。
 
 検索比較を設定した自動配置では、全応答が一致し、読取量・回数・段数の合計と p95 がそれぞれ前回版以下の場合に切り替えます。p95 は小さい順に並べた上で、件数の 95% を切り上げた順位の値です。時間は記録だけに使います。
 
-部分取得には `createClient` の第 2 引数に `range` を渡します。読みたいキーに対応する範囲はプランナーが目録から引きます。
+部分取得には `createClient` の第 2 引数に `range` を渡します。読みたいキーに対応する範囲はプランナーが manifest から引きます。
 
 ### 文字列キーの分割
 
-完全一致、全文検索の語辞書と転置表、絞り込み列の値で分ける表では、[Iceberg の文字列の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。たとえば 17 分割なら目録の表に `"hash": "bucket[17]"` と記録します。数字だけのコードも文字列として扱い、先頭のゼロを保持します。
+完全一致、全文検索の語辞書と転置表、絞り込み列の値で分ける表では、[Iceberg の文字列の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。たとえば 17 分割なら manifest の表に `"hash": "bucket[17]"` と記録します。数字だけのコードも文字列として扱い、先頭のゼロを保持します。
 
-以前の `poly131` とは分割先が変わります。旧目録は読み取りと参照版の検査で拒否します。移行時は同じ入力から索引を再生成し、旧 Reader で得た検索結果と照合してから、目録・索引・Reader を一緒に切り替えてください。目録だけを書き換えると正しいファイルを引けません。
+以前の `poly131` とは分割先が変わります。旧 manifest は読み取りと参照版の検査で拒否します。移行時は同じ入力から索引を再生成し、旧 Reader で得た検索結果と照合してから、manifest・索引・Reader を一緒に切り替えてください。manifest だけを書き換えると正しいファイルを引けません。
 
 ### 全文検索の自動配置
 
-`fullText` の `rows` を省くと、語辞書と転置表を別々に見積もります。どちらも語をキーにしたハッシュ表です。クライアントはビルドが生成した目録から分割先を引きます。
+`fullText` の `rows` を省くと、語辞書と転置表を別々に見積もります。どちらも語をキーにしたハッシュ表です。クライアントはビルドが生成した manifest から分割先を引きます。
 
 - 各表の先頭最大 65,536 行を Zstd 圧縮して全体の容量を推計します。読取量の目安を B（既定 64 KiB）とすると、語辞書は平均 B / (2 × maxTerms)、転置表は平均 B / 8 が目安です。maxTerms が 1 の場合は両方とも B / 8 を使います。語の選択前に読む辞書のキー数は maxTerms を超えることがあります。
-- 転置表では、キーごとの実際の行数に平均行幅を掛けた値が B / 4 を超えると、ファイル枠の範囲で行数の多い順に単独のファイルに分けます。該当するキーとファイル番号を目録の `large` に記録します。この場合は目録の版が 3 になるため、先に Reader を更新します。
-- 複数語はファイル単位で読み、枠が足りなければ分割数を枠内の 2 のべき乗に抑えます。B は全文検索の配置の目安です。配布先のファイル数・単体サイズの上限は厳守します。前回版と比較するときは全応答、合計、p95 に加え、質問群の先頭の読取予算も検査します。
+- 転置表では、キーごとの実際の行数に平均行幅を掛けた値が B / 4 を超えると、ファイル枠の範囲で行数の多い順に単独のファイルに分けます。該当するキーとファイル番号を manifest の `large` に記録します。この場合は manifest の版が 3 になるため、先に Reader を更新します。
+- 複数語はファイル単位で読み、枠が足りなければ分割数を枠内の 2 のべき乗に抑えます。B は全文検索の配置の目安です。置き場所のファイル数・単体サイズの上限は厳守します。前回版と比較するときは全応答、合計、p95 に加え、質問群の先頭の読取予算も検査します。
 - 1 語の転置表を単独の Zstd Parquet にしたサイズが B を超える語を大きな語として扱います。小さな語を除くため、試し書きの候補は行の JSON バイト数と列数から見積もります。この見積もりは厳密な上界ではありません。
 - `unfilteredDfLimit` は、文書数の少ない順に語を選ぶときの、絞り込みなしの検索の累積上限です。大きな語でも絞り込みなしの検索の対象になり得るなら単独ファイルにまとめます。必ず絞り込みを伴う大きな語だけ、`filterBy` の値を `bucket[N]` で分けます。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても絞り込みの対象外の行を返しません。
 - 分割数は、対象の語を個別に試し書きした平均バイト数と読取予算から求めます。最大の語がファイル上限に収まるために必要な数も考慮します。列の値の種類と、NULL 用の枠を引いた後の語あたりのファイル枠を上限に、2 のべき乗で決めます。配置後に実際のファイル数とサイズも検査します。
-- 目録の `filtered` に絞り込み列の値ごとに読む語とグループ番号、`allocation` に各表が使用するファイル数を記録します。目録自身は含みません。旧版からの移行では辞書の列も変わるので、同じ入力を新旧の読み手で別々に検査してください。旧版と新しい読み手の混在はサポートしません。
+- manifest の `filtered` に絞り込み列の値ごとに読む語とグループ番号、`allocation` に各表が使用するファイル数を記録します。manifest 自身は含みません。旧版からの移行では辞書の列も変わるので、同じ入力を新旧の読み手で別々に検査してください。旧版と新しい読み手の混在はサポートしません。
 
 
 ### ファイル枠を確認する
 
 `build(config)` の返り値と `SDB audit` の `fileBudget` を見ます。
 
-- `limit` は配布先と設定を合わせた上限です。`used` は各プラグインが書いたファイルと manifest の合計です。Parquet の表ごとの実ファイル数は `engines.parquet.allocation`、外部目録の数は `engines.parquet.directories` に出ます。
+- `limit` は置き場所と設定を合わせた上限です。`used` は各プラグインが書いたファイルと manifest の合計です。Parquet の表ごとの実ファイル数は `engines.parquet.allocation`、外部範囲一覧の数は `engines.parquet.directories` に出ます。
 - `constrained` は枠で分割を減らした表だけを示します。`requested` は枠がない場合の分割数、`planned` は採用した分割数です。空の区画や専用ファイルがあると実ファイル数とは異なります。
-- `queries` は検査で再生した件数、`increasedQueries` は枠の影響で読取量が増えた件数です。複数の表を読む検索も入力 1 件につき 1 回数えます。同じ順序で比較し、前方一致を含む場合は最初の検索に目録の取得も含めます。枠で減らした表があり、検査用の検索がない場合は `null` です。
+- `queries` は検査で再生した件数、`increasedQueries` は枠の影響で読取量が増えた件数です。複数の表を読む検索も入力 1 件につき 1 回数えます。同じ順序で比較し、前方一致を含む場合は最初の検索に範囲一覧の取得も含めます。枠で減らした表があり、検査用の検索がない場合は `null` です。
 
 分割を減らした表と検査用の検索が両方あるときは、同じ入力からファイル数の制約だけを外した比較用の索引一式も一時ディレクトリに生成します。追加の時間と空き容量が必要です。応答が変われば切り替えを止めます。比較用の索引は配布しません。
 
@@ -516,35 +519,37 @@ const rows = await db.suggest("東");
 
 入力は 1 表です。カタログでは指定したスキーマの `labels`、Parquet 入力ではファイル群をその論理名で扱います。文字列列 `label` は NULL 不可です。プランナーは圧縮後の推定容量と残りのファイル枠から分割数を決めます。鍵の昇順、同じ鍵では `order` 順に並べ、連続する行をファイルに分けます。同順位も区別したい場合は一意になる列を最後に指定します。
 
-プランナーは目録を manifest の `bounds` に残す案、別ファイルに置く案、分割する案を比べます。外部化で初回の転送量が減らないときは、配布先の制約に収まる限り manifest に残します。
+前方一致では、各ファイルの最小と最大のキーを並べた「範囲一覧」を使います。プランナーは範囲一覧を manifest の `bounds` に残す案、別ファイルに置く案、分割する案を比べます。外部化で初回の転送量が減らないときは、置き場所の制約に収まる限り manifest に残します。
 
-静的アセットでは同じ配備の manifest の `directories` から先読みする表を決めます。上の例では manifest を同梱し、外部目録がある場合だけ先頭ページを取得します。`{ files }` だけを渡すと、最初に manifest を取得するため 1 段増えます。
+静的アセットでは同じ配備の manifest の `directories` から先読みする表を決めます。上の例では manifest を同梱し、外部範囲一覧がある場合だけ先頭ページを取得します。`{ files }` だけを渡すと、最初に manifest を取得するため 1 段増えます。
 
-R2 では、検査済みのビルド結果の `publish` に保存関数を渡します。失敗時は必ず例外を投げる関数を使ってください。1 データベースにつき専用のルートと単一の公開者を使います。
+オブジェクトストレージでは、検査済みのビルド結果の `publish` に保存関数を渡します。失敗時は必ず例外を投げる関数を使ってください。1 データベースにつき専用のルートと単一の公開者を使います。
 
 ```ts
-// 公開側。config.destination は host: "r2" で入力版を固定しておく
+import { objectStorage } from "static-db-builder/host/object-storage"
+
+// 公開側。config.destination は host: objectStorage() で入力版を固定しておく
 const built = await build(config);
-if (!built.publish) throw Error("R2 target required");
+if (!built.publish) throw Error("Object storage host required");
 await built.publish(put);
 
 // アプリ側。files は同じルートから読む
 const db = await createClient({
-  indexes, destination: { host: "r2", path: "data", manifest: "v.json", pin: { current: true } },
+  indexes, destination: { host: objectStorage(), path: "data", manifest: "v.json", pin: { current: true } },
 }, { files });
 ```
 
-`builds/<revision>/` に全ファイルを書いた後、`current.json` に版と先読み対象を記録します。クライアントは起動時に一度だけこれを読み、同じ版の manifest と先頭ページを並列取得します。先読みの一覧が manifest と違えば警告し、余分な先読みは無視し、不足分は検索時に読みます。必要な目録の破損や版の不一致はエラーです。既存の固定版を直接読む `pin: { version }` では current.json を使いません。
+`builds/<revision>/` に全ファイルを書いた後、`current.json` に版と先読み対象を記録します。クライアントは起動時に一度だけこれを読み、同じ版の manifest と先頭ページを並列取得します。先読みの一覧が manifest と違えば警告し、余分な先読みは無視し、不足分は検索時に読みます。必要な範囲一覧の破損や版の不一致はエラーです。既存の固定版を直接読む `pin: { version }` では current.json を使いません。
 
-各 Parquet の最小・最大は出力した鍵列から求めます。目録を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `engines.parquet.metadata.directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
+各 Parquet の最小・最大は出力した鍵列から求めます。範囲一覧を分けるかは、初回に減らせる転送時間と追加の 1 段にかかる時間で決めます。manifest の `engines.parquet.metadata.directories.labels.pages` に各分割の先頭ファイル番号、バイト数、分割時だけ最小・最大の鍵を載せます。先頭ページ以外は接頭辞に重なる未取得分だけを並列に読みます。全ページをクライアントごとにキャッシュし、取得に失敗したページは次回再試行します。
 
 前方一致の比較では、検索ごとに段数が増えないことを検査します。取得が増えた場合は、その取得が既存の段に並列に加わり、その検索の総バイト数が前より小さいときだけ許可します。同じ量や別の検索での削減では通りません。
 
-manifest 同梱時の初回検索は、目録内蔵なら 1 段、外部目録なら通常 2 段です。R2 は current.json の解決から数えると通常 3 段です。次からはデータの取得だけで済みます。分割した目録に未取得の該当ページがあれば 1 段加わります。同じ鍵が境界をまたいでも順番を保ちます。空の接頭辞には空配列を返します。旧版の `bounds` も読めます。新しい配置を使う前に読み手を更新してください。
+manifest 同梱時の初回検索は、範囲一覧を内蔵していれば 1 段、外部範囲一覧なら通常 2 段です。オブジェクトストレージは current.json の解決から数えると通常 3 段です。次からはデータの取得だけで済みます。分割した範囲一覧に未取得の該当ページがあれば 1 段加わります。同じ鍵が境界をまたいでも順番を保ちます。空の接頭辞には空配列を返します。旧版の `bounds` も読めます。新しい配置を使う前に読み手を更新してください。
 
-外部化の比較では目録全体と、先頭ページに加えてもう 1 ページを読む案を比べます。分割案には追加ページの最大サイズと manifest の増加分も含めます。節約できるバイト数が `latencyMs × bytesPerSecond / 1000` を超え、ファイル枠に収まる場合に分割します。同点なら 1 ファイルにします。配布先の単体サイズ上限は優先します。広い接頭辞が複数ページにまたがる場合や同じクライアントを使い続ける場合の所要時間は、この見積もりだけでは判断できません。
+外部化の比較では範囲一覧全体と、先頭ページに加えてもう 1 ページを読む案を比べます。分割案には追加ページの最大サイズと manifest の増加分も含めます。節約できるバイト数が `latencyMs × bytesPerSecond / 1000` を超え、ファイル枠に収まる場合に分割します。同点なら 1 ファイルにします。置き場所の単体サイズ上限は優先します。広い接頭辞が複数ページにまたがる場合や同じクライアントを使い続ける場合の所要時間は、この見積もりだけでは判断できません。
 
-既定は仮定値の 50 ms、20,000,000 B/秒です。配布先に合わせて変更する場合だけビルド設定に加えてください。
+既定は仮定値の 50 ms、20,000,000 B/秒です。置き場所に合わせて変更する場合だけビルド設定に加えてください。
 
 ```ts
 tables: {
@@ -552,7 +557,7 @@ tables: {
 }
 ```
 
-`engines.parquet.directoryCosts.labels` で manifest 内の `inlineBytes`、外部目録と参照情報の `externalBytes`、外部目録単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
+`engines.parquet.directoryCosts.labels` で manifest 内の `inlineBytes`、外部範囲一覧と参照情報の `externalBytes`、外部範囲一覧単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
 
 短い入力で大量の候補がある場合、全行を取得してから上位だけを表示すると読取量が増えます。アプリで順位を前計算できる場合は、補助表を `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` と宣言し、`db.ranked.get(key)` で引けます。全行を使う補助表は `all("code")` で並び順を指定します。どちらもパッケージのルートから import します。
 
@@ -564,22 +569,22 @@ Zstd は絞り込み列を持つ転置表と、絞り込み列の値で分ける
 tables: { labels: { layout: { zstdLevel: 9 } } }
 ```
 
-指定できるのは整数の 1〜22 です。目録の `zstd` に各表の既定値と採用値を残します。Snappy による一部読みの表への指定はエラーになります。
+指定できるのは整数の 1〜22 です。manifest の `zstd` に各表の既定値と採用値を残します。Snappy による一部読みの表への指定はエラーになります。
 
-## 配布先を選ぶ
+## 置き場所を選ぶ
 
-`destination.host` は従来の `"workers-assets"` と `"r2"` に加え、配布先の性質を表すオブジェクトを受け取ります。次は R2 で往復時間を 30 ms と仮定する例です。
+`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。アップロードは行いません。次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
 
 ```ts
-import { r2, type TargetPlugin } from "static-db-builder";
+// sdb.config.ts
+import { objectStorage } from "static-db-builder/host/object-storage"
 
-const host = { ...r2, latencyMs: 30 } satisfies TargetPlugin;
-const destination = {
-  host, path: "data", manifest: "v.json", pin: { version: "v1" },
-};
+export default { source, indexes, host: objectStorage({ latencyMs: 30 }) }
 ```
 
-| 設定 | workersAssets | r2 |
+列をコードで宣言する場合は、`destination.host` に同じ値を書きます。ほかの置き場所を使う場合は、次の表の項目を持つオブジェクトを `host` に書きます。型は `HostPlugin` です。
+
+| 項目 | `workersAssets()` | `objectStorage()` |
 | --- | --- | --- |
 | delivery | bundled（配備単位で固定） | versioned（current.json で選択） |
 | maxFiles | 100,000（reserveFiles で 5,000 を他用途に確保） | null（個数制限なし） |
@@ -587,9 +592,9 @@ const destination = {
 | range | false | true |
 | latencyMs | null | null |
 
-既定値の根拠は [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)と[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロード方式によって上限が低い場合は `destination.limits` で下げてください。ファイル枠は生成する 1 版分です。旧版や切替用のファイルを含む総数は配布側で管理します。
+既定値の根拠は [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)と[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロード方式によって上限が低い場合は、`{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }` のように上書きしてください。ファイル枠は生成する 1 版分です。旧版や切替用のファイルを含む総数は配布側で管理します。
 
-ビルド結果の `target` とプランナーの `limits` に適用値が入ります。往復時間が不明な場合は `null` にします。前方一致の目録を分割する判断には、個別の指定、配布先の往復時間、仮定の 50 ms の順で使います。配布先の性質は、その値によって判断が変わる規則と一緒に追加します。
+ビルド結果とプランナーの `limits` に適用値が入ります。往復時間が不明な場合は `null` にします。前方一致の範囲一覧を分割する判断には、個別の指定、置き場所の往復時間、仮定の 50 ms の順で使います。置き場所の性質は、その値によって判断が変わる規則と一緒に追加します。
 
 ## 作る
 
@@ -599,12 +604,11 @@ Node.js 24 で npm ci、npm run typecheck、npm test を実行します。Git �
 
 ```ts
 // sdb.config.ts
-import * as client from "@queria-io/fdl"
-import { fdl } from "static-db-builder/build"
+import { fdl } from "static-db-builder/source/fdl"
 import { indexes, destination, auxiliary } from "./search-spec.ts"
 
 export default {
-  source: fdl("https://example.org/items/", client),
+  source: fdl("https://example.org/items/"),
   schema: "main",
   table: "items",
   indexes,
@@ -633,9 +637,9 @@ import config from "./sdb.config.ts"
 await build(config)
 ```
 
-- `fdl(url, client)` は FDL.js で main の最新バージョンを一度解決します。`fdl(url, client, { version })` でバージョン ID を指定すると、main を参照せずにそのバージョンを検査します。期限切れや取り下げの場合は処理を止めます。ビルドと列の取り込みには期限切れ・取り下げを検査する readVersion が必要です。版固定先の指定があれば、その版と一致する必要があります。手元の入力は `{ catalog: "./items.db", version: "local" }` でも指定できます。
+- `fdl(url)` は、データセットの既定のブランチの最新バージョンを読みます。`fdl(url, { version })` でバージョン ID かタグを指定すると、そのバージョンを読みます。`npm install -D @queria-io/fdl` で FDL.js を入れておきます。期限切れや取り下げの場合は処理を止めます。ビューが別のデータセットを参照している場合は、そのデータセットも読みます。版固定先の指定があれば、その版と一致する必要があります。手元の入力は `{ catalog: "./items.db", version: "local" }` でも指定できます。
 - table は全索引に共有する入力表です。全文検索の文書数には文書 ID の異なり数を使います。別の表の行数を使う場合は documents に表名を指定します。既存の出力用の表は auxiliary に渡せます。
-- 毎回、配布先の上限と列の型を確認します。Workers 用は目録を含めて 95,000 ファイル、各 25 MiB までです。出力ファイルの型とハッシュを読み、目録に記録します。容量の増加率と分割の偏りで停止する処理はありません。
+- 毎回、置き場所の上限と列の型を確認します。Workers 用は manifest を含めて 95,000 ファイル、各 25 MiB までです。出力ファイルの型とハッシュを読み、manifest に記録します。容量の増加率と分割の偏りで停止する処理はありません。
 - 全行の照合と再現性の確認は SDB のテスト用 CI（`CI=true SDB_CI_REPRODUCE=1`）で行います。通常は 1 回生成します。ファイル枠による影響を測る場合に限り、下記の比較用出力も作ります。
 
 ### CSV と Parquet で同じ検索を使う
@@ -645,8 +649,9 @@ await build(config)
 ```ts
 // sdb.config.ts
 import { table, text } from "static-db-builder"
-import { parquet, exact, fullText, prefix } from "static-db-builder/parquet/client"
-import { csv } from "static-db-builder/build"
+import { parquet, exact, fullText, prefix } from "static-db-builder/engine/parquet/client"
+import { csv } from "static-db-builder/source/csv"
+import { workersAssets } from "static-db-builder/host/workers-assets"
 
 const items = table({ id: text(), title: text(), category: text() })
 export default {
@@ -657,13 +662,13 @@ export default {
     search: fullText(items.title, { filterBy: items.category }),
   }) },
   destination: {
-    host: "workers-assets", path: "data", manifest: "manifest.json", pin: { bundled: true },
+    host: workersAssets(), path: "data", manifest: "manifest.json", pin: { bundled: true },
   },
   outDir: "./dist",
 } as const
 ```
 
-同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/build"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と配布先の宣言だけを共有し、ビルド用のインポートを含めません。
+同じ3列が文字列の Parquet なら、入力元を `import { parquet as input } from "static-db-builder/source/parquet"` と `input("./items.parquet")` に替えます。数値や日付などは Parquet の型を保ちます。`sdb build` 後の呼び方は同じです。ブラウザでは索引と置き場所の宣言だけを共有し、ビルド用のインポートを含めません。
 
 ```ts
 await db.items.byId("001")
@@ -712,11 +717,11 @@ const check = {
 
 複数の検索を組み合わせる `queries`（`exactThenText` など）を答えに使うときは、ビルドの設定にも `queries` を書きます。
 
-httpPublished は HTTPS で目録を一度読み、必要な区画だけ同じ ETag で取得します。配布側で Bearer 認証を行い、If-Match が異なれば 412、存在しない区画には同じ ETag を付けて 204 を返します。取得エラーでは停止します。初回だけ reference に null を渡すと候補を検索しますが、前回との比較はできません。
+httpPublished は HTTPS で manifest を一度読み、必要な区画だけ同じ ETag で取得します。配布側で Bearer 認証を行い、If-Match が異なれば 412、存在しない区画には同じ ETag を付けて 204 を返します。取得エラーでは停止します。初回だけ reference に null を渡すと候補を検索しますが、前回との比較はできません。
 
 ## 読む
 
-`static-db-builder/build` はビルド時だけ使います。Worker は設定のうち検索宣言と配布先を共有し、`static-db-builder/client` からクライアントを作ります。
+`static-db-builder/build` はビルド時だけ使います。Worker は設定のうち検索宣言と置き場所を共有し、`static-db-builder/client` からクライアントを作ります。
 
 ```ts
 import { createTableClient as createClient } from "static-db-builder/client"
@@ -744,9 +749,9 @@ const { filtered, unfiltered, queryScore } = await db.words(query, {
 
 `queryScore` は選んだ全語の IDF の合計です。辞書に該当語がなければ `null`、該当語の重みがすべてゼロなら `0` です。
 
-`files` は配布先の相対パスを受け、ファイルの ArrayBuffer を返す関数です。空の区画なら null、通信エラーなら例外を返します。丸読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
+`files` は置き場所の相対パスを受け、ファイルの ArrayBuffer を返す関数です。空の区画なら null、通信エラーなら例外を返します。丸読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
 
-クライアントは目録を一度開き、検索の間はその版を使います。Worker では要求ごとに作ります。固定した版の目録を使い回す場合は `loadManifest(destination, files)` の完了値を `manifest` として渡します。表の列情報はビルドで目録に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回版と列を比較するには検索比較を設定します。
+クライアントは manifest を一度開き、検索の間はその版を使います。Worker では要求ごとに作ります。固定した版の manifest を使い回す場合は `loadManifest(destination, files)` の完了値を `manifest` として渡します。表の列情報はビルドで manifest に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回版と列を比較するには検索比較を設定します。
 
 ### プランナーを差し替える
 
@@ -765,7 +770,7 @@ export const planner: Planner = {
 }
 ```
 
-`planner.open` で読み先の決定、`planner.verify` で目録との照合も差し替えられます。書き出しを変える場合はビルド側だけで `planner: { ...planner, write }` を設定します。既定の書き出しは `static-db-builder/build` の `defaultPlanner.write` です。現在の差し替え範囲は同じ表・目録契約を使う Parquet の配置です。
+`planner.open` で読み先の決定、`planner.verify` で manifest との照合も差し替えられます。書き出しを変える場合はビルド側だけで `planner: { ...planner, write }` を設定します。既定の書き出しは `static-db-builder/build` の `defaultPlanner.write` です。現在の差し替え範囲は同じ表・manifest 契約を使う Parquet の配置です。
 
 ## 完全一致で決まらないときだけ全文検索する
 
