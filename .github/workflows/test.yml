@@ -16,4 +16,6 @@ jobs:
       - run: npm test
         env:
           SDB_CI_REPRODUCE: "1"
+          # Runs the browser tests. The runner image includes Chrome.
+          CHROME: /usr/bin/google-chrome
       - run: node test/pack-sources.mjs
