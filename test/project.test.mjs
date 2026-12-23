@@ -1047,3 +1047,51 @@ test("rows with the same key keep the order of the source", async (t) => {
     }
   }
 });
+
+test("covers() builds from GeoJSON text and returns the areas that contain a point", async (t) => {
+  const area = (w, s, e, n) =>
+    JSON.stringify({ type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] });
+  const csvRow = (id, part, geometry) => `${id},${part},"${geometry.replaceAll('"', '""')}"\n`;
+  const rows =
+    "id,part,geometry\n" +
+    csvRow(1, "west", area(139, 35, 139.05, 35.1)) +
+    csvRow(2, "east", area(139.05, 35, 139.1, 35.1)) +
+    csvRow(3, "both", area(139.04, 35.04, 139.06, 35.06)) +
+    csvRow(4, "date line", area(-180, 0, -179.9, 0.1)) +
+    csvRow(5, "empty", '{"type":"Polygon","coordinates":[]}') +
+    "6,none,\n";
+  const covers = (options = "") => `
+import { csv } from "static-db-builder/source/csv";
+import { covers } from "static-db-builder/engine/parquet";
+export default { source: csv("./areas.csv"), indexes: { areas: { at: covers("geometry"${options}) } } };`;
+  const p = await project(t, covers(), { "areas.csv": rows });
+  p.built();
+  const db = await p.open();
+  const at = async (latitude, longitude) =>
+    (await db.areas.at({ latitude, longitude })).sort((a, b) => a.id - b.id);
+  assert.deepEqual(await at(35.02, 139.02), [{ id: 1, part: "west" }]);
+  assert.deepEqual(await at(35.05, 139.055), [
+    { id: 2, part: "east" },
+    { id: 3, part: "both" },
+  ]);
+  assert.deepEqual(await at(36, 139), []);
+  assert.deepEqual(await at(0.05, 180), [{ id: 4, part: "date line" }]);
+  await assert.rejects(at(91, 139), /latitude from -90 to 90/);
+  await assert.rejects(at(NaN, 139), /latitude from -90 to 90/);
+
+  // Code generated for another level must not read this data as empty.
+  const code = await p.generated();
+  await p.write("src/old.ts", code.replace(/covers\(([^()]*)\)/, "covers($1, { level: 14 })"));
+  await assert.rejects(p.open({ path: "src/old.ts" }), /incompatible index/);
+
+  await p.write("sdb.config.ts", covers(", { level: 14 }"));
+  p.built();
+  assert.match(await p.generated(), /covers\([^()]*, \{ level: 14 \}\)/);
+  const coarse = await p.open();
+  assert.equal((await coarse.areas.at({ latitude: 35.02, longitude: 139.02 }))[0].id, 1);
+
+  await p.write("areas.csv", rows + csvRow(7, "point", '{"type":"Point","coordinates":[139,35]}'));
+  const failed = p.run("build");
+  assert.ok(!failed.ok);
+  assert.match(failed.err, /covers\(\): expected a GeoJSON Polygon[^]*found Point[^]*Value: /);
+});

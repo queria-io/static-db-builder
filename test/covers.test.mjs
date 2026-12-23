@@ -69,3 +69,48 @@ test("covers() stores a cell wholly inside the area without coordinates", () => 
 test("covers() rejects geometry that is not an area", () => {
   assert.throws(() => cells('{"type":"Point","coordinates":[139,35]}', level), /found Point/);
 });
+
+test("covers() finds points next to a cell line that rounding moved", () => {
+  // The hole keeps coordinates in this cell. Its right line is 139.031982421875.
+  const at = search({
+    type: "Polygon",
+    coordinates: [box(139, 35, 139.1, 35.1), box(139.025, 35.041, 139.026, 35.042)],
+  });
+  for (const x of [139.0319823, 139.0319824, 139.03198242, 139.0319825])
+    assert.equal(at(x, 35.0415), true, String(x));
+
+  const triangle = search({
+    type: "Polygon",
+    coordinates: [
+      [
+        [139, 35],
+        [140, 35],
+        [139.5, 36],
+      ],
+    ],
+  });
+  const n = 2 ** level;
+  const first = Math.ceil(column(139.3, level));
+  for (let x = first; (x / n) * 360 - 180 < 139.7; x++)
+    for (const step of [-1e-7, -5e-8, -1e-9, 0, 1e-9, 5e-8, 1e-7])
+      assert.equal(triangle((x / n) * 360 - 180 + step, 35.2), true, `${x} ${step}`);
+  const lat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
+  for (let y = Math.ceil(row(35.5, level)); lat(y) > 35.1; y++)
+    for (const step of [-1e-7, -5e-8, -1e-9, 0, 1e-9, 5e-8, 1e-7])
+      assert.equal(triangle(139.5, lat(y) + step), true, `${y} ${step}`);
+});
+
+test("covers() skips empty shapes and stays within the grid", () => {
+  for (const geometry of [
+    { type: "Polygon", coordinates: [] },
+    { type: "Polygon", coordinates: [[]] },
+    { type: "MultiPolygon", coordinates: [] },
+  ])
+    assert.deepEqual(cells(JSON.stringify(geometry), level), []);
+  const world = cells(
+    JSON.stringify({ type: "Polygon", coordinates: [box(-180, -90, 180, 90)] }),
+    5,
+  );
+  assert.equal(world.length, 4 ** 5);
+  assert.ok(world.every((c) => c.shape === ""));
+});

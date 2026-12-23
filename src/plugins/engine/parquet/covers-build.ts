@@ -5,6 +5,11 @@ import { cellId, column, row, scale } from "./covers.js";
 type Position = [number, number];
 type Ring = Position[];
 type Cell = { cell: number; shape: string };
+/**
+ * How far each cell keeps the area beyond its own lines, in stored units. A cell line is rarely
+ * an integer, so without it rounding could move the cut inside the cell and lose a point there.
+ */
+const margin = 2;
 
 /** Keep the part of a ring on one side of a line parallel to an axis. */
 function cut(ring: Ring, axis: 0 | 1, at: number, above: boolean) {
@@ -39,27 +44,36 @@ function encode(ring: Ring) {
     return delta;
   });
 }
+/** Round to stored units, without repeating a point. A closed ring ends where it starts. */
 const integers = (ring: Ring): Ring =>
-  ring.map(([x, y]) => [Math.round(x), Math.round(y)] as Position);
+  ring
+    .map(([x, y]) => [Math.round(x), Math.round(y)] as Position)
+    .filter(([x, y], i, all) => {
+      const [nextX, nextY] = all[(i + 1) % all.length];
+      return x !== nextX || y !== nextY;
+    });
 
 /** Cut an area into cells. Halving the range each time reads long borders few times. */
 export function cells(geojson: string, level: number): Cell[] {
   const geometry = JSON.parse(geojson) as {
-    type: string;
-    coordinates: unknown;
-  };
+    type?: string;
+    coordinates?: unknown;
+  } | null;
   const parts =
-    geometry.type === "Polygon"
+    geometry?.type === "Polygon"
       ? [geometry.coordinates as Ring[]]
-      : geometry.type === "MultiPolygon"
+      : geometry?.type === "MultiPolygon"
         ? (geometry.coordinates as Ring[][])
         : null;
-  if (!parts) throw Error("covers needs Polygon or MultiPolygon, found " + geometry.type);
+  if (!parts) throw Error("expected a GeoJSON Polygon or MultiPolygon, found " + geometry?.type);
   const lon = (x: number) => ((x / 2 ** level) * 360 - 180) * scale;
   const lat = (y: number) =>
     ((Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** level))) * 180) / Math.PI) * scale;
   const shapes = new Map<number, number[][]>();
+  const n = 2 ** level;
+  const within = (v: number) => Math.min(n, Math.max(0, v));
   for (const part of parts) {
+    if (!part[0]?.length) continue; // An empty shape contains no point.
     const rings = part.map((ring) => ring.map(([x, y]) => [x * scale, y * scale] as Position));
     let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const [x, y] of rings[0]) {
@@ -67,7 +81,7 @@ export function cells(geojson: string, level: number): Cell[] {
       [south, north] = [Math.min(south, y), Math.max(north, y)];
     }
     const split = (rings: Ring[], x0: number, x1: number, y0: number, y1: number) => {
-      if (!rings.length) return;
+      if (!rings.length || x0 >= x1 || y0 >= y1) return;
       if (x1 - x0 === 1 && y1 - y0 === 1) {
         const id = cellId(x0, y0, level);
         const rounded = rings.map(integers).filter((ring) => ring.length > 2 && area(ring) > 0);
@@ -79,7 +93,9 @@ export function cells(geojson: string, level: number): Cell[] {
       const middle = wide ? (x0 + x1) >> 1 : (y0 + y1) >> 1;
       const at = wide ? lon(middle) : lat(middle);
       const side = (above: boolean) =>
-        rings.map((ring) => cut(ring, wide ? 0 : 1, at, above)).filter((ring) => ring.length > 2);
+        rings
+          .map((ring) => cut(ring, wide ? 0 : 1, at + (above ? -margin : margin), above))
+          .filter((ring) => ring.length > 2);
       if (wide) {
         split(side(false), x0, middle, y0, y1);
         split(side(true), middle, x1, y0, y1);
@@ -90,38 +106,42 @@ export function cells(geojson: string, level: number): Cell[] {
     };
     split(
       rings,
-      Math.floor(column(west / scale, level)),
-      Math.floor(column(east / scale, level)) + 1,
-      Math.floor(row(north / scale, level)),
-      Math.floor(row(south / scale, level)) + 1,
+      within(Math.floor(column(west / scale, level))),
+      within(Math.floor(column(east / scale, level)) + 1),
+      within(Math.floor(row(Math.min(north / scale, 90), level))),
+      within(Math.floor(row(Math.max(south / scale, -90), level)) + 1),
     );
   }
-  const n = 2 ** level;
   return [...shapes].map(([cell, rings]) => {
     const x = Math.floor(cell / n);
     const y = cell % n;
-    const box = encode(
-      integers([
-        [lon(x), lat(y + 1)],
-        [lon(x + 1), lat(y + 1)],
-        [lon(x + 1), lat(y)],
-        [lon(x), lat(y)],
-      ]),
-    );
-    // A cell inside the area keeps only its four corners, in either direction and from any start.
-    const full = rings.length === 1 && rings[0].length === 8 && sameBox(rings[0], box);
+    const full =
+      rings.length === 1 && isBoxAround(rings[0], lon(x), lat(y + 1), lon(x + 1), lat(y));
     return { cell, shape: full ? "" : JSON.stringify(rings) };
   });
 }
-function sameBox(a: number[], b: number[]) {
-  const bounds = (ring: number[]) => {
-    let x = 0;
-    let y = 0;
-    const corners = new Set<string>();
-    for (let i = 0; i < ring.length; i += 2) corners.add((x += ring[i]) + "," + (y += ring[i + 1]));
-    return [...corners].sort().join(" ");
-  };
-  return bounds(a) === bounds(b);
+/** Whether an encoded ring is a rectangle that contains the whole cell. */
+function isBoxAround(ring: number[], west: number, south: number, east: number, north: number) {
+  if (ring.length !== 8) return false;
+  const corners = new Set<string>();
+  const xs = new Set<number>();
+  const ys = new Set<number>();
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < ring.length; i += 2) {
+    xs.add((x += ring[i]));
+    ys.add((y += ring[i + 1]));
+    corners.add(x + "," + y);
+  }
+  return (
+    corners.size === 4 &&
+    xs.size === 2 &&
+    ys.size === 2 &&
+    Math.min(...xs) <= west &&
+    Math.max(...xs) >= east &&
+    Math.min(...ys) <= south &&
+    Math.max(...ys) >= north
+  );
 }
 
 const registered = new WeakSet<DuckDBConnection>();
@@ -143,11 +163,14 @@ export async function prepareAreas(
         mainFunction(_info, input, output) {
           const shapes = input.getColumnVector(0);
           const levels = input.getColumnVector(1);
-          for (let i = 0; i < input.rowCount; i++)
-            output.setItem(
-              i,
-              JSON.stringify(cells(String(shapes.getItem(i)), Number(levels.getItem(i)))),
-            );
+          for (let i = 0; i < input.rowCount; i++) {
+            const value = String(shapes.getItem(i));
+            try {
+              output.setItem(i, JSON.stringify(cells(value, Number(levels.getItem(i)))));
+            } catch (error) {
+              throw Error(`covers(): ${(error as Error).message}. Value: ${value.slice(0, 80)}`);
+            }
+          }
           output.flush();
         },
       }),
@@ -156,9 +179,9 @@ export async function prepareAreas(
   const quote = (value: string) => '"' + identifier(value) + '"';
   const table = "__sdb_areas_" + name;
   await db.run(`CREATE OR REPLACE TEMP TABLE ${quote(table)} AS
-    SELECT * EXCLUDE (part), part.cell AS ${cell}, part.shape AS ${shape} FROM (
+    SELECT * EXCLUDE (sdb_part), sdb_part.cell AS ${cell}, sdb_part.shape AS ${shape} FROM (
       SELECT * EXCLUDE (${quote(geometry)}),
-        unnest(from_json(sdb_cells(${quote(geometry)}, ${level}), '[{"cell":"INTEGER","shape":"VARCHAR"}]')) AS part
+        unnest(from_json(sdb_cells(${quote(geometry)}, ${level}), '[{"cell":"INTEGER","shape":"VARCHAR"}]')) AS sdb_part
       FROM "${rows}" WHERE ${quote(geometry)} IS NOT NULL)`);
   return table;
 }

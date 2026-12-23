@@ -57,8 +57,9 @@ export function covers<S extends LogicalSchema, C extends Column<S> & { kind: "t
   // The level is part of the name, so opening data built with another level fails.
   const cellKey = "sdb_cell_" + level;
   const { [geometry.name]: _, ...kept } = geometry.logical;
-  for (const name of [cellKey, shapeKey])
-    if (Object.hasOwn(kept, name)) throw Error(`Column "${name}" is reserved by covers()`);
+  for (const name of [cellKey, shapeKey, "sdb_part"])
+    if (Object.keys(kept).some((key) => key.toLowerCase() === name))
+      throw Error(`Column "${name}" is reserved by covers()`);
   const stored: LogicalSchema = {
     ...kept,
     [cellKey]: integer(),
@@ -84,7 +85,9 @@ export function covers<S extends LogicalSchema, C extends Column<S> & { kind: "t
     }),
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
       return async (point: Point): Promise<Result[]> => {
-        const { latitude, longitude } = point;
+        const { latitude } = point;
+        // 180 and -180 are the same line. Cells start at -180.
+        const longitude = point.longitude === 180 ? -180 : point.longitude;
         if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180))
           throw Error("covers needs a latitude from -90 to 90 and a longitude from -180 to 180");
         const x = Math.floor(column(longitude, level));
@@ -97,7 +100,9 @@ export function covers<S extends LogicalSchema, C extends Column<S> & { kind: "t
           String(id),
         );
         return found
-          .filter((r) => r[cellKey] === id && inside(r[shapeKey] as string, point))
+          .filter(
+            (r) => r[cellKey] === id && inside(r[shapeKey] as string, { latitude, longitude }),
+          )
           .map(({ [cellKey]: _cell, [shapeKey]: _shape, ...r }) => copyRow(r) as Result);
       };
     },
