@@ -8,6 +8,7 @@ import {
   type ArticleOptions,
   type Output,
 } from "./articles.js";
+import { wordsOf } from "./words.js";
 import { copyRow } from "../../../core/copy.js";
 import type { Language } from "./language.js";
 import { normalizer } from "../../../core/normalize.js";
@@ -30,10 +31,15 @@ type Pagefind = {
 
 const engine = separate("pagefind");
 
-type Layouts = Record<string, { script?: unknown } | undefined>;
+type Layout = { script?: unknown; language?: unknown };
+type Layouts = Record<string, Layout | undefined>;
 /** Checks run the script of the published index, so it must be the one this build wrote. */
-function sameScript(published?: { script?: unknown }, next?: { script?: unknown }) {
-  if (!published?.script || published.script !== next?.script)
+function sameScript(published?: Layout, next?: Layout) {
+  if (
+    !published?.script ||
+    published.script !== next?.script ||
+    published.language !== next?.language
+  )
     throw Error(
       "The published index was built with another language, or another version of static-db-builder or Pagefind. Set check.reference to null for this build",
     );
@@ -55,6 +61,7 @@ export function pagefind<
 ) {
   const spec = description(table, options);
   const normalize = normalizer(spec.normalize);
+  const words = wordsOf(spec.language);
   return {
     engine,
     logical: table[schemaKey],
@@ -120,7 +127,7 @@ export function pagefind<
       let pending: Promise<Pagefind> | undefined;
       async function open(): Promise<Pagefind> {
         if (!ctx.baseURL)
-          return (await openInNode(ctx.files, layout?.script, {
+          return (await openInNode(ctx.files, layout?.script, spec.language, {
             ranking: options.ranking,
           })) as Pagefind;
         const module = await import(/* @vite-ignore */ ctx.baseURL + "pagefind.js");
@@ -159,7 +166,7 @@ export function pagefind<
         if (ready) await ready.catch(() => {});
         const [{ results }] = await Promise.all([
           native().then((index) =>
-            index.search(normalize(q), { filters: Object.fromEntries(filters) }),
+            index.search(words(normalize(q)), { filters: Object.fromEntries(filters) }),
           ),
           single ? load(0) : undefined,
         ]);
@@ -174,7 +181,7 @@ export function pagefind<
         attach,
         search: Object.assign(search, {
           warmup,
-          preload: async (q: string) => (await native()).preload(normalize(q)),
+          preload: async (q: string) => (await native()).preload(words(normalize(q))),
         }),
       };
     },

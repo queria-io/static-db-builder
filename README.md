@@ -373,7 +373,7 @@ indexes: { articles: {
 } }
 ```
 
-検索する語も `language` の言語で分けます。ページの `<html lang>` が違っていても、`check.expect` や `sdb benchmark` と同じ結果になります。
+日本語・中国語・タイ語の索引では、検索する語も `language` の言語で分けます。ページの `<html lang>` が違っていても、`check.expect` や `sdb benchmark` と同じ結果になります。英語のように空白で区切る言語の索引を使うページでは、`<html lang>` に日本語・中国語・タイ語を指定しないでください。`foo-bar` のように記号でつながった語が見つからないことがあります。
 
 ### 日本語の表記の違いに対応する
 

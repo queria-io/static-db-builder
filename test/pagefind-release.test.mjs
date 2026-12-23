@@ -79,6 +79,46 @@ test("a build searches Pagefind without a browser and compares it with the publi
   await assert.rejects(build(again), /another language, or another version of static-db-builder or Pagefind/);
 });
 
+test("checks open indexes of several languages in one process", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb languages-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const items = table({ id: text(), title: text() });
+  await writeFile(join(root, "items.csv"), "id,title\na,happy people\nb,library books\nc,地図の本\n");
+  await writeFile(join(root, "cases.jsonl"), '"地図"\n');
+  const seen = [];
+  const run = (first, reference) => {
+    const search = (language) =>
+      pagefind(items, { fields: [items.title], select: [items.id], language });
+    return build({
+      source: csv(join(root, "items.csv"), { snapshotDir: join(root, "snapshots") }),
+      indexes: { first: search(first), english: search("en") },
+      outDir: join(root, "public"),
+      destination: {
+        host: "workers-assets",
+        path: "data",
+        manifest: "manifest.json",
+        pin: { bundled: true },
+      },
+      check: {
+        reference,
+        inputs: [join(root, "cases.jsonl")],
+        async answer(db, q) {
+          const ids = async (index, text) => (await index.search(text)).map((hit) => hit.row.id);
+          seen.push(await ids(db.first, q));
+          // Stems such as happi are found only with the rules for English.
+          seen.push(await ids(db.english, "happy"), await ids(db.english, "library"));
+          return seen.slice(-3);
+        },
+      },
+    });
+  };
+  await run("ja", null);
+  assert.deepEqual(seen, [["c"], ["a"], ["b"]]);
+  const old = join(root, "old");
+  await cp(join(root, "public/data"), old, { recursive: true });
+  await assert.rejects(run("th", old), /another language/);
+});
+
 test("read limits also apply to Pagefind searches next to Parquet searches", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "sdb mixed-"));
   t.after(() => rm(root, { recursive: true, force: true }));

@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "../dist/core/logical.js";
+import { wordsOf } from "../dist/plugins/search/pagefind/words.js";
 import { pagefind } from "static-db-builder/search/pagefind/client";
 import { scan } from "./scan-engine.mjs";
 
@@ -325,6 +326,7 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
   assert.match(layout.script, /^[0-9a-f]{64}$/);
   assert.deepEqual(layout, {
     script: layout.script,
+    language: "en",
     mode: "grouped",
     files: 3,
     starts: [0, 2, 4],
@@ -433,4 +435,12 @@ test("tables divide up the files that other plugins leave", async (context) => {
   assert.ok(fileBudget.used <= 10);
   assert.ok(engines.parquet.allocation.suggest <= 3);
   assert.ok(fileBudget.constrained.suggest);
+});
+
+test("search texts are split by the language of the index, not of the page", () => {
+  assert.equal(wordsOf("ja")("地図を表示"), "地図 を 表示");
+  assert.equal(wordsOf("zh-TW")("每個月都"), "每個 月 都");
+  // Quotes ask Pagefind for an exact match, so they stay at both ends.
+  assert.match(wordsOf("ja")('"地図を表示"'), /^".+"$/);
+  assert.equal(wordsOf("en")('"foo-bar baz"'), '"foo-bar baz"');
 });
