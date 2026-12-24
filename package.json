@@ -31,6 +31,13 @@
       "node": "./dist/plugins/engine/pagefind/build.js",
       "default": "./dist/plugins/engine/pagefind/no-build.js"
     },
+    "#sdb-sstable-build": {
+      "types": "./dist/plugins/engine/sstable/build.d.ts",
+      "workerd": "./dist/plugins/engine/sstable/no-build.js",
+      "browser": "./dist/plugins/engine/sstable/no-build.js",
+      "node": "./dist/plugins/engine/sstable/build.js",
+      "default": "./dist/plugins/engine/sstable/no-build.js"
+    },
     "#sdb-covers-build": {
       "types": "./dist/plugins/engine/parquet/covers-build.d.ts",
       "workerd": "./dist/plugins/engine/parquet/no-covers-build.js",
@@ -60,7 +67,9 @@
     "./engine/parquet/sql": "./dist/plugins/engine/parquet/sql.js",
     "./engine/pagefind": "./dist/plugins/engine/pagefind/plugin.js",
     "./engine/pagefind/client": "./dist/plugins/engine/pagefind/client.js",
-    "./engine/pagefind/japanese": "./dist/plugins/engine/pagefind/japanese.js"
+    "./engine/pagefind/japanese": "./dist/plugins/engine/pagefind/japanese.js",
+    "./engine/sstable": "./dist/plugins/engine/sstable/plugin.js",
+    "./engine/sstable/client": "./dist/plugins/engine/sstable/client.js"
   },
   "scripts": {
     "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc",

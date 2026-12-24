@@ -176,7 +176,7 @@ export type SeparateOutput = {
   rows: string;
   out: string;
   /** maxFiles is the number of files still available to this declaration. */
-  limits: { maxReadBytes: number; maxFile: number; maxFiles: number };
+  limits: Pick<Limits, "maxReadBytes" | "maxFile" | "maxFiles" | "range">;
 };
 export type SeparateFiles = Pick<OpenContext, "files" | "range" | "baseURL"> & {
   layout?: Record<string, unknown>;
