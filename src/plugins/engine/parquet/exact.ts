@@ -7,7 +7,7 @@ type Key<C extends Column<LogicalSchema>> = NonNullable<Value<C["logical"][C["na
 export function exact<C extends Column<LogicalSchema> & { kind: "text" | "integer" | "bigint" }>(
   ref: C,
   options?: { order?: readonly string[] },
-): ReturnType<typeof keyed<Key<C>, Row<C["logical"]>>> & { logical: C["logical"] };
+): ReturnType<typeof byColumn<Key<C>, Row<C["logical"]>>> & { logical: C["logical"] };
 export function exact<Q, R>(
   key: string,
   o: Omit<Match<Q, R>, "order"> & { rows?: number; order?: readonly string[] },
@@ -17,9 +17,22 @@ export function exact<Q, R>(
   o?: Partial<Omit<Match<Q, R>, "order">> & { rows?: number; order?: readonly string[] },
 ) {
   if (typeof key === "string") return keyed(key, o as Parameters<typeof keyed<Q, R>>[1]);
+  return { ...byColumn<Q, R>(key.name, o?.order), logical: key.logical };
+}
+
+function byColumn<Q, R>(key: string, order?: readonly string[]) {
+  const index = keyed<Q, R>(key, { key: String, accept: () => true, order });
   return {
-    ...keyed(key.name, { key: String, accept: () => true, order: o?.order }),
-    logical: key.logical,
+    ...index,
+    bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
+      return Object.assign(index.bind(db, name, read, stream), {
+        /** Rows of several values. Each file is read once. */
+        async many(values: readonly Q[]): Promise<R[]> {
+          const keys = values.map(String).filter(Boolean);
+          return (await db.getMany<R>(stream, name, keys)).map(copyRow);
+        },
+      });
+    },
   };
 }
 
