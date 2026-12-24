@@ -109,6 +109,17 @@ test("returns the same rows as the Parquet engine for every key type", async (t)
     assert.deepEqual(await same("Name", name), []);
   for (const id of [-6, 11995, Number.MAX_SAFE_INTEGER]) assert.deepEqual(await same("Id", id), []);
   assert.deepEqual(await items.byBig(0n), []);
+  const wanted = { Id: [-5, 100, 100, 101, 5000, 11995], Name: ["many", "n4", "none", '"7'], Big: [0n, 9007199254740993n] };
+  for (const [search, keys] of Object.entries(wanted)) {
+    const rows = await items["by" + search].many(keys);
+    const single = await Promise.all([...new Set(keys)].map(items["by" + search]));
+    assert.deepEqual(sorted(rows), sorted(single.flat()));
+    assert.ok(rows.length);
+    assert.deepEqual(sorted(await items[search.toLowerCase() + "Parquet"].many(keys)), sorted(rows));
+    assert.deepEqual(await items["by" + search].many([]), []);
+    assert.deepEqual(await items[search.toLowerCase() + "Parquet"].many([]), []);
+  }
+  await assert.rejects(items.byId.many([1, "1"]), /id expects an integer/);
   await assert.rejects(items.byId("1"), /id expects an integer/);
   await assert.rejects(items.byId(1.5), /id expects an integer/);
   await assert.rejects(items.byBig(1), /big expects a bigint/);
@@ -133,6 +144,26 @@ test("loads the index once, then reads one range within the limit for each key",
     assert.deepEqual((await db.items.byId("k" + i)).map((row) => row.id), ["k" + i]);
   assert.equal(reads.length, 21);
   assert.ok(reads.every(([, , length]) => length > 0 && length <= 64 * 1024));
+});
+
+test("many keys read neighboring blocks in one range", async (t) => {
+  const { build, connect } = await setup(
+    t,
+    `select i::int as id, md5(i::varchar) || md5((i * 7)::varchar) || md5((i * 11)::varchar) as noise
+     from range(20000) r(i)`,
+  );
+  await build({ byId: exact("id") });
+  const reads = [];
+  const { db } = await connect(reads);
+  await db.items.byId(0);
+  reads.length = 0;
+  const near = Array.from({ length: 5000 }, (_, i) => 8000 + i);
+  assert.equal((await db.items.byId.many(near)).length, 5000);
+  assert.equal(reads.length, 1);
+  reads.length = 0;
+  const far = [...near, 0, 19999, 1, 0];
+  assert.equal((await db.items.byId.many(far)).length, 5003);
+  assert.equal(reads.length, 3);
 });
 
 test("a failed index read is tried again", async (t) => {

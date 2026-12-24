@@ -116,6 +116,11 @@ await build({
   outDir: "dist",
 });
 
+const byId = await createClient({ destination, indexes: { byId: exact(articles.id) } }, { files: async () => null });
+const several: { id: number; title: string }[] = await byId.byId.many([1, 2]);
+// @ts-expect-error the values have the type of the column
+byId.byId.many(["1"]);
+
 // @ts-expect-error the raw lookup key is for composition only
 db.byName(q, "override");
 

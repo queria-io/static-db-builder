@@ -21,7 +21,11 @@ type KeyColumn<S extends LogicalSchema> = {
 }[keyof S & string];
 type Search<S extends LogicalSchema, C> =
   C extends Column<S, infer K>
-    ? (key: NonNullable<Value<S[K]>>) => Promise<Row<S>[]>
+    ? {
+        (key: NonNullable<Value<S[K]>>): Promise<Row<S>[]>;
+        /** Rows of several values. Neighboring blocks are read together. */
+        many(keys: readonly NonNullable<Value<S[K]>>[]): Promise<Row<S>[]>;
+      }
     : never;
 
 /** The first key and the length of each block, in file order. */
@@ -96,39 +100,69 @@ function open(logical: LogicalSchema, name: string, id: string, { files, range }
       throw error;
     }));
 
-  return async (key: unknown) => {
-    checkKey(name, kind, key);
-    const { keys, offsets } = await index();
-    /** Number of blocks whose first key is before the key, or also equal to it. */
-    const count = (equal: boolean) => {
-      let lo = 0;
-      let hi = keys.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        const order = compare(keys[mid], key);
-        if (order < 0 || (equal && order === 0)) lo = mid + 1;
-        else hi = mid;
-      }
-      return lo;
-    };
-    const end = count(true);
-    if (!end) return [];
-    // Rows of one key can start in the block before the first one that begins with the key.
-    const start = Math.max(0, count(false) - 1);
-    const from = offsets[start];
-    const data = new Uint8Array(await range(id + "/data.sst", from, offsets[end] - from));
-    if (data.length !== offsets[end] - from) throw Error("Short sstable range " + id);
-    const rows: Record<string, unknown>[] = [];
-    for (let block = start; block < end; block++) {
-      const bytes = data.subarray(offsets[block] - from, offsets[block + 1] - from);
-      for (const values of parse(bytes) as unknown[][])
-        if (compare(values[position] as string | number, key) === 0)
-          rows.push(
-            Object.fromEntries(columns.map(([column, type], i) => [column, decode(type, values[i])])),
-          );
+  /** Number of blocks whose first key is before the key, or also equal to it. */
+  function count(keys: BlockIndex["keys"], key: Key, equal: boolean) {
+    let lo = 0;
+    let hi = keys.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const order = compare(keys[mid], key);
+      if (order < 0 || (equal && order === 0)) lo = mid + 1;
+      else hi = mid;
     }
-    return rows;
-  };
+    return lo;
+  }
+
+  /** Runs of blocks that can hold the keys, in file order. Runs that touch are merged. */
+  function runsOf(keys: BlockIndex["keys"], wanted: readonly Key[]) {
+    const runs: { start: number; end: number }[] = [];
+    const found = wanted
+      // Rows of one key can start in the block before the first one that begins with the key.
+      .map((key) => ({
+        start: Math.max(0, count(keys, key, false) - 1),
+        end: count(keys, key, true),
+      }))
+      .filter(({ end }) => end)
+      .sort((a, b) => a.start - b.start);
+    for (const { start, end } of found) {
+      const last = runs.at(-1);
+      if (last && start <= last.end) last.end = Math.max(last.end, end);
+      else runs.push({ start, end });
+    }
+    return runs;
+  }
+
+  async function many(wanted: readonly unknown[]) {
+    const keys = [...new Set(wanted)].map((key) => {
+      checkKey(name, kind, key);
+      return key;
+    });
+    if (!keys.length) return [];
+    // Blocks hold bigint keys as text.
+    const stored = new Set<unknown>(kind === "bigint" ? keys.map(String) : keys);
+    const { keys: firsts, offsets } = await index();
+    const parts = await Promise.all(
+      runsOf(firsts, keys).map(async ({ start, end }) => {
+        const from = offsets[start];
+        const data = new Uint8Array(await range!(id + "/data.sst", from, offsets[end] - from));
+        if (data.length !== offsets[end] - from) throw Error("Short sstable range " + id);
+        const rows: Record<string, unknown>[] = [];
+        for (let block = start; block < end; block++) {
+          const bytes = data.subarray(offsets[block] - from, offsets[block + 1] - from);
+          for (const values of parse(bytes) as unknown[][])
+            if (stored.has(values[position]))
+              rows.push(
+                Object.fromEntries(
+                  columns.map(([column, type], i) => [column, decode(type, values[i])]),
+                ),
+              );
+        }
+        return rows;
+      }),
+    );
+    return parts.flat();
+  }
+  return Object.assign((key: unknown) => many([key]), { many });
 }
 
 /** Lookups of one table by key. sdb build generates this from exact() in the config. */

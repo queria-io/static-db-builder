@@ -73,6 +73,12 @@ try {
       "ALTER TABLE lake.items RENAME COLUMN old_name TO title",
     ]);
     // The rows of this dataset come from the other one.
+    // One more dataset reads both, and names a version of the first that does not exist.
+    const other = "00000000-0000-7000-8000-000000000009";
+    await dataset(db, "mixed", { lake: { url: url("lake"), version: other } }, [
+      "CREATE TABLE mixed.items AS SELECT '003' AS id, 'stored' AS title",
+      "CREATE VIEW mixed.other AS SELECT * FROM lake.items",
+    ]);
     await dataset(db, "views", { lake: { url: url("lake"), version: id } }, [
       "CREATE VIEW views.items AS SELECT id, upper(title) AS title FROM lake.items",
     ]);
@@ -125,7 +131,10 @@ try {
   await build({ ...config, source: fdl(url("views")) });
   const viewed = await createClient(config, { files });
   assert.deepEqual(await viewed.byId("002"), [{ id: "002", title: "KEPT" }]);
-  console.log("PASS: deletes, renamed column, expired version, view over another dataset");
+  await build({ ...config, source: fdl(url("mixed")) });
+  const stored = await createClient(config, { files });
+  assert.deepEqual(await stored.byId("003"), [{ id: "003", title: "stored" }]);
+  console.log("PASS: deletes, renamed column, expired version, view over another dataset, stored table next to a view");
 } finally {
   server.close();
   await rm(root, { recursive: true, force: true });
