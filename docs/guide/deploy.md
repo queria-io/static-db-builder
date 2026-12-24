@@ -102,12 +102,16 @@ location /sdb/current/ {
 | `sdb versions upload` | Builds, uploads, and checks. The version in use does not change |
 | `sdb versions deploy <id>` | Switches to an uploaded version. Also used to go back to an earlier version |
 | `sdb versions list` | Lists the uploaded versions, newest first |
+| `sdb versions prune --keep <n>` | Deletes earlier versions, except the newest `n` and the versions in use |
 
 - If the upload or the check fails, SDB does not switch. Run the command again to send only the missing files.
 - The check confirms the number of files and their total size, and runs the searches in `check` on the uploaded files. The comparison with the previous index runs before the upload.
 - If another deploy switched versions after your build started, SDB stops without overwriting it.
 - `<id>` looks like `327de512-dd37`. Versions with the same last four characters can be read by the same app.
-- Earlier versions are never deleted. When you no longer need one, delete its folder in `builds/` and the JSON file with the same name in `versions/`.
+- `sdb deploy` does not delete earlier versions. To delete them, run `sdb versions prune --keep 3` after a deploy. It keeps 3 versions for each combination of [searches and columns](#when-you-change-searches-or-columns), and the versions in use.
+- An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted.
+- "Newest" is by upload time. If you went back to an earlier version, or uploaded several versions before switching, check with `sdb versions list` that `n` includes the version that was in use until now.
+- Do not run `prune` at the same time as `sdb deploy`, `sdb versions upload`, or `sdb versions deploy`. If `prune` stops halfway, run it again to delete the rest. The credentials must also allow deleting files. For an Azure SAS, add `d` to `--permissions`.
 
 ## When you change searches or columns
 

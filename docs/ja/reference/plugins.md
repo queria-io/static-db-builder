@@ -58,4 +58,4 @@ indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
 | `delivery`、`maxFiles`、`maxFile`、`range`、`latencyMs` | 必須。[上限](hosts.md#上限)を参照 |
 | `reserveFiles` | `maxFiles` のうち、ほかのファイルのために残す数。省略できる |
 | `directory` | ビルドが索引を書く手元のフォルダ。省略できる。既定は `./public/sdb`、`delivery` が `"versioned"` のときは `./.sdb/build/data` |
-| `storage()` | 置き場所のファイルを読み書きし、一覧を取得する関数を返す。`sdb deploy` と `sdb versions` に必要。ない場合、SDB はファイルを作るだけになる |
+| `storage()` | 置き場所のファイルの読み書き、一覧の取得、削除をする関数を返す。`sdb deploy` と `sdb versions` に必要。ない場合、SDB はファイルを作るだけになる |

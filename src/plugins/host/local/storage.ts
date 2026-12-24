@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { Storage } from "../../../core/host.js";
 
@@ -67,6 +67,13 @@ export function openDirectory(directory: string): Storage {
         await held.close();
         await rm(lock, { force: true });
       }
+    },
+    async remove(path) {
+      const target = join(root, path);
+      await rm(target, { force: true });
+      // Folders that still have files stay.
+      for (let folder = dirname(target); folder !== root; folder = dirname(folder))
+        if (!(await rmdir(folder).then(() => true, () => false))) break;
     },
     async list(prefix) {
       const names = await orNull(readdir(join(root, prefix), { recursive: true, withFileTypes: true }));

@@ -12,6 +12,8 @@ export type Storage = {
    */
   write(path: string, data: Uint8Array, options: WriteOptions): Promise<boolean>;
   list(prefix: string): Promise<{ path: string; bytes: number }[]>;
+  /** Does nothing when there is no object. */
+  remove(path: string): Promise<void>;
 };
 export type WriteOptions = { type: string; cache: string; expected?: string | null };
 

@@ -58,4 +58,4 @@ To use another place, write an object of type `HostPlugin` in `host`. The type i
 | `delivery`, `maxFiles`, `maxFile`, `range`, `latencyMs` | Required. See [Limits](hosts.md#limits) |
 | `reserveFiles` | Number of files to leave free within `maxFiles`. Optional |
 | `directory` | Folder on your machine where the build writes the index. Optional. The default is `./public/sdb`, or `./.sdb/build/data` when `delivery` is `"versioned"` |
-| `storage()` | Returns functions that read, write, and list files at the host. `sdb deploy` and `sdb versions` need it. Without it, SDB only builds the files |
+| `storage()` | Returns functions that read, write, list, and delete files at the host. `sdb deploy` and `sdb versions` need it. Without it, SDB only builds the files |
