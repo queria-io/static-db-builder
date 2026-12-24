@@ -91,7 +91,7 @@ test("a benchmark compares candidates with the config and says how to adopt the 
   assert.match(html, /Chosen: words/);
   // Buttons copy only what goes into the config.
   assert.match(html, /data-copy="pagefind\(\{ fields: \[&#34;title&#34;\]/);
-  await assert.rejects(read("public/data/manifest.json"), { code: "ENOENT" });
+  await assert.rejects(read("public/sdb/manifest.json"), { code: "ENOENT" });
   await assert.rejects(read("src/sdb.generated.ts"), { code: "ENOENT" });
   const saved = await read("benchmarks/items.result.json");
   assert.equal(run("items", "--save").status, 0);

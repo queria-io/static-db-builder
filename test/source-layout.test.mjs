@@ -22,7 +22,7 @@ const allowed = (area) =>
     : {
         core: [],
         cli: ["core", "entry"],
-        entry: ["core", "plugins/engine/parquet", "plugins/host/workers-assets"],
+        entry: ["core", "plugins/engine/parquet", "plugins/host/local"],
         preset: [
           "core",
           "plugins/engine/parquet",

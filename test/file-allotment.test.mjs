@@ -36,8 +36,7 @@ async function setup(t) {
     const outDir = join(dir, String(runs++));
     const { fileBudget, engines } = await buildProject({
       source: parquet(files),
-      host: { ...workersAssets(), maxFiles, reserveFiles: 0 },
-      outDir,
+      host: { ...workersAssets({ directory: join(outDir, "data") }), maxFiles, reserveFiles: 0 },
       output: join(outDir, "sdb.generated.ts"),
       indexes: Object.fromEntries(names.map((name) => [name, { byId: search }])),
       ...(tables && { tables }),

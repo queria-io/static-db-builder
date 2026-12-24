@@ -59,7 +59,7 @@ export function local(
       const root = resolve(options.snapshotDir ?? ".sdb/sources");
       if (/[?*\[\]]/.test(root)) throw Error("expected explicit snapshot directory");
       if (outDir && (root === resolve(outDir) || root.startsWith(resolve(outDir) + sep)))
-        throw Error("Keep snapshotDir outside outDir so source rows are not published");
+        throw Error("Keep snapshotDir outside the folder of the index, so that source rows are not published");
       await mkdir(root, { recursive: true });
       const stage = await mkdtemp(join(root, ".copy-"));
       const tables: Record<string, SourceTable> = Object.create(null);

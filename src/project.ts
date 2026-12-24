@@ -2,11 +2,11 @@
 import type { Config, ProjectConfig } from "./core/config.js";
 import { applyPlugins } from "./core/config-plugin.js";
 import { buildProject as build } from "./core/project.js";
-import { workersAssets } from "./plugins/host/workers-assets/plugin.js";
+import { local } from "./plugins/host/local/plugin.js";
 
 /** The settings that switching versions needs. Leaves the source alone. */
 export async function resolvePlace(written: Config) {
-  const { host = workersAssets(), output } = await applyPlugins(written, { indexes: false });
+  const { host = local(), output } = await applyPlugins(written, { indexes: false });
   return { host, output };
 }
 /** Completes sdb.config.ts. */
@@ -21,7 +21,7 @@ export async function resolveProject(written: Config): Promise<ProjectConfig> {
     // Checked with the other settings when the build starts.
     source: config.source!,
     indexes: config.indexes!,
-    host: config.host ?? workersAssets(),
+    host: config.host ?? local(),
   };
 }
 export const buildProject = async (config: Config, options?: { update?: boolean }) =>
