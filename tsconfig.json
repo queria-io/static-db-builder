@@ -2,15 +2,7 @@
   "compilerOptions": {
     "target": "ES2024", "module": "NodeNext", "strict": true,
     "declaration": true, "skipLibCheck": true, "noEmitOnError": true,
-    "outDir": "dist", "rootDir": "src",
-    // package.json maps these to dist. TypeScript does not map dist back to src when the checkout is
-    // inside a node_modules directory, where package managers build a dependency installed from git.
-    "paths": {
-      "#sdb-inverted-build": ["./src/plugins/engine/parquet/inverted-build.ts"],
-      "#sdb-pagefind-build": ["./src/plugins/engine/pagefind/build.ts"],
-      "#sdb-sstable-build": ["./src/plugins/engine/sstable/build.ts"],
-      "#sdb-covers-build": ["./src/plugins/engine/parquet/covers-build.ts"]
-    }
+    "outDir": "dist", "rootDir": "src"
   },
   "include": ["src/**/*.ts"]
 }
