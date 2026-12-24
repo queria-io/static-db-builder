@@ -99,7 +99,7 @@ Each engine offers settings that should keep the results. SDB builds every one f
 
 - The best candidate becomes the starting point of the next round, up to three rounds. This finds, for example, a quarter of the partitions after half of them was an improvement.
 - A candidate must improve the metric in `minimize` by at least 2%. Smaller gains are not worth a setting to maintain.
-- Every candidate is a whole build. For large tables, expect the run to take as long as that many builds. SDB prints the name of the candidate it is building.
+- Every candidate is a whole build. For large tables, expect the run to take as long as that many builds. SDB prints the name of the candidate it is building, and its numbers when it has measured it.
 - A candidate that does not fit the limits of the host is shown as not built, with the reason.
 
 ## Metrics

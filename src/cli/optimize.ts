@@ -335,6 +335,14 @@ export async function runWorkload(
           const { details, ...numbers } = { details: undefined, ...(await attempt(variant)) };
           const entry: Entry = { ...describe(variant), ...numbers, variant, details };
           measured.push(entry);
+          // A run can take hours. The numbers of each candidate show as soon as they exist.
+          const problems = unmet(measured, entry, { minimize: pick.minimize });
+          const shown = (["wait", "bytes", "files"] as const).map(
+            (metric) => `${metrics[metric].label.toLowerCase()} ${format(metric, entry.metrics?.[metric])}`,
+          );
+          process.stderr.write(
+            `${label}: ${variant.name}: ${entry.error ? "not built: " + entry.error.split("\n")[0] : [...shown, ...problems].join(", ")}\n`,
+          );
           return entry;
         };
         let incumbent = await add(first);
