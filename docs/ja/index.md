@@ -71,3 +71,7 @@ type Item = Rows["items"]
 - [検索結果を確かめる](guide/check.md): ビルドのたびに期待する結果を確かめる
 - [デプロイして切り替える](guide/deploy.md): クラウドのストレージやサーバーに置く
 - [設計](design.md): 用語、扱う範囲、本体とプラグインの分担
+
+## staticdatabase.org との関係
+
+[staticdatabase.org](https://staticdatabase.org) は、静的データベース全般を解説するサイトです。運営者は SDB の開発者と同じです。SDB は静的データベースを作る道具の一つで、標準仕様や公式の実装ではありません。
