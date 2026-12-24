@@ -33,6 +33,8 @@ export async function release(
     engines: readonly EngineBuild[];
     /** Rows of a table, as a relation name. */
     rows: (table: string) => string;
+    /** Relations of rows that are already copied to the build, in a fixed order. */
+    copied?: ReadonlySet<string>;
     /** Runs before every pass that reads the source. */
     prepare?: () => Promise<void>;
     sourceBytes?: number;
@@ -81,6 +83,7 @@ export async function release(
         out: dir,
         temp,
         rows: options.rows,
+        copied: options.copied,
         usedFiles,
         verify: ci && mode === "candidate",
       });

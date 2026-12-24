@@ -96,6 +96,7 @@ export async function buildOn<Q>(
     destination,
     engines: config.engines,
     rows,
+    copied: new Set([source, ...Object.values(relations ?? {})]),
     report,
     sourceBytes:
       Object.keys(input.tables).length === 1 ? input.tables[input.primary].bytes : undefined,

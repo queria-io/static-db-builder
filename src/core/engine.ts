@@ -63,6 +63,8 @@ export type WriteContext = {
   temp: string;
   /** Rows of a table, as a relation name. */
   rows(table: string): string;
+  /** Relations that rows returns and that are already copied to the build, in a fixed order. */
+  copied?: ReadonlySet<string>;
   /** Files already used from limits.maxFiles, including the manifest. */
   usedFiles: number;
   /** Check every written row. */
