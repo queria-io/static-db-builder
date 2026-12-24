@@ -279,6 +279,13 @@ test(`the same steps work with ${service}`, async (t) => {
   assert.match((await p.run(["deploy"])).err, /There is no (bucket|container) missing/);
   const gone = await p.run(["deploy"], { GOOGLE_OAUTH_ACCESS_TOKEN: "", AZURE_STORAGE_SAS_TOKEN: "" });
   assert.match(gone.err, /Set the environment variable (GOOGLE|AZURE)/);
+  for (const bad of ["storage.test", "ftp://storage.test", "https://u:sdbtest-secret@storage.test"]) {
+    await p.write("sdb.config.ts", config(bad, { service }));
+    const { ok, err } = await p.run(["deploy"]);
+    assert.equal(ok, false);
+    assert.match(err, /Invalid endpoint/);
+    assert.doesNotMatch(err, /sig=|sdb%2Btest|sdbtest-secret/);
+  }
 });
 
 for (const service of Object.keys(hosts))
@@ -318,6 +325,17 @@ test(`deploy does not replace a version that another deploy switched to: ${servi
   server.event = undefined;
   assert.match(await p.sdb("deploy"), /switched to/);
   assert.equal(once, false);
+});
+
+test("deploy stops when a busy service can no longer be reached", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  await p.write("items.csv", items("apple"));
+  let busy = 4;
+  server.before = async () => (busy-- > 0 ? 503 : "drop");
+  assert.match((await p.run(["deploy"])).err, /Cannot reach/);
 });
 
 test("deploy explains missing keys, buckets and hosts before it builds", async (t) => {

@@ -44,6 +44,7 @@ export async function s3Server(bucket, service = "s3") {
     if (!open && !allows(req, url.searchParams)) return fail(403, "AccessDenied");
     if (url.pathname.split("/")[1] !== bucket) return fail(404, missing);
     const status = await state.before(req.method, key);
+    if (status === "drop") return req.socket.destroy();
     if (status) return fail(status, "Injected");
     const found = objects.get(key);
     if (req.method === "PUT") {

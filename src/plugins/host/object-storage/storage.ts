@@ -22,6 +22,13 @@ export function checkPrefix(prefix = "") {
 export const matchEtag = (expected: string | null): Record<string, string> =>
   expected === null ? { "If-None-Match": "*" } : { "If-Match": expected };
 
+/** Stops before a request, because fetch repeats an address that it cannot read in its error. */
+function checkEndpoint(endpoint: string) {
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || /[?#\s]/.test(endpoint))
+    throw Error("Invalid endpoint. Write an address without credentials, such as https://example.com");
+}
+
 /** What differs between the services. The rest is HTTP that they share. */
 export type Service = {
   /** Names the bucket and the endpoint in errors. Never holds a credential. */
@@ -54,6 +61,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function openStorage(service: Service): Storage {
   const { bucket, endpoint, list } = service;
+  checkEndpoint(endpoint);
   const prefix = checkPrefix(service.prefix);
 
   async function request(url: string, init: RequestInit = {}): Promise<Response> {
@@ -62,12 +70,12 @@ export function openStorage(service: Service): Storage {
       try {
         response = await service.send(url, { ...init, redirect: "manual" });
       } catch (error) {
-        if (failures === 3) throw Error(`Cannot reach ${endpoint}`, { cause: error });
+        if (failures >= 3) throw Error(`Cannot reach ${endpoint}`, { cause: error });
         await wait(500 * (failures + 1));
         continue;
       }
       // The service is busy or failed for a moment.
-      if ((response.status !== 429 && response.status < 500) || failures === 7) return response;
+      if ((response.status !== 429 && response.status < 500) || failures >= 7) return response;
       await response.body?.cancel();
       await wait(100 * 2 ** failures);
     }
