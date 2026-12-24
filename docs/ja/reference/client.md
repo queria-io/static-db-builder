@@ -24,6 +24,7 @@ await db.items.byId("001")
 | `range(path, offset, length)` | ファイルの一部を返す関数。範囲を指定して読める置き場所で渡すと、ファイル全体ではなく必要な範囲だけを読む |
 | `baseURL` | Pagefind の検索で、Pagefind のコードを読む URL。ブラウザで `pagefind()` の検索を使うときに渡す |
 | `onRead(path, bytes)` | ファイルを読むたびに、パスと読んだバイト数を受け取る関数。読取量を数えるときに使う |
+| `memory` | クライアントの間で共有する `Map`。検索がバージョンごとに一度だけ読むものを覚える。[要求の間でバージョンを使い回す](#要求の間でバージョンを使い回す)を参照 |
 | `manifest` | `loadManifest` で先に読んでおいた manifest。渡すと、索引を開くための読み込みが減る。[要求の間でバージョンを使い回す](#要求の間でバージョンを使い回す)を参照 |
 
 ## HTTP で読む
@@ -71,16 +72,18 @@ import { createClient, loadManifest, type Manifest } from "static-db-builder/cli
 import { search } from "./sdb.generated"
 
 let loaded: { manifest: Manifest; at: number } | undefined
+const memory = new Map<string, unknown>()
 
 async function open() {
   if (!loaded || Date.now() - loaded.at > 60_000) {
     const manifest = await loadManifest(search.destination, files)
     loaded = { manifest, at: Date.now() }
   }
-  return createClient(search, { files, range, manifest: loaded.manifest })
+  return createClient(search, { files, range, manifest: loaded.manifest, memory })
 }
 ```
 
 - クライアントは、渡した manifest のバージョンを読みます。この例では、切り替えてから 1 分以内に新しいバージョンを読み始めます。
+- `memory` は sstable エンジンの索引ファイルを覚えます。索引ファイルを読むのは、バージョンごとに最初のクライアントだけになります。読み終えたものだけを覚え、ほかのバージョンのものは捨てます。`Map` は索引ごとに 1 つ作ってください。
 - 使い回すのは、読み終えた manifest にしてください。Cloudflare Workers では、別の要求が始めた読み込みを待てません。
 - アプリと一緒にデプロイする索引では、manifest を一度読んで、そのまま使い続けられます。
