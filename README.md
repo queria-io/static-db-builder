@@ -1,4 +1,4 @@
-# SDB — Static Database Builder
+# <img src="https://raw.githubusercontent.com/queria-io/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB — Static Database Builder
 
 CSV、Parquet、DuckDB や FDL の表から検索用の索引を作り、同じ宣言からアプリの読み手を組み立てるライブラリです。CSV と Parquet だけなら FDL は不要です。ビルドと読み取りで分割規則を共有します。
 
