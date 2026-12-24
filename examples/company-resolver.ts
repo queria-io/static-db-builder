@@ -3,7 +3,7 @@ import { contains, exact, parquet } from "static-db-builder/engine/parquet/clien
 import { integer, nullable, table, text } from "static-db-builder";
 import { createClient, type Transport } from "static-db-builder/client";
 
-// forward.exact_names. 旧名も保持するので法人番号は一意とは限らない。
+// forward.exact_names. Former names are kept too, so a legal entity number can appear more than once.
 const companies = table({
   core: nullable(text()),
   local_government_code: nullable(text()),

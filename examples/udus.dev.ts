@@ -3,7 +3,7 @@ import { allRows, parquet, prefix } from "static-db-builder/engine/parquet/clien
 import { table, text } from "static-db-builder";
 import { createClient, type Transport } from "static-db-builder/client";
 
-// 記事の URL を id、見出しを title、正規化した見出しを key として保存する。
+// Stores the article URL as id, the heading as title and the normalized heading as key.
 const articles = table({ key: text(), id: text(), title: text() });
 export const indexes = {
   articles: parquet(articles, {

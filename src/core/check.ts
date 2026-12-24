@@ -3,7 +3,7 @@ import { setImmediate } from "node:timers";
 import type { Read, RangeRead } from "./read.js";
 type Load = <V>(path: string, stage: number) => Promise<V[]>;
 
-// 検査専用。外部 I/O は全て read を経由し、run は開始した処理をすべて待つ。
+// For checks only. All external I/O must go through read, and run must await everything it starts.
 export async function waves<T>(
   run: (
     read: Read,
@@ -17,7 +17,7 @@ export async function waves<T>(
   const kept = new Map<string, Promise<unknown[]>>();
   let stages = 0;
   let reads = 0;
-  // 同じ段の結果を全件揃えてから要求順に解放する。
+  // Wait for every result of a stage, then release them in request order.
   const pending: ((stage: number) => Promise<() => void>)[] = [];
   async function flush() {
     const stage = ++stages;
