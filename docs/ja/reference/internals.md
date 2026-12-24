@@ -75,7 +75,7 @@ const list = await db.catalog.all()
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。
 - `nullable(list(nullable(text())))` は `(string | null)[] | null` です。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
 - ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
-- 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `engines.parquet.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。
+- 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `engines.parquet.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。前方一致の検索では、`buckets` は並べた行を分けるファイルの数です。少なくすると、多くの行に一致する接頭辞の読み取り回数が減り、ほかの接頭辞が読む量は増えます。
 
 [3 つのサービスの例](https://github.com/queria-io/static-db-builder/tree/main/examples) では地域条件や配列も扱います。
 

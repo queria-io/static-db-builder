@@ -53,10 +53,39 @@ test("a hash layout override reports its baseline and remains subject to the bui
   await assert.rejects(run(128), /tables.lookup.layout.buckets 128 > 127/);
   for (const count of [0, -1, 1.5, NaN, 2147483648])
     await assert.rejects(run(count), /layout.buckets must be an integer/);
-  await assert.rejects(
-    run(2, { lookup: prefix(articles.name) }),
-    /requires an automatically partitioned hash table/,
-  );
   await assert.rejects(run(1), /lookup byte budget/);
   assert.deepEqual(await load(), actual);
+});
+
+test("buckets sets the number of files of a prefix search", async (t) => {
+  const outDir = await mkdtemp(join(tmpdir(), "sdb-buckets-"));
+  const engine = await DuckDBInstance.create(":memory:");
+  const db = await engine.connect();
+  t.after(async () => {
+    db.closeSync();
+    engine.closeSync();
+    await rm(outDir, { recursive: true, force: true });
+  });
+  const input = join(outDir, "input.parquet");
+  await db.run(
+    `copy (select lpad(i::varchar, 4, '0') as name, md5(i::varchar) as body from range(6000) r(i)) to '${input}' (format parquet)`,
+  );
+  const articles = table({ name: text(), body: text() });
+  t.mock.method(console, "warn", () => {});
+  const run = async (name, tables) => {
+    const { search, engines } = await build({
+      source: { files: [input], version: "v1" },
+      indexes: { suggest: prefix(articles.name) },
+      destination: { host: workersAssets(), path: name, manifest: "index.json", pin: { bundled: true } },
+      outDir,
+      tables,
+    });
+    const layout = layoutIn(JSON.parse(await readFile(join(outDir, name, "index.json"), "utf8")));
+    return { search, files: layout.allocation.suggest, overrides: engines.parquet.bucketOverrides };
+  };
+  const rule = await run("rule");
+  const set = await run("set", { suggest: { layout: { buckets: 3 } } });
+  assert.notEqual(rule.files, 3);
+  assert.equal(set.files, 3);
+  assert.deepEqual(set.overrides.suggest, { defaultBuckets: rule.files, buckets: 3 });
 });

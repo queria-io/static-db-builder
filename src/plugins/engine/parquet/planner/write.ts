@@ -60,9 +60,9 @@ export function defaultPlanner({
     const buckets = layout?.buckets;
     const table = selected[name];
     if (buckets !== undefined) {
-      if (table.kind !== "hash" || table.buckets !== "auto")
+      if (table.kind !== "sorted" && (table.kind !== "hash" || table.buckets !== "auto"))
         throw Error(
-          `tables.${name}.layout.buckets requires an automatically partitioned hash table`,
+          `tables.${name}.layout.buckets requires an exact or prefix search with an automatic layout`,
         );
       if (!Number.isInteger(buckets) || buckets < 1 || buckets > 2147483647)
         throw Error(`tables.${name}.layout.buckets must be an integer from 1 to 2147483647`);
@@ -545,8 +545,22 @@ export function defaultPlanner({
           const planned = t.batchSize
             ? batchPlan(bytes, slots, limits, t.batchSize)
             : lookupPlan(bytes, slots, limits.maxFile, limits.maxReadBytes, limits.range);
-          const requested = wanted(t, bytes);
+          const override = layouts[name]?.layout.buckets;
+          const overridden = (defaultBuckets: number, buckets: number) => {
+            if (buckets > slots)
+              throw Error(
+                `tables.${name}.layout.buckets ${buckets} > ${slots} allocated files. Reduce or remove this override.`,
+              );
+            bucketOverrides[name] = { defaultBuckets, buckets };
+            if (!warned.has(name)) {
+              warned.add(name);
+              console.warn("SDB bucket override", name, bucketOverrides[name]);
+            }
+          };
+          const wantedBuckets = wanted(t, bytes);
+          const requested = t.kind === "sorted" ? (override ?? wantedBuckets) : wantedBuckets;
           if (t.kind === "sorted") {
+            if (override !== undefined) overridden(Math.min(slots, wantedBuckets), override);
             const stripe = Math.max(1, Math.ceil(totalRows / Math.min(slots, requested)));
             const ideal = totalRows ? Math.ceil(totalRows / Math.ceil(totalRows / requested)) : 0;
             sortedPlan = { stripe, slots, ideal, rows: totalRows };
@@ -556,19 +570,8 @@ export function defaultPlanner({
               t.secondary && planned.partial
                 ? { buckets: 2 ** Math.floor(Math.log2(slots)), partial: false }
                 : planned;
-            const override = layouts[name]?.layout.buckets;
             const buckets = override ?? defaultBuckets;
-            if (override !== undefined) {
-              if (buckets > slots)
-                throw Error(
-                  `tables.${name}.layout.buckets ${buckets} > ${slots} allocated files. Reduce or remove this override.`,
-                );
-              bucketOverrides[name] = { defaultBuckets, buckets };
-              if (!warned.has(name)) {
-                warned.add(name);
-                console.warn("SDB bucket override", name, bucketOverrides[name]);
-              }
-            }
+            if (override !== undefined) overridden(defaultBuckets, buckets);
             if (defaultBuckets < requested && buckets < requested)
               constrained[name] = { requested, planned: buckets };
             if (t.batchSize === 1 && bytes && buckets < slots) {
