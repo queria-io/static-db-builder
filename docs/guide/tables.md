@@ -6,7 +6,7 @@ sidebar:
 
 # Search a table
 
-This guide covers finding rows in tables such as products, addresses, or companies. You write the searches in `indexes` in `sdb.config.ts`, grouped by table name.
+This guide shows how to find rows in tables such as products, addresses, or companies. You write the searches in `indexes` in `sdb.config.ts`, grouped by table name.
 
 ## Choose a search
 
@@ -88,7 +88,7 @@ The first call reads every row of the table, and later calls reuse those rows. F
 - `orderBy` puts empty values last in both ascending and descending order. To sort by several columns, write `[{ category: "asc" }, { price: "desc" }]`. Without `orderBy`, rows come back in the `order` of the config.
 - A condition whose value is `undefined` is an error. To leave out a condition, leave its column out of `where`.
 - List columns cannot be used for filtering or sorting.
-- Convert values from forms and requests, for example with `String(value)`. An object such as `{ not: null }` in user input would be treated as a condition.
+- Convert values from forms and requests, for example with `String(value)`. An object such as `{ not: null }` in user input would work as a condition.
 - Anyone who can download the index files can read the rows excluded by `where` and the columns excluded by `select` in a call. Keep private data out with `select` in the config, or remove it from the source data.
 
 ## Aggregate and join with SQL

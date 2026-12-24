@@ -19,7 +19,7 @@ A plugin for `plugins` is an object with a `name` and a `config()` function that
 
 ## Source plugins
 
-To read data in another format, implement `SourcePlugin` from `static-db-builder/build`. `snapshot` is called once per build and returns tables, fixed to one version, that can be read on the same connection. The source is responsible for applying deletes and column renames. It returns SQL, so only use plugins you trust.
+To read data in another format, implement `SourcePlugin` from `static-db-builder/build`. `snapshot` is called once per build and returns tables, fixed to one version, that can be read on the same connection. Your source has to apply deletes and column renames. It returns SQL, so only use plugins you trust.
 
 ## Engine plugins
 

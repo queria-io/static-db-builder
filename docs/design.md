@@ -1,5 +1,5 @@
 ---
-description: Terms, scope, and what the core and the plugins each do.
+description: How SDB is put together, and what it does and does not cover.
 sidebar:
   order: 4
 ---
@@ -10,9 +10,9 @@ These are the criteria for adding or changing features and settings of SDB. To l
 
 ## Purpose
 
-SDB aims to let you build, optimize, and deploy many kinds of static databases from one config. A static database is a set of served files that an app reads and searches directly, without a database server. The file format, such as Parquet or Pagefind, is chosen to suit the use.
+SDB aims to let you build, optimize, and deploy many kinds of static databases from one config. A static database is a set of files that an app reads and searches directly, without a database server. You pick the file format, such as Parquet or Pagefind, for the job.
 
-To search with static files alone, the source data must be split into files that suit the search, and the app must read only the files it needs. If the rules for splitting are written separately in the build and the app, every change must be made in both, and mixing old files with new code returns wrong results.
+To search static files, you have to split the source data into files that fit the search, and the app has to read only the ones it needs. If the build and the app each have their own copy of the splitting rules, you have to change both every time, and old files read by new code give wrong results.
 
 SDB creates both the index and the code for the app from one config. It checks the search results before it replaces the data, and keeps the previous index if there is a problem.
 
@@ -95,11 +95,11 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 | SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
 | Drawing maps | Out of scope. Use map tiles and a map rendering library |
 | Finding routes on roads or your own paths | To be integrated. The boundary with Routes is under discussion. Not built yet |
-| Aggregation that uses search results | Out of scope. Done in the app or a dedicated library |
+| Aggregation that uses search results | Out of scope. Do this in the app or with another library |
 
 - Serving tables as they are and reading them with SQL is the job of table formats such as Iceberg. SDB mainly creates indexes that the source tables do not have, such as term dictionaries and areas cut into grid cells.
 - Tables for SQL analysis could be added as an engine that writes them from the same config as the search indexes. The candidates are Frozen DuckLake, which needs only one catalog file and Parquet files, and Iceberg, which many data platforms can read. We will not build this until there is a specific need for analysis inside an app.
-- Distributing data to other people with versions and descriptions is left to data distribution tools such as FDL. SDB creates files for the user's own app.
+- To share data with other people, with versions and descriptions, use a tool such as FDL. SDB creates files for your own app.
 - We add an engine when the current ones cannot cover a use, or when measurements show that it improves correctness or the amount read for the same use.
 
 ### Coverage by type of static database
@@ -166,7 +166,7 @@ app → src/sdb.generated.ts → manifest.json → the files needed
 - The generated code holds the column types and the list of searches. How files are split is written in `manifest.json`, so rebuilding the data does not change the generated code as long as the search settings and column types are the same.
 - If the source data does not match the previous types, the build stops. New types are accepted only when the user runs `sdb build --update`.
 - An engine can put a version on rules that change answers and record it in the generated code. When that version changes, the build also stops until `--update` is used.
-- Search conditions are passed as values in the call. The searches are fixed at build time, so files can be split to suit them.
+- Search conditions are passed as values in the call. The searches are fixed at build time, so SDB can split the files to match.
 
 ## What the core and the plugins each do
 
@@ -181,21 +181,21 @@ app → src/sdb.generated.ts → manifest.json → the files needed
 - Plugins do not depend on the internals of other plugins. One table can have searches from different engines.
 - Three kinds of plugins, `source`, `engine`, and `host`, build and read indexes. An engine covers the format of the index files, how they are built, and how the app reads them.
 - There is one engine for each thing that decides how indexes are built and searched, and it is named after the kind of index. Pagefind decides this in `engine/pagefind`, and SDB does in `engine/parquet`. hyparquet, which `engine/parquet` uses, is a part that reads Parquet files and has no search of its own.
-- All searches that SDB implements itself go in `engine/parquet`. They can use DuckDB to write and check files and share the code that reads them in the app. When a library with its own index suits a search better, it becomes a separate engine.
+- All searches that SDB implements itself go in `engine/parquet`. They can use DuckDB to write and check files and share the code that reads them in the app. When a library with its own index works better for a search, it becomes a separate engine.
 - `engine/sstable` sorts rows by key, cuts them into blocks of about 128 KiB, compresses each block, and writes them to one file. Compared with `exact()`, which splits files by key, it writes to the host fewer times.
-  - We compared the two on Cloudflare Workers and R2 by looking up single rows by a text key in a table of 5.83 million rows (2026-12-24). Times were measured inside the Worker. In consecutive lookups, both read from R2 once per row, and every returned row matched the source table.
+  - We compared the two on Cloudflare Workers and R2 by looking up single rows by a text key in a table of 5.83 million rows (2026-12-24). Times were measured inside the Worker. When looking up one row after another, both read from R2 once per row, and every returned row matched the source table.
 
     | | `exact()` of `engine/parquet` | `exact()` of `engine/sstable` |
     |---|---|---|
     | Files and total size | 32,769, 658.5 MB | 3, 328.5 MB |
     | Writes to R2 for one update | 32,771 | 11 |
-    | Time in consecutive lookups (median, 95th percentile) | 31 ms, 53 ms | 26 ms, 56 ms |
-    | Bytes read in consecutive lookups (median) | 20.2 KB | 21.7 KB |
+    | Time per lookup, one after another (median, 95th percentile) | 31 ms, 53 ms | 26 ms, 56 ms |
+    | Bytes read per lookup, one after another (median) | 20.2 KB | 21.7 KB |
     | Time of the first lookup after a Worker starts (median, 95th percentile) | 126 ms, 163 ms | 188 ms, 269 ms |
     | Bytes read and CPU time of the first lookup | 22.9 KB, 28.5 ms | 127 KB, 59 ms |
 
-  - There were 1,047 consecutive lookups and 24 first lookups for each engine. They were processed only in Tokyo. We did not measure many searches at the same time.
-  - `engine/sstable` suits tables that are updated often on hosts such as R2. Use `exact()` of `engine/parquet` for tables that rarely change, tables where the first lookup must be fast, and tables in Workers static assets.
+  - For each engine, we ran 1,047 lookups one after another and 24 first lookups, all in Tokyo. We did not measure many searches at the same time.
+  - `engine/sstable` works well for tables on hosts such as R2 that you update often. Use `exact()` of `engine/parquet` for tables that rarely change, tables where the first lookup must be fast, and tables in Workers static assets.
   - It stays experimental because the format is not final.
 - Users import `static-db-builder/<kind>/<name>`, and the source code is in `src/plugins/<kind>/<name>/`. The CSV and Parquet sources copy local files in the same way, so they share `src/plugins/source/files/`. Processing for a specific language goes in the folder of the plugin that uses it.
 - A `preset` combines `source` and `engine` plugins and returns part of the config. In `plugins`, it fills in the settings that `sdb.config.ts` leaves out. This lets users start by just putting data in a folder.
@@ -217,7 +217,7 @@ app → src/sdb.generated.ts → manifest.json → the files needed
 
 How files are split is decided by rules from the size of the source data and the limits of the host. The build does not try candidates, so the same input always gives the same index.
 
-For tables that the rules do not suit, you can change the partitioning and compression in the config. The same checks still apply.
+If the rules do not work well for a table, you can change the partitioning and compression in the config. The same checks still apply.
 
 Changing the kind of search or its settings can change the answers. Users decide which search to use after comparing the results and the amount read, and write it in `sdb.config.ts`. The build never switches the kind of search by itself.
 
@@ -252,14 +252,14 @@ A `host` plugin only reads, writes, and lists files at the host. The core decide
 1. Build and check the index
 2. Upload the files that are not there yet to the folder of the new version (`builds/<content hash>/`)
 3. Check the number and size of the files, and run the searches in `check` on the uploaded files
-4. Write the record of the version (`versions/<contract number>/<content hash>.json`). A version without a record is treated as interrupted
+4. Write the record of the version (`versions/<contract number>/<content hash>.json`). If a version has no record, SDB assumes the upload did not finish
 5. Rewrite the file that names the version in use (`current/<contract number>.json`)
 
 - You can also run 2 to 4 as `sdb versions upload` and 5 as `sdb versions deploy`. Going back to an earlier version runs only 5.
 - Step 5 writes only if the file has not changed since it was read before the source data. This keeps a slow deploy from overwriting a later one with newer data.
 - A contract is what an app needs to read an index. Its number is made from the column types, search settings, and engine formats, and is also written in the generated code. Changing a search changes the number, so deployed apps keep reading the previous index. With only one version in use, switching after a change to a search would make deployed apps read an index they cannot read.
 - The file that names the version in use holds a list of versions and percentages. For now, one version has 100. This allows dividing users among several versions later without changing the format.
-- Both local folders and cloud storage are chosen with `host`. A folder on a server uses `versioned` of `local()` and switches in the same way as storage. Sending files to another server is left to tools such as rsync.
+- Both local folders and cloud storage are chosen with `host`. A folder on a server uses `versioned` of `local()` and switches in the same way as storage. To send files to another server, use a tool such as rsync.
 - The host must support writing only if a file has not changed since it was read. S3, R2, and Azure Blob Storage use `If-Match`, and Google Cloud Storage uses a condition on the generation number. Services that ignore this condition are not supported, because deploys running at the same time would overwrite each other.
 - Creating and configuring a CDN is out of scope. It combines different services in each cloud and depends on how the app is set up. Each version has its own path, and only the file that names the version in use is `no-cache`, so versions can be switched without touching the CDN.
 - Credentials come from environment variables. SDB does not use the SDKs of the clouds. The CLI or CI handles signing in, and SDB only receives temporary credentials, which keeps dependencies few.

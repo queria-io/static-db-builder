@@ -77,7 +77,7 @@ const list = await db.catalog.all()
 - The build checks every column of the input table. If a column was added or removed, has a different type, or has a NULL that is not allowed, convert the input or fix the declaration, and run the build again. Convert unsupported types before the build.
 - To try a number of partitions, add `tables: { byId: { layout: { buckets: 16 } } }` to the build config. A warning and `engines.parquet.bucketOverrides.byId` show the default and the value you set. The file count and read size are checked as usual.
 
-The [examples based on three services](https://github.com/queria-io/static-db-builder/tree/main/examples) also cover area conditions and arrays.
+The [examples based on three services](https://github.com/queria-io/static-db-builder/tree/main/examples) also show area conditions and arrays.
 
 ## Low-level table declarations
 
@@ -192,7 +192,7 @@ import config from "./sdb.config.ts"
 await build(config)
 ```
 
-- `fdl(url)` reads the latest version on the default branch of the dataset. `fdl(url, { version })` reads the version with that ID or tag. Install FDL.js with `npm install -D @queria-io/fdl`. The build stops if the version has expired or been withdrawn. If a view refers to another dataset, that dataset is read too. If the destination pins a version, it must be the same one.
+- `fdl(url)` reads the latest version on the default branch of the dataset. `fdl(url, { version })` reads the version with that ID or tag. Install FDL.js with `npm install -D @queria-io/fdl`. The build stops if the version has expired or was taken down. If a view refers to another dataset, that dataset is read too. If the destination pins a version, it must be the same one.
 - To read a local DuckDB database, set `source` to `{ catalog: "./items.db", version: "local" }`.
 - `table` is the input table shared by all indexes. The document count of an inverted index is the number of distinct document IDs. To use the row count of another table, name it in `documents`. Pass existing output tables in `auxiliary`.
 - Every build checks the host limits and the column types. For Workers, the limit is 95,000 files including the manifest, with 25 MiB per file. The build reads the types and hashes of the output files and records them in the manifest. It does not stop because the index grew or the partitions are uneven.
@@ -258,7 +258,7 @@ The key of an exact search is text. Other columns keep any type that DuckDB can 
 
 If you leave out `rows` for an exact search, SDB uses the total size of the input Parquet files. For a catalog, it compresses a sample of up to the first 65,536 rows with Zstd and estimates the total size from it. If the first rows are unusually wide or narrow, so is the estimate.
 
-In the automatic layout, the read limit for one key is `max(64 KiB, size of the rows with that key alone)`. The target average size of a partition is a quarter of 64 KiB or half of the file size limit, whichever is smaller. The values 64 KiB and a quarter are provisional.
+In the automatic layout, the read limit for one key is `max(64 KiB, size of the rows with that key alone)`. The target average size of a partition is a quarter of 64 KiB or half of the file size limit, whichever is smaller. The values 64 KiB and a quarter may change.
 
 The number of partitions is rounded up to a power of 2. The files left after the manifest and the fixed outputs are shared among the automatic indexes.
 
@@ -273,7 +273,7 @@ For partial reads, pass `range` in the second argument of `createClient`. The pl
 
 ### Partitioning text keys
 
-Exact searches, term dictionaries, posting tables, and tables split by a filter column use the [Iceberg bucket transform for strings](https://iceberg.apache.org/spec/#bucket-transform-details). For example, the manifest records `"hash": "bucket[17]"` for a table with 17 partitions. Codes made only of digits are treated as text and keep their leading zeros.
+Exact searches, term dictionaries, posting tables, and tables split by a filter column use the [Iceberg bucket transform for strings](https://iceberg.apache.org/spec/#bucket-transform-details). For example, the manifest records `"hash": "bucket[17]"` for a table with 17 partitions. Codes made only of digits are text too, so they keep their leading zeros.
 
 ### Automatic layout of inverted indexes
 
@@ -298,7 +298,7 @@ See `fileBudget` in the return value of `build(config)` or in the `SDB audit` li
 
 ### Range lists for prefix search
 
-The input is one table. For a catalog, it is `labels` in the schema you set. For Parquet input, the files are treated as a table with that name. The text column `label` cannot be NULL. The planner chooses the number of files from the estimated compressed size and the files left. Rows are sorted by key and, for the same key, by `order`, and consecutive rows go into the same file. To make the order of ties fixed, end `order` with a unique column.
+The input is one table. For a catalog, it is `labels` in the schema you set. For Parquet input, SDB reads the files as a table with that name. The text column `label` cannot be NULL. The planner chooses the number of files from the estimated compressed size and the files left. Rows are sorted by key and, for the same key, by `order`, and consecutive rows go into the same file. To make the order of ties fixed, end `order` with a unique column.
 
 A prefix search uses a range list, which holds the smallest and largest key of each file. The planner compares keeping the list in `bounds` of the manifest, putting it in a separate file, and splitting it. If a separate file does not reduce the first transfer, the list stays in the manifest as long as it fits the host limits.
 

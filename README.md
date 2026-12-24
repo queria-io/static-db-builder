@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/queria-io/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB — Static Database Builder
+# <img src="https://raw.githubusercontent.com/queria-io/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB (Static Database Builder)
 
 English | [日本語](README.ja.md)
 
@@ -12,7 +12,7 @@ This also installs DuckDB, which SDB uses at build time. `static-db-builder/clie
 
 ## Usage
 
-In `sdb.config.ts`, write where the data is and how to search each column.
+In `sdb.config.ts`, say where your data is and how you want to search each column.
 
 ```ts
 // sdb.config.ts
@@ -33,8 +33,8 @@ export default {
 
 Run `npx sdb build`. It creates two things:
 
-- `public/sdb/`: the search index. Serve it with your site. Do not commit it to Git.
-- `src/sdb.generated.ts`: the column types and the list of searches. Import it from your app. Commit it to Git.
+- `public/sdb/`: the search index, which you serve with your site. Add it to `.gitignore`.
+- `src/sdb.generated.ts`: the column types and the list of searches, which your app imports. Commit this file to Git.
 
 ```ts
 import { createClient, httpFiles } from "static-db-builder/client"
