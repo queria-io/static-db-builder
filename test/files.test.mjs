@@ -2,7 +2,7 @@ import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
@@ -112,7 +112,7 @@ test("exact keeps nested values and the input order of ties across Parquet files
   await assert.rejects(build(config([path("a"), path("other")])), /incompatible Parquet columns/);
 });
 
-test("small colliding keys cannot bypass the whole-file limit", async (t) => {
+test("keys that fit alone but not together get separate files", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "sdb-collisions-"));
   const engine = await DuckDBInstance.create(":memory:");
   const db = await engine.connect();
@@ -123,7 +123,7 @@ test("small colliding keys cannot bypass the whole-file limit", async (t) => {
   });
   const file = join(dir, "input.parquet");
   // Each key fits alone, but the pair remains too large even after re-encoding.
-  await db.run(`copy (select case when i % 2 = 0 then 'A' else '✻' end as label,
+  await db.run(`copy (select case when i % 5 < 3 then 'A' else '✻' end as label,
     md5(i::varchar) as payload from range(5000) r(i))
     to '${file.replaceAll("'", "''")}' (format parquet, compression zstd)`);
   const config = {
@@ -137,6 +137,22 @@ test("small colliding keys cannot bypass the whole-file limit", async (t) => {
     },
     outDir: dir,
   };
-  await assert.rejects(build(config), /lookup byte budget/);
-  await assert.rejects(readFile(join(dir, "data/index.json")), { code: "ENOENT" });
+  await build(config);
+  const manifest = layoutIn(JSON.parse(await readFile(join(dir, "data/index.json"), "utf8")));
+  // The key with the most rows moves. The other stays in the partition of its hash.
+  assert.deepEqual(Object.keys(manifest.large.labels), ["A"]);
+  const client = open(manifest, parquetTarget(config.destination));
+  const reads = [];
+  const read = async (p) => {
+    reads.push(p);
+    assert.ok((await stat(join(dir, p))).size <= 65536, p);
+    return (
+      await db.runAndReadAll(
+        `select label, count(*)::int as n from read_parquet('${join(dir, p).replaceAll("'", "''")}') group by 1`,
+      )
+    ).getRowObjects();
+  };
+  assert.deepEqual(await client.get(read, "labels", "A"), [{ label: "A", n: 3000 }]);
+  assert.deepEqual(await client.get(read, "labels", "✻"), [{ label: "✻", n: 2000 }]);
+  assert.equal(new Set(reads).size, 2);
 });
