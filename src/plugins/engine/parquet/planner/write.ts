@@ -104,12 +104,15 @@ export function defaultPlanner({
     out,
     temp,
     prepared,
+    copied = new Set(),
     verify: verifyRows,
     reservedFiles = 0,
   }: {
     out: string;
     temp: string;
     prepared: Record<string, string>;
+    /** Relations in prepared whose rows are already on this machine, in a fixed order. */
+    copied?: ReadonlySet<string>;
     verify: boolean;
     /** Files already written by other plugins, taken from the same limit. */
     reservedFiles?: number;
@@ -167,7 +170,7 @@ export function defaultPlanner({
         { ...limits, maxFiles: limits.maxFiles + reservedFiles },
       );
     }
-    async function emit(table: string, t: Tables[string], stripe?: number) {
+    async function emit(table: string, t: Tables[string], view: boolean, stripe?: number) {
       if (t.kind === "filtered" && t.buckets === "auto") throw Error("unresolved filter");
       const hot = t.kind === "filtered" ? t : undefined;
       const key = t.kind === "hash" || t.kind === "sorted" ? t.key : undefined;
@@ -215,7 +218,8 @@ export function defaultPlanner({
       const expr = hot && `sdb_hash(${valueExpr},${size(hot.buckets)})`;
       // DuckDB does not keep the order of equal rows, and it differs between machines.
       // A source column named rowid hides DuckDB's own, so number the rows here instead.
-      const position = fields.has("rowid") ? unused("sdb_row") : "rowid";
+      // A view has none either.
+      const position = view || fields.has("rowid") ? unused("sdb_row") : "rowid";
       const numbered = position !== "rowid";
       const input = numbered
         ? `(select *, row_number() over () as ${position} from ${from})`
@@ -234,8 +238,12 @@ export function defaultPlanner({
             : all;
       const sort = [...parts.map(id), sequence].join(",");
       const partition = parts.length ? ", partition_by (" + parts.map(id).join(",") + ")" : "";
+      // Rows in order need no second sort: numbering them as they pass takes no temporary space.
+      const query = stripe
+        ? `select ${all}, ((row_number() over () - 1) // ${stripe})::int as ${id(shard)} from (select * from ${input} order by ${sequence})`
+        : `select ${extra} from ${input} order by ${sort}`;
       const written = await db.runAndReadAll(
-        `copy (select ${extra} from ${input} order by ${sort}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
+        `copy (${query}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
       );
       async function verify() {
         const t0 = performance.now();
@@ -453,8 +461,10 @@ export function defaultPlanner({
         priority(a) - priority(b) || (demand[x] ?? 0) - (demand[y] ?? 0) || (x < y ? -1 : 1),
     )) {
       // Materialize one table so verification never scans remote data a second time.
+      // Rows that are already here are not copied again: large tables would fill the disk.
+      const view = Object.hasOwn(prepared, name) && copied.has(prepared[name]);
       await db.run(
-        `create temp table sdb_input as select * from ${relation(name)}`,
+        `create temp ${view ? "view" : "table"} sdb_input as select * from ${relation(name)}`,
       );
       try {
         if (t.kind === "filtered" && t.buckets === "auto") {
@@ -566,7 +576,7 @@ export function defaultPlanner({
           // Inline bounds consume no additional slots. Fit mandatory external pages too.
           for (;;) {
             bounds[name] = [];
-            await emit(name, table, stripe);
+            await emit(name, table, view, stripe);
             const { data, info, cost } = encodeDirectory(
               bounds[name],
               version,
@@ -597,12 +607,12 @@ export function defaultPlanner({
             stripe = Math.ceil(rows / Math.max(1, capacity));
           }
         } else {
-          await emit(name, table);
+          await emit(name, table, view);
           allocated[name] = count - before;
         }
       } finally {
         overrides.clear();
-        await db.run("drop table sdb_input");
+        await db.run(`drop ${view ? "view" : "table"} sdb_input`);
       }
     }
     const manifest = layoutOf(resolved, version, destination);
