@@ -1,0 +1,170 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { buildProject } from "static-db-builder/build";
+import { createClient } from "static-db-builder/client";
+import { encodePointer } from "../dist/core/transport.js";
+import { exact as parquetExact } from "static-db-builder/engine/parquet";
+import { exact } from "static-db-builder/engine/sstable";
+import { objectStorage } from "static-db-builder/host/object-storage";
+import { workersAssets } from "static-db-builder/host/workers-assets";
+import { parquet } from "static-db-builder/source/parquet";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+
+async function setup(t, select) {
+  const dir = await mkdtemp(join(tmpdir(), "sdb-sstable-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "node_modules"));
+  await symlink(root, join(dir, "node_modules/static-db-builder"));
+  await writeFile(join(dir, "package.json"), '{"type":"module"}');
+  const file = join(dir, "rows.parquet");
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  try {
+    await db.run(`copy (${select}) to '${file}' (format parquet)`);
+  } finally {
+    db.closeSync();
+    instance.closeSync();
+  }
+  const outDir = join(dir, "public");
+  const output = join(dir, "sdb.generated.ts");
+  const build = (items, host = objectStorage()) =>
+    buildProject({ source: parquet({ items: file }), host, outDir, output, indexes: { items }, check: false });
+  async function connect(reads = []) {
+    const { search } = await import(pathToFileURL(output).href);
+    // sdb deploy puts the same files under builds/<revision>/ and writes the pointer.
+    const local = (path) => join(outDir, path.replace(/^builds\/[^/]+\//, ""));
+    const io = {
+      async files(path) {
+        reads.push([path]);
+        if (path.startsWith("current/")) {
+          const manifest = JSON.parse(await readFile(join(outDir, "data/manifest.json"), "utf8"));
+          return encodePointer({ ...manifest, preload: {} }).buffer;
+        }
+        const body = await readFile(local(path)).catch(() => null);
+        return body && new Uint8Array(body).buffer;
+      },
+      async range(path, offset, length) {
+        reads.push([path, offset, length]);
+        const handle = await open(local(path), "r");
+        try {
+          const data = new Uint8Array(length);
+          const { bytesRead } = await handle.read(data, 0, length, offset);
+          return data.slice(0, bytesRead).buffer;
+        } finally {
+          await handle.close();
+        }
+      },
+    };
+    return { search, io, db: await createClient(search, io) };
+  }
+  return { build, connect, outDir };
+}
+
+const sorted = (rows) =>
+  rows.map((row) => JSON.stringify(row, (_, v) => (typeof v === "bigint" ? `${v}n` : v))).sort();
+
+test("returns the same rows as the Parquet engine for every key type", async (t) => {
+  // One name fills several blocks. md5 keeps the rows from compressing well.
+  const { build, connect } = await setup(
+    t,
+    `select i::int - 5 as id,
+       case when i < 3000 then 'many' when i % 5 = 0 then '𠮷' || i
+         when i % 5 = 1 then 'ａ' || i when i % 5 = 2 then '"' || i else 'n' || i end as name,
+       (case when i % 2 = 0 then 1 else -1 end) * (9007199254740993 + i) as big,
+       md5(i::varchar) || md5((i * 7)::varchar) as noise,
+       case when i % 3 = 0 then null else i / 7 end as rate, i % 2 = 0 as flag,
+       date '1960-02-29' + i::int as day, timestamp '2026-01-01 00:00:00.123' + to_seconds(i) as at,
+       case when i % 4 = 0 then null else [i::bigint + 9007199254740993, null] end as codes
+     from range(12000) r(i) order by hash(i)`,
+  );
+  await build({
+    byId: exact("id"),
+    byName: exact("name"),
+    byBig: exact("big"),
+    idParquet: parquetExact("id"),
+    nameParquet: parquetExact("name"),
+    bigParquet: parquetExact("big"),
+  });
+  const { db } = await connect();
+  const { items } = db;
+  const same = async (search, key) => {
+    const rows = await items["by" + search](key);
+    assert.deepEqual(sorted(rows), sorted(await items[search.toLowerCase() + "Parquet"](key)));
+    return rows;
+  };
+  assert.equal((await same("Name", "many")).length, 3000);
+  for (let i = 0; i < 12000; i += 389) {
+    const [row] = await same("Id", i - 5);
+    assert.ok(row.at instanceof Date && row.day instanceof Date);
+    assert.ok((await same("Name", row.name)).length);
+    assert.equal((await same("Big", row.big)).length, 1);
+  }
+  for (const name of ["", "a", "zzz", "\u{10ffff}", "𠮷", "many "])
+    assert.deepEqual(await same("Name", name), []);
+  for (const id of [-6, 11995, Number.MAX_SAFE_INTEGER]) assert.deepEqual(await same("Id", id), []);
+  assert.deepEqual(await items.byBig(0n), []);
+  await assert.rejects(items.byId("1"), /id expects an integer/);
+  await assert.rejects(items.byId(1.5), /id expects an integer/);
+  await assert.rejects(items.byBig(1), /big expects a bigint/);
+});
+
+test("loads the index once, then reads one range within the limit for each key", async (t) => {
+  const { build, connect, outDir } = await setup(
+    t,
+    `select 'k' || i as id, md5(i::varchar) || md5((i * 7)::varchar) || md5((i * 11)::varchar) as noise
+     from range(20000) r(i)`,
+  );
+  await build({ byId: exact("id") });
+  const written = await readdir(outDir, { recursive: true });
+  assert.equal(written.filter((path) => path.endsWith(".sst")).length, 1);
+  const reads = [];
+  const { db } = await connect(reads);
+  reads.length = 0;
+  await Promise.all([db.items.byId("k1"), db.items.byId("k19999")]);
+  assert.equal(reads.filter(([path]) => path.endsWith("index.zst")).length, 1);
+  reads.length = 0;
+  for (let i = 0; i < 20000; i += 997)
+    assert.deepEqual((await db.items.byId("k" + i)).map((row) => row.id), ["k" + i]);
+  assert.equal(reads.length, 21);
+  assert.ok(reads.every(([, , length]) => length > 0 && length <= 64 * 1024));
+});
+
+test("a failed index read is tried again", async (t) => {
+  const { build, connect } = await setup(t, "select 'a' as id");
+  await build({ byId: exact("id") });
+  const { search, io } = await connect();
+  let fail = true;
+  const files = (path) => (fail && path.endsWith("index.zst") ? null : io.files(path));
+  const db = await createClient(search, { ...io, files });
+  await assert.rejects(db.items.byId("a"), /Missing sstable index byId/);
+  fail = false;
+  assert.deepEqual(await db.items.byId("a"), [{ id: "a" }]);
+});
+
+test("rejects settings, hosts and clients that cannot work", async (t) => {
+  const { build, connect } = await setup(t, "select 'a' as id, 1.5::double as rate");
+  await assert.rejects(build({ byId: exact("code") }), /unknown column code. Found: id, rate/);
+  await assert.rejects(build({ byRate: exact("rate") }), /indexes.items.byRate: rate is real/);
+  await assert.rejects(build({ byId: exact("id") }, workersAssets()), /needs a host that serves parts/);
+  await build({ byId: exact("id") });
+  const { search, io } = await connect();
+  await assert.rejects(createClient(search, { files: io.files }), /Pass range to createClient/);
+});
+
+test("a missing key stops the build", async (t) => {
+  const { build } = await setup(t, "select * from (values ('a'), (null)) x(id)");
+  await assert.rejects(build({ byId: exact("id") }), /null key in id/);
+});
+
+test("a table without rows returns nothing", async (t) => {
+  const { build, connect } = await setup(t, "select 'a' as id where false");
+  await build({ byId: exact("id") });
+  const { db } = await connect();
+  assert.deepEqual(await db.items.byId("a"), []);
+});
