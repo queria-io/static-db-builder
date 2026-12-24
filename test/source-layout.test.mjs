@@ -23,6 +23,12 @@ const allowed = (area) =>
         core: [],
         cli: ["core", "entry"],
         entry: ["core", "plugins/engine/parquet", "plugins/host/workers-assets"],
+        preset: [
+          "core",
+          "plugins/engine/parquet",
+          "plugins/host/object-storage",
+          "plugins/source/files",
+        ],
       }[area];
 
 /** Imports in the file that break the rules. Covers import types and import() too. */

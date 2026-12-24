@@ -5,7 +5,7 @@ import { byEngine, type SearchIndex, type SearchQuery, type SeparateIndex } from
 import type { EngineBuild, Report } from "./release.js";
 import { buildOn, checkOutput, withSource, type Build, type Context } from "./run.js";
 import { separateBuilder } from "./separate-build.js";
-import type { Config } from "./config.js";
+import type { ProjectConfig as Config } from "./config.js";
 import {
   importer,
   readGenerated,
@@ -21,10 +21,10 @@ import type { SourceTable } from "./source.js";
 import { prefix as prefixOf, checkHost } from "./host.js";
 import { manifestFormat } from "./transport.js";
 
-export const outputOf = (config: Config) => resolve(config.output ?? "./src/sdb.generated.ts");
+export const outputOf = (config: Pick<Config, "output">) => resolve(config.output ?? "./src/sdb.generated.ts");
 /** Files that sdb deploy uploads stay out of the directory that the app is served from. */
 const outDirOf = ({ outDir, host }: Config) =>
-  outDir ?? (host?.storage ? "./.sdb/build" : "./public");
+  outDir ?? (host.storage ? "./.sdb/build" : "./public");
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const reserved = new Set(["then", "assets", "constructor", "__proto__", "prototype"]);
 
@@ -147,7 +147,7 @@ async function compile(
     Object.assign(queries, output.queries);
   }
   const { path = "data", manifest = "manifest.json" } = config;
-  const host = config.host!;
+  const host = config.host;
   const place = { host, path, manifest };
   const versioned = checkHost(host).delivery === "versioned";
   const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
