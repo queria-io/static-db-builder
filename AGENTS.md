@@ -6,3 +6,4 @@
 - Do not change the version by hand. When a merge to main contains a `feat`, `fix`, or breaking change (`!`) commit, the next version is decided, a tag and a GitHub Release are created, and the package waits for approval on npm. It is published when a maintainer approves it on npmjs.com. Until 1.0, breaking changes (`!`) and `feat` raise x in 0.x, and `fix` raises the last number.
 - The documentation is in `docs/` and is built into a site with Blume. English is the original, and `docs/ja/` and `README.ja.md` are Japanese translations. When you change an English page, update its translation in the same change.
 - To check for broken links, run `cd site && npm ci && npm run check`. To view the site on your machine, run `npm run dev`.
+- Cloudflare Workers Builds deploys the site to https://sdb.staticdatabase.org. The settings are in `site/wrangler.jsonc`.

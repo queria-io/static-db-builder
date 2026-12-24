@@ -8,6 +8,7 @@
     "check": "blume build --strict && blume validate --strict"
   },
   "devDependencies": {
-    "blume": "^2.3.2"
+    "blume": "^2.3.2",
+    "wrangler": "^4.177.0"
   }
 }
