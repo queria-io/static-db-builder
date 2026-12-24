@@ -18,6 +18,7 @@ sidebar:
 | `all()` | すべての行 |
 | `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)を参照 |
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行を、1 つのファイルの一部から。試験中。[キー順に並べた 1 つのファイルから探す](#キー順に並べた-1-つのファイルから探す)を参照 |
+| `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。試験中。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/pagefind` の `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を検索する](../guide/articles.md)を参照 |
 
 ## 共通の設定
@@ -60,3 +61,37 @@ const rows = await db.items.byId("a1")
 - 列は文字列、`integer`、`bigint` のどれかで、空の値を含められません。同じ値の行が複数ある場合、返す順序は決まっていません。
 - Workers の静的アセットのように範囲を指定して読めない置き場所では、ビルドを止めます。
 - ファイルの形式は SDB 独自のもので、次のリリースで変わることがあります。形式が変わったときは、索引を作り直します。
+
+## PMTiles のファイルからタイルを読む
+
+このエンジンは試験中です。`static-db-builder/engine/pmtiles` の `pmtiles()` は、[PMTiles](https://docs.protomaps.com/pmtiles/) のファイルを索引に置き、アプリから 1 枚ずつタイルを読めるようにします。タイルの中身は、地図、標高、道路網など何でも構いません。表には、ファイル 1 つにつき 1 行を書きます。
+
+```ts
+// sdb.config.ts
+import { pmtiles } from "static-db-builder/engine/pmtiles"
+
+indexes: {
+  tilesets: { tiles: pmtiles("name", { file: "file", from: "https://example.com/tiles/" }) },
+},
+```
+
+検索は、[pmtiles](https://www.npmjs.com/package/pmtiles) のライブラリに渡す読み取り元を返します。
+
+```ts
+import { PMTiles } from "pmtiles"
+
+const roads = new PMTiles(db.tilesets.tiles("roads"))
+const tile = await roads.getZxy(12, 3638, 1612)
+```
+
+| 設定 | 説明 |
+|---|---|
+| `file` | ファイルのパスか URL の列。必須 |
+| `from` | `file` のパスの起点にするフォルダか、その URL |
+| `sha256` | ファイルの SHA-256 の列。一致しないファイルがあると、ビルドを止める |
+| `metadata` | すべてのファイルのメタデータにあるはずの項目。`{ spec: "my-tiles/1" }` のように書く。違うファイルがあるとビルドを止める。別の値で作ったアプリは、この索引を開かない。アプリが知らない形式のタイルを読まないようにするときに使う |
+
+- ファイルは変換せずにコピーします。ヘッダーと最初のディレクトリはマニフェストにも入れるので、ファイルを開くための通信は起きません。大きいファイルにはその先のディレクトリもあり、タイルに必要になったときにライブラリが読みます。
+- 読んだディレクトリはライブラリが持ち続けます。リクエストをまたいで使うときは、`new PMTiles(source, cache)` のように同じキャッシュを渡します。読み取り元のキーは内容から作るので、バージョンが変わっても同じキャッシュを使えます。
+- 範囲を指定して読める `r2()`、`s3()`、`objectStorage()` などで使えます。Workers の静的アセットのように読めない置き場所では、ビルドを止めます。`createClient` には `files` と `range` の両方を渡します。
+- 変わらなかったファイルも、バージョンごとに 1 つずつ置きます。古いバージョンは `sdb versions prune` で消します。
