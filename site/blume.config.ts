@@ -14,4 +14,5 @@ export default defineConfig({
   },
   seo: { og: { fonts: ["Noto Sans JP"] } },
   content: { root: "../docs" },
+  deployment: { site: "https://sdb.staticdatabase.org" },
 });
