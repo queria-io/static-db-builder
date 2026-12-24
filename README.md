@@ -48,6 +48,46 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 type Item = Rows["items"]
 ```
 
+### プラグイン 1 つで R2 に置く
+
+`data` フォルダに CSV か Parquet を置き、次の設定を書くと、すべてのファイルを検索できる索引を作り、Cloudflare R2 にデプロイできます。
+
+```ts
+// sdb.config.ts
+import { defineConfig } from "static-db-builder/config"
+import { cloudflare } from "static-db-builder/preset/cloudflare"
+
+export default defineConfig({
+  plugins: [cloudflare({ accountId: "0123456789abcdef0123456789abcdef", bucket: "my-data" })],
+})
+```
+
+バケットの準備と環境変数は、[R2 や S3 にデプロイする](#r2-や-s3-にデプロイする)を参照してください。`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。
+
+`cloudflare()` は、書いていない設定に次の値を入れます。
+
+| 設定 | 値 |
+|---|---|
+| `source` | `folder("data")`。`data` フォルダの直下にあるすべての CSV と Parquet。ファイル名を表の名前にする |
+| `indexes` | すべての表に [`query()`](#自由な条件で検索する) を付ける |
+| `host` | `r2({ accountId, bucket })` |
+
+- フォルダは `cloudflare({ data: "./tables", … })` のように変えられます。`prefix` など、`r2()` の設定も書けます。
+- フォルダの表は、すべての行と列をアップロードします。公開しない列があるときは、`select` で公開する列を指定してください。
+- `query()` は初回に表の全行を読みます。そのため、10 MiB を超えるファイルがあるとビルドを止めます。`indexes` にその表の検索を書くと、ビルドできます。
+- 自分で書いた設定が優先されます。`indexes` は表ごとに置き換えます。次の設定では、`items` は `byId` だけになり、ほかの表には `query()` が付きます。
+
+```ts
+export default defineConfig({
+  plugins: [cloudflare({ accountId: "0123456789abcdef0123456789abcdef", bucket: "my-data" })],
+  indexes: { items: { byId: exact("id") } },
+})
+```
+
+- `source` を書いた場合は、`data` フォルダを読みません。`indexes` も書いてください。
+
+`plugins` に入れるプラグインは、自分でも作れます。`name` と、設定の一部を返す `config()` を持つオブジェクトです。型は `static-db-builder/config` の `ConfigPlugin` です。`config()` は、`sdb.config.ts` に書かれた設定を受け取ります。元データを調べて `indexes` を決める場合は、`indexes` に関数を書きます。`sdb versions list` と `sdb versions deploy` はこの関数を呼ばないので、元データがなくても前のバージョンに戻せます。2 つのプラグインが同じ設定を返したときは、エラーになります。`sdb.config.ts` にその設定を書くと、書いた値を使います。
+
 ### 設定ファイルで列名を補完する
 
 最初のビルドが終わったら、設定を `defineConfig<Rows>()` で囲みます。エディタが表と列の名前を補完し、存在しない列名をエラーにします。
@@ -323,6 +363,8 @@ indexes: {
   shops: { byId: exact("id"), all: all() },
 }
 ```
+
+フォルダの CSV と Parquet をまとめて読む場合は、`static-db-builder/source/folder` の `folder("./data")` を使います。`items.csv` が表 `items` になります。
 
 FDL の表を使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にして `schema` を指定します。`indexes` の名前は、カタログの表の名前にします。
 

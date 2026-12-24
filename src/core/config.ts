@@ -3,6 +3,8 @@ import type { RunSdbBuild, SearchSetting } from "./plugin.js";
 import type { SourcePlugin } from "./source.js";
 import type { Overrides } from "./overrides.js";
 import type { HostPlugin } from "./host.js";
+import type { ConfigPlugin } from "./config-plugin.js";
+export type { ConfigPlugin, PluginConfig } from "./config-plugin.js";
 export type { HostPlugin } from "./host.js";
 export { httpPublished } from "./queries.js";
 export type { EnginePlugin, SearchSetting } from "./plugin.js";
@@ -23,11 +25,14 @@ export const defineConfig = <R extends AnyRows = AnyRows, Q = unknown>(
 ): Config<Q, R> => config;
 
 export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
-  source: SourcePlugin;
+  /** Settings to fill in, such as cloudflare(). The settings written here win. */
+  plugins?: readonly ConfigPlugin[];
+  /** Required unless a plugin gives it. */
+  source?: SourcePlugin;
   /** Catalog schema that holds the tables. Default "main". */
   schema?: string;
-  /** Searches by table name. A single unnamed file can take any name. */
-  indexes: Indexes<R>;
+  /** Searches by table name. A single unnamed file can take any name. Required unless a plugin gives it. */
+  indexes?: Indexes<R>;
   /** Client members that span tables, by name. */
   queries?: Record<string, SearchSetting>;
   /** Columns to publish, by table. Default: every column. */
@@ -47,6 +52,9 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check?: Check<Q, any, any> | false;
 };
+/** The settings to build with, after the plugins and the defaults. */
+export type ProjectConfig = Omit<Config, "plugins"> &
+  Required<Pick<Config, "source" | "indexes" | "host">>;
 
 export type Metric =
   | "correct"

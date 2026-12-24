@@ -1,5 +1,5 @@
 import { extname } from "node:path";
-import type { Config } from "./config.js";
+import type { ProjectConfig as Config } from "./config.js";
 import { readContract } from "./generate.js";
 import { currentKey, revisionRoot, type Storage } from "./host.js";
 import { buildTarget, outputOf } from "./project.js";
@@ -32,7 +32,10 @@ const types: Record<string, string> = {
 const fixed = { cache: "public, max-age=31536000, immutable" };
 const changing = { type: types[".json"], cache: "no-cache" };
 
-async function connect({ host }: Config): Promise<Storage> {
+/** What switching versions needs of the settings. The source can be missing. */
+export type Place = Pick<Config, "host" | "output">;
+
+async function connect({ host }: Place): Promise<Storage> {
   if (!host?.storage)
     throw Error(
       host?.delivery === "bundled"
@@ -175,7 +178,7 @@ async function versionsIn(storage: Storage) {
 }
 
 /** Uploaded versions, newest first. */
-export async function listVersions(config: Config) {
+export async function listVersions(config: Place) {
   const storage = await connect(config);
   const own = await readContract(outputOf(config));
   const [versions, used] = await Promise.all([versionsIn(storage), readPointers(storage)]);
@@ -191,7 +194,7 @@ export async function listVersions(config: Config) {
 }
 
 /** Switches to a version that was uploaded before. Also used to go back. */
-export async function deployVersion(config: Config, id: string) {
+export async function deployVersion(config: Place, id: string) {
   const storage = await connect(config);
   const [version, ...others] = (await versionsIn(storage)).filter((v) => idOf(v) === id);
   if (!version) throw Error(`No version ${id}. Run sdb versions list`);

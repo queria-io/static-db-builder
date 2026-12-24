@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { waves } from "../core/check.js";
 import { bindClient } from "../core/client.js";
-import type { Benchmark, Config, Metric } from "../core/config.js";
+import type { Benchmark, Metric, ProjectConfig as Config } from "../core/config.js";
 import type { SearchSetting } from "../core/plugin.js";
 import { tryProject } from "../core/project.js";
 import { local } from "../core/queries.js";

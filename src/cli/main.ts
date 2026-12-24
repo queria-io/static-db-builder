@@ -5,9 +5,10 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
-import type { Config } from "../core/config.js";
-import { checkProject, isProject } from "../core/project.js";
-import { buildProject, withHost } from "../project.js";
+import type { ProjectConfig } from "../core/config.js";
+import type { Place } from "../core/deploy.js";
+import { buildProject, checkProject, isProject } from "../core/project.js";
+import { resolvePlace, resolveProject } from "../project.js";
 
 const usage = `Usage:
   sdb build [--update]              Build the files
@@ -32,7 +33,7 @@ function open(path: string) {
     .unref();
 }
 
-async function runBenchmarks(config: Config, options: string[]) {
+async function runBenchmarks(config: ProjectConfig, options: string[]) {
   const names = options.filter((o) => !o.startsWith("--"));
   const found = (existsSync(folder) ? await readdir(folder) : [])
     .filter((file) => file.endsWith(suffix))
@@ -67,10 +68,11 @@ async function runBenchmarks(config: Config, options: string[]) {
   }
 }
 
-async function runVersions(config: Config, command: string, options: string[]) {
-  const { deployVersion, listVersions, uploadProject } = await import("../core/deploy.js");
-  if (command === "versions list") {
-    const versions = await listVersions(config);
+/** Lists or switches the uploaded versions. Works without the source, to go back at any time. */
+async function runVersions(place: Place, id?: string) {
+  const { deployVersion, listVersions } = await import("../core/deploy.js");
+  if (id === undefined) {
+    const versions = await listVersions(place);
     if (!versions.length) console.log("No versions. Run sdb deploy");
     for (const { id, uploadedAt, count, bytes, inUse, readable } of versions)
       console.log(
@@ -85,16 +87,17 @@ async function runVersions(config: Config, command: string, options: string[]) {
       );
     return;
   }
-  if (command === "versions deploy") {
-    const { id, readable } = await deployVersion(config, options[0]);
-    console.log(`switched to ${id}`);
-    if (!readable)
-      console.log(
-        "Only apps built with the searches and columns of that version read it. The current generated file does not.",
-      );
-    return;
-  }
-  const uploaded = await uploadProject(config, { update: options.includes("--update") });
+  const switched = await deployVersion(place, id);
+  console.log(`switched to ${switched.id}`);
+  if (!switched.readable)
+    console.log(
+      "Only apps built with the searches and columns of that version read it. The current generated file does not.",
+    );
+}
+
+async function upload(config: ProjectConfig, command: string, update: boolean) {
+  const { uploadProject } = await import("../core/deploy.js");
+  const uploaded = await uploadProject(config, { update });
   const { id, count, bytes, output, needsApp } = uploaded;
   console.log(`uploaded ${id}, ${count} files, ${bytes} bytes`);
   if (command === "deploy") {
@@ -134,20 +137,19 @@ async function main() {
   const { default: settings } = await import(config.href);
   if (!settings || typeof settings !== "object")
     throw Error("sdb.config.ts must export the settings with export default");
-  if (!Object.keys(settings.indexes ?? {}).length)
-    throw Error(
-      `sdb.config.ts needs indexes with at least one table. Found: ${Object.keys(settings).join(", ")}`,
-    );
-  const project = isProject(settings);
-  if (command === "benchmark") {
-    if (!project) throw Error("sdb benchmark needs a config that names columns by string");
-    await runBenchmarks(withHost(settings), options);
-  } else if (uploads || command.startsWith("versions ")) {
-    if (!project) throw Error(`sdb ${command} needs a config that names columns by string`);
-    await runVersions(withHost(settings), command, options);
-  } else if (project && command === "check") await checkProject(withHost(settings));
+  // Declarations in code hold functions in indexes. Everything else is a project.
+  const named =
+    settings.plugins || !Object.keys(settings.indexes ?? {}).length || isProject(settings);
+  if (!named && (uploads || command === "benchmark" || command.startsWith("versions ")))
+    throw Error(`sdb ${command} needs a config that names columns by string`);
+  if (command === "versions list" || command === "versions deploy")
+    return runVersions(await resolvePlace(settings), options[0]);
+  const project = named ? await resolveProject(settings) : null;
+  if (project && command === "benchmark") await runBenchmarks(project, options);
+  else if (project && uploads) await upload(project, command, update);
+  else if (project && command === "check") await checkProject(project);
   else if (project) {
-    const { count, bytes, output } = await buildProject(settings, { update });
+    const { count, bytes, output } = await buildProject(project, { update });
     console.log(`${count} files, ${bytes} bytes\n${output}`);
   } else {
     // Declarations in code use the Parquet tables directly.

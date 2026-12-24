@@ -31,18 +31,28 @@ async function freeze(temp: string, root: string, suffix: string) {
   return { path, hash, bytes: (await stat(path)).size };
 }
 
-/** Copies local files before the build reads them, and names the copy by its content. */
-export function local(input: LocalInput, format: "csv" | "parquet", options: CsvOptions): SourcePlugin {
+export type Format = "csv" | "parquet";
+
+/**
+ * Copies local files before the build reads them, and names the copy by its content.
+ * input can be a function when the files are found at build time.
+ */
+export function local(
+  input: LocalInput | (() => LocalInput),
+  format: Format | ((path: string) => Format),
+  options: CsvOptions,
+): SourcePlugin {
   const types = Object.entries(options.types ?? {}).map(
     ([name, type]) => quote(name) + ": " + quote(type),
   );
   const overrides = types.length ? ", types={" + types.join(", ") + "}" : "";
   return {
     async snapshot({ db, table, outDir }) {
-      const unnamed = typeof input === "string" || Array.isArray(input);
+      const found = typeof input === "function" ? input() : input;
+      const unnamed = typeof found === "string" || Array.isArray(found);
       const entries: [string, Paths][] = unnamed
-        ? [[table ?? "input", input as Paths]]
-        : Object.entries(input);
+        ? [[table ?? "input", found as Paths]]
+        : Object.entries(found);
       const primary = table ?? (entries.length === 1 ? entries[0][0] : undefined);
       if (!primary || !entries.some(([name]) => name === primary))
         throw Error("Select a source table with table");
@@ -57,12 +67,14 @@ export function local(input: LocalInput, format: "csv" | "parquet", options: Csv
         for (const [name, paths] of entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
           identifier(name);
           const files = [];
+          let text = false;
           for (const path of typeof paths === "string" ? [paths] : paths) {
             if (!path || /[?*\[\]]/.test(path)) throw Error("expected explicit local paths");
             if (!existsSync(path))
               throw Error(`Source file not found: ${path}. Looked for ${resolve(path)}`);
             const temp = join(stage, "part.parquet");
-            if (format === "csv") {
+            if ((typeof format === "function" ? format(path) : format) === "csv") {
+              text = true;
               // Freeze the input before sniffing and conversion. Never infer numeric identifiers.
               const raw = join(stage, "input.csv");
               await copyFile(path, raw);
@@ -84,7 +96,7 @@ export function local(input: LocalInput, format: "csv" | "parquet", options: Csv
           tables[name] = {
             relation,
             schema,
-            ...(format === "csv" && { untyped }),
+            ...(text && { untyped }),
             reusableFiles: files,
             bytes: files.reduce((sum, f) => sum + f.bytes, 0),
           };
