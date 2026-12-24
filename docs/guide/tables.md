@@ -136,6 +136,35 @@ To read every CSV and Parquet file in a folder, use `folder("./data")` from `sta
 
 To use FDL tables, set `source` to `fdl(url)` from `static-db-builder/source/fdl`, and set `schema` if the tables are not in `main`. The names in `indexes` are the table names in the catalog.
 
+## Make tables with SQL
+
+When the source data does not have the table you want to search, wrap the source in `views()` and write the table in DuckDB SQL. The SQL runs only at build time. Use it to look up rows by two columns at once, join tables in advance, keep only some rows, or turn columns that SDB does not support, such as structs, into text.
+
+```ts
+// sdb.config.ts
+import { csv } from "static-db-builder/source/csv"
+import { views } from "static-db-builder/source/views"
+import { all, exact } from "static-db-builder/engine/parquet"
+
+export default {
+  source: views(csv({ prices: "./prices.csv", items: "./items.csv" }), {
+    item_prices: `
+      select item || '/' || area as key, title, price::integer as price
+      from prices join items on items.id = prices.item`,
+  }),
+  indexes: { item_prices: { byKey: exact("key") }, items: { all: all() } },
+}
+```
+
+```ts
+await db.item_prices.byKey("001/east")
+```
+
+- Each entry is one `SELECT`. It can read any table of the source. Write only the table name. For a catalog, the schema is the one in `schema`.
+- An entry can have the same name as a table it reads. It then replaces that table in `indexes`.
+- Tables without an entry can be used in `indexes` as they are.
+- Columns of a CSV are text in the SQL, so convert them there, as in `price::integer`.
+
 ## Search every file in a folder
 
 Put CSV or Parquet files in a `data` folder and add `dataFolder()` to `plugins` to build an index that can search all of them. Write where to put the index in `host`. This example uses Amazon S3.

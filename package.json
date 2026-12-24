@@ -59,6 +59,7 @@
     "./source/parquet": "./dist/plugins/source/files/parquet.js",
     "./source/folder": "./dist/plugins/source/files/folder.js",
     "./source/fdl": "./dist/plugins/source/fdl/plugin.js",
+    "./source/views": "./dist/plugins/source/views/plugin.js",
     "./host/local": "./dist/plugins/host/local/plugin.js",
     "./host/workers-assets": "./dist/plugins/host/workers-assets/plugin.js",
     "./host/object-storage": "./dist/plugins/host/object-storage/plugin.js",
