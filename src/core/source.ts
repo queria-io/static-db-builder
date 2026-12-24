@@ -11,6 +11,8 @@ export type SourceTable = {
   schema: Awaited<ReturnType<typeof describe>>;
   /** Columns read as raw text, whose type is still to be decided. */
   untyped?: readonly string[];
+  /** A stored table rather than a view, so its row order does not depend on the thread count. */
+  stored?: boolean;
   reusableFiles?: readonly { path: string; hash: string; bytes: number }[];
   bytes?: number;
 };
@@ -42,14 +44,18 @@ type Context = Parameters<SourcePlugin["snapshot"]>[0];
 export async function catalogTables({ db, schema, table, requested }: Context, catalog: string) {
   if (!table) throw Error("missing table or schema");
   const found = await db.runAndReadAll(
-    `select table_name from information_schema.tables where table_catalog='${catalog}' and table_schema='${identifier(schema)}'`,
+    `select table_name, table_type from information_schema.tables where table_catalog='${catalog}' and table_schema='${identifier(schema)}'`,
   );
-  const available = new Set(found.getRows().map(([name]) => String(name)));
+  const available = new Map(found.getRows().map(([name, type]) => [String(name), String(type)]));
   const tables: Record<string, SourceTable> = Object.create(null);
   for (const name of new Set([table, ...requested])) {
     if (!available.has(name)) continue;
     const relation = `${catalog}."${schema}"."${identifier(name)}"`;
-    tables[name] = { relation, schema: await describe(db, relation) };
+    tables[name] = {
+      relation,
+      schema: await describe(db, relation),
+      stored: available.get(name) === "BASE TABLE",
+    };
   }
   return { primary: table, tables };
 }

@@ -1154,3 +1154,27 @@ export default { source: csv("./areas.csv"), indexes: { areas: { at: covers("geo
   assert.ok(!failed.ok);
   assert.match(failed.err, /covers\(\): expected a GeoJSON Polygon[^]*found Point[^]*Value: /);
 });
+
+test("stored tables are read in parallel in their own order, and views in one thread", async (t) => {
+  const app = await project(
+    t,
+    `import { all } from "static-db-builder/engine/parquet";
+     import { workersAssets } from "static-db-builder/host/workers-assets";
+     import { catalogSource } from "./node_modules/static-db-builder/dist/core/source.js";
+     export default { source: catalogSource({ catalog: "data.db", version: "v1" }),
+       host: workersAssets(), indexes: { items: { all: all() }, viewed: { all: all() } } };`,
+  );
+  const instance = await DuckDBInstance.create(join(app.cwd, "data.db"));
+  const db = await instance.connect();
+  // More than one row group, so that several threads have work. Every row ties in the index order.
+  await db.run(`create table items as select (hash(i) % 1000003)::integer as n
+    from range(400000) t(i)`);
+  await db.run("create view viewed as select current_setting('threads')::integer as threads");
+  const wanted = (await db.runAndReadAll("select n from items order by rowid")).getRows().flat();
+  db.closeSync();
+  instance.closeSync();
+  app.built("--update");
+  const client = await app.open();
+  assert.deepEqual(await client.viewed.all(), [{ threads: 1 }]);
+  assert.deepEqual((await client.items.all()).map((row) => row.n), wanted);
+});

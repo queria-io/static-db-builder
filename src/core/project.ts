@@ -247,7 +247,13 @@ function withTables<T>(
         const source = input.tables[name];
         const relation = `"__sdb_rows_${name}"`;
         // Read remote rows once. Type checks and every search use this copy.
-        await db.run(`create temp table ${relation} as select * from ${source.relation}`);
+        // Only this read is parallel. Joins, groups and partitioned files change row order with threads.
+        if (source.stored) await db.run("set threads = 4");
+        try {
+          await db.run(`create temp table ${relation} as select * from ${source.relation}`);
+        } finally {
+          await db.run("set threads = 1");
+        }
         const resolved = await resolveColumns(
           db,
           name,
