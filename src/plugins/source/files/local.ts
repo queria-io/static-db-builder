@@ -54,8 +54,11 @@ export function local(
         ? [[table ?? "input", found as Paths]]
         : Object.entries(found);
       const primary = table ?? (entries.length === 1 ? entries[0][0] : undefined);
-      if (!primary || !entries.some(([name]) => name === primary))
-        throw Error("Select a source table with table");
+      if (!primary) throw Error("Select a source table with table");
+      if (!entries.some(([name]) => name === primary))
+        throw Error(
+          `The source has no table ${primary}. Its tables: ${entries.map(([name]) => name).join(", ")}`,
+        );
       const root = resolve(options.snapshotDir ?? ".sdb/sources");
       if (/[?*\[\]]/.test(root)) throw Error("expected explicit snapshot directory");
       if (outDir && (root === resolve(outDir) || root.startsWith(resolve(outDir) + sep)))

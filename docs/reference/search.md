@@ -39,6 +39,17 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 - `order` lists the column names or DuckDB expressions to sort the rows by, as in `order: ["price", "id"]`.
 - If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` together with the exact match to load the term dictionary early.
 
+## Look up many values at once
+
+`exact()` of both engines also has `many()`, which takes a list of values and returns the rows of all of them.
+
+```ts
+const rows = await db.items.byId.many(["a1", "a2", "b7"])
+```
+
+- It reads less often than calling the search once for each value. The Parquet engine reads each file once, even when it holds several of the values. The engine for one sorted file reads neighboring parts in one range, so values that are close in the sort order, such as grid codes of one area, need only a few reads.
+- Values without rows are left out, and repeated values count once. The rows of different values come in no fixed order, so group them by the column.
+
 ## Look up keys in one sorted file
 
 This engine is experimental. `exact()` from `static-db-builder/engine/sstable` sorts the rows by the column, writes them to one file, and reads only the part that contains the matching rows. It returns the same rows as `exact()` of the Parquet engine. It works on hosts that can read byte ranges, such as `r2()`, `s3()`, and `objectStorage()`.

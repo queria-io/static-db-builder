@@ -136,6 +136,35 @@ indexes: {
 
 FDL の表を使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にします。表が `main` 以外のスキーマにある場合は `schema` も指定します。`indexes` の名前は、カタログの表の名前にします。
 
+## SQL で表を作る
+
+検索したい形の表が元データにない場合は、データソースを `views()` で囲み、DuckDB の SQL で表を書きます。SQL を実行するのはビルドのときだけです。2 つの列の組で引く、表を先に結合しておく、一部の行だけを残す、構造体のように SDB が扱えない列を文字列にする、といった場合に使います。
+
+```ts
+// sdb.config.ts
+import { csv } from "static-db-builder/source/csv"
+import { views } from "static-db-builder/source/views"
+import { all, exact } from "static-db-builder/engine/parquet"
+
+export default {
+  source: views(csv({ prices: "./prices.csv", items: "./items.csv" }), {
+    item_prices: `
+      select item || '/' || area as key, title, price::integer as price
+      from prices join items on items.id = prices.item`,
+  }),
+  indexes: { item_prices: { byKey: exact("key") }, items: { all: all() } },
+}
+```
+
+```ts
+await db.item_prices.byKey("001/east")
+```
+
+- 1 つの表を 1 つの `SELECT` で書きます。データソースのどの表も読めます。表の名前だけを書き、カタログの場合は `schema` に指定したスキーマの表を読みます。
+- 読む表と同じ名前を付けられます。その場合、`indexes` ではその表の代わりになります。
+- ここに書かない表も、そのまま `indexes` で使えます。
+- CSV の列は SQL の中では文字列なので、`price::integer` のように変換します。
+
 ## フォルダに置いたファイルをすべて検索する
 
 `data` フォルダに CSV か Parquet を置き、`dataFolder()` を `plugins` に入れると、すべてのファイルを検索できる索引を作れます。`host` には、索引を置く場所を書きます。次は Amazon S3 の例です。

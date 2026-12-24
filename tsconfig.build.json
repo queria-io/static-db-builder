@@ -1,0 +1,14 @@
+{
+  // package.json maps these names to dist. TypeScript does not map dist back to src when the checkout is
+  // inside a node_modules directory, where package managers build a dependency installed from git.
+  // They are not in tsconfig.json because bundlers read its paths too, and would put the build code in the browser.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "#sdb-inverted-build": ["./src/plugins/engine/parquet/inverted-build.ts"],
+      "#sdb-pagefind-build": ["./src/plugins/engine/pagefind/build.ts"],
+      "#sdb-sstable-build": ["./src/plugins/engine/sstable/build.ts"],
+      "#sdb-covers-build": ["./src/plugins/engine/parquet/covers-build.ts"]
+    }
+  }
+}
