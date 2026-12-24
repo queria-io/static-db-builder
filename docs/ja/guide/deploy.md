@@ -1,7 +1,7 @@
 ---
 description: sdb deploy で、索引をクラウドのストレージやサーバーに置き、新しいバージョンに切り替える。
 sidebar:
-  order: 7
+  order: 8
 ---
 
 # デプロイして切り替える

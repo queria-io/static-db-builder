@@ -92,3 +92,66 @@ export type Benchmark<R extends AnyRows = AnyRows> = {
 export const defineBenchmark = <R extends AnyRows = AnyRows>(
   benchmark: Benchmark<R>,
 ): Benchmark<R> => benchmark;
+
+/** Numbers that sdb optimize compares. Smaller is better for all of them. */
+export type WorkloadMetric =
+  | "wait"
+  | "maxWait"
+  | "bytes"
+  | "maxBytes"
+  | "trips"
+  | "reads"
+  | "files"
+  | "size"
+  | "requests"
+  | "writes"
+  | "cost";
+
+/**
+ * What the app does with the index, and what the host charges. sdb optimize measures settings
+ * that return the same rows and suggests the best ones. Put it in workloads/<name>.workload.ts.
+ */
+export type Workload = {
+  /** What the app does, by name, such as "open a page by its ID". */
+  operations: Record<
+    string,
+    {
+      /** Runs one query and returns an array of values that identify the results, in order. */
+      run(db: any, query: any): readonly unknown[] | Promise<readonly unknown[]>;
+      queries: readonly unknown[];
+      /** How often the app does this, relative to the other operations. Default 1. */
+      share?: number;
+    }
+  >;
+  /** How much the index is used. requests, writes and cost need it. */
+  usage?: {
+    /** Operations in a month, over all of them. */
+    searchesPerMonth?: number;
+    /** Times a month that a new version is uploaded. */
+    updatesPerMonth?: number;
+    /** Versions that stay on the host. Default 1. */
+    versionsKept?: number;
+  };
+  /** For wait. Default: latencyMs of the host or 50, and 20,000,000 bytes a second. */
+  network?: { latencyMs?: number; bytesPerSecond?: number };
+  /** What the host charges, in any currency. free is the amount in a month that costs nothing. */
+  prices?: {
+    /** For one request that reads a file or a range. */
+    read?: number;
+    /** For one file written. */
+    write?: number;
+    /** For one byte stored for a month. */
+    storedByte?: number;
+    free?: { reads?: number; writes?: number; storedBytes?: number };
+  };
+  /**
+   * How to choose. "current" is the value of the settings in sdb.config.ts. Default: the lowest
+   * wait. Settings that change an answer or fail a query are never chosen.
+   */
+  pick?: {
+    minimize: WorkloadMetric;
+    require?: Partial<Record<WorkloadMetric, number | "current">>;
+  };
+};
+/** Checks and completes the settings of a workload. */
+export const defineWorkload = (workload: Workload): Workload => workload;

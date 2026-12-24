@@ -221,17 +221,31 @@ If the rules do not work well for a table, you can change the partitioning and c
 
 Changing the kind of search or its settings can change the answers. Users decide which search to use after comparing the results and the amount read, and write it in `sdb.config.ts`. The build never switches the kind of search by itself.
 
+The rules do not know how the app uses the index. `sdb optimize` takes that as input and suggests settings, as described next.
+
 ## How optimization works
 
-A command separate from the build compares candidates and suggests changes to the config. SDB only suggests, and the user decides. `sdb benchmark` now compares candidates written by the user. A feature that creates candidates automatically will follow this plan:
+A command separate from the build compares candidates and suggests changes to the config. SDB only suggests, and the user decides. `sdb benchmark` compares candidates written by the user. `sdb optimize` creates candidates that keep the answers, and follows this plan:
 
-- The unit to compare is not one search but a list of app operations, such as "open by ID" and "find by name". One operation may use several searches, and several searches may share one index.
-- After confirming that the results are correct, it compares the bytes read, round trips, total size, and number of files.
-- It first chooses the kind of search and how to split text, and compares how files are split only for the chosen ones. Splitting files differently should not change the answers, so it only confirms that the results are the same.
-- Engines propose candidates, and the core measures them all in the same way. The core does not know what the settings of each file format mean.
-- It starts with choices within `engine/parquet`. Comparing across engines automatically will come after more engines cover the same use.
+- The unit to compare is not one search but a list of app operations, such as "open by ID" and "find by name", each with a share. One operation may use several searches, and several searches may share one index. A file that every new client reads, such as the file list of a prefix search, is a cost of every operation, and only the shares say whether it pays off.
+- The input also says how often the index is updated and what the host charges. Whether thousands of small files or one large file is better depends on the number of writes in a month and their price, which the build rules cannot know.
+- After confirming that the results are the same, it compares the estimated wait, the bytes read, round trips, total size, number of files, and the requests, writes, and cost in a month.
+- Candidates are measured, not estimated. Every candidate is built from the same rows and searched with the same queries, in the same way as in `sdb benchmark`. A static index gives the same numbers every time, so a measurement needs no repetition, and an estimate would have to model each file format.
+- Engines propose candidates through `alternatives`, and the core measures them all in the same way. The core does not know what the settings of each file format mean.
+- An engine can stand in for another one. A setting can carry `returns`, a text that names what the search returns, and settings with the same text return the same rows. Today `exact()` of `engine/parquet` and of `engine/sstable` cover the same use.
+- The search starts from the current settings and moves to the best candidate, up to three times. It combines the best change of each search, because changes share the file limit of the host. It does not try every combination, because every candidate is a build.
+- It first chooses the kind of search and how to split text, and compares how files are split only for the chosen ones. Choosing the kind of search automatically is not built, because it changes the answers.
 
-How correctness is confirmed will depend on what is being chosen, so that candidates can be compared even when the user has not prepared the correct answers.
+In measurements so far, changing only the number of partitions seldom beats the rules by much: the rules already use the file limit of the host, and the wait depends more on round trips than on bytes. The larger gains come from what the rules cannot see: files that every client reads for the sake of a rare search, and the price of writes on hosts that are updated often.
+
+Not built yet:
+
+- A latency that differs between the first read of a file and later ones. On some hosts the first read is slower by two orders of magnitude, so fewer, more often read files are faster than the estimate says. The estimate needs how often each file is read, which depends on the number of searches and the number of files.
+- Numbers for a client that stays open, such as in a browser. Today every number is for the first search of a new client.
+- A way to skip candidates without building them. Engines could say which metrics a candidate can improve, and the core could skip those that cannot help the metric to minimize.
+- Choices in how the client reads, such as reading two files at once before knowing whether the second one is needed.
+
+How correctness is confirmed depends on what is being chosen, so that candidates can be compared even when the user has not prepared the correct answers.
 
 | Choice | How to confirm correctness |
 |---|---|
@@ -241,7 +255,7 @@ How correctness is confirmed will depend on what is being chosen, so that candid
 
 - For searches that read only some of the candidates, such as vector search, the results missed are measured against a comparison with every row. People judge whether the results are useful.
 - If there is no list of queries, it is created from values in the source data. It differs from real queries, so it is not used to judge ranking.
-- We will build the first two rows first, because they need no human judgment. In `sdb benchmark` today, a query without a correct answer is not counted as correct, and only its bytes and the results of each candidate are shown.
+- `sdb optimize` covers the first row. The second row is next, because it needs no human judgment either. In `sdb benchmark` today, a query without a correct answer is not counted as correct, and only its bytes and the results of each candidate are shown.
 
 ## Deploy
 

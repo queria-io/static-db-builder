@@ -1,6 +1,8 @@
 import { table } from "../../../core/logical.js";
 import {
   callOf,
+  type Alternative,
+  type AlternativesInput,
   type EnginePlugin,
   type PluginInput,
   type PluginOutput,
@@ -12,17 +14,38 @@ import * as client from "./client.js";
 export type SstableSetting<K = string> = { column: string } & SearchSetting<K>;
 
 const module = "static-db-builder/engine/sstable/client";
-const plugin: EnginePlugin = { name: "sstable", validate, compile };
+/** For tools that work with plugins directly, such as sdb optimize. */
+export const enginePlugin: EnginePlugin = { name: "sstable", validate, compile, alternatives };
 
 /**
  * Rows whose column equals the value, read from one file sorted by the column.
  * Experimental: the file format can change in any release.
  */
 export const exact = <K extends string>(column: NoInfer<K>): SstableSetting<K> => ({
-  plugin,
+  plugin: enginePlugin,
   code: callOf("static-db-builder/engine/sstable", "exact", column),
+  returns: "exact:" + column,
   column,
 });
+
+/** Offers exact() in place of the same search of another engine, where the host serves ranges. */
+function alternatives({ searches, host }: AlternativesInput): Alternative[] {
+  if (!host.range) return [];
+  return Object.entries(searches).flatMap(([table, group]) =>
+    Object.entries(group).flatMap(([id, setting]) => {
+      const column = /^exact:(.+)$/.exec(setting.returns ?? "")?.[1];
+      if (column === undefined || setting.plugin === enginePlugin) return [];
+      return [
+        {
+          of: `indexes.${table}.${id}`,
+          name: `${table}_${id}-sstable`,
+          about: "one file sorted by key, read by byte range: few files to write on each update",
+          searches: { [table]: { [id]: exact(column) } },
+        },
+      ];
+    }),
+  );
+}
 
 function validate({ queries }: PluginSettings) {
   for (const id of Object.keys(queries))

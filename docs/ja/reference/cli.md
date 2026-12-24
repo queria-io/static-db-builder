@@ -13,6 +13,7 @@ sidebar:
 | `sdb build` | 索引と `sdb.generated.ts` を作る。`check` を書いた場合は、切り替える前に検査する |
 | `sdb check` | いま手元にある索引で `check` の検索をもう一度実行する |
 | `sdb benchmark [名前]` | `benchmarks/<名前>.bench.ts` の候補を比べる。名前を省くとすべて実行する |
+| `sdb optimize [名前]` | `workloads/<名前>.workload.ts` の使い方について、同じ結果を返す設定を測り、もっともよい設定を提案する。名前を省くとすべて実行する |
 | `sdb deploy` | ビルド、アップロード、検査、新しいバージョンへの切り替えを続けて行う |
 | `sdb versions upload` | ビルド、アップロード、検査を行う。使用中のバージョンは変わらない |
 | `sdb versions deploy <id>` | アップロード済みのバージョンに切り替える。前のバージョンに戻すときも使う |
@@ -21,9 +22,9 @@ sidebar:
 | オプション | 使えるコマンド | 動作 |
 |---|---|---|
 | `--update` | `build`、`deploy`、`versions upload` | 列の型や検索の規則の変更を受け入れて、生成コードを作り直す。[列の型](config.md#列の型)を参照 |
-| `--save` | `benchmark` | 結果を `benchmarks/<名前>.result.json` に書く |
+| `--save` | `benchmark`、`optimize` | 結果を `benchmarks/<名前>.result.json` または `workloads/<名前>.result.json` に書く |
 | `--open` | `benchmark` | 比較の画面をブラウザで開く |
 
 - `sdb versions list` と `sdb versions deploy` は元データを読まないので、元データがなくても前のバージョンに戻せます。
 - [列をコードで宣言する](internals.md#コードで列を宣言する)設定で使えるのは、`sdb build` と `sdb check` だけです。`--update` は使えません。
-- 各コマンドの詳しい動作は、[検索結果を確かめる](../guide/check.md)、[検索の設定を比べて選ぶ](../guide/benchmark.md)、[デプロイして切り替える](../guide/deploy.md)にあります。
+- 各コマンドの詳しい動作は、[検索結果を確かめる](../guide/check.md)、[検索の設定を比べて選ぶ](../guide/benchmark.md)、[使い方に合う設定を探す](../guide/optimize.md)、[デプロイして切り替える](../guide/deploy.md)にあります。

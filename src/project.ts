@@ -26,3 +26,12 @@ export async function resolveProject(written: Config): Promise<ProjectConfig> {
 }
 export const buildProject = async (config: Config, options?: { update?: boolean }) =>
   build(await resolveProject(config), options);
+
+/**
+ * Engines that sdb optimize asks for other settings, whether or not the config uses them.
+ * They cover the same searches, so one can stand in for another.
+ */
+export const includedEngines = async () => [
+  (await import("./plugins/engine/parquet/plugin.js")).enginePlugin,
+  (await import("./plugins/engine/sstable/plugin.js")).enginePlugin,
+];

@@ -336,51 +336,77 @@ export async function buildTarget(config: Config, { update = false } = {}) {
   );
 }
 
+type Variant = { name: string; indexes: Config["indexes"]; tables?: Config["tables"] };
+type Written = Awaited<ReturnType<typeof buildOn>>;
+
 /**
- * Builds several sets of searches from the same rows, under a temporary directory.
- * The published index and the generated file stay as they are.
+ * Builds sets of searches from the same rows, one at a time, under a temporary directory.
+ * Later sets can depend on what earlier ones measured. The published index and the generated file
+ * stay as they are.
  */
-export async function tryProject<T extends object>(
+export async function exploreProject<T extends object, R>(
   config: Config,
-  variants: readonly { name: string; indexes: Config["indexes"] }[],
+  first: readonly Variant[],
   root: string,
-  measure: (build: Build<unknown>, output: { count: number; bytes: number }) => Promise<T>,
+  measure: (build: Build<unknown>, output: Written) => Promise<T>,
+  run: (attempt: (variant: Variant) => Promise<T | { error: string }>) => Promise<R>,
 ) {
-  const configs: { config: Config; plugins: Awaited<ReturnType<typeof validate>> }[] = [];
-  for (const [i, { name, indexes }] of variants.entries()) {
+  const prepare = async ({ name, indexes, tables }: Variant) => {
     const variant: Config = { ...config, indexes, check: false };
+    if (tables) variant.tables = tables;
     try {
-      configs.push({ config: variant, plugins: await validate(variant) });
+      return { config: variant, plugins: await validate(variant) };
     } catch (error) {
       throw Error(`${name}: ${(error as Error).message}`);
     }
-  }
-  const names = [...new Set(variants.flatMap(({ indexes }) => Object.keys(indexes)))];
+  };
+  // Mistakes in the settings show before the source is read.
+  const ready = new Map<Variant, Awaited<ReturnType<typeof prepare>>>();
+  for (const variant of first) ready.set(variant, await prepare(variant));
+  const names = Object.keys(config.indexes);
   const previous = await readGenerated(outputOf(config));
+  let count = 0;
   return withTables(
     config,
     names,
     previous,
     () => {},
     async ({ ctx, schemas, write }) => {
-      const results: (T | { error: string })[] = [];
-      for (const [i, { config, plugins }] of configs.entries()) {
-        const outDir = join(root, String(i));
+      const result = await run(async (variant) => {
+        const outDir = join(root, String(count++));
         let built;
         try {
+          const { config, plugins } = ready.get(variant) ?? (await prepare(variant));
           const { build } = await compile(config, plugins, schemas, ctx.input.version, outDir);
           built = { build, output: await write(build, () => {}) };
         } catch (error) {
           // Not fitting the limits of the host is a result too.
-          results.push({ error: (error as Error).message });
-          continue;
+          return { error: (error as Error).message };
         }
-        results.push(await measure(built.build, built.output));
-        await rm(outDir, { recursive: true, force: true });
-      }
-      return { version: ctx.input.version, results };
+        try {
+          return await measure(built.build, built.output);
+        } finally {
+          await rm(outDir, { recursive: true, force: true });
+        }
+      });
+      return { version: ctx.input.version, result };
     },
   );
+}
+
+/** Builds several sets of searches from the same rows. See exploreProject. */
+export async function tryProject<T extends object>(
+  config: Config,
+  variants: readonly Variant[],
+  root: string,
+  measure: (build: Build<unknown>, output: Written) => Promise<T>,
+) {
+  const { version, result } = await exploreProject(config, variants, root, measure, async (attempt) => {
+    const results: (T | { error: string })[] = [];
+    for (const variant of variants) results.push(await attempt(variant));
+    return results;
+  });
+  return { version, results: result };
 }
 
 export async function checkProject(config: Config) {
