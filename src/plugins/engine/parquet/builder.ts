@@ -81,6 +81,15 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
             allocation: layout.allocation,
             directoryCosts: written.directoryCosts,
             bucketOverrides: written.bucketOverrides,
+            // Files whose number of partitions tables.<name>.layout.buckets can change.
+            hashBuckets: Object.fromEntries(
+              Object.entries(selected).flatMap(([name, t]) => {
+                const found = layout.tables[name];
+                return t.kind === "hash" && t.buckets === "auto" && found?.kind === "hash"
+                  ? [[name, found.buckets]]
+                  : [];
+              }),
+            ),
           },
           metadata() {
             const own = Object.fromEntries(

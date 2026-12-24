@@ -8,12 +8,13 @@ import { inspect } from "node:util";
 import type { ProjectConfig } from "../core/config.js";
 import type { Place } from "../core/deploy.js";
 import { buildProject, checkProject, isProject } from "../core/project.js";
-import { resolvePlace, resolveProject } from "../project.js";
+import { includedEngines, resolvePlace, resolveProject } from "../project.js";
 
 const usage = `Usage:
   sdb build [--update]              Build the files
   sdb check                         Search the files again
   sdb benchmark [name] [--save] [--open]
+  sdb optimize [name] [--save]      Measure settings that keep the answers, and suggest the best
   sdb deploy [--update]             Build, upload, check and switch to the new version
   sdb versions upload [--update]    Build, upload and check without switching
   sdb versions deploy <id>          Switch to an uploaded version
@@ -66,6 +67,35 @@ async function runBenchmarks(config: ProjectConfig, options: string[]) {
       console.log(file);
     }
     if (options.includes("--open")) open(path);
+  }
+}
+
+async function runWorkloads(config: ProjectConfig, options: string[]) {
+  const dir = "workloads";
+  const end = ".workload.ts";
+  const names = options.filter((o) => !o.startsWith("--"));
+  const found = (existsSync(dir) ? await readdir(dir) : [])
+    .filter((file) => file.endsWith(end))
+    .map((file) => file.slice(0, -end.length))
+    .sort();
+  if (!found.length)
+    throw Error(`No workloads. Write ${dir}/<name>${end} with defineWorkload({ ... })`);
+  if (names[0] && !found.includes(names[0]))
+    throw Error(`Unknown workload ${names[0]}. Found: ${found.join(", ")}`);
+  const { printed, runWorkload, saved } = await import("./optimize.js");
+  const pool = await includedEngines();
+  const { version } = JSON.parse(
+    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  for (const name of names.length ? names : found) {
+    const { default: workload } = await import(pathToFileURL(`${dir}/${name}${end}`).href);
+    const report = await runWorkload(config, workload, name, pool);
+    console.log(printed(report));
+    if (options.includes("--save")) {
+      const file = `${dir}/${name}.result.json`;
+      await writeFile(file, saved(report, version));
+      console.log("\n" + file);
+    }
   }
 }
 
@@ -126,7 +156,10 @@ async function main() {
     command === "benchmark"
       ? options.every((o) => !o.startsWith("-") || o === "--save" || o === "--open") &&
         options.filter((o) => !o.startsWith("-")).length < 2
-      : command === "versions deploy"
+      : command === "optimize"
+        ? options.every((o) => !o.startsWith("-") || o === "--save") &&
+          options.filter((o) => !o.startsWith("-")).length < 2
+        : command === "versions deploy"
         ? options.length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}$/.test(options[0])
         : command === "versions prune"
           ? options.length === 2 && options[0] === "--keep" && /^[1-9]\d{0,5}$/.test(options[1])
@@ -150,7 +183,7 @@ async function main() {
   // Declarations in code hold functions in indexes. Everything else is a project.
   const named =
     settings.plugins || !Object.keys(settings.indexes ?? {}).length || isProject(settings);
-  if (!named && (uploads || command === "benchmark" || command.startsWith("versions ")))
+  if (!named && (uploads || command === "benchmark" || command === "optimize" || command.startsWith("versions ")))
     throw Error(`sdb ${command} needs a config that names columns by string`);
   if (command === "versions list" || command === "versions deploy")
     return runVersions(await resolvePlace(settings), options[0]);
@@ -158,6 +191,7 @@ async function main() {
     return prune(await resolvePlace(settings), Number(options[1]));
   const project = named ? await resolveProject(settings) : null;
   if (project && command === "benchmark") await runBenchmarks(project, options);
+  else if (project && command === "optimize") await runWorkloads(project, options);
   else if (project && uploads) await upload(project, command, update);
   else if (project && command === "check") await checkProject(project);
   else if (project) {

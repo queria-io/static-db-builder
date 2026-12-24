@@ -41,8 +41,38 @@ export type SearchSetting<K = any> = {
   readonly plugin: EnginePlugin;
   /** The call that made this setting, so that sdb benchmark can show how to adopt it. */
   readonly code?: SettingCode | undefined;
+  /**
+   * Names what the search returns. Settings with the same text return the same rows for the same
+   * call, whichever engine made them, so sdb optimize can try one in place of the other.
+   */
+  readonly returns?: string | undefined;
   /** For types only. */
   readonly columns?: (name: K) => void;
+};
+
+/** Other settings that keep every answer, for sdb optimize to measure. */
+export type Alternative = {
+  name: string;
+  /** What it trades, in one line. */
+  about: string;
+  /**
+   * The search it belongs to, such as "indexes.items.byId". Alternatives of one search are not
+   * combined with each other. Default: the searches and files it changes.
+   */
+  of?: string;
+  /** Searches to replace, by table and name. */
+  searches?: Record<string, Record<string, SearchSetting>>;
+  /** Layout settings to add under tables in the config, by file name. */
+  tables?: Overrides;
+};
+export type AlternativesInput = {
+  /** Every search in the config, by table and name. Those of other plugins are included. */
+  searches: Record<string, Record<string, SearchSetting>>;
+  /** What the builder of this plugin returned as details for the current settings. */
+  built?: unknown;
+  /** Layout settings already in the config. */
+  overrides?: Overrides;
+  host: { range: boolean; maxFiles: number; maxFile: number };
 };
 
 const isCode = (value: unknown): value is SettingCode =>
@@ -129,6 +159,12 @@ export type EnginePlugin = {
   /** Reject settings that are wrong whatever the data is, before the source is read. */
   validate?(input: PluginSettings): void | Promise<void>;
   compile(input: PluginInput): Promise<PluginOutput>;
+  /**
+   * Settings that should return the same rows as the current ones. The core builds each one,
+   * compares its answers with the current settings, and measures it. A plugin can offer its own
+   * search in place of one from another plugin when both have the same returns.
+   */
+  alternatives?(input: AlternativesInput): Alternative[];
 };
 
 /** Columns of a declared table. */

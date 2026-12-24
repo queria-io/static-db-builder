@@ -111,23 +111,23 @@ export type Report = {
 };
 type Match = NonNullable<Benchmark["match"]>;
 const matches: Match[] = ["contains", "set", "order"];
-const digest = (value: unknown) =>
+export const digest = (value: unknown) =>
   createHash("sha256").update(json(value)).digest("hex").slice(0, 16);
 
 type Indexes = Record<string, Record<string, SearchSetting>>;
 
 // BIGINT columns return bigint, while cases usually hold numbers.
-const json = (value: unknown) =>
+export const json = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
     typeof v !== "bigint" ? v : Number.isSafeInteger(Number(v)) ? Number(v) : String(v),
   ) ?? "null";
 /** Settings without code cannot be compared, so they count as different. */
-const same = (a: SearchSetting, b: SearchSetting) =>
+export const same = (a: SearchSetting, b: SearchSetting) =>
   a === b ||
   (a.code !== undefined && a.code.text === b.code?.text && `${importsOf(a)}` === `${importsOf(b)}`);
-const codeOf = ({ code, plugin }: SearchSetting) =>
+export const codeOf = ({ code, plugin }: SearchSetting) =>
   code?.text ?? `${plugin.name}(...) // copy it from the benchmark file`;
-const importsOf = ({ code }: SearchSetting) =>
+export const importsOf = ({ code }: SearchSetting) =>
   code
     ? [code, ...(code.uses ?? [])].map(
         ({ name, module }) => `import { ${name} } from ${JSON.stringify(module)}`,
@@ -218,9 +218,9 @@ function grade(values: string[], expected: string[], match: Match) {
   return contains && (match === "contains" || values.every((value) => expected.includes(value)));
 }
 
-async function measure(
+export async function measure(
   build: Build<unknown>,
-  { cases, search, match = "contains" }: Benchmark,
+  { cases, search, match = "contains" }: Pick<Benchmark, "cases" | "search" | "match">,
 ): Promise<Answer[]> {
   const { destination } = build;
   const directory = resolve(build.outDir, prefix(destination));

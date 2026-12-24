@@ -8,6 +8,8 @@ import { termSize, type Tokenize } from "./terms.js";
 import { plan, schemas } from "./planner/plan.js";
 import { callOf } from "../../../core/plugin.js";
 import type {
+  Alternative,
+  AlternativesInput,
   PluginInput,
   PluginOutput,
   PluginSettings,
@@ -45,7 +47,8 @@ type Setting = Search | { type: "sql" };
 export type ParquetSetting<K = any> = Setting & SearchSetting<K>;
 
 const module = "static-db-builder/engine/parquet/client";
-const plugin: EnginePlugin = { name: "parquet", validate, compile };
+/** For tools that work with plugins directly, such as sdb optimize. */
+export const enginePlugin: EnginePlugin = { name: "parquet", validate, compile, alternatives };
 const code = (name: string, ...args: unknown[]) =>
   callOf("static-db-builder/engine/parquet", name, ...args);
 
@@ -55,8 +58,10 @@ export const exact = <K extends string>(
   options: Order = {},
 ): ParquetSetting<K> => ({
   ...options,
-  plugin,
+  plugin: enginePlugin,
   code: code("exact", column, options),
+  // With an order, rows of one key come back in that order, which other engines may not keep.
+  returns: options.order?.length ? undefined : "exact:" + column,
   type: "exact",
   column,
 });
@@ -66,7 +71,7 @@ export const prefix = <K extends string>(
   options: Order = {},
 ): ParquetSetting<K> => ({
   ...options,
-  plugin,
+  plugin: enginePlugin,
   code: code("prefix", column, options),
   type: "prefix",
   column,
@@ -77,7 +82,7 @@ export const covers = <K extends string>(
   options: { level?: number } = {},
 ): ParquetSetting<K> => ({
   ...options,
-  plugin,
+  plugin: enginePlugin,
   code: code("covers", column, options),
   type: "covers",
   column,
@@ -88,7 +93,7 @@ export const contains = <K extends string>(
   options: ContainsSettings<NoInfer<K>> = {},
 ): ParquetSetting<K> => ({
   ...options,
-  plugin,
+  plugin: enginePlugin,
   code: code("contains", column, options),
   type: "contains",
   column,
@@ -99,7 +104,7 @@ export const inverted = <K extends string>(
   options: InvertedSettings<NoInfer<K>> = {},
 ): ParquetSetting<K> => ({
   ...options,
-  plugin,
+  plugin: enginePlugin,
   code: code("inverted", column, options),
   type: "inverted",
   column,
@@ -107,20 +112,20 @@ export const inverted = <K extends string>(
 /** Every row, in one file. */
 export const all = (options: Order = {}): ParquetSetting => ({
   ...options,
-  plugin,
+  plugin: enginePlugin,
   code: code("all", options),
   type: "all",
 });
 /** Rows chosen by conditions passed at call time. The client reads the whole table once. */
 export const query = (options: Order = {}): ParquetSetting => ({
   ...options,
-  plugin,
+  plugin: enginePlugin,
   code: code("query", options),
   type: "query",
 });
 /** SQL over the tables with query() or all(). Goes in queries. Needs the squirreling package. */
 export const sql = (): ParquetSetting => ({
-  plugin,
+  plugin: enginePlugin,
   code: code("sql"),
   type: "sql",
 });
@@ -199,6 +204,71 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
     default:
       throw Error(label + ": unknown search " + JSON.stringify(setting));
   }
+}
+
+/**
+ * Halves and doubles the partitions of files split by key hash, pages the file list of a prefix
+ * search, and offers exact() in place of the same search of another engine.
+ */
+function alternatives({ searches, built, overrides }: AlternativesInput): Alternative[] {
+  const found: Alternative[] = [];
+  // Files are named after the search they belong to, with a suffix when a search has several.
+  const paths = Object.entries(searches).flatMap(([table, group]) =>
+    Object.keys(group).map((id) => [`${table}_${id}`, `indexes.${table}.${id}`] as const),
+  );
+  const searchOf = (file: string) =>
+    paths
+      .filter(([name]) => file === name || file.startsWith(name + "_"))
+      .sort((a, b) => b[0].length - a[0].length)[0]?.[1];
+  type Built = {
+    hashBuckets?: Record<string, number>;
+    bucketOverrides?: Record<string, { defaultBuckets: number }>;
+  };
+  const { hashBuckets = {}, bucketOverrides = {} } = (built ?? {}) as Built;
+  for (const [file, buckets] of Object.entries(hashBuckets)) {
+    // The rules size a file at a quarter of the bytes one search may read. Half the partitions
+    // still leave room for keys that share a file unevenly, and fewer do not.
+    const rule = bucketOverrides[file]?.defaultBuckets ?? buckets;
+    for (const count of [buckets / 2, buckets * 2]) {
+      if (!Number.isSafeInteger(count) || count < rule / 2 || count > rule * 4 || count === rule)
+        continue;
+      found.push({
+        of: searchOf(file),
+        name: `${file}-${count}`,
+        about:
+          count < buckets
+            ? `${count} partitions instead of ${buckets}: half the files, larger reads`
+            : `${count} partitions instead of ${buckets}: smaller reads, twice the files`,
+        tables: { [file]: { layout: { ...overrides?.[file]?.layout, buckets: count } } },
+      });
+    }
+  }
+  // The build keeps the list of a prefix search in one file when a prefix search alone is faster
+  // that way. Every new client reads that file, also when it runs another search.
+  type Cost = { wholeBytes: number; splitBytes: number; candidatePages: number; chosen: { pages: number } };
+  const { directoryCosts = {} } = (built ?? {}) as { directoryCosts?: Record<string, Cost> };
+  for (const [file, cost] of Object.entries(directoryCosts)) {
+    if (cost.chosen.pages !== 1 || cost.candidatePages < 2 || overrides?.[file]?.layout.directory)
+      continue;
+    found.push({
+      of: searchOf(file),
+      name: `${file}-paged`,
+      about: `the list of files in ${cost.candidatePages} pages: a new client reads less, a prefix search takes one more round trip`,
+      tables: { [file]: { layout: { ...overrides?.[file]?.layout, directory: { latencyMs: 0 } } } },
+    });
+  }
+  for (const [table, group] of Object.entries(searches))
+    for (const [id, setting] of Object.entries(group)) {
+      const column = /^exact:(.+)$/.exec(setting.returns ?? "")?.[1];
+      if (column === undefined || setting.plugin === enginePlugin) continue;
+      found.push({
+        of: `indexes.${table}.${id}`,
+        name: `${table}_${id}-parquet`,
+        about: "one file per partition of keys: more files, no byte ranges needed",
+        searches: { [table]: { [id]: exact(column) } },
+      });
+    }
+  return found;
 }
 
 async function loadSql() {
