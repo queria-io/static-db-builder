@@ -1,7 +1,7 @@
 import type { HostPlugin } from "../../../core/host.js";
 import { objectStorage } from "./plugin.js";
-import { uploadLimit } from "./s3.js";
-import { fromEnvironment, openBucket } from "./storage.js";
+import { openBucket } from "./s3.js";
+import { uploadLimit } from "./storage.js";
 
 /** Cloudflare R2. sdb deploy reads R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. */
 export const r2 = ({
@@ -27,7 +27,8 @@ export const r2 = ({
     const place = jurisdiction ? accountId + "." + jurisdiction : accountId;
     return openBucket(
       { endpoint: `https://${place}.r2.cloudflarestorage.com`, region: "auto", bucket, prefix },
-      fromEnvironment("R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"),
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY",
     );
   },
 });

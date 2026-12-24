@@ -158,3 +158,21 @@ export function httpFiles(
     return response.arrayBuffer();
   };
 }
+
+/** Reads parts of files over HTTP. Goes in range, for files that a bucket or a CDN serves. */
+export function httpRange(
+  base: string | URL = "/",
+  fetcher: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
+) {
+  const root = String(base).replace(/\/?$/, "/");
+  return async (path: string, offset: number, length: number) => {
+    const headers = { Range: `bytes=${offset}-${offset + length - 1}` };
+    const response = await fetcher(root + path, { headers });
+    if (!response.ok) throw Error(response.status + " " + path);
+    const body = await response.arrayBuffer();
+    // Some caches ignore Range and send the whole file with 200.
+    const data = response.status === 206 ? body : body.slice(offset, offset + length);
+    if (data.byteLength !== length) throw Error("short range of " + path);
+    return data;
+  };
+}

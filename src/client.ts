@@ -3,6 +3,7 @@ export {
   type Client,
   createClient,
   httpFiles,
+  httpRange,
   loadManifest,
   type Manifest,
   type Transport,

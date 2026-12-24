@@ -1,64 +1,84 @@
-import { AwsClient } from "aws4fetch";
 import type { Storage } from "../../../core/host.js";
 
-export type Bucket = {
-  endpoint: string;
-  region: string;
+/** Files are uploaded with one request each, from memory. */
+export const uploadLimit = 1024 ** 3;
+
+/** Reads a credential from the environment, so that it stays out of the config. */
+export function secret(name: string): string {
+  const value = process.env[name];
+  if (!value) throw Error(`Set the environment variable ${name} to upload`);
+  // Also keeps the value out of the errors that fetch would throw.
+  if (/\s/.test(value)) throw Error(`Remove spaces and line breaks from ${name}`);
+  return value;
+}
+
+export function checkPrefix(prefix = "") {
+  if (prefix && !/^([\w-][\w.-]*\/)+$/.test(prefix))
+    throw Error(`Invalid prefix ${JSON.stringify(prefix)}. Write a directory, such as "items/"`);
+  return prefix;
+}
+
+/** Sends a condition with either header, for services that follow HTTP. */
+export const matchEtag = (expected: string | null): Record<string, string> =>
+  expected === null ? { "If-None-Match": "*" } : { "If-Match": expected };
+
+/** What differs between the services. The rest is HTTP that they share. */
+export type Service = {
+  /** Names the bucket and the endpoint in errors. Never holds a credential. */
   bucket: string;
+  endpoint: string;
   /** Directory inside the bucket. */
   prefix?: string;
+  /** Address of the bucket or of a file in it. */
+  url(path: string, query?: URLSearchParams): string;
+  /** Sends a request with the credentials. */
+  send(url: string, init: RequestInit): Promise<Response>;
+  /** Headers of an upload. The destination compares a digest with the bytes that arrive. */
+  upload(data: Uint8Array<ArrayBuffer>): Record<string, string> | Promise<Record<string, string>>;
+  /** Headers that write only over the expected object, or only where there is none. */
+  condition(expected: string | null): Record<string, string>;
+  /** Identifies the content of an object for condition(). */
+  etag(headers: Headers): string | null;
+  /** Query and element names of a list. */
+  list: { query: Record<string, string>; next: string; entry: string; key: string; size: string; after: string };
+  /** Error codes for a missing bucket. */
+  missing: string;
 };
-export type Credentials = {
-  accessKeyId: string;
-  secretAccessKey: string;
-  sessionToken?: string;
-};
-
-/** Reads credentials from the environment, so that they stay out of the config. */
-export function fromEnvironment(id: string, secret: string, session?: string): Credentials {
-  const { [id]: accessKeyId, [secret]: secretAccessKey } = process.env;
-  if (!accessKeyId || !secretAccessKey)
-    throw Error(`Set the environment variables ${id} and ${secret} to upload`);
-  // Also keeps the values out of the errors that fetch would throw.
-  if (/\s/.test(accessKeyId + secretAccessKey + (session ? (process.env[session] ?? "") : "")))
-    throw Error(`Remove spaces and line breaks from ${[id, secret, session].filter(Boolean).join(", ")}`);
-  const sessionToken = session && process.env[session];
-  return { accessKeyId, secretAccessKey, ...(sessionToken && { sessionToken }) };
-}
 
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const texts = (xml: string, tag: string) =>
   [...xml.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, "g"))].map(([, text]) =>
     text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => entities[name]),
   );
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Opens a bucket through the S3 API. */
-export function openBucket(
-  { endpoint, region, bucket, prefix = "" }: Bucket,
-  credentials: Credentials,
-): Storage {
-  if (!/^[\w.-]+$/.test(bucket)) throw Error("Invalid bucket " + JSON.stringify(bucket));
-  if (prefix && !/^([\w-][\w.-]*\/)+$/.test(prefix))
-    throw Error(`Invalid prefix ${JSON.stringify(prefix)}. Write a directory, such as "items/"`);
-  // The client also repeats requests that end with 429 or 5xx.
-  const client = new AwsClient({ ...credentials, service: "s3", region });
-  const root = `${endpoint.replace(/\/$/, "")}/${bucket}`;
+export function openStorage(service: Service): Storage {
+  const { bucket, endpoint, list } = service;
+  const prefix = checkPrefix(service.prefix);
 
-  async function request(url: string, init: RequestInit = {}, tries = 4): Promise<Response> {
-    try {
-      return await client.fetch(url, { ...init, redirect: "manual" });
-    } catch (error) {
-      if (tries <= 1) throw Error(`Cannot reach ${endpoint}`, { cause: error });
-      await new Promise((resolve) => setTimeout(resolve, 2000 / tries));
-      return request(url, init, tries - 1);
+  async function request(url: string, init: RequestInit = {}): Promise<Response> {
+    for (let failures = 0; ; failures++) {
+      let response: Response;
+      try {
+        response = await service.send(url, { ...init, redirect: "manual" });
+      } catch (error) {
+        if (failures === 3) throw Error(`Cannot reach ${endpoint}`, { cause: error });
+        await wait(500 * (failures + 1));
+        continue;
+      }
+      // The service is busy or failed for a moment.
+      if ((response.status !== 429 && response.status < 500) || failures === 7) return response;
+      await response.body?.cancel();
+      await wait(100 * 2 ** failures);
     }
   }
   async function failed(action: string, response: Response): Promise<never> {
     const [code] = texts(await response.text(), "Code");
-    const hint =
-      response.status === 403 ? ". The key needs permission to read and write this bucket" : "";
+    const hint = [401, 403].includes(response.status)
+      ? ". The credentials must be valid and allow reading, writing and listing files here"
+      : "";
     throw Error(
-      `Cannot ${action} in bucket ${bucket}: ${response.status} ${code ?? response.statusText}${hint}`,
+      `Cannot ${action} in ${bucket}: ${response.status} ${code ?? response.statusText}${hint}`,
     );
   }
 
@@ -67,29 +87,29 @@ export function openBucket(
       const headers: Record<string, string> = range
         ? { Range: `bytes=${range.offset}-${range.offset + range.length - 1}` }
         : {};
-      const response = await request(`${root}/${prefix}${path}`, { headers });
+      const response = await request(service.url(prefix + path), { headers });
       if (response.status === 404) {
         const [code] = texts(await response.text(), "Code");
-        if (code === "NoSuchBucket") throw Error(`There is no bucket ${bucket} at ${endpoint}`);
+        if (code === service.missing) throw Error(`There is no ${bucket} at ${endpoint}`);
         return null;
       }
       if (response.status !== (range ? 206 : 200)) return failed("read " + path, response);
       const data = await response.arrayBuffer();
       if (range && data.byteLength !== range.length) throw Error("short range of " + path);
-      return { data, etag: response.headers.get("etag") ?? "" };
+      const etag = service.etag(response.headers);
+      if (!etag) throw Error(`${endpoint} does not identify the content of files`);
+      return { data, etag };
     },
-    async write(path, data, { type, cache, expected }) {
-      const digest = await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>);
-      const response = await request(`${root}/${prefix}${path}`, {
+    async write(path, bytes, { type, cache, expected }) {
+      const data = bytes as Uint8Array<ArrayBuffer>;
+      const response = await request(service.url(prefix + path), {
         method: "PUT",
-        body: data as Uint8Array<ArrayBuffer>,
+        body: data,
         headers: {
           "Content-Type": type,
           "Cache-Control": cache,
-          // The destination compares this with the bytes that arrive.
-          "X-Amz-Content-Sha256": Buffer.from(digest).toString("hex"),
-          ...(expected === null && { "If-None-Match": "*" }),
-          ...(expected && { "If-Match": expected }),
+          ...(await service.upload(data)),
+          ...(expected !== undefined && service.condition(expected)),
         },
       });
       // 409: another conditional write was running. 404: the object to replace is gone.
@@ -106,19 +126,19 @@ export function openBucket(
       let next: string | undefined;
       do {
         const query = new URLSearchParams({
-          "list-type": "2",
+          ...list.query,
           prefix: prefix + directory,
-          ...(next && { "continuation-token": next }),
+          ...(next && { [list.after]: next }),
         });
-        const response = await request(`${root}?${query}`);
+        const response = await request(service.url("", query));
         if (!response.ok) return failed("list files", response);
         const xml = await response.text();
-        for (const [, entry] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs))
+        for (const [, entry] of xml.matchAll(new RegExp(`<${list.entry}>(.*?)</${list.entry}>`, "gs")))
           found.push({
-            path: texts(entry, "Key")[0].slice(prefix.length),
-            bytes: Number(texts(entry, "Size")[0]),
+            path: texts(entry, list.key)[0].slice(prefix.length),
+            bytes: Number(texts(entry, list.size)[0]),
           });
-        next = texts(xml, "NextContinuationToken")[0];
+        next = texts(xml, list.next)[0];
       } while (next);
       return found;
     },

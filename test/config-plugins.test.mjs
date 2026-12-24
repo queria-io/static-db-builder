@@ -8,7 +8,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { createClient } from "static-db-builder/client";
 import { exact, query } from "static-db-builder/engine/parquet";
+import { aws } from "static-db-builder/preset/aws";
+import { azure } from "static-db-builder/preset/azure";
 import { cloudflare } from "static-db-builder/preset/cloudflare";
+import { googleCloud } from "static-db-builder/preset/google-cloud";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { csv } from "static-db-builder/source/csv";
 import { applyPlugins } from "../dist/core/config-plugin.js";
@@ -80,6 +83,23 @@ test("one plugin builds every file in the data folder for R2", async (t) => {
   );
   assert.deepEqual(await client.items.query({ where: { id: 2 } }), [{ id: 2, title: "Banana" }]);
   assert.deepEqual(await client.shops.query({}), [{ code: 7, name: "East" }]);
+});
+
+test("each cloud has a plugin that differs only in the host", async (t) => {
+  const p = await project(t, { "d/items.csv": items });
+  const data = join(p.cwd, "d");
+  for (const [name, plugin] of Object.entries({
+    "aws()": aws({ region: "us-east-1", bucket: "b", data }),
+    "cloudflare()": cloudflare({ ...bucket, data }),
+    "googleCloud()": googleCloud({ bucket: "b", data }),
+    "azure()": azure({ account: "abc", container: "b", data }),
+  })) {
+    assert.equal(plugin.name, name);
+    const { source, indexes, host } = await applyPlugins({ plugins: [plugin] });
+    assert.equal(typeof source.snapshot, "function");
+    assert.deepEqual(Object.keys(indexes), ["items"]);
+    assert.equal(host.delivery, "versioned");
+  }
 });
 
 test("written settings win over the plugin, one table at a time", async (t) => {
