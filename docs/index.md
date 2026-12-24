@@ -71,3 +71,7 @@ type Item = Rows["items"]
 - [Check search results](guide/check.md): check the expected results on every build
 - [Deploy and switch versions](guide/deploy.md): put the index in cloud storage or on a server
 - [Design](design.md): how SDB is put together, and what it does and does not cover
+
+## About staticdatabase.org
+
+[staticdatabase.org](https://staticdatabase.org) explains static databases in general. The same maintainer runs that site and develops SDB. SDB is one tool for building static databases, not a standard or a reference implementation.
