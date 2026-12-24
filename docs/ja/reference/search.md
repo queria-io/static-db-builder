@@ -1,0 +1,62 @@
+---
+description: indexes に書く検索の関数と、その設定。
+sidebar:
+  order: 2
+---
+
+# 検索の関数
+
+次の関数を、`indexes` の表ごとに書きます。特に書いていないものは `static-db-builder/engine/parquet` から読み込みます。
+
+| 書き方 | 返すもの |
+|---|---|
+| `exact("id")` | 列の値が一致する行 |
+| `prefix("title")` | 列の値が入力で始まる行 |
+| `contains("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
+| `inverted("title")` | 入力から作った語のどれかを含む行と、その行に一致した語。[似た文字列を探す](../guide/similar.md)を参照 |
+| `covers("geometry")` | 指定した緯度と経度を含む区域。[位置で探す](../guide/places.md)を参照 |
+| `all()` | すべての行 |
+| `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)を参照 |
+| `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行を、1 つのファイルの一部から。試験中。[キー順に並べた 1 つのファイルから探す](#キー順に並べた-1-つのファイルから探す)を参照 |
+| `static-db-builder/engine/pagefind` の `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を検索する](../guide/articles.md)を参照 |
+
+## 共通の設定
+
+`exact`、`prefix`、`all`、`query` で使えるのは `order` だけです。`contains` と `inverted` では、次の設定をすべて使えます。
+
+- `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
+- `contains` と `inverted` は、列の値を短い語に分けた転置索引を使います。分け方は `tokenize` で選びます。`"bigram"`（既定）は 2 文字ずつ、`"trigram"` は 3 文字ずつ、1 文字ずらしながら分けます。`trigram` は 1 語に一致する行が減る代わりに、語の種類が増え、`contains` の入力は 3 文字以上になります。
+- `normalize` には、文字を比べる前にかける変換を順に並べます。検索語と元データの両方に同じ変換をかけます。返す行の文字は元のままです。指定しない場合は変換しません。
+
+  | 変換 | 内容 |
+  |---|---|
+  | `"nfkc"` | Unicode の NFKC 正規化。全角と半角などをそろえる。`①` と `1`、`㈱` と `(株)` も同じ文字になる |
+  | `"lowercase"` | 小文字にする |
+
+  `contains("title", { normalize: ["nfkc", "lowercase"] })` とすると、`ｽﾋﾟｰｶｰ` で「スピーカー」が見つかります。
+- 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
+- `order` には、行の並べ替えに使う列名か DuckDB の式を、`order: ["price", "id"]` のように並べます。
+- 完全一致で見つからないときだけ `contains` で探す場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
+
+## キー順に並べた 1 つのファイルから探す
+
+このエンジンは試験中です。`static-db-builder/engine/sstable` の `exact()` は、行を列の値の順に並べて 1 つのファイルに書き、一致する行を含む部分だけを読みます。返す行は、Parquet のエンジンの `exact()` と同じです。範囲を指定して読める `r2()`、`s3()`、`objectStorage()` で使えます。
+
+```ts
+// sdb.config.ts
+import { exact } from "static-db-builder/engine/sstable"
+
+indexes: { items: { byId: exact("id") } },
+```
+
+```ts
+const rows = await db.items.byId("a1")
+```
+
+アプリの `createClient` には、`files` と `range` を渡します。書き方は[HTTP で読む](client.md#http-で読む)と[Cloudflare Workers で R2 から読む](client.md#cloudflare-workers-で-r2-から読む)にあります。
+
+- 検索 1 つにつき、データのファイル `data.sst` と索引のファイル `index.zst` を作ります。Parquet のエンジンの `exact()` は行数に応じてファイルの数が増えます。このエンジンでは行数が増えてもファイルの数は変わりません。
+- 最初の検索で索引を全部読み、同じクライアントで使い続けます。2 回目以降は、1 回の検索で `data.sst` の一部を 1 回読みます。索引は、行の合計が大きいほど大きくなります。クライアントは検索のたびに作らず、使い回してください。
+- 列は文字列、`integer`、`bigint` のどれかで、空の値を含められません。同じ値の行が複数ある場合、返す順序は決まっていません。
+- Workers の静的アセットのように範囲を指定して読めない置き場所では、ビルドを止めます。
+- ファイルの形式は SDB 独自のもので、次のリリースで変わることがあります。形式が変わったときは、索引を作り直します。

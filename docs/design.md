@@ -1,22 +1,28 @@
-# SDB の設計
+---
+description: How SDB is put together, and what it does and does not cover.
+sidebar:
+  order: 4
+---
 
-SDB の機能や設定を追加、変更するときの判断の基準です。使い方は [README](../README.md) にあります。
+# SDB design
 
-## 目的
+These are the criteria for adding or changing features and settings of SDB. To learn how to use it, see [Getting started](index.md).
 
-SDB は、さまざまな静的データベースのビルド、最適化、デプロイを、1 つの設定からできるようにすることを目指します。静的データベースとは、データベースのサーバーを動かさず、配信したファイルをアプリが直接読んで検索するものです。Parquet や Pagefind などのファイルの形式は、用途に合わせて選びます。
+## Purpose
 
-静的なファイルだけで検索を動かすには、元データを検索に合うファイルに分け、アプリから必要なファイルだけを読む必要があります。分け方の規則をビルドとアプリに別々に書くと、変更のたびに両方をそろえることになり、古いファイルと新しいコードが混ざると誤った結果を返します。
+SDB aims to let you build, optimize, and deploy many kinds of static databases from one config. A static database is a set of files that an app reads and searches directly, without a database server. You pick the file format, such as Parquet or Pagefind, for the job.
 
-SDB は、1 つの設定から索引とアプリ用のコードの両方を作ります。データを差し替える前に検索結果を確かめ、問題があれば前の索引を残します。
+To search static files, you have to split the source data into files that fit the search, and the app has to read only the ones it needs. If the build and the app each have their own copy of the splitting rules, you have to change both every time, and old files read by new code give wrong results.
 
-## 用語
+SDB creates both the index and the code for the app from one config. It checks the search results before it replaces the data, and keeps the previous index if there is a problem.
 
-SDB は、`source` から表を読み、`engine` が索引を作り、`host` に置いたファイルをアプリが読む仕組みです。
+## Terms
 
-![設定の source、indexes、host と、ビルドで作られるファイル、置き場所、アプリの関係](structure.png)
+SDB reads tables from a `source`, an `engine` builds the index, and the app reads the files placed on a `host`.
 
-ファイルの形式はエンジンごとに違い、本体は中身を知りません。次は、Parquet と Pagefind のエンジンを一緒に使う例です。
+![How source, indexes, and host in the config relate to the files created by the build, the host, and the app](structure.png)
+
+The file format depends on the engine, and the core does not know what is inside. This example uses the Parquet and Pagefind engines together.
 
 ```ts
 import { csv } from "static-db-builder/source/csv"
@@ -25,252 +31,252 @@ import { pagefind } from "static-db-builder/engine/pagefind"
 import { r2 } from "static-db-builder/host/r2"
 
 export default {
-  source: csv("./items.csv"), // どこから読むか
+  source: csv("./items.csv"), // where to read from
   indexes: {
-    // 表 items に、索引 byId と search を作る
+    // creates the indexes byId and search for the table items
     items: {
       byId: exact("id"),
-      search: pagefind({ fields: ["title"], select: ["id", "title"], language: "ja" }),
+      search: pagefind({ fields: ["title"], select: ["id", "title"], language: "en" }),
     },
   },
-  host: r2({ accountId: "<アカウント ID>", bucket: "my-search" }), // どこに置くか
+  host: r2({ accountId: "<account ID>", bucket: "my-search" }), // where to put it
 }
 ```
 
-この設定では、次のファイルができます。
+This config creates the following files.
 
-![設定の source、indexes、host と、手元に作られるファイル、R2 に置くファイル、アプリの関係](config-and-files.png)
+![How source, indexes, and host in the config relate to the local files, the files on R2, and the app](config-and-files.png)
 
-図の元のファイルは [structure.drawio](structure.drawio) と [config-and-files.drawio](config-and-files.drawio) です。
+The diagrams are drawn from [structure.drawio](structure.drawio) and [config-and-files.drawio](config-and-files.drawio).
 
-| 用語 | 意味 | 名前が出る場所 |
+| Term | Meaning | Where the name appears |
 |---|---|---|
-| データソース | 元データを読み、バージョンを固定するプラグイン | 設定の `source` |
-| 表 | 元データの 1 つの表。列の型は元データから決める | `indexes` の 1 段目、`db.items` |
-| 索引 | 表の引き方の 1 つに名前を付けたもの。`all()` のように、行をそのまま返すものも含む | `indexes` の 2 段目、`db.items.byId()` |
-| エンジン | 索引のファイルを作り、アプリから読むプラグイン。1 つのエンジンが何種類もの索引を作れる | `static-db-builder/engine/…` |
-| 置き場所 | ファイルを配信する場所の上限と性質を表し、アップロードの方法を持つプラグイン | 設定の `host` |
-| 本体 | 3 種類のプラグインを組み合わせ、検査と切り替えを行う部分 | `src/core/` |
-| マニフェスト | 使ったエンジン、索引のバージョンと、エンジンごとの情報を書いた一覧。エンジンごとの情報の中身は、エンジンが決める | `manifest.json` |
-| 生成コード | 列の型と索引の一覧。アプリが読み込む | `sdb.generated.ts` |
-| クライアント | 生成コードとマニフェストを使い、必要なファイルだけを読むアプリ側の部分 | `createClient()` |
+| Source | Plugin that reads the source data and fixes its version | `source` in the config |
+| Table | One table of the source data. Column types come from the source data | First level of `indexes`, `db.items` |
+| Index | A named way to look up a table. Includes ones that return rows as they are, such as `all()` | Second level of `indexes`, `db.items.byId()` |
+| Engine | Plugin that writes index files and reads them in the app. One engine can create several kinds of indexes | `static-db-builder/engine/…` |
+| Host | Plugin that describes the limits and properties of the place that serves the files, and knows how to upload to it | `host` in the config |
+| Core | The part that combines the three kinds of plugins, runs checks, and switches versions | `src/core/` |
+| Manifest | List of the engines used, the version of the index, and information for each engine. The engine decides what its information contains | `manifest.json` |
+| Generated code | Column types and the list of indexes. The app imports it | `sdb.generated.ts` |
+| Client | The part in the app that uses the generated code and the manifest to read only the files it needs | `createClient()` |
 
-間違えやすいもの:
+Easy to confuse:
 
-- Parquet は、データソースとエンジンの両方にあります。`source/parquet` は元データの Parquet を読み、`engine/parquet` は索引を Parquet で作ります。CSV から読んで Parquet のエンジンで索引を作ることもできます。
-- エンジンは、DuckDB などの SQL エンジンとは別のものです。
-- `manifest.json` は SDB の形式です。Iceberg のマニフェストと役割は似ていますが、互換性はありません。
-- `host` は、索引を置く場所です。アプリと一緒にデプロイする場合は、手元のフォルダを `local()` で指定します。クラウドのストレージでは、アップロードする前の索引を `.sdb/build` に書きます。
+- Parquet is both a source and an engine. `source/parquet` reads source data in Parquet, and `engine/parquet` writes the index as Parquet. You can read CSV and build the index with the Parquet engine.
+- An engine here is not a SQL engine such as DuckDB.
+- `manifest.json` is a format of SDB. Its role is similar to an Iceberg manifest, but they are not compatible.
+- `host` is where the index goes. If you deploy it with your app, use `local()` with a folder on your machine. For cloud storage, the index is written to `.sdb/build` before it is uploaded.
 
-## 判断の基準
+## Criteria
 
-1. 独自の仕様を増やさない。独自に決める形式は、`manifest.json` とその補助ファイル、使用中のバージョンを示す JSON（`current.json` など）、検索結果の行を返すための JSON に限り、データは Parquet など既存の形式で保存する。試験中の `engine/sstable` は、R2 などへの書き込み回数を減らすための例外とする
-2. 既存の OSS にある機能を作り直さない
-3. 簡単な用途は簡単な設定で使える
-4. 設定で足りない用途は、プラグインで対応できる
-5. 特定のアプリや言語だけに向けた処理と用語を、本体に入れない
-6. 誤りはなるべくビルド時に見つける。エラーには、対象と次に行うことを書く
-7. 答えが変わる値は利用者が設定する。SDB が自動で決めるのは、変えても答えが変わらない値だけにする
+1. Do not add formats of our own. They are limited to `manifest.json` and its helper files, the JSON that names the version in use (such as `current.json`), and the JSON that holds returned rows. Data is stored in existing formats such as Parquet. The experimental `engine/sstable` is an exception, made to reduce the number of writes to hosts such as R2
+2. Do not rebuild what existing open source already does
+3. Simple uses need only a simple config
+4. Uses that the config does not cover can be handled with plugins
+5. Keep processing and terms that serve only a certain app or language out of the core
+6. Find mistakes at build time where possible. Errors say what is wrong and what to do next
+7. Users set values that change the answer. SDB decides by itself only values that do not change it
 
-設定は AI エージェントが書くことも想定しています。測らないと決められない値を必須の設定にせず、既定値を規則で決めます。
+We expect AI agents to write configs too. Values that cannot be decided without measuring are not required settings. Rules set their defaults.
 
-## 扱う範囲
+## Scope
 
-SDB は、検索のために作り直した索引を配り、条件に合うデータを返すところまでを受け持ちます。
+SDB covers serving indexes rebuilt for search, and returning the data that matches the conditions.
 
-| 用途 | 担当 |
+| Use | Handled by |
 |---|---|
-| 表の検索（完全一致、前方一致、部分一致、似た文字列） | `engine/parquet` |
-| 表の完全一致を、少ないファイル数で行う（試験中） | `engine/sstable` |
-| 位置の検索（点を含む区域） | `engine/parquet` |
-| 小さい表を全行読み、条件や SQL で絞り込む、集計する | `engine/parquet` の `all()`、`query()`、`sql()` |
-| 記事を関連の強い順に探す検索 | `engine/pagefind` |
-| ベクトル検索と、語の検索を組み合わせるハイブリッド検索 | SDB の範囲に含める。まだ作っていない |
-| 大きな表の SQL での分析 | 今は対象にしない。Parquet や Iceberg の表を DuckDB などで読む。SDB で扱うときは、エンジンとして足す |
-| 地図の描画 | 範囲外。地図用のタイルと描画ライブラリを使う |
-| 道路や独自の通路での経路の探索 | 統合する。Routes との責務の境目は検討中で、まだ作っていない |
-| 検索結果を使う集計 | 範囲外。アプリか専用のライブラリで行う |
+| Table search (exact, prefix, substring, similar strings) | `engine/parquet` |
+| Exact table search with few files (experimental) | `engine/sstable` |
+| Search by location (areas that contain a point) | `engine/parquet` |
+| Reading all rows of a small table to filter or aggregate with conditions or SQL | `all()`, `query()`, and `sql()` of `engine/parquet` |
+| Finding articles by relevance | `engine/pagefind` |
+| Vector search, and hybrid search that combines it with word search | In scope. Not built yet |
+| SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
+| Drawing maps | Out of scope. Use map tiles and a map rendering library |
+| Finding routes on roads or your own paths | To be integrated. The boundary with Routes is under discussion. Not built yet |
+| Aggregation that uses search results | Out of scope. Do this in the app or with another library |
 
-- 表をそのまま配って SQL で読む用途は、Iceberg などの表の形式が受け持ちます。SDB が主に作るのは、語の辞書や格子ごとに切り分けた区域のように、元の表にはない索引です。
-- SQL で分析する表は、検索用の索引と同じ設定から書き出すエンジンとして足せます。候補は、カタログのファイル 1 つと Parquet で配れる Frozen DuckLake と、多くのデータ基盤から読める Iceberg です。アプリの中で分析する具体的な用途が出るまで作りません。
-- バージョンと説明を付けてデータを他の人に配る用途は、FDL などのデータ配布の仕組みに任せます。SDB が作るのは、利用者自身のアプリが使うファイルです。
-- 新しいエンジンは、今のエンジンでは対応できない用途があるか、同じ用途で正しさか読取量が良くなると測って確かめられたときに足します。
+- Serving tables as they are and reading them with SQL is the job of table formats such as Iceberg. SDB mainly creates indexes that the source tables do not have, such as term dictionaries and areas cut into grid cells.
+- Tables for SQL analysis could be added as an engine that writes them from the same config as the search indexes. The candidates are Frozen DuckLake, which needs only one catalog file and Parquet files, and Iceberg, which many data platforms can read. We will not build this until there is a specific need for analysis inside an app.
+- To share data with other people, with versions and descriptions, use a tool such as FDL. SDB creates files for your own app.
+- We add an engine when the current ones cannot cover a use, or when measurements show that it improves correctness or the amount read for the same use.
 
-### 静的データベースの種類との対応
+### Coverage by type of static database
 
-静的データベースを、何を手がかりにデータを探すかで 8 つの種類に分けると、今の対応は次のとおりです。どの種類もプラグインで足せる設計を目指し、実装は具体的な用途が出たものから行います。種類ごとの既存の形式やライブラリがあれば、作り直さずにプラグインから使います。
+If we divide static databases into eight types by what you use to find the data, the current coverage is as follows. The design aims to let every type be added as a plugin, and we build the ones with a specific need first. Where a type has an existing format or library, a plugin uses it instead of rebuilding it.
 
-| 種類 | 探す手がかり | 今の対応 | 足りないもの |
+| Type | Find by | Current coverage | Missing |
 |---|---|---|---|
-| キーバリュー | ID やキー | `exact()`。キー順に並べた 1 つのファイルから読むエンジンを試験中 | なし |
-| 全文検索 | 文章に含まれる言葉 | `pagefind()`。名前などの短い文字列は `contains()` と `inverted()` | なし |
-| テーブル | 列の値や条件 | 小さい表は `query()` と `sql()` | 大きな表の自由な条件での絞り込みと集計 |
-| 空間 | 位置や範囲 | 点を含む区域は `covers()` | 指定した範囲と重なる地物の検索 |
-| グラフ | もの同士のつながり | つながりの表を `exact()` で引き、隣の相手を返す | 経路と到達圏の探索（統合する方針） |
-| データベースファイル | 複数の表にまたがる SQL | 小さい表どうしは `sql()` で結合できる | SQLite や DuckDB などのファイルを書き出すエンジン |
-| ベクトル | 意味や見た目の近さ | なし | ベクトル検索のエンジン |
-| 配列 | 時刻や緯度、経度などの座標 | なし | 表ではないデータを読むデータソースと、専用のエンジン |
+| Key-value | ID or key | `exact()`. An engine that reads one file sorted by key is experimental | Nothing |
+| Full-text search | Words in text | `pagefind()`. For short text such as names, `contains()` and `inverted()` | Nothing |
+| Table | Column values and conditions | `query()` and `sql()` for small tables | Filtering and aggregating large tables with any condition |
+| Spatial | Position or area | `covers()` for areas that contain a point | Finding features that overlap a given area |
+| Graph | Connections between things | Look up a table of connections with `exact()` to get the neighbors | Finding routes and reachable areas (to be integrated) |
+| Database file | SQL across tables | `sql()` can join small tables | An engine that writes files such as SQLite or DuckDB |
+| Vector | Similar meaning or appearance | None | A vector search engine |
+| Array | Coordinates such as time, latitude, and longitude | None | A source for data that is not a table, and an engine for it |
 
-- 配列以外の種類は、今のエンジンの決まりのまま足せる見込みです。エンジンは任意の形式のファイルを書けるためです。ファイルの一部を読めるのは、範囲の指定に対応した置き場所だけです。Workers の静的アセットでは、上限の 25 MiB 以下のファイルに分けて、ファイルごとに読みます。配列は、データソースが行と列のある表を返す決まりなので、本体の変更も必要です。
-- 経路と到達圏の探索は、[Routes](https://github.com/queria-io/routes) と統合する方針です。Routes は、道路を区画ごとのファイルに分け、必要な区画だけを読んで計算するライブラリです。道路のほか、施設の中、倉庫、ゲームの地図のように、利用者ごとに違う通路も対象にします。
-  - 検討中の分担では、Routes が、区画のファイルの仕様、地図データからの変換、経路と到達圏の計算を受け持ちます。SDB のエンジンは Routes を呼ぶ薄い層にし、ビルド、バージョン、デプロイ、検査、ベンチマークにつなぎます。
-  - 元データは、地点の表と、地点どうしのつながりの表を基本にする案です。OpenStreetMap のデータをデータソースとしてどこまで直接読むかは、決めていません。
-  - 出発地と目的地を渡すような独自の呼び出しは、`queries` に書く検索として足せます。検索の引数と結果の形はエンジンが決めるので、列の条件で絞り込む形に合わせる必要はありません。この性質は、本体を変えるときも保ちます。
-  - 1 つのエンジンが 2 つの表を読めます。どちらの表も `indexes` に書き、検索を 1 つ以上付けます。`queries` だけで使う表の列の型は、まだエンジンに渡していません。足すときに、本体から渡すようにします。
-  - 結果は行でなくてもよいので、通る地点の一覧と合計の重みを返せます。
-  - 読んだ結果で次に読むファイルを決めても、読取量と段数を数えられます。遠い地点ほど段数が増えるので、1 回の探索で読む量の上限はエンジンの設定にします。
-  - 前の索引と比べる検査は、質問ごとの段数が 1 つでも増えると止まります。経路の探索では、通路が増えただけで段数が変わります。エンジンは自分の基準（`compare`）を持てますが、使われるのはエンジンが 1 つのときだけです。ほかのエンジンと並べて使えるように、足すときにエンジンごとの基準で比べるようにします。
-- 複数の種類を組み合わせるときは、1 つの表に別のエンジンの検索を並べます。同じビルドで作った索引をまとめて切り替えるので、種類の間でデータのバージョンがずれません。複数の検索の結果を 1 つの順位にまとめる処理は、アプリで行います。
+- Every type except arrays should fit the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. Arrays also need a change in the core, because a source must return tables with rows and columns.
+- We plan to integrate [Routes](https://github.com/queria-io/routes) to find routes and reachable areas. Routes is a library that divides roads into tile files and reads only the tiles it needs to compute a route. Besides roads, it will cover paths that differ from user to user, such as inside buildings, in warehouses, and on game maps.
+  - In the division under discussion, Routes handles the tile format, conversion from map data, and the computation of routes and reachable areas. The SDB engine is a thin layer that calls Routes and connects it to builds, versions, deploys, checks, and benchmarks.
+  - The proposed source data is a table of points and a table of the connections between them. How much OpenStreetMap data a source should read directly is not decided.
+  - A call of its own shape, such as one that takes an origin and a destination, can be added as a search in `queries`. The engine decides the arguments and the result, so it does not have to look like a filter on columns. Changes to the core must keep this property.
+  - One engine can read two tables. Write both in `indexes` with at least one search each. The column types of tables used only in `queries` are not passed to the engine yet. The core will pass them when this is added.
+  - A result does not have to be rows, so an engine can return the list of points on the route and the total weight.
+  - Bytes and round trips are counted even when the next file depends on what was read. Farther points need more round trips, so the engine will have a setting that limits how much one search reads.
+  - The comparison with the previous index stops if any query needs even one more round trip. For routes, simply adding a path changes that number. An engine can have its own criteria (`compare`), but they are used only when it is the only engine. When routes are added, each engine will be compared by its own criteria so that it can be used alongside others.
+- To combine types, write searches from different engines on one table. Indexes from the same build are switched together, so the data versions never differ between types. Merging the results of several searches into one ranking is done in the app.
 
-## 検索の考え方
+## How search works
 
-置き場所では計算できないので、どの検索も次の順に進みます。
+A host cannot compute anything, so every search follows the same steps:
 
-1. 答えがあるファイルを調べる。Parquet のエンジンはマニフェストの自分の情報で、Pagefind は自分の索引で調べる
-2. そのファイルか範囲だけを読む
-3. 残りの条件で絞り込む
+1. Find the files that have the answer. The Parquet engine uses its information in the manifest, and Pagefind uses its own index
+2. Read only those files or ranges
+3. Filter by the remaining conditions
 
-待ち時間は主に、前の取得を待ってから始まる取得の段数と、読む量で決まります。Parquet のエンジンでは、検索の種類ごとの違いは、行から作るキーと、キーによる分け方です。
+Waiting time mostly depends on the number of round trips that have to wait for an earlier one, and on the amount read. In the Parquet engine, searches differ in the key made from a row and in how keys are partitioned.
 
-| 検索 | キー | 分け方 |
+| Search | Key | Partitioning |
 |---|---|---|
-| 完全一致 | 列の値 | ハッシュで分ける |
-| 前方一致 | 列の値 | 並べて区切り、各ファイルの最小と最大をマニフェストに書く |
-| 部分一致と、似た文字列の検索 | 列の値から作った語 | 語のハッシュで分ける |
-| 点を含む区域 | 区域が重なる格子の番号 | 格子の番号のハッシュで分ける。形は格子ごとに切り分け、読んだ後に点が中にあるかを調べる |
+| Exact | Column value | By hash |
+| Prefix | Column value | Sorted and cut. The manifest records the smallest and largest key of each file |
+| Substring and similar strings | Terms made from the column value | By hash of the term |
+| Areas that contain a point | Numbers of the grid cells that the area overlaps | By hash of the cell number. The shape is cut by cell, and after reading, the client checks whether the point is inside |
 
-文字列のハッシュには、[Iceberg の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使います。
+Text is hashed with the [Iceberg bucket transform](https://iceberg.apache.org/spec/#bucket-transform-details).
 
-## 全体の流れ
+## Overall flow
 
-列名を文字列で書く、通常の `sdb.config.ts` の流れです。
+This is the flow for an ordinary `sdb.config.ts`, which names columns by string.
 
 ```text
 sdb.config.ts
-  → 元データを読み、列の型を決める
-  → エンジンが索引を書く
-  → 置き場所の上限、列の型、検索結果を確かめる
-  → 索引と生成コードを切り替える（失敗したら前のものを残す）
+  → read the source data and decide the column types
+  → engines write the indexes
+  → check the host limits, column types, and search results
+  → switch the index and the generated code (keep the previous ones on failure)
 
-アプリ → src/sdb.generated.ts → manifest.json → 必要なファイル
-（オブジェクトストレージでは、manifest.json の前に current/<契約の番号>.json を読む）
+app → src/sdb.generated.ts → manifest.json → the files needed
+(with object storage, current/<contract number>.json is read before manifest.json)
 ```
 
-- 利用者が書くのは `sdb.config.ts` だけです。アプリは生成されたファイルだけを読み込むので、元データの場所やビルド用の依存はアプリに入りません。
-- 生成するのは、列の型と検索の一覧です。ファイルの分け方は `manifest.json` に書くので、検索の設定と列の型が同じなら、データを作り直しても生成コードは変わりません。
-- 前回の型と元データが合わないときはビルドを止めます。利用者が `sdb build --update` を実行したときだけ、新しい型を受け入れます。
-- エンジンは、答えを変える規則にバージョンを付けて生成コードに残せます。バージョンが変わったときも、`--update` を実行するまでビルドを止めます。
-- 検索の条件は、呼び出すときに値で渡します。使う検索をビルド時に決めておくので、検索に合わせてファイルを分けられます。
+- Users write only `sdb.config.ts`. The app imports only the generated file, so the location of the source data and the build dependencies stay out of the app.
+- The generated code holds the column types and the list of searches. How files are split is written in `manifest.json`, so rebuilding the data does not change the generated code as long as the search settings and column types are the same.
+- If the source data does not match the previous types, the build stops. New types are accepted only when the user runs `sdb build --update`.
+- An engine can put a version on rules that change answers and record it in the generated code. When that version changes, the build also stops until `--update` is used.
+- Search conditions are passed as values in the call. The searches are fixed at build time, so SDB can split the files to match.
 
-## 本体とプラグインの分担
+## What the core and the plugins each do
 
-| 担当 | 決めること | 関知しないこと |
+| Part | Decides | Does not deal with |
 |---|---|---|
-| 本体 | 列の型、ファイル数と容量の検査、コードの生成、読取量の計測、切り替え | ファイルの形式、文字の正規化、語の分け方、SQL |
-| データソース | 元データの取得とバージョンの固定 | 索引の作り方、置き場所 |
-| エンジン | 検索の意味と設定、ファイルの形式と分け方、アプリでの読み方 | 元データの取得方法 |
-| 置き場所 | ファイル数と大きさの上限、範囲を指定して読めるか、待ち時間、ファイルの読み書き | 検索の種類、バージョンの選び方 |
+| Core | Column types, checks of file count and size, code generation, measuring reads, switching versions | File formats, text normalization, splitting text into terms, SQL |
+| Source | Getting the source data and fixing its version | How indexes are built, the host |
+| Engine | The meaning and settings of searches, file formats and partitioning, reading in the app | How to get the source data |
+| Host | Limits on file count and size, support for byte ranges, latency, reading and writing files | Kinds of searches, which version to use |
 
-- 利用者は検索の種類を選びます。ファイルの形式はエンジンが決め、実行時に選ぶ設定は置きません。
-- プラグインは、ほかのプラグインの内部に依存しません。1 つの表に、別のエンジンの検索を並べられます。
-- 索引を作って読む処理は、`source`（データソース）、`engine`（エンジン）、`host`（置き場所）の 3 種類のプラグインが受け持ちます。エンジンは、索引のファイルの形式、作り方、アプリでの読み方をまとめて受け持ちます。
-- エンジンは、索引の作り方と探し方を決めているものごとに 1 つ作り、索引の種類を名前にします。`engine/pagefind` では Pagefind が、`engine/parquet` では SDB がそれらを決めます。`engine/parquet` が使う hyparquet は Parquet のファイルを読む部品で、検索の仕組みは持ちません。
-- SDB が自前で作る検索は、すべて `engine/parquet` に置きます。書き出しと検査に DuckDB を使え、アプリで読む処理も共有できるためです。専用の索引を持つライブラリが向く検索は、別のエンジンにします。
-- `engine/sstable` は、行をキー順に並べて約 128 KiB ごとに区切り、区切りごとに圧縮して 1 つのファイルに書きます。キーごとにファイルを分ける `exact()` と比べて、置き場所への書き込み回数を減らせます。
-  - Cloudflare Workers と R2 で、583 万行の表を文字列のキーで 1 件ずつ引いて比べました（2026-12-24）。時間は Worker の中で測った値です。R2 の読み取りは、続けて引くときはどちらも 1 件につき 1 回で、返す行はすべて元の表と一致しました。
+- Users choose the kind of search. The engine decides the file format, and there is no setting to choose one at run time.
+- Plugins do not depend on the internals of other plugins. One table can have searches from different engines.
+- Three kinds of plugins, `source`, `engine`, and `host`, build and read indexes. An engine covers the format of the index files, how they are built, and how the app reads them.
+- There is one engine for each thing that decides how indexes are built and searched, and it is named after the kind of index. Pagefind decides this in `engine/pagefind`, and SDB does in `engine/parquet`. hyparquet, which `engine/parquet` uses, is a part that reads Parquet files and has no search of its own.
+- All searches that SDB implements itself go in `engine/parquet`. They can use DuckDB to write and check files and share the code that reads them in the app. When a library with its own index works better for a search, it becomes a separate engine.
+- `engine/sstable` sorts rows by key, cuts them into blocks of about 128 KiB, compresses each block, and writes them to one file. Compared with `exact()`, which splits files by key, it writes to the host fewer times.
+  - We compared the two on Cloudflare Workers and R2 by looking up single rows by a text key in a table of 5.83 million rows (2026-12-24). Times were measured inside the Worker. When looking up one row after another, both read from R2 once per row, and every returned row matched the source table.
 
-    | | `engine/parquet` の `exact()` | `engine/sstable` の `exact()` |
+    | | `exact()` of `engine/parquet` | `exact()` of `engine/sstable` |
     |---|---|---|
-    | ファイル数と合計の大きさ | 32,769、658.5 MB | 3、328.5 MB |
-    | 1 回の更新で R2 に書き込む回数 | 32,771 | 11 |
-    | 続けて引くときの時間（中央値、95 パーセンタイル） | 31 ms、53 ms | 26 ms、56 ms |
-    | 続けて引くときの読取量（中央値） | 20.2 KB | 21.7 KB |
-    | Worker が新しく起動した直後の 1 件目の時間（中央値、95 パーセンタイル） | 126 ms、163 ms | 188 ms、269 ms |
-    | 1 件目の読取量と CPU 時間 | 22.9 KB、28.5 ms | 127 KB、59 ms |
+    | Files and total size | 32,769, 658.5 MB | 3, 328.5 MB |
+    | Writes to R2 for one update | 32,771 | 11 |
+    | Time per lookup, one after another (median, 95th percentile) | 31 ms, 53 ms | 26 ms, 56 ms |
+    | Bytes read per lookup, one after another (median) | 20.2 KB | 21.7 KB |
+    | Time of the first lookup after a Worker starts (median, 95th percentile) | 126 ms, 163 ms | 188 ms, 269 ms |
+    | Bytes read and CPU time of the first lookup | 22.9 KB, 28.5 ms | 127 KB, 59 ms |
 
-  - 続けて引いた件数はそれぞれ 1,047 件、1 件目の計測はそれぞれ 24 回です。処理した場所は東京だけです。同時に多くの検索が来る場合は測っていません。
-  - R2 などに置き、頻繁に更新する表には `engine/sstable` が向きます。更新が少ない表、1 件目の速さが必要な表、Workers の静的アセットに置く表には `engine/parquet` の `exact()` を使います。
-  - 形式が決まっていないため、試験中のまま残します。
-- 利用者が読み込む名前は `static-db-builder/<種類>/<名前>`、ソースコードのフォルダは `src/plugins/<種類>/<名前>/` です。手元のファイルを写して読む CSV と Parquet のデータソースは処理が同じなので、`src/plugins/source/files/` を共有します。言語ごとの処理は、それを使うプラグインのフォルダに置きます。
-- `preset` は、`source` や `engine` のプラグインを組み合わせて、設定の一部を返します。`plugins` に入れると、`sdb.config.ts` に書いていない設定を埋めます。データをフォルダに置くだけで使い始められるようにするためです。
-  - 利用者が書いた値を優先し、`indexes` などは表ごとに置き換えます。
-  - 2 つのプラグインが同じ設定を返したときは、エラーにします。並べた順番で結果が変わると、どちらが使われたか分からないためです。
-  - `dataFolder()` は、フォルダの表をすべて読み、`query()` を付けます。`query()` は表の全行を読むので、大きいファイルではビルドを止め、検索を書くように表示します。置き場所は `host` に書きます。
-- 本体は `src/core/`、コマンドは `src/cli/`、`preset` は `src/preset/` に置きます。`src/` の直下には、本体と付属のプラグインを組み合わせる公開の入口と、既定の置き場所を選ぶ `project.ts` を置きます。
-- 本体は、`source`、`engine`、`host` のプラグインを読み込みません。これらのプラグインが読み込むのは本体だけです。`preset` は、組み合わせるプラグインを読み込みます。この向きは `test/source-layout.test.mjs` で検査します。
-- アプリには、設定で使ったプラグインのコードだけを配ります。そのため、`package.json` の `sideEffects` に載せるファイル以外は、読み込んだだけでは何も実行しないように書きます。
-- 検査では、どのプラグインも本体が渡す関数でファイルを読みます。そのため、読取量と段数を同じ方法で数えられます。ブラウザでは、Pagefind のように自分でファイルを取得するライブラリもあります。
-- ビルドと検索で同じ処理が必要な場合は、同じプラグインが両方で同じ関数を使います。文字の正規化がその例です。
-- 言語ごとの処理は、エンジンの設定に渡す部品にします。語の分け方と索引への入れ方がエンジンによって違うため、部品もプラグインごとに用意します。文字の正規化はビルドと検索の両方で行い、辞書が必要な処理はビルドだけで行います。アプリに辞書を配らないためです。
-- `engine/parquet` の転置索引は、文字列を 2 文字か 3 文字ずつに分け、形態素解析は行いません。名前や住所には辞書にない語が多く、区切りを誤ると見つからなくなるためです。日本語の文章の検索は `engine/pagefind` で行い、読みやタグで探すときは、元データにその列を足します。表の文章を絞り込みながら独自の点数で並べる用途が出たら、`tokenize` に分け方を足します。
-- 転置索引の検索では、索引を作る処理、語を引く処理、語に一致する行を引く処理をエンジンが受け持ちます。読む語の選び方と点数の付け方は用途によって変わるので、アプリのコードに書きます。文字列を含む行を返す `contains()` は結果が 1 つに決まるので、同じ転置索引の上に用意します。
-- 上位の件数を返す検索では、絞り込みを件数の制限より先に行います。先に件数を制限すると、条件に合う結果が残っていても返せないためです。
-- 順位と一致度の意味はエンジンごとに異なります。本体は、別のエンジンの一致度を比べません。
+  - For each engine, we ran 1,047 lookups one after another and 24 first lookups, all in Tokyo. We did not measure many searches at the same time.
+  - `engine/sstable` works well for tables on hosts such as R2 that you update often. Use `exact()` of `engine/parquet` for tables that rarely change, tables where the first lookup must be fast, and tables in Workers static assets.
+  - It stays experimental because the format is not final.
+- Users import `static-db-builder/<kind>/<name>`, and the source code is in `src/plugins/<kind>/<name>/`. The CSV and Parquet sources copy local files in the same way, so they share `src/plugins/source/files/`. Processing for a specific language goes in the folder of the plugin that uses it.
+- A `preset` combines `source` and `engine` plugins and returns part of the config. In `plugins`, it fills in the settings that `sdb.config.ts` leaves out. This lets users start by just putting data in a folder.
+  - Values written by the user win. `indexes` and similar settings are replaced table by table.
+  - If two plugins return the same setting, it is an error. If the order of plugins changed the result, users could not tell which one was used.
+  - `dataFolder()` reads every table in a folder and adds `query()`. `query()` reads the whole table, so the build stops for large files and asks for searches to be written. Where to put the index is written in `host`.
+- The core is in `src/core/`, the commands in `src/cli/`, and presets in `src/preset/`. The top level of `src/` has the public entry points, which combine the core with the included plugins, and `project.ts`, which chooses the default host.
+- The core does not import `source`, `engine`, or `host` plugins. These plugins import only the core. A `preset` imports the plugins it combines. `test/source-layout.test.mjs` checks these directions.
+- The app receives only the code of the plugins used in the config. For this, files other than those in `sideEffects` of `package.json` must not run anything when they are imported.
+- In checks, every plugin reads files through functions from the core, so bytes and round trips are counted in the same way. In the browser, some libraries, such as Pagefind, fetch files themselves.
+- When the build and the search need the same processing, one plugin uses the same function in both. Text normalization is an example.
+- Processing for a language is a part passed to the settings of an engine. Engines split text and store it in the index differently, so each plugin has its own parts. Text normalization runs in both the build and the search, and processing that needs a dictionary runs only in the build, so that the dictionary is not sent to the app.
+- The inverted index of `engine/parquet` splits text into 2 or 3 characters and does no morphological analysis. Names and addresses contain many words that are not in dictionaries, and a wrong split would make them impossible to find. Use `engine/pagefind` to search Japanese text, and add columns to the source data to search by reading or tag. If there is a need to filter text in tables and rank it with custom scores, we will add a way of splitting to `tokenize`.
+- For searches on an inverted index, the engine builds the index, looks up terms, and looks up the rows that match terms. Which terms to read and how to score depend on the use, so they are written in the app. `contains()`, which returns the rows that contain a string, has only one correct result, so it is provided on top of the same inverted index.
+- Searches that return the top results filter before limiting the count. If the count were limited first, matching results could be lost.
+- The meaning of ranks and scores differs between engines. The core does not compare scores from different engines.
 
-## 自動で決める値と設定
+## Values SDB decides and settings
 
-ファイルの分け方は、元データの大きさと置き場所の上限から規則で決めます。候補を試して探す処理はビルドに入れません。同じ入力から同じ索引を作るためです。
+How files are split is decided by rules from the size of the source data and the limits of the host. The build does not try candidates, so the same input always gives the same index.
 
-規則が合わない表では、分け方と圧縮の値を設定で変えられます。変えた場合も同じ検査を行います。
+If the rules do not work well for a table, you can change the partitioning and compression in the config. The same checks still apply.
 
-検索の種類や設定を替えると、答えが変わることがあります。どの検索を使うかは、結果と読取量を比べたうえで利用者が決め、`sdb.config.ts` に書きます。ビルドが検索の種類を自動で切り替えることはありません。
+Changing the kind of search or its settings can change the answers. Users decide which search to use after comparing the results and the amount read, and write it in `sdb.config.ts`. The build never switches the kind of search by itself.
 
-## 最適化の進め方
+## How optimization works
 
-ビルドとは別のコマンドで候補を比べ、設定の変更案を出します。自動で行うのは提案までで、採用は利用者が決めます。今の `sdb benchmark` は、利用者が書いた候補を比べます。候補を自動で作る機能は、次の方針で足します。
+A command separate from the build compares candidates and suggests changes to the config. SDB only suggests, and the user decides. `sdb benchmark` now compares candidates written by the user. A feature that creates candidates automatically will follow this plan:
 
-- 比べる単位は、検索 1 つではなく「ID で開く」「名前で探す」のようなアプリの操作の一覧にします。1 回の操作で複数の検索を使うことも、1 つの索引を複数の検索で共用することもあるためです。
-- 正しさを確かめたうえで、読取量、取得の段数、容量、ファイル数を比べます。
-- 先に検索の種類と語の分け方を選び、選んだものについてだけファイルの分け方を比べます。ファイルの分け方を変えても答えは変わらないはずなので、結果が同じことだけを確かめます。
-- 候補はエンジンが出し、本体は同じ方法で測ります。本体は、ファイルの形式ごとの設定の意味を知りません。
-- `engine/parquet` の中の選択から始めます。エンジンをまたいで自動で比べる機能は、同じ用途に対応するエンジンが増えてから作ります。
+- The unit to compare is not one search but a list of app operations, such as "open by ID" and "find by name". One operation may use several searches, and several searches may share one index.
+- After confirming that the results are correct, it compares the bytes read, round trips, total size, and number of files.
+- It first chooses the kind of search and how to split text, and compares how files are split only for the chosen ones. Splitting files differently should not change the answers, so it only confirms that the results are the same.
+- Engines propose candidates, and the core measures them all in the same way. The core does not know what the settings of each file format mean.
+- It starts with choices within `engine/parquet`. Comparing across engines automatically will come after more engines cover the same use.
 
-これから作る機能では、正しさの確かめ方を、選ぶものによって変えます。利用者が正解を用意しなくても比べられるようにするためです。
+How correctness is confirmed will depend on what is being chosen, so that candidates can be compared even when the user has not prepared the correct answers.
 
-| 選ぶもの | 正しさの確かめ方 |
+| Choice | How to confirm correctness |
 |---|---|
-| ファイルの分け方、圧縮 | 今の設定と結果が同じことを確かめる |
-| 完全一致、部分一致、点を含む区域など、答えが 1 つに決まる検索 | 元データを全部調べた結果と比べる |
-| 似た文字列、記事の並び順、ベクトル検索など、良し悪しを人が判断する検索 | 今の設定と結果が違う質問だけを見せ、利用者がよいほうを選ぶ。選んだ結果は、次からの正解の例にする |
+| Partitioning and compression | Confirm that the results are the same as with the current settings |
+| Searches with one correct answer, such as exact, substring, and areas that contain a point | Compare with the result of checking all the source data |
+| Searches that people judge, such as similar strings, article ranking, and vector search | Show only the queries whose results differ from the current settings, and let the user choose the better one. The choices become examples of correct answers from then on |
 
-- ベクトル検索のように一部の候補だけを読む検索では、取りこぼしの量を、全件を比べた結果で測ります。結果が役に立つかどうかは人が判断します。
-- 質問の一覧がないときは、元データの値から作ります。実際の質問とは偏りが違うので、並び順の良し悪しの判断には使いません。
-- 人の判断が要らない上の 2 つから作ります。今の `sdb benchmark` で正解を省いた質問は、正解数に数えず、読取量と各候補の結果だけを表示します。
+- For searches that read only some of the candidates, such as vector search, the results missed are measured against a comparison with every row. People judge whether the results are useful.
+- If there is no list of queries, it is created from values in the source data. It differs from real queries, so it is not used to judge ranking.
+- We will build the first two rows first, because they need no human judgment. In `sdb benchmark` today, a query without a correct answer is not counted as correct, and only its bytes and the results of each candidate are shown.
 
-## デプロイ
+## Deploy
 
-索引のファイルを配信先に置き、アプリが読むバージョンを切り替えるところまでを SDB の範囲にします。アプリ本体のデプロイとバケットの作成は範囲に含めません。
+SDB covers putting the index files on the host and switching the version that the app reads. Deploying the app itself and creating buckets are out of scope.
 
-`host` のプラグインは、配信先のファイルの読み書きと一覧だけを受け持ちます。アップロードの順番、検査、切り替えは本体が決めるので、どの配信先でも同じ手順になります。
+A `host` plugin only reads, writes, and lists files at the host. The core decides the order of uploads, the checks, and the switch, so the steps are the same for every host.
 
-1. 索引をビルドして検査する
-2. 新しいバージョンの場所（`builds/<中身のハッシュ>/`）に、まだないファイルをアップロードする
-3. ファイルの数と大きさを確かめ、`check` の検索を配信先のファイルで実行する
-4. バージョンの記録（`versions/<契約の番号>/<中身のハッシュ>.json`）を書く。記録がないものは、途中で止まったものとして扱う
-5. 使用中のバージョンを示すファイル（`current/<契約の番号>.json`）を書き換える
+1. Build and check the index
+2. Upload the files that are not there yet to the folder of the new version (`builds/<content hash>/`)
+3. Check the number and size of the files, and run the searches in `check` on the uploaded files
+4. Write the record of the version (`versions/<contract number>/<content hash>.json`). If a version has no record, SDB assumes the upload did not finish
+5. Rewrite the file that names the version in use (`current/<contract number>.json`)
 
-- 2 から 4 を `sdb versions upload`、5 を `sdb versions deploy` としても実行できます。前のバージョンに戻すときは 5 だけを行います。
-- 5 は、元データを読む前に見た状態から変わっていない場合だけ書き込みます。遅いデプロイが、後から始めた新しいデータのデプロイを上書きしないためです。
-- 契約は、アプリが索引を読むための約束です。列の型、検索の設定、エンジンの形式から番号を作り、生成コードにも書きます。検索を変えると番号が変わるので、公開中のアプリは前の索引を読み続けます。使用中のバージョンが 1 つだけだと、検索を変えて切り替えたときに、公開中のアプリが読めない索引を読んでしまいます。
-- 使用中のバージョンを示すファイルには、バージョンの一覧と割合を書きます。今は 1 つのバージョンに 100 を書きます。利用者を複数のバージョンに振り分ける機能を、形式を変えずに足せるようにするためです。
-- 手元のフォルダもクラウドのストレージも `host` で選びます。サーバーのフォルダには `local()` の `versioned` を使い、ストレージと同じ手順で切り替えます。別のサーバーへ送る処理は、rsync などに任せます。
-- 配信先には、読んだときから変わっていない場合だけ書き込む機能が必要です。S3、R2、Azure Blob Storage は `If-Match`、Google Cloud Storage は世代番号の条件を使います。この条件を無視するサービスでは、同時に実行したデプロイが互いを上書きするので、対応しません。
-- CDN の作成と設定は、SDB の範囲に入れません。クラウドごとに別のサービスを組み合わせる作業で、アプリの構成によっても変わるためです。バージョンごとに別のパスへ置き、使用中のバージョンを書いたファイルだけを `no-cache` にするので、CDN を操作しなくても切り替えられます。
-- 認証情報は環境変数から読みます。各クラウドの SDK は使いません。ログインの方法は CLI や CI が受け持ち、SDB は一時的な認証情報を受け取るだけにして、依存を増やさないためです。
-- 過去のバージョンは消しません。前に戻すときと、比べるときに使います。
-- Workers の静的アセットは、索引がアプリと一緒にデプロイされ、切り替えも Cloudflare が行うので、`sdb deploy` の対象にしません。
+- You can also run 2 to 4 as `sdb versions upload` and 5 as `sdb versions deploy`. Going back to an earlier version runs only 5.
+- Step 5 writes only if the file has not changed since it was read before the source data. This keeps a slow deploy from overwriting a later one with newer data.
+- A contract is what an app needs to read an index. Its number is made from the column types, search settings, and engine formats, and is also written in the generated code. Changing a search changes the number, so deployed apps keep reading the previous index. With only one version in use, switching after a change to a search would make deployed apps read an index they cannot read.
+- The file that names the version in use holds a list of versions and percentages. For now, one version has 100. This allows dividing users among several versions later without changing the format.
+- Both local folders and cloud storage are chosen with `host`. A folder on a server uses `versioned` of `local()` and switches in the same way as storage. To send files to another server, use a tool such as rsync.
+- The host must support writing only if a file has not changed since it was read. S3, R2, and Azure Blob Storage use `If-Match`, and Google Cloud Storage uses a condition on the generation number. Services that ignore this condition are not supported, because deploys running at the same time would overwrite each other.
+- Creating and configuring a CDN is out of scope. It combines different services in each cloud and depends on how the app is set up. Each version has its own path, and only the file that names the version in use is `no-cache`, so versions can be switched without touching the CDN.
+- Credentials come from environment variables. SDB does not use the SDKs of the clouds. The CLI or CI handles signing in, and SDB only receives temporary credentials, which keeps dependencies few.
+- Earlier versions are not deleted. They are used to go back and to compare.
+- Workers static assets are not covered by `sdb deploy`, because the index is deployed with the app and Cloudflare handles the switch.
 
-## 検査
+## Checks
 
-- ビルドのたびに、ファイル数と大きさの上限、列の型、書き出したファイルを確かめます。
-- 期待する結果は、利用者が `check.expect` に書きます。前の索引と答えや読取量を比べることもできます。
-- SDB 自身の分け方が正しいかは、SDB のテストで確かめます。利用者のビルドでは、全行の照合を行いません。
+- Every build checks the limits on file count and size, the column types, and the files written.
+- Users write the results they expect in `check.expect`. They can also compare the answers and the amount read with the previous index.
+- Whether SDB itself splits files correctly is checked by the tests of SDB. User builds do not check every row.
 
-## SDB で扱わないこと
+## Out of scope
 
-- サーバーで動くデータベースの代わりになる、書き込みや更新
-- 大きな表の SQL での分析（今は対象にしない）。`sql()` は、`query()` か `all()` を付けた表だけを対象にします
-- 業務に固有の正規化、候補の採点、順位付け。アプリで行います
-- 取り出したデータを使う集計と、地図の描画
-- 利用者の検索ログの収集。検査とベンチマークには、質問と正解の一覧を渡します
-- アプリ本体のデプロイ
+- Writes and updates that replace a database running on a server
+- SQL analysis of large tables (not covered now). `sql()` works only on tables with `query()` or `all()`
+- Normalization specific to a business, scoring candidates, and ranking. Apps do these
+- Aggregation of the data returned, and drawing maps
+- Collecting users' search logs. Checks and benchmarks take a list of queries and correct answers
+- Deploying the app itself

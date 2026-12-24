@@ -1,0 +1,13 @@
+{
+  "name": "static-db-builder-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "blume dev",
+    "build": "blume build --strict",
+    "check": "blume build --strict && blume validate --strict"
+  },
+  "devDependencies": {
+    "blume": "^2.3.2"
+  }
+}

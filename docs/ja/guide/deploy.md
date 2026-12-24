@@ -1,0 +1,121 @@
+---
+description: sdb deploy で、索引をクラウドのストレージやサーバーに置き、新しいバージョンに切り替える。
+sidebar:
+  order: 7
+---
+
+# デプロイして切り替える
+
+索引を公開する方法は、置き場所によって 2 通りあります。
+
+- アプリの公開フォルダや Cloudflare Workers の静的アセットに置く場合は、`sdb build` で作った索引をアプリと一緒にデプロイします。索引のバージョンは、アプリのデプロイで切り替わります。
+- クラウドのストレージやサーバーのフォルダに置く場合は、`sdb deploy` を使います。このページでは、この方法を説明します。
+
+`sdb deploy` は、索引をビルドし、アップロードし、配信先から読んで検査し、新しいバージョンに切り替えます。置き場所ごとの書き方と上限は[置き場所](../reference/hosts.md)にあります。
+
+## クラウドのストレージに置く
+
+```ts
+// sdb.config.ts
+import { csv } from "static-db-builder/source/csv"
+import { exact } from "static-db-builder/engine/parquet"
+import { s3 } from "static-db-builder/host/s3"
+
+export default {
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id") } },
+  host: s3({ region: "ap-northeast-1", bucket: "my-data" }),
+}
+```
+
+バケットは先に作り、読み取り、書き込み、一覧ができる認証情報を環境変数に設定してください。Amazon S3 では `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` です。Google Cloud Storage、Azure Blob Storage、Cloudflare R2、S3 と同じ API を持つサービスの書き方と環境変数は、[クラウドのストレージ](../reference/hosts.md#クラウドのストレージ)にあります。設定ファイルに認証情報を書かないでください。生成コードには、認証情報もバケット名も入りません。
+
+各クラウドの CLI でログインしている場合は、次のように一時的な認証情報を設定できます。
+
+```sh
+# AWS
+eval "$(aws configure export-credentials --format env)"
+
+# Google Cloud
+export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+
+# Azure（<期限> は 2026-01-31T12:00Z のような形）
+export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <アカウント> --name <コンテナー> --permissions rcwl --expiry <期限> --auth-mode login --as-user --output tsv)"
+```
+
+- 1 つのバケットに複数の索引を置く場合は、`prefix: "items/"` のようにフォルダを分けます。
+- R2 で管轄区域を指定したバケットには、`jurisdiction: "eu"` のように書きます。
+- 1 ファイルの上限は 1 GiB です。
+- アップロードする前の索引は、手元の `./.sdb/build` に書きます。`.sdb/` を `.gitignore` に加えてください。
+
+アプリは、同じ場所からファイルを読みます。バケットか、その前に置いた CDN の URL を渡します。`prefix` を指定した場合は、URL の後ろに付けてください。
+
+```ts
+import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { search } from "./sdb.generated"
+
+const url = "https://data.example.com/"
+const db = await createClient(search, { files: httpFiles(url), range: httpRange(url) })
+```
+
+- ファイルは、認証なしで読めるように公開してください。ブラウザから別のドメインのファイルを読む場合は、CORS で `GET` と `Range` ヘッダーを許可します。
+- CDN はストレージのサービスとは別に用意します。`current/` のファイルは `no-cache`、それ以外は 1 年間キャッシュできる `Cache-Control` を付けて置くので、CDN はこの指定に従う設定にしてください。バージョンを切り替えたときに、CDN のキャッシュを消す必要はありません。
+
+Cloudflare Workers では、R2 のバケットを公開せずに読めます。書き方は[アプリから読む](../reference/client.md#cloudflare-workers-で-r2-から読む)にあります。
+
+クライアントは、作ったときに使用中だったバージョンを読み続けます。
+
+## 自分のサーバーに置く
+
+S3 と同じ API を持つストレージを自分で動かしている場合は、`s3()` の `endpoint` に URL を書きます。
+
+サーバーのフォルダを nginx などで公開する場合は、`local()` に `versioned: true` を付けます。`sdb deploy` は、そのフォルダにバージョンごとのファイルを書き、クラウドのストレージと同じように切り替えます。
+
+```ts
+import { local } from "static-db-builder/host/local"
+
+host: local("/srv/sdb", { versioned: true })
+```
+
+アプリには、`/srv/sdb` を公開した URL を `httpFiles()` と `httpRange()` に渡します。サーバーでは `Cache-Control` を設定してください。次は nginx の例です。
+
+```nginx
+location /sdb/ {
+  alias /srv/sdb/;
+  add_header Cache-Control "public, max-age=31536000, immutable";
+}
+location /sdb/current/ {
+  alias /srv/sdb/current/;
+  add_header Cache-Control "no-cache";
+}
+```
+
+- `sdb deploy` は、このフォルダに書き込めるマシンで実行します。別のマシンでビルドする場合は、手元のフォルダにデプロイしてから、rsync などで `builds/`、`versions/`、`current/` の順に送ります。`current/` を先に送ると、アプリがまだ届いていないファイルを読もうとします。
+- 名前が `.` で始まるファイルは、書き込みの途中で使うものです。公開や転送の対象から外してください。
+- `versioned` を付けない `local()` では、索引をアプリと一緒にデプロイします。バージョンの切り替えは、アプリのデプロイで行います。
+
+## アップロードと切り替えを分ける
+
+| コマンド | 動作 |
+|---|---|
+| `sdb deploy` | ビルド、アップロード、検査、切り替えを続けて行う |
+| `sdb versions upload` | ビルド、アップロード、検査を行う。使用中のバージョンは変わらない |
+| `sdb versions deploy <id>` | アップロード済みのバージョンに切り替える。前のバージョンに戻すときも使う |
+| `sdb versions list` | アップロード済みのバージョンを、新しい順に表示する |
+
+- アップロードや検査に失敗したときは切り替えません。もう一度実行すると、届いていないファイルだけを送ります。
+- 検査では、ファイルの数と合計の大きさを確かめ、`check` に書いた検索を配信先のファイルで実行します。前の索引との比較は、アップロードの前に行います。
+- ビルドを始めてから切り替えるまでの間に、別のデプロイが切り替えていた場合は、上書きせずに止まります。
+- `<id>` は `327de512-dd37` のような形です。後ろの 4 文字が同じバージョンは、同じアプリで読めます。
+- 過去のバージョンは消しません。不要になったら、`builds/` の中のフォルダと、`versions/` の中の同じ名前の JSON を消してください。
+
+## 検索や列を変えたとき
+
+使用中のバージョンは、検索の設定、列の型、ファイルの形式の組み合わせごとに記録します。`sdb build` は、その組み合わせの番号を生成コードに書きます。アプリは、自分の番号のバージョンだけを読みます。
+
+| 変えたもの | 公開中のアプリ | 必要な作業 |
+|---|---|---|
+| データだけ | 新しい索引を読む | `sdb deploy` |
+| 検索の設定、列の型 | 前の索引を読み続ける | `sdb deploy` の後に、新しい生成コードでアプリをデプロイする |
+
+アプリのデプロイが必要なときは、`sdb deploy` がそのことを表示します。前の組み合わせのアプリが読むデータは、その後の `sdb deploy` では更新されません。

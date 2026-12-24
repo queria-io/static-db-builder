@@ -1,3 +1,9 @@
+---
+description: sdb benchmark で検索の設定の候補を比べる。
+sidebar:
+  order: 6
+---
+
 # 検索の設定を比べて選ぶ
 
 `sdb benchmark` は、`sdb.config.ts` の現在の設定と、試したい設定の候補を、同じデータと同じ質問で比べます。Node.js で検索するので、ブラウザの用意は要りません。公開用の出力と `sdb.generated.ts` は変更しません。
@@ -9,7 +15,6 @@
 ```ts
 // benchmarks/articles.bench.ts
 import { defineBenchmark } from "static-db-builder/config"
-import { contains } from "static-db-builder/engine/parquet"
 import { pagefind } from "static-db-builder/engine/pagefind"
 import type { Database, Rows } from "../src/sdb.generated.ts"
 
@@ -24,7 +29,6 @@ export default defineBenchmark<Rows>({
     "title-only": {
       articles: { search: pagefind({ fields: ["title"], select: ["id"], language: "ja" }) },
     },
-    substring: { articles: { search: contains("title") } },
   },
   pick: { require: { regressions: 0 }, minimize: "bytes" },
 })
@@ -44,7 +48,7 @@ export default defineBenchmark<Rows>({
 | `"set"` | `expected` の値だけが返る。順番は問わない |
 | `"order"` | `expected` の値だけが、同じ順番で返る |
 
-- 検索の種類によって返り値の形が違うときは、`search` の中でそろえます。`pagefind()` は `{ row }` の配列、`exact()`、`prefix()`、`contains()` は行の配列を返します。
+- 検索の種類によって返り値の形が違います。候補で検索の種類を変えるときは、`search` がどの候補でも同じ形を返すように書きます。`pagefind()` は `{ row }` の配列、`exact()`、`prefix()`、`contains()` は行の配列を返します。
 - BIGINT の列の値は、`expected` に数値で書けます。JavaScript の数値で正確に表せない大きさの値は、文字列で書きます。
 - 質問が多いときは JSON ファイルに置き、`readFileSync` で読んで `cases` に渡します。
 - 過去の設定を候補に残しておくと、実行するたびに現在のデータで測り直します。

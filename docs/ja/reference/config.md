@@ -1,0 +1,95 @@
+---
+description: sdb.config.ts に書く項目の一覧、列名の補完、列の型、出力先。
+sidebar:
+  order: 1
+---
+
+# 設定
+
+`sdb.config.ts` の default export に書く項目です。`source` と `indexes` 以外は省略できます。
+
+| 項目 | 内容 | 既定 |
+|---|---|---|
+| `source` | 元データ。`csv()`、`parquet()`、`folder()`、`fdl()` | なし。`plugins` が決める場合は省略できる |
+| `indexes` | 表の名前ごとの検索。[検索の関数](search.md)を参照 | なし。`plugins` が決める場合は省略できる |
+| `schema` | カタログで表を持つスキーマ | `"main"` |
+| `queries` | 複数の表にまたがる検索。`sql()` など | なし |
+| `select` | 表ごとに公開する列 | すべての列 |
+| `host` | 索引を置く場所。[置き場所](hosts.md)を参照 | `local("./public/sdb")` |
+| `output` | アプリ用に生成する TypeScript のファイル | `./src/sdb.generated.ts` |
+| `manifest` | 索引を説明するファイルの名前 | `"manifest.json"` |
+| `check` | 切り替える前に実行する検査。[検索結果を確かめる](../guide/check.md)を参照 | なし |
+| `plugins` | 設定を決めるプラグイン。`dataFolder()` など | なし |
+| `tables` | 表ごとの分け方と圧縮の指定。[仕組みと低水準の API](internals.md)を参照 | なし |
+
+元データの読み方:
+
+| 書き方 | 読み込み元 | 読むもの |
+|---|---|---|
+| `csv("./items.csv")` | `static-db-builder/source/csv` | CSV。`csv({ items: "./items.csv", shops: "./shops.csv" })` で複数の表 |
+| `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
+| `folder("./data")` | `static-db-builder/source/folder` | フォルダの直下の CSV と Parquet。ファイル名を表の名前にするので、半角の英数字と `_` だけを使う |
+| `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットの表。`npm install -D @queria-io/fdl` が要る |
+
+## 設定ファイルで列名を補完する
+
+最初のビルドが終わったら、設定を `defineConfig<Rows>()` で囲みます。エディタが表と列の名前を補完し、存在しない列名をエラーにします。
+
+```ts
+// sdb.config.ts
+import { defineConfig } from "static-db-builder/config"
+import { csv } from "static-db-builder/source/csv"
+import { exact, prefix } from "static-db-builder/engine/parquet"
+import type { Rows } from "./src/sdb.generated.ts" // sdb build が作るファイル
+
+export default defineConfig<Rows>({
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id"), suggest: prefix("title") } },
+})
+```
+
+- 補完に出る列は、最後にビルドしたときのものです。元データの列を変えたら、`npx sdb build --update` で型を作り直します。型が古いままその列を書くと、エラーの中に `RunSdbBuild` と表示されます
+- 生成ファイルがまだないときは、`import type` の行がエラーになります。`sdb build` はそのまま実行でき、終わるとエラーは消えます
+- `order` には DuckDB の式を書けるので、列名の検査はビルド時に行います
+- `defineConfig` で囲まなくても、ビルドの結果は同じです
+
+## 列の型
+
+型は元データから決めます。Parquet とカタログは、元の型を使います。CSV は、すべての値が元の文字に戻せる列だけを数値、真偽値、日付にします。`000042`、`1.10`、32 ビットに収まらない整数を含む列は文字列のままにし、理由を表示します。型を指定する場合は DuckDB の型名を書きます。
+
+```ts
+source: csv("./items.csv", { types: { code: "INTEGER" } })
+```
+
+2 回目からは、`sdb.generated.ts` に書いた型のまま読めるかを確かめます。次の場合はビルドを止め、前回の索引を残します。
+
+- 前回の型では読めない値がある
+- 空欄がなかった列に空欄がある
+- 列が増えた、または無くなった
+- SDB の更新で、[日本語の検索](../guide/articles.md#日本語の表記の違いに対応する)などの規則のバージョンが変わった
+
+変更を受け入れる場合は `npx sdb build --update` を実行します。
+
+索引には、元データのすべての列が入ります。公開しない列がある場合は、公開する列を `select` に書きます。
+
+```ts
+select: { items: ["id", "title", "category"] }
+```
+
+## 出力先
+
+```ts
+export default {
+  source, indexes,
+  host: local("./apps/web/public/sdb"),      // 既定は local("./public/sdb")
+  output: "./apps/web/src/sdb.generated.ts", // 既定は ./src/sdb.generated.ts
+}
+```
+
+`host` には、索引を置く場所を書きます。`local()` は `static-db-builder/host/local` から読み込みます。
+
+- `local()` には、サイトとして公開するフォルダの中に、索引専用のフォルダを指定します。ビルドのたびにフォルダごと置き換えるので、ほかのファイルがあるとエラーで止まります。
+- アプリの `httpFiles()` には、公開するフォルダの URL を渡します。上の例では `httpFiles("/")` です。GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`httpFiles("/<リポジトリ名>/")` にします。
+- ほかの置き場所は[置き場所](hosts.md)にあります。
+
+`output` に SDB が作ったものではないファイルがある場合は、上書きせずに止まります。クラウドのストレージに置く場合は、[デプロイして切り替える](../guide/deploy.md)を参照してください。

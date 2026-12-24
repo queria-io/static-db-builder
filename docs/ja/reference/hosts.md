@@ -1,0 +1,57 @@
+---
+description: 索引を置く場所のプラグインと、それぞれの上限。
+sidebar:
+  order: 5
+---
+
+# 置き場所
+
+`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。
+
+| 置き場所 | プラグイン | 公開のしかた |
+|---|---|---|
+| アプリの公開フォルダ（GitHub Pages など） | `local("./public/sdb")`（既定） | アプリと一緒にデプロイする |
+| Cloudflare Workers の静的アセット | `workersAssets({ directory: "./public/sdb" })` | アプリと一緒にデプロイする |
+| サーバーのフォルダ | `local("/srv/sdb", { versioned: true })` | `sdb deploy` |
+| クラウドのストレージ | `s3()`、`gcs()`、`azureBlob()`、`r2()` | `sdb deploy` |
+
+## クラウドのストレージ
+
+| 配信先 | 書き方 | 環境変数 |
+|---|---|---|
+| Amazon S3 | `static-db-builder/host/s3` の `s3({ region, bucket })` | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN`（一時的な認証情報の場合） |
+| Google Cloud Storage | `static-db-builder/host/gcs` の `gcs({ bucket })` | `GOOGLE_OAUTH_ACCESS_TOKEN` |
+| Azure Blob Storage | `static-db-builder/host/azure-blob` の `azureBlob({ account, container })` | `AZURE_STORAGE_SAS_TOKEN` |
+| Cloudflare R2 | `static-db-builder/host/r2` の `r2({ accountId, bucket })` | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` |
+| S3 と同じ API を持つサービス | `s3({ endpoint, region, bucket })`。`If-Match` と `If-None-Match` を付けた書き込みに対応している必要がある | S3 と同じ |
+
+準備と使い方は[デプロイして切り替える](../guide/deploy.md)にあります。
+
+## 上限
+
+| 項目 | `local()` | `workersAssets()` | `objectStorage()` |
+| --- | --- | --- | --- |
+| `delivery` | `"bundled"`（アプリと一緒にデプロイする） | `"bundled"` | `"versioned"`（使用中のバージョンを切り替えられる） |
+| `maxFiles` | 95,000 | 100,000。このうち 5,000 を `reserveFiles` でほかのファイルに残す | `null`（上限なし） |
+| `maxFile` | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
+| `range` | `false` | `false` | `true` |
+| `latencyMs` | `null` | `null` | `null` |
+
+- `local()` に `versioned: true` を付けると、`delivery` は `"versioned"`、`maxFiles` は `null`、`maxFile` は 1 GiB、`range` は `true` になります。
+- 付けない場合の `local()` の上限は、Cloudflare Workers の静的アセットに合わせています。ほかの静的ホスティングで上限が低い場合は、`{ ...local(), maxFiles: 10_000 }` のように上書きしてください。
+- `static-db-builder/host/object-storage` の `objectStorage()` は、オブジェクトストレージの上限と性質だけを表します。アップロードはできないので、`sdb deploy` では使えません。
+- 既定値の根拠は、[Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)、[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロードの方法によって上限が低い場合は、`{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }` のように上書きしてください。
+- `maxFiles` は 1 つのバージョンの上限です。前のバージョンを含めた合計は、置き場所の側で管理してください。
+
+`latencyMs` は、置き場所との往復時間です。分かっている場合に設定します。次は 30 ms と仮定する例です。
+
+```ts
+// sdb.config.ts
+import { objectStorage } from "static-db-builder/host/object-storage"
+
+export default { source, indexes, host: objectStorage({ latencyMs: 30 }) }
+```
+
+SDB はこの値を、前方一致の範囲一覧を分割するかどうかの判断に使います。`null` の場合は 50 ms と仮定します。適用した上限は、ビルド結果の `limits` に入ります。
+
+列をコードで宣言する場合は、`destination.host` に同じ値を書きます。ほかの置き場所を使う場合は、[置き場所のプラグイン](plugins.md#置き場所のプラグイン)を参照してください。
