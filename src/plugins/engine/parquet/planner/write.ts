@@ -24,6 +24,9 @@ function quote(s: string) {
   return s.replaceAll("'", "''");
 }
 
+/** Rows that one COPY writes. DuckDB holds them until it writes the files. */
+const batchRows = 500_000;
+
 export type WritePlanner = typeof defaultPlanner;
 
 // Connection-scoped setup. Reuse registered functions for CI reproduction,
@@ -170,6 +173,23 @@ export function defaultPlanner({
         { ...limits, maxFiles: limits.maxFiles + reservedFiles },
       );
     }
+    /** Ranges of partition numbers with about batchRows rows each. */
+    async function batches(from: string, column: string) {
+      const counts = await db.runAndReadAll(
+        `select ${column}::bigint, count(*) from ${from} group by 1 order by 1`,
+      );
+      const ranges: [first: bigint, last: bigint][] = [];
+      let rows = batchRows;
+      for (const [part, count] of counts.getRows() as [bigint, bigint][]) {
+        if (rows >= batchRows) {
+          ranges.push([part, part]);
+          rows = 0;
+        }
+        ranges[ranges.length - 1][1] = part;
+        rows += Number(count);
+      }
+      return ranges;
+    }
     async function emit(table: string, t: Tables[string], view: boolean, stripe?: number) {
       if (t.kind === "filtered" && t.buckets === "auto") throw Error("unresolved filter");
       const hot = t.kind === "filtered" ? t : undefined;
@@ -242,9 +262,29 @@ export function defaultPlanner({
       const query = stripe
         ? `select ${all}, ((row_number() over () - 1) // ${stripe})::int as ${id(shard)} from (select * from ${input} order by ${sequence})`
         : `select ${extra} from ${input} order by ${sort}`;
-      const written = await db.runAndReadAll(
-        `copy (${query}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition}, return_stats)`,
-      );
+      const written: { path: string; bytes: number }[] = [];
+      const copy = async (query: string) => {
+        const stats = await db.runAndReadAll(
+          `copy (${query}) to '${quote(dest)}${partition ? "" : ".parquet"}' (format parquet,compression ${partialTables.has(table) ? "snappy, row_group_size 2048" : codec(table)}${partition && partition + ", overwrite_or_ignore"}, return_stats)`,
+        );
+        const columns = stats.columnNames();
+        const path = columns.indexOf("filename");
+        const bytes = columns.indexOf("file_size_bytes");
+        if (path < 0 || bytes < 0) throw Error("missing COPY statistics");
+        for (let i = 0; i < stats.currentRowCount; i++)
+          written.push({ path: String(stats.value(path, i)), bytes: Number(stats.value(bytes, i)) });
+      };
+      if (partition) {
+        // COPY with partition_by keeps another copy of all its rows. Sort them once, then write
+        // some partitions at a time, so that only the sort needs space for the whole table.
+        await db.run(`create temp table sdb_sorted as ${query}`);
+        try {
+          for (const [from, to] of await batches("sdb_sorted", id(parts[0])))
+            await copy(`select * from sdb_sorted where ${id(parts[0])} between ${from} and ${to}`);
+        } finally {
+          await db.run("drop table sdb_sorted");
+        }
+      } else await copy(query);
       async function verify() {
         const t0 = performance.now();
         const pattern = dest + (hot ? "/*/*.parquet" : key ? "/*.parquet" : ".parquet");
@@ -273,14 +313,9 @@ export function defaultPlanner({
         verifyMs += performance.now() - t0;
       }
       // COPY already lists every file. The independent audit still scans the actual directory.
-      const columns = written.columnNames();
-      const pathColumn = columns.indexOf("filename");
-      const sizeColumn = columns.indexOf("file_size_bytes");
-      if (pathColumn < 0 || sizeColumn < 0) throw Error("missing COPY statistics");
       const leaves = new Set<string>();
       const groups = new Set<string>();
-      for (let i = 0; i < written.currentRowCount; i++) {
-        const bytes = Number(written.value(sizeColumn, i));
+      for (const { path, bytes } of written) {
         const oversized =
           automatic(selected[table]) &&
           !t.batchSize &&
@@ -289,7 +324,6 @@ export function defaultPlanner({
           bytes > limits.maxReadBytes;
         if (!oversized) account(bytes);
         if (!partition) continue;
-        const path = String(written.value(pathColumn, i));
         if (!path.startsWith(dest + "/") || !path.endsWith(".parquet"))
           throw Error("unexpected output path");
         const dirs = path
@@ -392,7 +426,7 @@ export function defaultPlanner({
       for (const group of groups) rmdirSync(dest + "/" + group);
       if (
         partition &&
-        !written.currentRowCount &&
+        !written.length &&
         !(await db.runAndReadAll("select 1 from " + from + " limit 1")).getRowObjects().length
       ) {
         if (verifyRows) checked[table] = 0;
