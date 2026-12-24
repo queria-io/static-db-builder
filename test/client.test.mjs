@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { exact, inverted, table, text } from "static-db-builder";
-import { createTableClient as createClient, loadManifest } from "static-db-builder/client";
+import { createTableClient as createClient, httpRange, loadManifest } from "static-db-builder/client";
 import { build, defaultPlanner } from "static-db-builder/build";
 
 const destination = {
@@ -150,4 +150,21 @@ test("reject a thenable search name and retry failed reads", async () => {
     ),
     /reserved client member/,
   );
+});
+
+test("httpRange reads part of a file, also when the server ignores Range", async () => {
+  const file = new Uint8Array([0, 1, 2, 3, 4, 5]);
+  const seen = [];
+  const answer = (status, body) => async (url, { headers }) => {
+    seen.push([url, headers.Range]);
+    return new Response(body, { status });
+  };
+  const read = async (status, body) => [
+    ...new Uint8Array(await httpRange("https://a.test/b", answer(status, body))("c", 2, 3)),
+  ];
+  assert.deepEqual(await read(206, file.slice(2, 5)), [2, 3, 4]);
+  assert.deepEqual(await read(200, file), [2, 3, 4]);
+  assert.deepEqual(seen[0], ["https://a.test/b/c", "bytes=2-4"]);
+  await assert.rejects(read(206, file.slice(2, 4)), /short range of c/);
+  await assert.rejects(read(404, ""), /404 c/);
 });

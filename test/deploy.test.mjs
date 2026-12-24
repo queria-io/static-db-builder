@@ -6,7 +6,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createClient } from "static-db-builder/client";
+import { createClient, httpFiles, httpRange } from "static-db-builder/client";
 import { r2 } from "static-db-builder/host/r2";
 import { s3 } from "static-db-builder/host/s3";
 import { s3Server } from "./s3-server.mjs";
@@ -19,16 +19,25 @@ const real = process.env.SDB_S3_ENDPOINT;
 const credentials = {
   AWS_ACCESS_KEY_ID: "sdbtest",
   AWS_SECRET_ACCESS_KEY: "sdbtest-secret",
+  GOOGLE_OAUTH_ACCESS_TOKEN: "sdbtest",
+  AZURE_STORAGE_SAS_TOKEN: "?sv=2021-12-02&sig=sdb%2Btest%2F%3D",
+};
+const hosts = {
+  s3: (rest) => `s3({ region: "us-east-1", bucket: "${bucket}", ${rest} })`,
+  gcs: (rest) => `gcs({ bucket: "${bucket}", ${rest} })`,
+  azure: (rest) => `azureBlob({ account: "sdbtest", container: "${bucket}", ${rest} })`,
 };
 
-const config = (endpoint, { prefix = "", title = "", check = "" } = {}) => `
+const config = (endpoint, { prefix = "", title = "", check = "", service = "s3" } = {}) => `
 import { csv } from "static-db-builder/source/csv";
 import { exact, query } from "static-db-builder/engine/parquet";
 import { s3 } from "static-db-builder/host/s3";
+import { gcs } from "static-db-builder/host/gcs";
+import { azureBlob } from "static-db-builder/host/azure-blob";
 export default {
   source: csv("./items.csv"),
   indexes: { items: { byId: exact("id"), ${title} } },
-  host: s3({ endpoint: "${endpoint}", region: "us-east-1", bucket: "${bucket}", prefix: "${prefix}" }),
+  host: ${hosts[service](`endpoint: "${endpoint}", prefix: "${prefix}"`)},
   ${check}
 };`;
 const items = (...titles) =>
@@ -70,7 +79,15 @@ async function project(t, endpoint) {
         range: (path, offset, length) => read(path, { offset, length }),
       });
   }
-  return { cwd, run, sdb, app, write: (name, body) => writeFile(join(cwd, name), body) };
+  /** Opens the index over plain HTTP, like a browser. */
+  async function browser(prefix = "") {
+    const path = join(cwd, `app${n++}.ts`);
+    await cp(join(cwd, "src/sdb.generated.ts"), path);
+    const { search } = await import(pathToFileURL(path).href);
+    const base = `${endpoint}/${bucket}/${prefix}`;
+    return () => createClient(search, { files: httpFiles(base), range: httpRange(base) });
+  }
+  return { cwd, run, sdb, app, browser, write: (name, body) => writeFile(join(cwd, name), body) };
 }
 const idIn = (out) => /(?:uploaded|switched to) ([0-9a-f]{8}-[0-9a-f]{4})/.exec(out)[1];
 
@@ -228,11 +245,55 @@ test("a failed upload or check leaves the version in use, and the next run resum
   assert.equal(server.objects.get(pointer).body.toString(), before);
 });
 
-test("deploy does not replace a version that another deploy switched to", async (t) => {
-  const server = await s3Server(bucket);
+for (const service of ["gcs", "azure"])
+test(`the same steps work with ${service}`, async (t) => {
+  const server = await s3Server(bucket, service);
   t.after(server.close);
   const p = await project(t, server.endpoint);
-  await p.write("sdb.config.ts", config(server.endpoint));
+  const prefix = "a/b/";
+  await p.write("sdb.config.ts", config(server.endpoint, { service, prefix }));
+  await p.write("items.csv", items("apple"));
+  server.public = true;
+  // A busy service is asked again.
+  let busy = 2;
+  server.before = async (method) => (method === "PUT" && busy-- > 0 ? 503 : undefined);
+  const first = idIn(await p.sdb("deploy"));
+  assert.ok(busy <= 0);
+  const app = await p.browser(prefix);
+  await p.write("items.csv", items("banana"));
+  await p.sdb("deploy");
+  const titleOf = async () => (await (await app()).items.byId(1))[0].title;
+  assert.equal(await titleOf(), "banana");
+  server.requests.length = 0;
+  await p.sdb("deploy");
+  assert.deepEqual(server.requests.filter((r) => r.startsWith("PUT a/b/builds/")), []);
+  await p.sdb("versions", "deploy", first);
+  assert.equal(await titleOf(), "apple");
+  assert.equal((await p.sdb("versions", "list")).trim().split("\n").length, 2);
+
+  const wrong = { GOOGLE_OAUTH_ACCESS_TOKEN: "wrong", AZURE_STORAGE_SAS_TOKEN: "sig=wrong" };
+  const { err } = await p.run(["deploy"], wrong);
+  assert.match(err, /403 AccessDenied.*credentials/);
+  assert.doesNotMatch(err, /wrong/);
+  await p.write("sdb.config.ts", config(server.endpoint, { service }).replace(`"${bucket}"`, '"missing"'));
+  assert.match((await p.run(["deploy"])).err, /There is no (bucket|container) missing/);
+  const gone = await p.run(["deploy"], { GOOGLE_OAUTH_ACCESS_TOKEN: "", AZURE_STORAGE_SAS_TOKEN: "" });
+  assert.match(gone.err, /Set the environment variable (GOOGLE|AZURE)/);
+  for (const bad of ["storage.test", "ftp://storage.test", "https://u:sdbtest-secret@storage.test"]) {
+    await p.write("sdb.config.ts", config(bad, { service }));
+    const { ok, err } = await p.run(["deploy"]);
+    assert.equal(ok, false);
+    assert.match(err, /Invalid endpoint/);
+    assert.doesNotMatch(err, /sig=|sdb%2Btest|sdbtest-secret/);
+  }
+});
+
+for (const service of Object.keys(hosts))
+test(`deploy does not replace a version that another deploy switched to: ${service}`, async (t) => {
+  const server = await s3Server(bucket, service);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint, { service }));
   await p.write("items.csv", items("apple"));
   await p.sdb("deploy");
   const pointer = [...server.objects.keys()].find((key) => key.startsWith("current/"));
@@ -243,11 +304,15 @@ test("deploy does not replace a version that another deploy switched to", async 
   await p.write(
     "sdb.config.ts",
     config(server.endpoint, {
+      service,
       check: `check: { async expect() { await fetch("${server.endpoint}/event"); } }`,
     }),
   );
   server.event = () => {
-    server.objects.get(pointer).body = Buffer.from(JSON.stringify(other));
+    Object.assign(server.objects.get(pointer), {
+      body: Buffer.from(JSON.stringify(other)),
+      generation: 0.5,
+    });
   };
   const { ok, err } = await p.run(["deploy"]);
   assert.equal(ok, false);
@@ -260,6 +325,17 @@ test("deploy does not replace a version that another deploy switched to", async 
   server.event = undefined;
   assert.match(await p.sdb("deploy"), /switched to/);
   assert.equal(once, false);
+});
+
+test("deploy stops when a busy service can no longer be reached", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  await p.write("items.csv", items("apple"));
+  let busy = 4;
+  server.before = async () => (busy-- > 0 ? 503 : "drop");
+  assert.match((await p.run(["deploy"])).err, /Cannot reach/);
 });
 
 test("deploy explains missing keys, buckets and hosts before it builds", async (t) => {
@@ -275,8 +351,8 @@ test("deploy explains missing keys, buckets and hosts before it builds", async (
     assert.match(err, pattern);
     assert.doesNotMatch(err, /sdbtest-secret/);
   };
-  await fails(/Set the environment variables AWS_ACCESS_KEY_ID/, ["deploy"], { AWS_ACCESS_KEY_ID: "" });
-  await fails(/403 AccessDenied.*permission/, ["deploy"], { AWS_ACCESS_KEY_ID: "wrong" });
+  await fails(/Set the environment variable AWS_ACCESS_KEY_ID/, ["deploy"], { AWS_ACCESS_KEY_ID: "" });
+  await fails(/403 AccessDenied.*credentials/, ["deploy"], { AWS_ACCESS_KEY_ID: "wrong" });
   await fails(/Remove spaces/, ["deploy"], { AWS_SECRET_ACCESS_KEY: "sdbtest-secret\n" });
   await fails(/No version abcdef01-2345/, ["versions", "deploy", "abcdef01-2345"]);
   await fails(/Usage/, ["versions"]);
@@ -286,5 +362,7 @@ test("deploy explains missing keys, buckets and hosts before it builds", async (
   await p.write("sdb.config.ts", settings.replace(/host: .*/, ""));
   await fails(/part of the app/);
   await assert.rejects(readFile(join(p.cwd, "src/sdb.generated.ts")), { code: "ENOENT" });
+  const google = { endpoint: "https://storage.googleapis.com", region: "auto", bucket: "b" };
+  assert.throws(() => s3(google).storage(), /Use gcs\(\)/);
   assert.throws(() => r2({ accountId: "name", bucket: "b" }).storage(), /32 characters/);
 });

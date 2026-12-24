@@ -40,7 +40,7 @@ async function connect({ host }: Place): Promise<Storage> {
     throw Error(
       host?.delivery === "bundled"
         ? "These files are part of the app. Run sdb build, then deploy the app"
-        : "This host has no upload. Use r2() or s3() from static-db-builder/host",
+        : "This host has no upload. Use s3(), gcs(), azureBlob() or r2() from static-db-builder/host",
     );
   const storage = host.storage();
   // Finds a wrong bucket or key before a long build.

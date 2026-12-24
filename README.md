@@ -48,38 +48,39 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 type Item = Rows["items"]
 ```
 
-### プラグイン 1 つで R2 に置く
+### フォルダに置いたファイルをすべて検索する
 
-`data` フォルダに CSV か Parquet を置き、次の設定を書くと、すべてのファイルを検索できる索引を作り、Cloudflare R2 にデプロイできます。
+`data` フォルダに CSV か Parquet を置き、`dataFolder()` を `plugins` に入れると、すべてのファイルを検索できる索引を作れます。`host` には、索引を置く場所を書きます。次は Amazon S3 の例です。
 
 ```ts
 // sdb.config.ts
 import { defineConfig } from "static-db-builder/config"
-import { cloudflare } from "static-db-builder/preset/cloudflare"
+import { s3 } from "static-db-builder/host/s3"
+import { dataFolder } from "static-db-builder/preset/data-folder"
 
 export default defineConfig({
-  plugins: [cloudflare({ accountId: "0123456789abcdef0123456789abcdef", bucket: "my-data" })],
+  plugins: [dataFolder()],
+  host: s3({ region: "ap-northeast-1", bucket: "my-data" }),
 })
 ```
 
-バケットの準備と環境変数は、[R2 や S3 にデプロイする](#r2-や-s3-にデプロイする)を参照してください。`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。
+`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。バケットの準備と、Google Cloud Storage、Azure Blob Storage、Cloudflare R2 に置く書き方は、[クラウドにデプロイする](#クラウドにデプロイする)を参照してください。
 
-`cloudflare()` は、書いていない設定に次の値を入れます。
+`dataFolder()` は、書いていない設定に次の値を入れます。
 
 | 設定 | 値 |
 |---|---|
 | `source` | `folder("data")`。`data` フォルダの直下にあるすべての CSV と Parquet。ファイル名を表の名前にする |
 | `indexes` | すべての表に [`query()`](#自由な条件で検索する) を付ける |
-| `host` | `r2({ accountId, bucket })` |
 
-- フォルダは `cloudflare({ data: "./tables", … })` のように変えられます。`prefix` など、`r2()` の設定も書けます。
+- フォルダは `dataFolder("./tables")` のように変えられます。
 - フォルダの表は、すべての行と列をアップロードします。公開しない列があるときは、`select` で公開する列を指定してください。
 - `query()` は初回に表の全行を読みます。そのため、10 MiB を超えるファイルがあるとビルドを止めます。`indexes` にその表の検索を書くと、ビルドできます。
 - 自分で書いた設定が優先されます。`indexes` は表ごとに置き換えます。次の設定では、`items` は `byId` だけになり、ほかの表には `query()` が付きます。
 
 ```ts
 export default defineConfig({
-  plugins: [cloudflare({ accountId: "0123456789abcdef0123456789abcdef", bucket: "my-data" })],
+  plugins: [dataFolder()],
   indexes: { items: { byId: exact("id") } },
 })
 ```
@@ -366,7 +367,7 @@ select: { items: ["id", "title", "category"] }
 ```ts
 export default {
   source, indexes,
-  outDir: "./apps/web/public",               // 既定は ./public（r2() と s3() では ./.sdb/build）
+  outDir: "./apps/web/public",               // 既定は ./public（sdb deploy でアップロードする配信先では ./.sdb/build）
   output: "./apps/web/src/sdb.generated.ts", // 既定は ./src/sdb.generated.ts
   path: "search",                            // outDir の中の置き場所。既定は data
 }
@@ -374,7 +375,7 @@ export default {
 
 ファイルを置く場所は `host` に書きます。省略すると、Workers の静的アセット用に作ります。項目は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
 
-`output` に別のファイルがある場合は、上書きせずに止まります。R2 や S3 に置く場合は、[R2 や S3 にデプロイする](#r2-や-s3-にデプロイする)を参照してください。
+`output` に別のファイルがある場合は、上書きせずに止まります。クラウドのストレージに置く場合は、[クラウドにデプロイする](#クラウドにデプロイする)を参照してください。
 
 ### 複数の表
 
@@ -670,7 +671,7 @@ tables: { labels: { layout: { zstdLevel: 9 } } }
 
 指定できるのは整数の 1〜22 です。manifest の `zstd` に各表の既定値と採用値を残します。Snappy による一部読みの表への指定はエラーになります。
 
-## R2 や S3 にデプロイする
+## クラウドにデプロイする
 
 `sdb deploy` は、索引をビルドし、アップロードし、配信先から読んで検査し、新しいバージョンに切り替えます。
 
@@ -678,29 +679,57 @@ tables: { labels: { layout: { zstdLevel: 9 } } }
 // sdb.config.ts
 import { csv } from "static-db-builder/source/csv"
 import { exact } from "static-db-builder/engine/parquet"
-import { r2 } from "static-db-builder/host/r2"
+import { s3 } from "static-db-builder/host/s3"
 
 export default {
   source: csv("./items.csv"),
   indexes: { items: { byId: exact("id") } },
-  host: r2({ accountId: "0123456789abcdef0123456789abcdef", bucket: "my-data" }),
+  host: s3({ region: "ap-northeast-1", bucket: "my-data" }),
 }
 ```
 
-バケットは先に作っておきます。バケットの読み書きができる API トークンを作り、アクセスキーを環境変数に設定してください。設定ファイルと生成コードには、キーもバケット名も書き込みません。
+バケットは先に作り、読み取り、書き込み、一覧ができる認証情報を環境変数に設定してください。設定ファイルと生成コードには、認証情報もバケット名も書き込みません。
 
 | 配信先 | 書き方 | 環境変数 |
 |---|---|---|
-| Cloudflare R2 | `static-db-builder/host/r2` の `r2({ accountId, bucket })` | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` |
 | Amazon S3 | `static-db-builder/host/s3` の `s3({ region, bucket })` | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN`（一時的な認証情報の場合） |
+| Google Cloud Storage | `static-db-builder/host/gcs` の `gcs({ bucket })` | `GOOGLE_OAUTH_ACCESS_TOKEN` |
+| Azure Blob Storage | `static-db-builder/host/azure-blob` の `azureBlob({ account, container })` | `AZURE_STORAGE_SAS_TOKEN` |
+| Cloudflare R2 | `static-db-builder/host/r2` の `r2({ accountId, bucket })` | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` |
 | S3 と同じ API を持つサービス | `s3({ endpoint, region, bucket })`。`If-Match` と `If-None-Match` を付けた書き込みに対応している必要があります | S3 と同じ |
+
+各クラウドの CLI でログインしている場合は、次のように一時的な認証情報を設定できます。
+
+```sh
+# AWS
+eval "$(aws configure export-credentials --format env)"
+
+# Google Cloud
+export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+
+# Azure（<期限> は 2026-01-31T12:00Z のような形）
+export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <アカウント> --name <コンテナー> --permissions rcwl --expiry <期限> --auth-mode login --as-user --output tsv)"
+```
 
 - 1 つのバケットに複数の索引を置く場合は、`prefix: "items/"` のようにフォルダを分けます。
 - R2 で管轄区域を指定したバケットには、`jurisdiction: "eu"` のように書きます。
 - 1 ファイルの上限は 1 GiB です。
 - `outDir` を省略すると、手元の索引は `./.sdb/build` に書きます。`.sdb/` を `.gitignore` に加えてください。
 
-アプリは、同じ場所からファイルを読みます。次は R2 のバケットを `BUCKET` としてつないだ Worker の例です。`prefix` を指定した場合は、パスの前に付けてください。
+アプリは、同じ場所からファイルを読みます。バケットか、その前に置いた CDN の URL を渡します。`prefix` を指定した場合は、URL の後ろに付けてください。
+
+```ts
+import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { search } from "./sdb.generated"
+
+const url = "https://data.example.com/"
+const db = await createClient(search, { files: httpFiles(url), range: httpRange(url) })
+```
+
+- ファイルは、認証なしで読めるように公開してください。ブラウザから別のドメインのファイルを読む場合は、CORS で `GET` と `Range` ヘッダーを許可します。
+- CDN はストレージのサービスとは別に用意します。`current/` のファイルは `no-cache`、それ以外は 1 年間キャッシュできる `Cache-Control` を付けて置くので、CDN はこの指定に従う設定にしてください。バージョンを切り替えたときに、CDN のキャッシュを消す必要はありません。
+
+Cloudflare Workers では、バケットを公開せずに読めます。次は R2 のバケットを `BUCKET` としてつないだ例です。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -746,7 +775,7 @@ const db = await createClient(search, {
 
 ## 置き場所を選ぶ
 
-`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。`sdb deploy` でアップロードできるのは `r2()` と `s3()` です。`workersAssets()` のファイルは、アプリと一緒にデプロイします。次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
+`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。`sdb deploy` でアップロードできるのは、`s3()`、`gcs()`、`azureBlob()`、`r2()` です。`workersAssets()` のファイルは、アプリと一緒にデプロイします。次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
 
 ```ts
 // sdb.config.ts

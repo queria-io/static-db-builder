@@ -2,28 +2,17 @@ import { statSync } from "node:fs";
 import type { ConfigPlugin } from "../core/config-plugin.js";
 import type { SearchSetting } from "../core/plugin.js";
 import { query } from "../plugins/engine/parquet/plugin.js";
-import { r2 } from "../plugins/host/object-storage/r2.js";
 import { folder, tablesIn } from "../plugins/source/files/folder.js";
 
 /** The app reads the whole table for query(), so larger files need searches chosen by the user. */
 const wholeTable = 10 * 1024 ** 2;
 
-/**
- * Searches the files in a folder and serves them from R2.
- * source: every CSV and Parquet file in data. indexes: query() for each table. host: r2().
- */
-export const cloudflare = ({
-  data = "data",
-  ...bucket
-}: Parameters<typeof r2>[0] & {
-  /** Folder of the source files. Default "data". */
-  data?: string;
-}): ConfigPlugin => ({
-  name: "cloudflare()",
+/** Searches every CSV and Parquet file in a folder with query(). */
+export const dataFolder = (data = "data"): ConfigPlugin => ({
+  name: "dataFolder()",
   config({ source, indexes }) {
-    const host = r2(bucket);
     // The tables of another source are unknown here.
-    if (source) return { host };
+    if (source) return {};
     const queries = () => {
       const searches: Record<string, Record<string, SearchSetting>> = {};
       for (const [table, path] of Object.entries(tablesIn(data))) {
@@ -37,6 +26,6 @@ export const cloudflare = ({
       }
       return searches;
     };
-    return { source: folder(data), indexes: queries, host };
+    return { source: folder(data), indexes: queries };
   },
 });

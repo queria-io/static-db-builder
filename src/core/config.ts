@@ -25,7 +25,7 @@ export const defineConfig = <R extends AnyRows = AnyRows, Q = unknown>(
 ): Config<Q, R> => config;
 
 export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
-  /** Settings to fill in, such as cloudflare(). The settings written here win. */
+  /** Settings to fill in, such as dataFolder(). The settings written here win. */
   plugins?: readonly ConfigPlugin[];
   /** Required unless a plugin gives it. */
   source?: SourcePlugin;

@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { createClient } from "static-db-builder/client";
 import { exact, query } from "static-db-builder/engine/parquet";
-import { cloudflare } from "static-db-builder/preset/cloudflare";
+import { dataFolder } from "static-db-builder/preset/data-folder";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { csv } from "static-db-builder/source/csv";
 import { applyPlugins } from "../dist/core/config-plugin.js";
@@ -16,7 +16,6 @@ import { s3Server } from "./s3-server.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const credentials = { AWS_ACCESS_KEY_ID: "sdbtest", AWS_SECRET_ACCESS_KEY: "sdbtest-secret" };
-const bucket = { accountId: "0".repeat(32), bucket: "my-data" };
 
 async function project(t, files = {}) {
   const cwd = await mkdtemp(join(tmpdir(), "sdb plugins-"));
@@ -42,17 +41,19 @@ async function project(t, files = {}) {
   return { cwd, write, run, build: () => run("build") };
 }
 
-const settings = (rest = "", options = "") => `
+const r2 = `host: r2({ accountId: "${"0".repeat(32)}", bucket: "my-data" }),`;
+const settings = (rest = r2, folder = "") => `
 import { defineConfig } from "static-db-builder/config";
 import { exact } from "static-db-builder/engine/parquet";
-import { cloudflare } from "static-db-builder/preset/cloudflare";
+import { r2 } from "static-db-builder/host/r2";
+import { dataFolder } from "static-db-builder/preset/data-folder";
 export default defineConfig({
-  plugins: [cloudflare({ accountId: "${bucket.accountId}", bucket: "my-data" ${options} })],
+  plugins: [dataFolder(${folder})],
   ${rest}
 });`;
 const items = "id,title\n1,Apple\n2,Banana\n";
 
-test("one plugin builds every file in the data folder for R2", async (t) => {
+test("dataFolder() builds every file in the data folder", async (t) => {
   const p = await project(t, {
     "sdb.config.ts": settings(),
     "data/items.csv": items,
@@ -84,13 +85,13 @@ test("one plugin builds every file in the data folder for R2", async (t) => {
 
 test("written settings win over the plugin, one table at a time", async (t) => {
   const p = await project(t, { "d/items.csv": items, "d/shops.csv": items });
-  const plugins = [cloudflare({ ...bucket, data: join(p.cwd, "d") })];
+  const plugins = [dataFolder(join(p.cwd, "d"))];
   const byId = { byId: exact("id") };
   const some = await applyPlugins({ plugins, indexes: { items: byId }, path: "search" });
   assert.equal(some.indexes.items, byId);
   assert.equal(some.indexes.shops.query.type, "query");
   assert.equal(some.path, "search");
-  assert.equal(typeof some.host.storage, "function");
+  assert.ok(!("host" in some));
   assert.ok(!("plugins" in some));
 
   const source = csv("./elsewhere.csv");
@@ -114,7 +115,7 @@ test("two plugins cannot give the same setting unless it is written", async () =
   const c = plugin("c", { indexes: first });
   await assert.rejects(applyPlugins({ plugins: [a, c] }), /Both a and c set indexes.items/);
   await applyPlugins({ plugins: [a, c], indexes: { items: {} } });
-  await assert.rejects(applyPlugins({ plugins: [cloudflare] }), /plugins\[0\] is not a plugin/);
+  await assert.rejects(applyPlugins({ plugins: [dataFolder] }), /plugins\[0\] is not a plugin/);
   await assert.rejects(applyPlugins({ plugins: a }), /Set plugins to a list/);
   await assert.rejects(applyPlugins({ plugins: [plugin("d")] }), /d must return settings/);
   await assert.rejects(applyPlugins({ plugins: [plugin("d", { plugins: [] })] }), /cannot add plugins/);
@@ -154,7 +155,7 @@ test("a deployed version can be selected again after the data folder is gone", a
   const p = await project(t, {
     ".shared/items.csv": items,
     "sdb.config.ts":
-      'import { s3 } from "static-db-builder/host/s3";' + settings(host, ', data: ".shared"'),
+      'import { s3 } from "static-db-builder/host/s3";' + settings(host, '".shared"'),
   });
   const run = async (...args) => {
     const { ok, out, err } = await p.run(...args);
