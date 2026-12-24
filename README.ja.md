@@ -1,0 +1,58 @@
+# <img src="https://raw.githubusercontent.com/queria-io/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB — Static Database Builder
+
+[English](README.md) | 日本語
+
+CSV、Parquet、[FDL](https://www.npmjs.com/package/@queria-io/fdl) の表から検索用の索引を作り、アプリで検索するためのコードを生成するライブラリです。索引は静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
+
+```sh
+npm install static-db-builder
+```
+
+ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
+
+## 使い方
+
+`sdb.config.ts` に、元データの場所と、どの列をどう検索するかを書きます。
+
+```ts
+// sdb.config.ts
+import { csv } from "static-db-builder/source/csv"
+import { contains, exact, prefix } from "static-db-builder/engine/parquet"
+
+export default {
+  source: csv("./items.csv"),
+  indexes: {
+    items: {
+      byId: exact("id"),
+      suggest: prefix("title"),
+      search: contains("title", { filterBy: "category" }),
+    },
+  },
+}
+```
+
+`npx sdb build` を実行すると、次の 2 つができます。
+
+- `public/sdb/`: 検索用の索引。サイトと一緒に配信します。Git には入れません
+- `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込みます。Git に入れます
+
+```ts
+import { createClient, httpFiles } from "static-db-builder/client"
+import { search, type Rows } from "./sdb.generated.ts"
+
+const db = await createClient(search, { files: httpFiles("/") })
+
+await db.items.byId("001")
+await db.items.suggest("防水")
+await db.items.search("スピーカー", { where: { category: "音響" } })
+type Item = Rows["items"]
+```
+
+## ドキュメント
+
+- はじめに: [SDB がすること、インストール、使い方](docs/ja/index.md)
+- ガイド: [表を検索する](docs/ja/guide/tables.md)、[似た文字列を探す](docs/ja/guide/similar.md)、[位置で探す](docs/ja/guide/places.md)、[記事を検索する](docs/ja/guide/articles.md)、[検索結果を確かめる](docs/ja/guide/check.md)、[検索の設定を比べて選ぶ](docs/ja/guide/benchmark.md)、[デプロイして切り替える](docs/ja/guide/deploy.md)
+- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[置き場所](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)
+- [設計](docs/ja/design.md)
+
+[3 つのサービスの例](examples/README.ja.md)もあります。

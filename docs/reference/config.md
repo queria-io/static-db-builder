@@ -1,0 +1,95 @@
+---
+description: Settings in sdb.config.ts, column name completion, column types, and output locations.
+sidebar:
+  order: 1
+---
+
+# Configuration
+
+These are the settings in the default export of `sdb.config.ts`. Only `source` and `indexes` are required.
+
+| Setting | Description | Default |
+|---|---|---|
+| `source` | Source data: `csv()`, `parquet()`, `folder()`, or `fdl()` | None. Optional if a plugin sets it |
+| `indexes` | Searches for each table. See [Search functions](search.md) | None. Optional if a plugin sets it |
+| `schema` | Schema that holds the tables in a catalog | `"main"` |
+| `queries` | Searches that span tables, such as `sql()` | None |
+| `select` | Columns to publish, by table | Every column |
+| `host` | Where to put the index. See [Hosts](hosts.md) | `local("./public/sdb")` |
+| `output` | TypeScript file generated for your app | `./src/sdb.generated.ts` |
+| `manifest` | Name of the file that describes the index | `"manifest.json"` |
+| `check` | Checks to run before switching to the new index. See [Check search results](../guide/check.md) | None |
+| `plugins` | Plugins that fill in settings, such as `dataFolder()` | None |
+| `tables` | File layout and compression by table. See [Internals and the low-level API](internals.md) | None |
+
+Ways to read source data:
+
+| Write this | Import from | What it reads |
+|---|---|---|
+| `csv("./items.csv")` | `static-db-builder/source/csv` | CSV. For several tables, `csv({ items: "./items.csv", shops: "./shops.csv" })` |
+| `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
+| `folder("./data")` | `static-db-builder/source/folder` | CSV and Parquet files directly in the folder. File names become table names, so use only ASCII letters, digits, and `_` |
+| `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl` |
+
+## Complete column names in the config
+
+After the first build, wrap the config in `defineConfig<Rows>()`. Your editor then completes table and column names and reports names that do not exist.
+
+```ts
+// sdb.config.ts
+import { defineConfig } from "static-db-builder/config"
+import { csv } from "static-db-builder/source/csv"
+import { exact, prefix } from "static-db-builder/engine/parquet"
+import type { Rows } from "./src/sdb.generated.ts" // created by sdb build
+
+export default defineConfig<Rows>({
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id"), suggest: prefix("title") } },
+})
+```
+
+- Completion shows the columns from the last build. When the columns of the source data change, update the types with `npx sdb build --update`. If you use a new column before that, the type error mentions `RunSdbBuild`.
+- Until the generated file exists, the `import type` line shows an error. `sdb build` still runs, and the error goes away when it finishes.
+- `order` can hold a DuckDB expression, so its column names are checked at build time.
+- The build gives the same result without `defineConfig`.
+
+## Column types
+
+SDB takes types from the source data. Parquet files and catalogs keep their types. For CSV, a column becomes a number, boolean, or date only if every value can be turned back into its original text. Columns with values such as `000042` or `1.10`, or integers that do not fit in 32 bits, stay text, and SDB shows the reason. To choose a type, write the DuckDB type name.
+
+```ts
+source: csv("./items.csv", { types: { code: "INTEGER" } })
+```
+
+From the second build on, SDB checks that the data can still be read with the types in `sdb.generated.ts`. The build stops and keeps the previous index when:
+
+- A value cannot be read with the previous type
+- A column that had no empty values now has one
+- A column was added or removed
+- An SDB update changed the version of a rule, such as [Japanese search](../guide/articles.md#match-japanese-spelling-variants)
+
+To accept the change, run `npx sdb build --update`.
+
+The index includes every column of the source data. If some columns must stay private, list the public ones in `select`.
+
+```ts
+select: { items: ["id", "title", "category"] }
+```
+
+## Output locations
+
+```ts
+export default {
+  source, indexes,
+  host: local("./apps/web/public/sdb"),      // default: local("./public/sdb")
+  output: "./apps/web/src/sdb.generated.ts", // default: ./src/sdb.generated.ts
+}
+```
+
+`host` says where the index goes. Import `local()` from `static-db-builder/host/local`.
+
+- Give `local()` a folder used only for the index, inside the folder that is served as your site. Each build replaces the whole folder, so SDB stops with an error if it contains other files.
+- In your app, pass the URL of the served folder to `httpFiles()`. For the example above, that is `httpFiles("/")`. For a site served at `/<repository>/`, such as GitHub Pages, write `httpFiles("/<repository>/")`.
+- Other places are listed in [Hosts](hosts.md).
+
+If `output` points to a file that SDB did not generate, SDB stops without overwriting it. For cloud storage, see [Deploy and switch versions](../guide/deploy.md).

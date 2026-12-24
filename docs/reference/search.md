@@ -1,0 +1,62 @@
+---
+description: Search functions to write in indexes, and their settings.
+sidebar:
+  order: 2
+---
+
+# Search functions
+
+Write these functions for each table in `indexes`. Unless noted, import them from `static-db-builder/engine/parquet`.
+
+| Write this | What it returns |
+|---|---|
+| `exact("id")` | Rows whose column equals the input |
+| `prefix("title")` | Rows whose column starts with the input |
+| `contains("title")` | Rows whose column contains the input, which must have at least 2 characters |
+| `inverted("title")` | Rows that contain any of the terms made from the input, with the terms that matched. See [Find similar strings](../guide/similar.md) |
+| `covers("geometry")` | Areas that contain a latitude and longitude. See [Search by location](../guide/places.md) |
+| `all()` | Every row |
+| `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guide/tables.md#search-with-any-condition) |
+| `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input, read from part of a single file. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
+| `pagefind({ … })` from `static-db-builder/engine/pagefind` | Rows whose text matches the words, most relevant first. See [Search articles](../guide/articles.md) |
+
+## Common settings
+
+`exact`, `prefix`, `all`, and `query` take only `order`. `contains` and `inverted` take all of the settings below.
+
+- You can pass values for the columns in `filterBy` as `where` when you search. With several values, as in `where: { category: ["audio", "accessories"] }`, rows that match any of them are returned. Files for common terms are split by the value of `filterBy`, so adding `where` reduces the amount read.
+- `contains` and `inverted` use an inverted index, which splits column values into short terms. Choose how with `tokenize`. `"bigram"` (default) takes every 2 characters, and `"trigram"` every 3, moving one character at a time. With `trigram`, fewer rows match each term, but there are more different terms, and the input of `contains` must have at least 3 characters.
+- `normalize` lists the conversions to apply before comparing text, in order. They apply to both the input and the source data. The returned rows keep the original text. By default, no conversion is applied.
+
+  | Conversion | Description |
+  |---|---|
+  | `"nfkc"` | Unicode NFKC normalization. Makes full-width and half-width characters the same. `①` and `1`, and `㈱` and `(株)`, also become the same |
+  | `"lowercase"` | Converts to lowercase |
+
+  With `contains("title", { normalize: ["nfkc", "lowercase"] })`, `SPEAKER` finds "Speaker".
+- If one document is split into several rows, set `document` to the column that identifies the document.
+- `order` lists the column names or DuckDB expressions to sort the rows by, as in `order: ["price", "id"]`.
+- If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` together with the exact match to load the term dictionary early.
+
+## Look up keys in one sorted file
+
+This engine is experimental. `exact()` from `static-db-builder/engine/sstable` sorts the rows by the column, writes them to one file, and reads only the part that contains the matching rows. It returns the same rows as `exact()` of the Parquet engine. It works on hosts that can read byte ranges, such as `r2()`, `s3()`, and `objectStorage()`.
+
+```ts
+// sdb.config.ts
+import { exact } from "static-db-builder/engine/sstable"
+
+indexes: { items: { byId: exact("id") } },
+```
+
+```ts
+const rows = await db.items.byId("a1")
+```
+
+Pass both `files` and `range` to `createClient` in your app. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
+
+- Each search creates a data file, `data.sst`, and an index file, `index.zst`. With `exact()` of the Parquet engine, the number of files grows with the number of rows. With this engine, it stays the same.
+- The first search reads the whole index file, and the client keeps it. After that, each search reads part of `data.sst` once. The index file grows with the total size of the rows. Reuse the client instead of creating one for each search.
+- The column must be text, `integer`, or `bigint`, without empty values. When several rows have the same value, their order is not defined.
+- The build stops on hosts that cannot read byte ranges, such as Workers static assets.
+- The file format is specific to SDB and may change in the next release. When it changes, rebuild the index.

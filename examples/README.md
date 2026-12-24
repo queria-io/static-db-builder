@@ -1,24 +1,26 @@
-# 宣言から型を推論する例
+# Examples that infer types from declarations
 
-列、検索、呼び出しを各ファイルにまとめています。元データやネットワーク接続なしで型を確認できます。
+English | [日本語](README.ja.md)
 
-| 例 | 入力 | 検索 |
+Each file has the columns, the searches, and the calls. You can check the types without the source data or a network connection.
+
+| Example | Input | Searches |
 | --- | --- | --- |
-| [Company Resolver](company-resolver.ts) | `forward.exact_names` の 7 列 | 法人番号・商号の完全一致と、市区町村を指定した部分一致 |
-| [Geocoder](geocoder.ts) | `town.index_town_name` に番号の配列を加えた町名表 | 正規化済みの町名から候補の一覧を取得 |
-| [udus.dev](udus.dev.ts) | 記事の URL、題名、検索用の題名 | 題名の前方一致。未入力なら一覧を返す |
+| [Company Resolver](company-resolver.ts) | Seven columns of `forward.exact_names` | Exact match on corporate number and trade name, and substring match within a municipality |
+| [Geocoder](geocoder.ts) | The town name table `town.index_town_name` with an added array of numbers | List of candidates for a normalized town name |
+| [udus.dev](udus.dev.ts) | URL, title, and search title of articles | Prefix match on the title. Returns the full list when the input is empty |
 
-[記事の本文検索](udus-articles.ts) では Pagefind を使います。ブラウザでは、files と同じ配布ルートを末尾に / が付いた絶対 URL として baseURL に渡します。
+[Searching the text of articles](udus-articles.ts) uses Pagefind. In the browser, pass the root from which `files` reads as `baseURL`. It must be an absolute URL that ends with `/`.
 
-いずれも検索に使う部分を抜き出した例です。法人の採点、住所全体の照合、サイトの HTML 取得は含みません。実データからビルドする場合は、使う例の `indexes`、`destination` と、記事の例では `auxiliary` も設定に渡してください。
+Each example contains only the part used for search. Scoring companies, matching full addresses, and fetching the HTML of the site are not included. To build from real data, pass `indexes` and `destination` of the example to the config, and `auxiliary` too for the article example.
 
-## 型検査時間の記録
+## Measure type-checking time
 
-リポジトリのルートで依存をインストール後に実行します。
+Install the dependencies, and run this at the root of the repository.
 
 ```sh
 npm run build
 node examples/typecheck.mjs
 ```
 
-各例を別々の TypeScript プロセスで 3 回ずつ検査し、実行順を毎回ずらします。起動から終了までの実時間と中央値をミリ秒で表示します。増分キャッシュと依存の宣言ファイル自体の型検査は無効にし、OS のファイルキャッシュは保持します。対象は 3 ファイルそれぞれの宣言と呼び出しです。サービス全体のビルド時間、検索時間は含みません。
+This checks each example three times, each time in a separate TypeScript process and in a different order. It prints the wall time from start to exit, and the median, in milliseconds. Incremental caching and type-checking of the declaration files of dependencies are turned off. The file cache of the OS is kept. It covers the declarations and calls in the three files, and does not include the time to build a whole service or to search.

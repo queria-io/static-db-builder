@@ -1,0 +1,121 @@
+---
+description: Upload the index to cloud storage or a server with sdb deploy, and switch to the new version.
+sidebar:
+  order: 7
+---
+
+# Deploy and switch versions
+
+How you publish the index depends on where you put it:
+
+- In your app's public folder or in Cloudflare Workers static assets, you deploy the index from `sdb build` together with your app. The index changes version when you deploy the app.
+- In cloud storage or a folder on a server, you use `sdb deploy`. This page covers that case.
+
+`sdb deploy` builds the index, uploads it, checks it by reading it back from the host, and switches to the new version. [Hosts](../reference/hosts.md) lists how to write each host and its limits.
+
+## Use cloud storage
+
+```ts
+// sdb.config.ts
+import { csv } from "static-db-builder/source/csv"
+import { exact } from "static-db-builder/engine/parquet"
+import { s3 } from "static-db-builder/host/s3"
+
+export default {
+  source: csv("./items.csv"),
+  indexes: { items: { byId: exact("id") } },
+  host: s3({ region: "ap-northeast-1", bucket: "my-data" }),
+}
+```
+
+Create the bucket first, and set credentials that can read, write, and list in environment variables. For Amazon S3, these are `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The functions and environment variables for Google Cloud Storage, Azure Blob Storage, Cloudflare R2, and services with the S3 API are in [Cloud storage](../reference/hosts.md#cloud-storage). Do not write credentials in the config file. The generated code contains neither credentials nor the bucket name.
+
+If you are signed in to the CLI of your cloud, you can set temporary credentials like this:
+
+```sh
+# AWS
+eval "$(aws configure export-credentials --format env)"
+
+# Google Cloud
+export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+
+# Azure (<expiry> looks like 2026-01-31T12:00Z)
+export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <account> --name <container> --permissions rcwl --expiry <expiry> --auth-mode login --as-user --output tsv)"
+```
+
+- To put several indexes in one bucket, give each its own folder, as in `prefix: "items/"`.
+- For an R2 bucket with a jurisdiction, write `jurisdiction: "eu"`.
+- A file can be at most 1 GiB.
+- Before uploading, SDB writes the index to `./.sdb/build` on your machine. Add `.sdb/` to `.gitignore`.
+
+Your app reads the files from the same place. Pass the URL of the bucket, or of the CDN in front of it. If you set `prefix`, add it to the end of the URL.
+
+```ts
+import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { search } from "./sdb.generated"
+
+const url = "https://data.example.com/"
+const db = await createClient(search, { files: httpFiles(url), range: httpRange(url) })
+```
+
+- Make the files readable without authentication. If browsers read them from another domain, allow `GET` and the `Range` header in CORS.
+- Set up a CDN separately from the storage service. SDB uploads the files in `current/` with `Cache-Control: no-cache`, and the others with a `Cache-Control` that allows caching for one year. Configure the CDN to follow it. You do not need to purge the CDN cache when you switch versions.
+
+In Cloudflare Workers, you can read an R2 bucket without making it public. See [Client](../reference/client.md#read-from-r2-in-cloudflare-workers).
+
+A client keeps reading the version that was in use when it was created.
+
+## Use your own server
+
+If you run storage with the S3 API yourself, set its URL in `endpoint` of `s3()`.
+
+To serve a folder on a server, for example with nginx, add `versioned: true` to `local()`. `sdb deploy` writes the files of each version to that folder and switches versions in the same way as with cloud storage.
+
+```ts
+import { local } from "static-db-builder/host/local"
+
+host: local("/srv/sdb", { versioned: true })
+```
+
+In your app, pass the public URL of `/srv/sdb` to `httpFiles()` and `httpRange()`. Set `Cache-Control` on the server. Here is an example for nginx:
+
+```nginx
+location /sdb/ {
+  alias /srv/sdb/;
+  add_header Cache-Control "public, max-age=31536000, immutable";
+}
+location /sdb/current/ {
+  alias /srv/sdb/current/;
+  add_header Cache-Control "no-cache";
+}
+```
+
+- Run `sdb deploy` on a machine that can write to this folder. If you build on another machine, deploy to a local folder and then send `builds/`, `versions/`, and `current/` in that order, for example with rsync. If you send `current/` first, apps will try to read files that have not arrived yet.
+- Files whose names start with `.` are used while writing. Do not serve or copy them.
+- `local()` without `versioned` is for an index that you deploy with your app. The version changes when you deploy the app.
+
+## Upload and switch separately
+
+| Command | What it does |
+|---|---|
+| `sdb deploy` | Builds, uploads, checks, and switches |
+| `sdb versions upload` | Builds, uploads, and checks. The version in use does not change |
+| `sdb versions deploy <id>` | Switches to an uploaded version. Also used to go back to an earlier version |
+| `sdb versions list` | Lists the uploaded versions, newest first |
+
+- If the upload or the check fails, SDB does not switch. Run the command again to send only the missing files.
+- The check confirms the number of files and their total size, and runs the searches in `check` on the uploaded files. The comparison with the previous index runs before the upload.
+- If another deploy switched versions after your build started, SDB stops without overwriting it.
+- `<id>` looks like `327de512-dd37`. Versions with the same last four characters can be read by the same app.
+- Earlier versions are never deleted. When you no longer need one, delete its folder in `builds/` and the JSON file with the same name in `versions/`.
+
+## When you change searches or columns
+
+SDB records the version in use separately for each combination of search settings, column types, and file formats. `sdb build` writes the number of the combination in the generated code, and an app reads only the versions with its own number.
+
+| What you changed | Deployed app | What to do |
+|---|---|---|
+| Only data | Reads the new index | `sdb deploy` |
+| Search settings or column types | Keeps reading the previous index | `sdb deploy`, then deploy the app with the new generated code |
+
+`sdb deploy` tells you when the app needs to be deployed. Later runs of `sdb deploy` do not update the data that apps with the previous combination read.

@@ -1,5 +1,8 @@
-# static-db-builder の作業規約
+# Working on static-db-builder
 
-- 変更したら `npm test` と `npm run typecheck` を通してください。
-- 公開 API・CLI・設定の挙動を変えたら、同じ変更で README と docs/ を更新してください。
-- バージョンは手で変えません。main へのマージに `feat`、`fix`、互換性のない変更（`!`）のコミットがあると、次のバージョンが決まり、タグと GitHub Release が作られ、npm の承認待ちに入ります。メンテナーが npmjs.com で承認すると公開されます。1.0 になるまでは、互換性のない変更（`!`）と `feat` で 0.x の x を、`fix` で最後の数字を上げます。
+- Write everything in English, including code comments, commit messages, and pull request titles. Commit subjects appear in GitHub Release notes.
+- Run `npm test` and `npm run typecheck` after a change.
+- When you change the behavior of the public API, the CLI, or the config, update the README and `docs/` in the same change.
+- Do not change the version by hand. When a merge to main contains a `feat`, `fix`, or breaking change (`!`) commit, the next version is decided, a tag and a GitHub Release are created, and the package waits for approval on npm. It is published when a maintainer approves it on npmjs.com. Until 1.0, breaking changes (`!`) and `feat` raise x in 0.x, and `fix` raises the last number.
+- The documentation is in `docs/` and is built into a site with Blume. English is the original, and `docs/ja/` and `README.ja.md` are Japanese translations. When you change an English page, update its translation in the same change.
+- To check for broken links, run `cd site && npm ci && npm run check`. To view the site on your machine, run `npm run dev`.
