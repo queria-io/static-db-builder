@@ -9,6 +9,6 @@
   },
   "devDependencies": {
     "blume": "^2.3.2",
-    "wrangler": "^4.177.0"
+    "cf": "^1.4.0"
   }
 }
