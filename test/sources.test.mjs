@@ -169,7 +169,7 @@ test("do not put the source cache in the output directory", async (t) => {
   const { config, file } = await setup(t);
   await assert.rejects(
     build({ ...config, source: csv(file, { snapshotDir: join(config.outDir, "inputs") }) }),
-    /outside outDir/,
+    /outside the folder of the index/,
   );
 });
 

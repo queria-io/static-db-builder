@@ -22,7 +22,7 @@ SDB は、`source` から表を読み、`engine` が索引を作り、`host` に
 import { csv } from "static-db-builder/source/csv"
 import { exact } from "static-db-builder/engine/parquet"
 import { pagefind } from "static-db-builder/engine/pagefind"
-import { objectStorage } from "static-db-builder/host/object-storage"
+import { r2 } from "static-db-builder/host/r2"
 
 export default {
   source: csv("./items.csv"), // どこから読むか
@@ -33,7 +33,7 @@ export default {
       search: pagefind({ fields: ["title"], select: ["id", "title"], language: "ja" }),
     },
   },
-  host: objectStorage(), // どこに置くか
+  host: r2({ accountId: "<アカウント ID>", bucket: "my-search" }), // どこに置くか
 }
 ```
 

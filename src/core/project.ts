@@ -31,21 +31,31 @@ function targetOf({ host, manifest = "manifest.json" }: Config) {
     throw Error(`Rename the folder ${JSON.stringify(path)} in host. Use ASCII letters, digits, _ and -`);
   return { outDir: dirname(directory), path, manifest };
 }
-/** A build replaces the whole folder, so stop when it holds something else. */
+const directoryOf = (config: Config) => {
+  const { outDir, path } = targetOf(config);
+  return join(outDir, path);
+};
+/** A build replaces the whole folder, so stop when it holds more than the previous index. */
 async function checkTarget(config: Config) {
-  const { outDir, path, manifest } = targetOf(config);
-  const directory = join(outDir, path);
-  const names = await readdir(directory).catch((error) => {
+  const directory = directoryOf(config);
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch((error) => {
     if (error.code === "ENOENT") return [];
     throw error;
   });
-  if (!names.length) return;
-  const previous = await readFile(join(directory, manifest), "utf8")
-    .then(JSON.parse)
-    .catch(() => null);
-  if (!previous?.sdb)
+  // macOS adds these by itself.
+  const files = entries.filter((entry) => !entry.isDirectory() && entry.name !== ".DS_Store");
+  // The settings may have named the manifest differently before.
+  const manifests = files.filter(({ parentPath, name }) => parentPath === directory && name.endsWith(".json"));
+  let written = 0;
+  for (const { name } of manifests) {
+    const found = await readFile(join(directory, name), "utf8")
+      .then(JSON.parse)
+      .catch(() => null);
+    if (found?.sdb && found.engines && found.files) written = found.files;
+  }
+  if (files.length > written)
     throw Error(
-      `${directory} has files that sdb did not write. Set a folder for the index alone, such as local(${JSON.stringify("./public/sdb")})`,
+      `${directory} has ${files.length} files, but sdb wrote ${written || "none"} of them. The build replaces the whole folder, so set one for the index alone in host, or move the other files`,
     );
 }
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -224,7 +234,7 @@ function withTables<T>(
       source: config.source,
       schema: config.schema,
       table: names[0],
-      outDir: targetOf(config).outDir,
+      outDir: directoryOf(config),
     },
     async (ctx) => {
       const { db, input } = ctx;

@@ -219,15 +219,28 @@ test("a build never replaces a folder that holds other files", async (t) => {
     "public/manifest.json": '{"name":"My app"}',
     "public/index.html": "mine",
   });
-  assert.match(p.run("build").err, /public has files that sdb did not write/);
+  assert.match(p.run("build").err, /public has 2 files, but sdb wrote none of them/);
   assert.equal(await readFile(join(p.cwd, "public/index.html"), "utf8"), "mine");
   await p.write("sdb.config.ts", config(`host: local("./public/my index"),`));
   assert.match(p.run("build").err, /Rename the folder "my index"/);
   // The folder on this machine stays out of the app.
   await p.write("sdb.config.ts", config(`host: local("./public/search"),`));
   p.built();
+  await p.write("public/search/.DS_Store", "");
   p.built();
   assert.doesNotMatch(await p.generated(), /\.\/public|directory/);
+  await p.write("public/search/notes/mine.txt", "mine");
+  assert.match(p.run("build").err, /search has \d+ files, but sdb wrote \d+ of them/);
+  assert.equal(await readFile(join(p.cwd, "public/search/notes/mine.txt"), "utf8"), "mine");
+  await rm(join(p.cwd, "public/search/notes"), { recursive: true });
+  // An index under another manifest name is still an index.
+  await p.write("sdb.config.ts", config(`host: local("./public/search"), manifest: "meta.json",`));
+  p.built();
+  // The folder can be next to the copies of the source.
+  await p.write("sdb.config.ts", config(`host: local("./search-index"),`));
+  p.built();
+  await p.write("sdb.config.ts", config(`host: local("./public/search"), manifest: "meta.json",`));
+  p.built();
   assert.equal((await (await p.open()).items.byId(1)).length, 1);
 });
 
