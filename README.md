@@ -33,7 +33,7 @@ export default {
 
 `npx sdb build` を実行すると、次の 2 つができます。
 
-- `public/data/`: 検索用の索引。サイトと一緒に配信します。Git には入れません
+- `public/sdb/`: 検索用の索引。サイトと一緒に配信します。Git には入れません
 - `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込みます。Git に入れます
 
 ```ts
@@ -367,13 +367,16 @@ select: { items: ["id", "title", "category"] }
 ```ts
 export default {
   source, indexes,
-  outDir: "./apps/web/public",               // 既定は ./public（sdb deploy でアップロードする配信先では ./.sdb/build）
+  host: local("./apps/web/public/sdb"),      // 既定は local("./public/sdb")
   output: "./apps/web/src/sdb.generated.ts", // 既定は ./src/sdb.generated.ts
-  path: "search",                            // outDir の中の置き場所。既定は data
 }
 ```
 
-ファイルを置く場所は `host` に書きます。省略すると、Workers の静的アセット用に作ります。項目は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
+`host` には、索引を置く場所を書きます。`local()` は `static-db-builder/host/local` から読み込みます。
+
+- `local()` には、サイトとして公開するフォルダの中に、索引専用のフォルダを指定します。ビルドのたびにフォルダごと置き換えるので、ほかのファイルがあるとエラーで止まります。
+- アプリの `httpFiles()` には、公開するフォルダの URL を渡します。上の例では `httpFiles("/")` です。GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`httpFiles("/<リポジトリ名>/")` にします。
+- ほかの置き場所は[置き場所を選ぶ](#置き場所を選ぶ)にあります。
 
 `output` に別のファイルがある場合は、上書きせずに止まります。クラウドのストレージに置く場合は、[クラウドにデプロイする](#クラウドにデプロイする)を参照してください。
 
@@ -714,7 +717,7 @@ export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-na
 - 1 つのバケットに複数の索引を置く場合は、`prefix: "items/"` のようにフォルダを分けます。
 - R2 で管轄区域を指定したバケットには、`jurisdiction: "eu"` のように書きます。
 - 1 ファイルの上限は 1 GiB です。
-- `outDir` を省略すると、手元の索引は `./.sdb/build` に書きます。`.sdb/` を `.gitignore` に加えてください。
+- アップロードする前の索引は、手元の `./.sdb/build` に書きます。`.sdb/` を `.gitignore` に加えてください。
 
 アプリは、同じ場所からファイルを読みます。バケットか、その前に置いた CDN の URL を渡します。`prefix` を指定した場合は、URL の後ろに付けてください。
 
@@ -747,6 +750,35 @@ const db = await createClient(search, {
 
 クライアントは、作ったときに使用中だったバージョンを読み続けます。
 
+### 自分のサーバーに置く
+
+S3 と同じ API を持つストレージを自分で動かしている場合は、`s3()` の `endpoint` に URL を書きます。
+
+サーバーのフォルダを nginx などで公開する場合は、`local()` に `versioned: true` を付けます。`sdb deploy` は、そのフォルダにバージョンごとのファイルを書き、クラウドのストレージと同じように切り替えます。
+
+```ts
+import { local } from "static-db-builder/host/local"
+
+host: local("/srv/sdb", { versioned: true })
+```
+
+アプリには、`/srv/sdb` を公開した URL を `httpFiles()` と `httpRange()` に渡します。サーバーでは `Cache-Control` を設定してください。次は nginx の例です。
+
+```nginx
+location /sdb/ {
+  alias /srv/sdb/;
+  add_header Cache-Control "public, max-age=31536000, immutable";
+}
+location /sdb/current/ {
+  alias /srv/sdb/current/;
+  add_header Cache-Control "no-cache";
+}
+```
+
+- `sdb deploy` は、このフォルダに書き込めるマシンで実行します。別のマシンでビルドする場合は、手元のフォルダにデプロイしてから、rsync などで `builds/`、`versions/`、`current/` の順に送ります。`current/` を先に送ると、アプリがまだ届いていないファイルを読もうとします。
+- 名前が `.` で始まるファイルは、書き込みの途中で使うものです。公開や転送の対象から外してください。
+- `versioned` を付けない `local()` では、索引をアプリと一緒にデプロイします。バージョンの切り替えは、アプリのデプロイで行います。
+
 ### アップロードと切り替えを分ける
 
 | コマンド | 動作 |
@@ -775,7 +807,16 @@ const db = await createClient(search, {
 
 ## 置き場所を選ぶ
 
-`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。`sdb deploy` でアップロードできるのは、`s3()`、`gcs()`、`azureBlob()`、`r2()` です。`workersAssets()` のファイルは、アプリと一緒にデプロイします。次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
+`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。
+
+| 置き場所 | プラグイン | 公開のしかた |
+|---|---|---|
+| アプリの公開フォルダ（GitHub Pages など） | `local("./public/sdb")`（既定） | アプリと一緒にデプロイする |
+| Cloudflare Workers の静的アセット | `workersAssets({ directory: "./public/sdb" })` | アプリと一緒にデプロイする |
+| サーバーのフォルダ | `local("/srv/sdb", { versioned: true })` | `sdb deploy` |
+| クラウドのストレージ | `s3()`、`gcs()`、`azureBlob()`、`r2()` | `sdb deploy` |
+
+次はオブジェクトストレージで往復時間を 30 ms と仮定する例です。
 
 ```ts
 // sdb.config.ts
@@ -786,13 +827,17 @@ export default { source, indexes, host: objectStorage({ latencyMs: 30 }) }
 
 列をコードで宣言する場合は、`destination.host` に同じ値を書きます。ほかの置き場所を使う場合は、次の表の項目を持つオブジェクトを `host` に書きます。型は `HostPlugin` です。
 
-| 項目 | `workersAssets()` | `objectStorage()` |
-| --- | --- | --- |
-| delivery | bundled（配備単位で固定） | versioned（current.json で選択） |
-| maxFiles | 100,000（reserveFiles で 5,000 を他用途に確保） | null（個数制限なし） |
-| maxFile（バイト） | 25 MiB | 5 TiB − 5 GiB |
-| range | false | true |
-| latencyMs | null | null |
+| 項目 | `local()` | `workersAssets()` | `objectStorage()` |
+| --- | --- | --- | --- |
+| delivery | bundled（配備単位で固定） | bundled | versioned（current.json で選択） |
+| maxFiles | 95,000 | 100,000（reserveFiles で 5,000 を他用途に確保） | null（個数制限なし） |
+| maxFile（バイト） | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
+| range | false | false | true |
+| latencyMs | null | null | null |
+
+`local()` に `versioned: true` を付けると、delivery は versioned、maxFiles は null、maxFile は 1 GiB、range は true になります。
+
+付けない場合の上限は、Cloudflare Workers の静的アセットに合わせています。ほかの静的ホスティングでファイル数や大きさの上限が低い場合は、`{ ...local(), maxFiles: 10_000 }` のように上書きしてください。
 
 既定値の根拠は [Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)と[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロード方式によって上限が低い場合は、`{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }` のように上書きしてください。ファイル枠は生成する 1 版分です。旧版や切替用のファイルを含む総数は配布側で管理します。
 

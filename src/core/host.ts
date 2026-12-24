@@ -23,6 +23,11 @@ export type HostPlugin = Readonly<{
   range: boolean;
   latencyMs: number | null;
   reserveFiles?: number;
+  /**
+   * Folder on this machine that the build writes. Default "./public/sdb", or "./.sdb/build/data"
+   * when sdb deploy copies the files from there.
+   */
+  directory?: string;
   /** Opens the destination for sdb deploy. Without it, sdb only builds the files. */
   storage?: () => Storage;
 }>;
@@ -41,6 +46,7 @@ export function checkHost(host: HostPlugin): HostPlugin {
         host.reserveFiles < 0 ||
         host.maxFiles === null ||
         host.reserveFiles >= host.maxFiles)) ||
+    (host.directory !== undefined && typeof host.directory !== "string") ||
     (host.latencyMs !== null && (!Number.isFinite(host.latencyMs) || host.latencyMs < 0))
   )
     throw Error(

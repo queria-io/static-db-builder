@@ -34,7 +34,7 @@ async function setup(t, select) {
   const outDir = join(dir, "public");
   const output = join(dir, "sdb.generated.ts");
   const build = (items, host = objectStorage()) =>
-    buildProject({ source: parquet({ items: file }), host, outDir, output, indexes: { items }, check: false });
+    buildProject({ source: parquet({ items: file }), host: { ...host, directory: join(outDir, "data") }, output, indexes: { items }, check: false });
   async function connect(reads = []) {
     const { search } = await import(pathToFileURL(output).href);
     // sdb deploy puts the same files under builds/<revision>/ and writes the pointer.

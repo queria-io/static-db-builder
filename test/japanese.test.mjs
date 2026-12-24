@@ -157,7 +157,7 @@ test("a build stops when the search rules changed until --update accepts them", 
   assert.equal(run("build").status, 0);
   const code = await readFile(path, "utf8");
   assert.match(code, /^\/\/ Search rules: japanese 1$/m);
-  const manifest = join(cwd, "public/data/manifest.json");
+  const manifest = join(cwd, "public/sdb/manifest.json");
   const before = await readFile(manifest, "utf8");
   const old = code.replace("japanese 1", "japanese 0");
   await write("src/sdb.generated.ts", old);

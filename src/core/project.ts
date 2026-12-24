@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFile, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readdir, readFile, rm } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { byEngine, type SearchIndex, type SearchQuery, type SeparateIndex } from "./engine.js";
 import type { EngineBuild, Report } from "./release.js";
 import { buildOn, checkOutput, withSource, type Build, type Context } from "./run.js";
@@ -22,9 +22,32 @@ import { prefix as prefixOf, checkHost } from "./host.js";
 import { manifestFormat } from "./transport.js";
 
 export const outputOf = (config: Pick<Config, "output">) => resolve(config.output ?? "./src/sdb.generated.ts");
-/** Files that sdb deploy uploads stay out of the directory that the app is served from. */
-const outDirOf = ({ outDir, host }: Config) =>
-  outDir ?? (host.storage ? "./.sdb/build" : "./public");
+/** Where the build writes. Versions wait outside the folder that is served until sdb deploy. */
+function targetOf({ host, manifest = "manifest.json" }: Config) {
+  const usual = host.delivery === "versioned" ? "./.sdb/build/data" : "./public/sdb";
+  const directory = resolve(host.directory ?? usual);
+  const path = basename(directory);
+  if (!/^[\w-]+$/.test(path))
+    throw Error(`Rename the folder ${JSON.stringify(path)} in host. Use ASCII letters, digits, _ and -`);
+  return { outDir: dirname(directory), path, manifest };
+}
+/** A build replaces the whole folder, so stop when it holds something else. */
+async function checkTarget(config: Config) {
+  const { outDir, path, manifest } = targetOf(config);
+  const directory = join(outDir, path);
+  const names = await readdir(directory).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  if (!names.length) return;
+  const previous = await readFile(join(directory, manifest), "utf8")
+    .then(JSON.parse)
+    .catch(() => null);
+  if (!previous?.sdb)
+    throw Error(
+      `${directory} has files that sdb did not write. Set a folder for the index alone, such as local(${JSON.stringify("./public/sdb")})`,
+    );
+}
 const word = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const reserved = new Set(["then", "assets", "constructor", "__proto__", "prototype"]);
 
@@ -49,10 +72,8 @@ const settings: Record<keyof Config, true> = {
   indexes: true,
   queries: true,
   select: true,
-  outDir: true,
   output: true,
   host: true,
-  path: true,
   manifest: true,
   tables: true,
   check: true,
@@ -112,6 +133,7 @@ async function compile(
   plugins: Map<EnginePlugin, PluginSettings>,
   schemas: Record<string, LogicalSchema>,
   version: string,
+  outDir = targetOf(config).outDir,
 ) {
   const { use, lines } = importer();
   const outputs: PluginOutput[] = [];
@@ -146,8 +168,9 @@ async function compile(
     for (const [name, index] of Object.entries(output.indexes)) (indexes[name] ??= []).push(index);
     Object.assign(queries, output.queries);
   }
-  const { path = "data", manifest = "manifest.json" } = config;
-  const host = config.host;
+  const { path, manifest } = targetOf(config);
+  // The generated file is public, and the folder on this machine means nothing to the app.
+  const { directory: _, ...host } = config.host;
   const place = { host, path, manifest };
   const versioned = checkHost(host).delivery === "versioned";
   const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
@@ -169,7 +192,7 @@ async function compile(
     queries,
     engines: [...engines.values()],
     destination: { ...place, pin: versioned ? { version, contract } : { bundled: true } },
-    outDir: outDirOf(config),
+    outDir,
     check: config.check,
   };
   // Versioned readers follow the current version, so data updates need no redeploy.
@@ -201,7 +224,7 @@ function withTables<T>(
       source: config.source,
       schema: config.schema,
       table: names[0],
-      outDir: outDirOf(config),
+      outDir: targetOf(config).outDir,
     },
     async (ctx) => {
       const { db, input } = ctx;
@@ -260,6 +283,7 @@ export async function buildProject(config: Config, options?: { update?: boolean 
 /** Also returns the declarations, to search the files after they are uploaded. */
 export async function buildTarget(config: Config, { update = false } = {}) {
   const plugins = await validate(config);
+  await checkTarget(config);
   const output = outputOf(config);
   const generated = await readGenerated(output).catch((error) => {
     if (update && String(error.message).startsWith("Cannot read")) return null;
@@ -308,7 +332,7 @@ export async function tryProject<T extends object>(
 ) {
   const configs: { config: Config; plugins: Awaited<ReturnType<typeof validate>> }[] = [];
   for (const [i, { name, indexes }] of variants.entries()) {
-    const variant: Config = { ...config, indexes, check: false, outDir: join(root, String(i)) };
+    const variant: Config = { ...config, indexes, check: false };
     try {
       configs.push({ config: variant, plugins: await validate(variant) });
     } catch (error) {
@@ -324,10 +348,11 @@ export async function tryProject<T extends object>(
     () => {},
     async ({ ctx, schemas, write }) => {
       const results: (T | { error: string })[] = [];
-      for (const { config, plugins } of configs) {
+      for (const [i, { config, plugins }] of configs.entries()) {
+        const outDir = join(root, String(i));
         let built;
         try {
-          const { build } = await compile(config, plugins, schemas, ctx.input.version);
+          const { build } = await compile(config, plugins, schemas, ctx.input.version, outDir);
           built = { build, output: await write(build, () => {}) };
         } catch (error) {
           // Not fitting the limits of the host is a result too.
@@ -335,7 +360,7 @@ export async function tryProject<T extends object>(
           continue;
         }
         results.push(await measure(built.build, built.output));
-        await rm(config.outDir!, { recursive: true, force: true });
+        await rm(outDir, { recursive: true, force: true });
       }
       return { version: ctx.input.version, results };
     },

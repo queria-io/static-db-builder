@@ -37,14 +37,10 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   queries?: Record<string, SearchSetting>;
   /** Columns to publish, by table. Default: every column. */
   select?: Record<string, readonly string[]>;
-  /** Where the index is written. Default "./public", or "./.sdb/build" for a host that sdb deploy uploads to. */
-  outDir?: string;
   /** Generated TypeScript for the app. Default "./src/sdb.generated.ts". */
   output?: string;
-  /** Where the files are served from, such as objectStorage(). Default: workersAssets(). */
+  /** Where the index is placed, such as local("./public/sdb") or s3({ ... }). Default: local(). */
   host?: HostPlugin;
-  /** Directory of the index inside outDir. Default "data". */
-  path?: string;
   /** Name of the file that describes the index. Default "manifest.json". */
   manifest?: string;
   tables?: Overrides;

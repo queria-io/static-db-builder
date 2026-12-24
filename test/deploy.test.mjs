@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient, httpFiles, httpRange } from "static-db-builder/client";
 import { r2 } from "static-db-builder/host/r2";
+import { local } from "static-db-builder/host/local";
 import { s3 } from "static-db-builder/host/s3";
 import { s3Server } from "./s3-server.mjs";
 
@@ -325,6 +326,60 @@ test(`deploy does not replace a version that another deploy switched to: ${servi
   server.event = undefined;
   assert.match(await p.sdb("deploy"), /switched to/);
   assert.equal(once, false);
+});
+
+test("a folder on a server keeps versions like a bucket", async (t) => {
+  const p = await project(t, "http://127.0.0.1:1");
+  const folder = join(p.cwd, "srv/sdb");
+  const settings = config("http://127.0.0.1:1")
+    .replace("export default", 'import { local } from "static-db-builder/host/local";\nexport default')
+    .replace(/host: .*/, 'host: local("./srv/sdb", { versioned: true }),');
+  await p.write("sdb.config.ts", settings);
+  await p.write("items.csv", items("apple"));
+  const first = idIn(await p.sdb("deploy"));
+  const path = join(p.cwd, "app.ts");
+  await cp(join(p.cwd, "src/sdb.generated.ts"), path);
+  const { search } = await import(pathToFileURL(path).href);
+  const read = async (name) => new Uint8Array(await readFile(join(folder, name))).buffer;
+  const titleOf = async () => {
+    const range = async (name, at, length) => (await read(name)).slice(at, at + length);
+    return (await (await createClient(search, { files: read, range })).items.byId(1))[0].title;
+  };
+  assert.equal(await titleOf(), "apple");
+  await p.write("items.csv", items("banana"));
+  await p.sdb("versions", "upload");
+  assert.equal(await titleOf(), "apple");
+  await p.sdb("deploy");
+  assert.equal(await titleOf(), "banana");
+  await p.sdb("versions", "deploy", first);
+  assert.equal(await titleOf(), "apple");
+  assert.equal((await p.sdb("versions", "list")).trim().split("\n").length, 2);
+  const names = await readdir(folder, { recursive: true });
+  assert.deepEqual(names.filter((name) => /(^|\/)\./.test(name)), []);
+});
+
+test("a folder writes only over the expected file", async (t) => {
+  const p = await project(t, "http://127.0.0.1:1");
+  const { storage } = local(join(p.cwd, "sdb"), { versioned: true });
+  const files = storage();
+  const bytes = (text) => new TextEncoder().encode(text);
+  const put = (text, expected) => files.write("current/a.json", bytes(text), { type: "", cache: "", expected });
+  assert.equal(await files.read("current/a.json"), null);
+  assert.deepEqual(await files.list("current/"), []);
+  assert.equal(await put("one", null), true);
+  assert.equal(await put("two", null), false);
+  const { etag } = await files.read("current/a.json");
+  assert.equal(await put("two", etag), true);
+  assert.equal(await put("three", etag), false);
+  // Only one of several deploys at the same time wins.
+  const now = (await files.read("current/a.json")).etag;
+  const tries = await Promise.allSettled(["x", "y", "z"].map((text) => put(text, now)));
+  assert.equal(tries.filter(({ value }) => value === true).length, 1);
+  assert.deepEqual(new Uint8Array((await files.read("current/a.json", { offset: 0, length: 1 })).data).length, 1);
+  await assert.rejects(files.read("current/a.json", { offset: 0, length: 9 }), /short range/);
+  assert.deepEqual(await files.list(""), [{ path: "current/a.json", bytes: 1 }]);
+  await writeFile(join(p.cwd, "sdb/current/.a.json.lock"), "");
+  await assert.rejects(put("four", null), /Another deploy is writing .*delete .*\.lock/);
 });
 
 test("deploy stops when a busy service can no longer be reached", async (t) => {
