@@ -3,8 +3,9 @@ import { describe } from "../../../core/source-schema.js";
 import type { SourcePlugin, SourceTable } from "../../../core/source.js";
 
 const schema = "sdb_views";
-// Apart from the views, so that a view and a table it reads can have the same name.
-const inputSchema = "sdb_view_inputs";
+// DuckDB looks up a name without a schema in the schema of the view first. The tables of the source
+// get names that no table can have, in a schema of their own, so that no view reads itself.
+const inputOf = (name: string) => `sdb_view_inputs."input ${identifier(name)}"`;
 const quote = (text: string) => "'" + text.replaceAll("'", "''") + "'";
 
 /** The tables that a query reads, without the names it defines itself in WITH. */
@@ -61,18 +62,18 @@ export function views(source: SourcePlugin, queries: Readonly<Record<string, str
         requested: inputs,
       });
       const tables: Record<string, SourceTable> = Object.assign(Object.create(null), input.tables);
-      for (const name of [schema, inputSchema]) await db.run(`create schema if not exists ${name}`);
+      for (const name of [schema, "sdb_view_inputs"]) await db.run(`create schema if not exists ${name}`);
       for (const name of new Set([...reads.values()].flat()))
         if (Object.hasOwn(input.tables, name))
           await db.run(
-            `create or replace view ${inputSchema}."${identifier(name)}" as select * from ${input.tables[name].relation}`,
+            `create or replace view ${inputOf(name)} as select * from ${input.tables[name].relation}`,
           );
       for (const [name, names] of reads) {
         const missing = names.filter((n) => !Object.hasOwn(input.tables, n));
         if (missing.length)
           throw Error(`View ${name} reads tables that the source does not have: ${missing.join(", ")}`);
         const inner = names
-          .map((n) => `"${n}" as (select * from ${inputSchema}."${n}")`)
+          .map((n) => `"${n}" as (select * from ${inputOf(n)})`)
           .join(", ");
         const relation = `${schema}."${name}"`;
         await db.run(
