@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { checkReads, waves, type Sample } from "./check.js";
 import { bindClient } from "./client.js";
 import { destinationOf, type Engine } from "./engine.js";
-import { assertManifest, type Manifest, type Transport } from "./transport.js";
+import { assertManifest, loadManifest, type Manifest, type Transport } from "./transport.js";
 import type { EngineBuild } from "./release.js";
 import { checkHost, type Destination } from "./host.js";
 
@@ -98,17 +98,14 @@ export function assertCheck<Q, D, P>(check: Check<Q, D, P>) {
   if (compares && typeof answer !== "function") throw Error("check.inputs needs check.answer");
 }
 
-/** Runs check.expect once against an output directory, with every read allowed. */
+/** Runs check.expect once against an index, with every read allowed. */
 export async function checkExpectations<D>(
   { expect }: Expectations<D>,
-  directory: string,
+  files: Files,
   config: CheckTarget,
 ) {
   const { destination, fallback } = config;
-  const files = local(directory, destination);
-  const manifest: Manifest = JSON.parse(
-    await readFile(join(directory, destination.manifest), "utf8"),
-  );
+  const manifest = await loadManifest(destination, files);
   const db = (await bindClient(config, { files, range: files.range, manifest }, fallback)) as D;
   if ((await expect(db)) === false) throw Error("check.expect returned false");
   console.log("SDB expectations passed");
@@ -116,7 +113,7 @@ export async function checkExpectations<D>(
 
 export async function checkSearch<Q, D, P>(
   check: SearchCheck<Q, D, P>,
-  directory: string,
+  files: Files,
   config: CheckTarget,
   measurementOnly = false,
 ) {
@@ -124,9 +121,7 @@ export async function checkSearch<Q, D, P>(
   const metadataOf = (manifest: Manifest, { engine }: EngineBuild) =>
     manifest.engines[engine.name]?.metadata;
   const previous = await published(check.reference, destination);
-  const candidate: Manifest = JSON.parse(
-    await readFile(join(directory, destination.manifest), "utf8"),
-  );
+  const candidate = await loadManifest(destination, files);
   assertManifest(destination, candidate);
   const verify = (manifest: Manifest) => {
     for (const build of engines) {
@@ -241,7 +236,7 @@ export async function checkSearch<Q, D, P>(
     return results;
   }
   const baseline = previous ? await measure(previous.read, "reference") : null;
-  const result = await measure(local(directory, destination), "candidate");
+  const result = await measure(files, "candidate");
   if (measurementOnly) return result;
   const { maxGrowth } = check;
   // An engine that sizes files itself brings its own limits on growth. Reads are counted per

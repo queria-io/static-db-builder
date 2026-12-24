@@ -1,5 +1,21 @@
 import { fileName } from "./names.js";
-/** What the place that serves the files allows. SDB plans the files with it and does not upload. */
+/** Files at the destination, by path from the root of the index. */
+export type Storage = {
+  /** Null when there is no object. */
+  read(
+    path: string,
+    range?: { offset: number; length: number },
+  ): Promise<{ data: ArrayBuffer; etag: string } | null>;
+  /**
+   * expected is the etag of the object to replace, or null when none may exist yet.
+   * Returns false when the destination has something else, and writes nothing.
+   */
+  write(path: string, data: Uint8Array, options: WriteOptions): Promise<boolean>;
+  list(prefix: string): Promise<{ path: string; bytes: number }[]>;
+};
+export type WriteOptions = { type: string; cache: string; expected?: string | null };
+
+/** What the place that serves the files allows. SDB plans the files with it. */
 export type HostPlugin = Readonly<{
   delivery: "bundled" | "versioned";
   maxFiles: number | null;
@@ -7,6 +23,8 @@ export type HostPlugin = Readonly<{
   range: boolean;
   latencyMs: number | null;
   reserveFiles?: number;
+  /** Opens the destination for sdb deploy. Without it, sdb only builds the files. */
+  storage?: () => Storage;
 }>;
 
 export function checkHost(host: HostPlugin): HostPlugin {
@@ -37,11 +55,21 @@ export type Destination = {
   path: string;
   manifest: string;
   limits?: { maxFiles?: number; maxFile?: number; maxReadBytes?: number };
-  pin: { version: string } | { bundled: true };
+  /** contract names the apps that can read the version. See currentKey. */
+  pin: { version: string; contract?: string } | { bundled: true };
 };
 // A complete version is addressed by the digest of its layout and inventory.
-// The only mutable key is the pointer. Keep publication and resolution symmetric.
-export const currentKey = "current.json";
+// The only mutable keys are the pointers. Keep publication and resolution symmetric.
+/**
+ * The pointer to the version in use. Generated code follows the pointer of its own contract, a
+ * digest of its columns, searches and formats. Changing them leaves deployed apps on the version
+ * that they can read.
+ */
+export function currentKey(contract: string | true = true) {
+  if (contract === true) return "current.json";
+  if (!/^[0-9a-f]{16}$/.test(contract)) throw Error("invalid contract " + contract);
+  return `current/${contract}.json`;
+}
 export function revisionRoot(revision: string) {
   if (typeof revision !== "string" || !/^[0-9a-f]{64}$/.test(revision))
     throw Error("invalid current.json revision");

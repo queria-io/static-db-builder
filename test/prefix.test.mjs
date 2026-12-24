@@ -111,7 +111,8 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
       return objects.get(name);
     },
   };
-  const pointer = () => JSON.parse(new TextDecoder().decode(objects.get("current.json")));
+  const pointer = () => JSON.parse(new TextDecoder().decode(objects.get("current.json"))).versions[0];
+  const point = (selected) => put("current.json", Buffer.from(JSON.stringify({ versions: [selected] })));
   const inline = await build({
     ...older,
     destination: { ...older.destination, limits: destination.limits },
@@ -120,14 +121,11 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   const original = pointer();
   assert.deepEqual(original.preload, {});
   // A stale hint requests a missing directory. Inline bounds remain authoritative.
-  await put(
-    "current.json",
-    Buffer.from(JSON.stringify({ ...original, preload: { parquet: ["labels"] } })),
-  );
+  await point({ ...original, preload: { parquet: ["labels"] } });
   const extra = await createClient(published, remote);
   assert.equal(warn.mock.callCount(), 1);
   assert.match(warn.mock.calls[0].arguments[0], /preload.*manifest/);
-  await put("current.json", Buffer.from(JSON.stringify(original)));
+  await point(original);
   await build(older);
   const previousPage = await files("data/parquet/v.json.ve789882f31.labels.0.json");
   const built = await build(current);
@@ -153,12 +151,12 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   assert.equal(warn.mock.callCount(), 1);
   // Rolling back is a single pointer write. An existing reader stays pinned.
   const keys = [...objects.keys()];
-  await put("current.json", Buffer.from(JSON.stringify(original)));
+  await point(original);
   const rolledBack = await createClient(published, remote);
   assert.deepEqual(await rolledBack.suggest("東"), await extra.suggest("東"));
   assert.deepEqual([...objects.keys()], keys);
   assert.equal(pointer().revision, original.revision);
-  await put("current.json", Buffer.from(JSON.stringify({ ...active, preload: {} })));
+  await point({ ...active, preload: {} });
   paths.length = 0;
   const missing = await createClient(published, remote);
   assert.deepEqual(paths, ["current.json", base + "data/v.json"]);

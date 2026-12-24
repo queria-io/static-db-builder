@@ -962,7 +962,7 @@ test("a config can describe its own host", async (t) => {
   // Data that changes without a deploy is found through current.json.
   await p.write("sdb.config.ts", config(host("versioned", null)));
   p.built();
-  assert.match(await p.generated(), /"delivery":"versioned".*"current":true/);
+  assert.match(await p.generated(), /"delivery":"versioned".*"current":"[0-9a-f]{16}"/);
   await p.write("sdb.config.ts", config(host("bundled", 2)));
   assert.match(p.run("build").err, /budget/);
 });

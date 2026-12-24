@@ -153,6 +153,12 @@ export async function readGenerated(path: string) {
   return schemas;
 }
 
+/** The contract that the generated file follows, when its host keeps versions. */
+export async function readContract(path: string) {
+  const code = await readFile(path, "utf8").catch(() => "");
+  return /"pin":\{"current":"([0-9a-f]{16})"\}/.exec(code)?.[1];
+}
+
 /** Versions of search rules in a generated file. */
 export async function readRules(path: string) {
   const code = await readFile(path, "utf8").catch(() => "");

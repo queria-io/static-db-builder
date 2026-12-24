@@ -9,7 +9,14 @@ import type { Config } from "../core/config.js";
 import { checkProject, isProject } from "../core/project.js";
 import { buildProject, withHost } from "../project.js";
 
-const usage = "Usage: sdb build [--update] | sdb check | sdb benchmark [name] [--save] [--open]";
+const usage = `Usage:
+  sdb build [--update]              Build the files
+  sdb check                         Search the files again
+  sdb benchmark [name] [--save] [--open]
+  sdb deploy [--update]             Build, upload, check and switch to the new version
+  sdb versions upload [--update]    Build, upload and check without switching
+  sdb versions deploy <id>          Switch to an uploaded version
+  sdb versions list`;
 const folder = "benchmarks";
 const suffix = ".bench.ts";
 
@@ -60,14 +67,58 @@ async function runBenchmarks(config: Config, options: string[]) {
   }
 }
 
+async function runVersions(config: Config, command: string, options: string[]) {
+  const { deployVersion, listVersions, uploadProject } = await import("../core/deploy.js");
+  if (command === "versions list") {
+    const versions = await listVersions(config);
+    if (!versions.length) console.log("No versions. Run sdb deploy");
+    for (const { id, uploadedAt, count, bytes, inUse, readable } of versions)
+      console.log(
+        [
+          id,
+          uploadedAt.slice(0, 16) + "Z",
+          count + " files",
+          bytes + " bytes",
+          ...(inUse ? ["in use"] : []),
+          ...(readable ? [] : ["other searches or columns"]),
+        ].join("  "),
+      );
+    return;
+  }
+  if (command === "versions deploy") {
+    const { id, readable } = await deployVersion(config, options[0]);
+    console.log(`switched to ${id}`);
+    if (!readable)
+      console.log(
+        "Only apps built with the searches and columns of that version read it. The current generated file does not.",
+      );
+    return;
+  }
+  const uploaded = await uploadProject(config, { update: options.includes("--update") });
+  const { id, count, bytes, output, needsApp } = uploaded;
+  console.log(`uploaded ${id}, ${count} files, ${bytes} bytes`);
+  if (command === "deploy") {
+    await uploaded.deploy();
+    console.log(`switched to ${id}`);
+  } else console.log(`To switch, run sdb versions deploy ${id}`);
+  if (needsApp)
+    console.log(`Deploy the app with ${output}. An app deployed before keeps its own version.`);
+}
+
 async function main() {
-  const [command, ...options] = process.argv.slice(2);
-  const update = command === "build" && options[0] === "--update";
+  const [first, ...rest] = process.argv.slice(2);
+  const [command, options] =
+    first === "versions" ? [`versions ${rest[0]}`, rest.slice(1)] : [first, rest];
+  const uploads = command === "deploy" || command === "versions upload";
+  const update = (command === "build" || uploads) && options[0] === "--update";
   const accepted =
     command === "benchmark"
       ? options.every((o) => !o.startsWith("-") || o === "--save" || o === "--open") &&
         options.filter((o) => !o.startsWith("-")).length < 2
-      : ["build", "check"].includes(command) && options.length === (update ? 1 : 0);
+      : command === "versions deploy"
+        ? options.length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}$/.test(options[0])
+        : (uploads || ["build", "check", "versions list"].includes(command)) &&
+          options.length === (update ? 1 : 0);
   if (!accepted) throw Error(usage);
   const config = pathToFileURL("sdb.config.ts");
   if (!existsSync(config))
@@ -91,6 +142,9 @@ async function main() {
   if (command === "benchmark") {
     if (!project) throw Error("sdb benchmark needs a config that names columns by string");
     await runBenchmarks(withHost(settings), options);
+  } else if (uploads || command.startsWith("versions ")) {
+    if (!project) throw Error(`sdb ${command} needs a config that names columns by string`);
+    await runVersions(withHost(settings), command, options);
   } else if (project && command === "check") await checkProject(withHost(settings));
   else if (project) {
     const { count, bytes, output } = await buildProject(settings, { update });

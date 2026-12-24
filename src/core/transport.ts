@@ -48,11 +48,28 @@ export async function loadManifest(
   return JSON.parse(new TextDecoder().decode(data));
 }
 
+/** What a pointer selects. */
+export type Selected = {
+  version: string;
+  revision: string;
+  preload: Record<string, readonly string[]>;
+};
+/** versions is a list so that a later release can divide users among several versions. */
+export const encodePointer = ({ version, revision, preload }: Selected) =>
+  new TextEncoder().encode(
+    JSON.stringify({ versions: [{ version, revision, preload, percent: 100 }] }),
+  );
+export function decodePointer(data: ArrayBuffer): Selected {
+  const found = JSON.parse(new TextDecoder().decode(data)).versions?.[0];
+  if (typeof found?.version !== "string" || !found.version) throw Error("invalid current.json");
+  return { version: found.version, revision: found.revision, preload: found.preload ?? {} };
+}
+
 export type ClientDestination =
   | Destination
   | (Omit<Destination, "pin"> & {
       host: HostPlugin & { delivery: "versioned" };
-      pin: { current: true };
+      pin: { current: true | string };
     });
 
 // Resolve current once. All subsequent reads, including Range, use the immutable build.
@@ -60,11 +77,12 @@ export async function resolveClient(from: ClientDestination, io: Transport) {
   if ("current" in from.pin) {
     if (checkHost(from.host).delivery !== "versioned" || io.manifest)
       throw Error("current requires versioned files without a pinned manifest");
-    const data = await io.files(currentKey);
-    if (!data) throw Error("missing current.json");
-    io.onRead?.(currentKey, data.byteLength);
-    const { version, revision, preload } = JSON.parse(new TextDecoder().decode(data));
-    if (typeof version !== "string" || !version) throw Error("invalid current.json");
+    const key = currentKey(from.pin.current);
+    const data = await io.files(key);
+    if (!data)
+      throw Error(`missing ${key}. Run sdb deploy with the settings that this app was built with`);
+    io.onRead?.(key, data.byteLength);
+    const { version, revision, preload } = decodePointer(data);
     const base = revisionRoot(revision);
     const range = io.range;
     const pinned: Transport = {
@@ -74,10 +92,10 @@ export async function resolveClient(from: ClientDestination, io: Transport) {
       onRead: io.onRead,
     };
     return {
-      destination: { ...from, pin: { version: version as string } },
+      destination: { ...from, pin: { version } },
       io: pinned,
-      revision: revision as string,
-      preload: (preload ?? {}) as Record<string, readonly string[]>,
+      revision,
+      preload,
     };
   }
   const destination: Destination = { ...from, pin: from.pin };
