@@ -15,7 +15,14 @@ import {
 } from "./transport.js";
 
 /** Written after every file of a version is uploaded and checked. Others are incomplete. */
-type Version = Selected & { contract: string; count: number; bytes: number; uploadedAt: string };
+type Version = Selected & {
+  contract: string;
+  count: number;
+  bytes: number;
+  uploadedAt: string;
+  /** Some of the files may be gone. Set before the first one is deleted. */
+  deleting?: true;
+};
 const directory = "versions/";
 const recordKey = ({ contract, revision }: Pick<Version, "contract" | "revision">) =>
   `${directory}${contract}/${revision}.json`;
@@ -152,7 +159,11 @@ export async function uploadProject(config: Config, options?: { update?: boolean
   const record: Version = { version, revision, preload, contract, count, bytes, uploadedAt };
   // Uploading the same content again keeps the first time.
   const body = new TextEncoder().encode(JSON.stringify(record));
-  await storage.write(recordKey(record), body, { ...changing, expected: null });
+  if (
+    !(await storage.write(recordKey(record), body, { ...changing, expected: null })) &&
+    (await readRecord(storage, recordKey(record)))?.deleting
+  )
+    await storage.write(recordKey(record), body, changing);
   return {
     id: idOf(record),
     count,
@@ -164,15 +175,20 @@ export async function uploadProject(config: Config, options?: { update?: boolean
   };
 }
 
-async function versionsIn(storage: Storage) {
+async function readRecord(storage: Storage, path: string): Promise<Version | null> {
+  const found = await storage.read(path);
+  if (!found) return null;
+  const version: Version = JSON.parse(new TextDecoder().decode(found.data));
+  revisionRoot(version.revision);
+  if (recordKey(version) !== path) throw Error("Invalid record " + path);
+  return version;
+}
+
+async function versionsIn(storage: Storage, { deleting = false } = {}) {
   const versions: Version[] = [];
   await each(await storage.list(directory), async ({ path }) => {
-    const found = await storage.read(path);
-    if (!found) return;
-    const version: Version = JSON.parse(new TextDecoder().decode(found.data));
-    revisionRoot(version.revision);
-    if (recordKey(version) !== path) throw Error("Invalid record " + path);
-    versions.push(version);
+    const version = await readRecord(storage, path);
+    if (version && (deleting || !version.deleting)) versions.push(version);
   });
   return versions.sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : -1));
 }
@@ -201,5 +217,56 @@ export async function deployVersion(config: Place, id: string) {
   if (others.length) throw Error(`Several versions have the name ${id}`);
   const own = await readContract(outputOf(config));
   await select(storage, version, await readPointer(storage, version.contract));
+  const after = await readRecord(storage, recordKey(version));
+  if (!after || after.deleting)
+    throw Error(
+      `sdb versions prune deleted ${id} at the same time. Switch to another version, or run sdb deploy`,
+    );
   return { id: idOf(version), readable: version.contract === own };
+}
+
+/**
+ * Deletes all but the newest versions of each contract. A version in use is never deleted, not even
+ * one that only apps with earlier searches read. Running it again finishes an interrupted deletion.
+ */
+export async function pruneVersions(config: Place, keep: number) {
+  if (!Number.isSafeInteger(keep) || keep < 1) throw Error("Keep at least one version");
+  const storage = await connect(config);
+  const [versions, used] = await Promise.all([
+    versionsIn(storage, { deleting: true }),
+    readPointers(storage),
+  ]);
+  const uses = (pointers: Map<string, Pointer>, { contract, revision }: Version) =>
+    pointers.get(contract)?.selected?.revision === revision;
+  const newest = new Map<string, number>();
+  const old = versions.filter((version) => {
+    const { contract, deleting } = version;
+    const nth = (newest.get(contract) ?? 0) + (deleting ? 0 : 1);
+    newest.set(contract, nth);
+    return !uses(used, version) && (deleting || nth > keep);
+  });
+  const record = (version: Version) =>
+    storage.write(
+      recordKey(version),
+      new TextEncoder().encode(JSON.stringify(version)),
+      changing,
+    );
+  // Versions of different contracts can share their files, so mark all before deleting any.
+  await each(old, (version) => record({ ...version, deleting: true }));
+  // Someone may have switched to one of them before it was marked.
+  const now = old.length ? await readPointers(storage) : used;
+  const deleted = old.filter((version) => !uses(now, version));
+  // A run that stopped here before can have left a mark on the version in use.
+  for (const version of versions)
+    if (!deleted.includes(version) && (version.deleting || old.includes(version)))
+      await record({ ...version, deleting: undefined });
+  const kept = new Set(versions.filter((v) => !deleted.includes(v)).map((v) => v.revision));
+  for (const version of deleted) {
+    if (!kept.has(version.revision))
+      await each(await storage.list(revisionRoot(version.revision)), ({ path }) =>
+        storage.remove(path),
+      );
+    await storage.remove(recordKey(version));
+  }
+  return deleted.map(idOf);
 }

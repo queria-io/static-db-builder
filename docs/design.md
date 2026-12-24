@@ -247,7 +247,7 @@ How correctness is confirmed will depend on what is being chosen, so that candid
 
 SDB covers putting the index files on the host and switching the version that the app reads. Deploying the app itself and creating buckets are out of scope.
 
-A `host` plugin only reads, writes, and lists files at the host. The core decides the order of uploads, the checks, and the switch, so the steps are the same for every host.
+A `host` plugin only reads, writes, lists, and deletes files at the host. The core decides the order of uploads, the checks, and the switch, so the steps are the same for every host.
 
 1. Build and check the index
 2. Upload the files that are not there yet to the folder of the new version (`builds/<content hash>/`)
@@ -263,7 +263,7 @@ A `host` plugin only reads, writes, and lists files at the host. The core decide
 - The host must support writing only if a file has not changed since it was read. S3, R2, and Azure Blob Storage use `If-Match`, and Google Cloud Storage uses a condition on the generation number. Services that ignore this condition are not supported, because deploys running at the same time would overwrite each other.
 - Creating and configuring a CDN is out of scope. It combines different services in each cloud and depends on how the app is set up. Each version has its own path, and only the file that names the version in use is `no-cache`, so versions can be switched without touching the CDN.
 - Credentials come from environment variables. SDB does not use the SDKs of the clouds. The CLI or CI handles signing in, and SDB only receives temporary credentials, which keeps dependencies few.
-- Earlier versions are not deleted. They are used to go back and to compare.
+- A deploy does not delete earlier versions. They are used to go back and to compare. `sdb versions prune` deletes them, and never one in use. It marks the records of all versions to delete before it deletes the first file, so that nobody can switch to a version with missing files.
 - Workers static assets are not covered by `sdb deploy`, because the index is deployed with the app and Cloudflare handles the switch.
 
 ## Checks

@@ -17,7 +17,8 @@ const usage = `Usage:
   sdb deploy [--update]             Build, upload, check and switch to the new version
   sdb versions upload [--update]    Build, upload and check without switching
   sdb versions deploy <id>          Switch to an uploaded version
-  sdb versions list`;
+  sdb versions list
+  sdb versions prune --keep <n>     Delete all but the newest n versions and those in use`;
 const folder = "benchmarks";
 const suffix = ".bench.ts";
 
@@ -95,6 +96,13 @@ async function runVersions(place: Place, id?: string) {
     );
 }
 
+async function prune(place: Place, keep: number) {
+  const { pruneVersions } = await import("../core/deploy.js");
+  const deleted = await pruneVersions(place, keep);
+  for (const id of deleted) console.log(`deleted ${id}`);
+  if (!deleted.length) console.log("Nothing to delete");
+}
+
 async function upload(config: ProjectConfig, command: string, update: boolean) {
   const { uploadProject } = await import("../core/deploy.js");
   const uploaded = await uploadProject(config, { update });
@@ -120,8 +128,10 @@ async function main() {
         options.filter((o) => !o.startsWith("-")).length < 2
       : command === "versions deploy"
         ? options.length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}$/.test(options[0])
-        : (uploads || ["build", "check", "versions list"].includes(command)) &&
-          options.length === (update ? 1 : 0);
+        : command === "versions prune"
+          ? options.length === 2 && options[0] === "--keep" && /^[1-9]\d{0,5}$/.test(options[1])
+          : (uploads || ["build", "check", "versions list"].includes(command)) &&
+            options.length === (update ? 1 : 0);
   if (!accepted) throw Error(usage);
   const config = pathToFileURL("sdb.config.ts");
   if (!existsSync(config))
@@ -144,6 +154,8 @@ async function main() {
     throw Error(`sdb ${command} needs a config that names columns by string`);
   if (command === "versions list" || command === "versions deploy")
     return runVersions(await resolvePlace(settings), options[0]);
+  if (command === "versions prune")
+    return prune(await resolvePlace(settings), Number(options[1]));
   const project = named ? await resolveProject(settings) : null;
   if (project && command === "benchmark") await runBenchmarks(project, options);
   else if (project && uploads) await upload(project, command, update);

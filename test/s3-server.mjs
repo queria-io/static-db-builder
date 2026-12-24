@@ -61,6 +61,11 @@ export async function s3Server(bucket, service = "s3") {
       objects.set(key, { body, generation: ++generation, type: req.headers["content-type"], cache: req.headers["cache-control"] });
       return state.after(req.method, key) ? fail(500, "InternalError") : send(200);
     }
+    if (req.method === "DELETE") {
+      if (!found) return fail(404, "NoSuchKey");
+      objects.delete(key);
+      return send(service === "azure" ? 202 : 204);
+    }
     if (!key) {
       const names = [...objects.keys()].filter((k) => k.startsWith(url.searchParams.get("prefix")));
       const azure = service === "azure";

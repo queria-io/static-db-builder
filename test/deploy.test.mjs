@@ -356,6 +356,13 @@ test("a folder on a server keeps versions like a bucket", async (t) => {
   assert.equal((await p.sdb("versions", "list")).trim().split("\n").length, 2);
   const names = await readdir(folder, { recursive: true });
   assert.deepEqual(names.filter((name) => /(^|\/)\./.test(name)), []);
+  await p.sdb("versions", "prune", "--keep", "1");
+  assert.equal((await readdir(join(folder, "builds"))).length, 2);
+  await p.write("items.csv", items("cherry"));
+  await p.sdb("deploy");
+  assert.match(await p.sdb("versions", "prune", "--keep", "1"), /^deleted .*\ndeleted .*\n$/);
+  assert.equal(await titleOf(), "cherry");
+  assert.equal((await readdir(join(folder, "builds"))).length, 1);
 });
 
 test("a folder writes only over the expected file", async (t) => {
@@ -420,4 +427,141 @@ test("deploy explains missing keys, buckets and hosts before it builds", async (
   const google = { endpoint: "https://storage.googleapis.com", region: "auto", bucket: "b" };
   assert.throws(() => s3(google).storage(), /Use gcs\(\)/);
   assert.throws(() => r2({ accountId: "name", bucket: "b" }).storage(), /32 characters/);
+});
+
+for (const service of Object.keys(hosts))
+test(`prune keeps the newest versions and those in use: ${service}`, async (t) => {
+  const server = await s3Server(bucket, service);
+  t.after(server.close);
+  server.public = true;
+  const p = await project(t, server.endpoint);
+  const prefix = "a/";
+  server.objects.set("other/file", { body: Buffer.from("x"), generation: 0 });
+  await p.write("sdb.config.ts", config(server.endpoint, { service, prefix }));
+  const ids = [];
+  for (const title of ["apple", "banana", "cherry", "durian"]) {
+    await p.write("items.csv", items(title));
+    ids.push(idIn(await p.sdb("deploy")));
+  }
+  const app = await p.browser(prefix);
+  const titleOf = async () => (await (await app()).items.byId(1))[0].title;
+  await p.sdb("versions", "deploy", ids[0]);
+  const list = async () =>
+    (await p.sdb("versions", "list")).trim().split("\n").map((line) => line.slice(0, 13));
+  const folders = () =>
+    new Set([...server.objects.keys()].flatMap((k) => /^a\/builds\/(.{8})/.exec(k)?.[1] ?? []));
+
+  // Stopped halfway, the version can no longer be chosen, and the next run finishes.
+  server.before = async (method, key) =>
+    method === "DELETE" && key.endsWith("manifest.json") ? 403 : undefined;
+  const stopped = await p.run(["versions", "prune", "--keep", "1"]);
+  assert.match(stopped.err, /Cannot delete .*403 Injected.*credentials/);
+  assert.deepEqual(await list(), [ids[3], ids[0]]);
+  for (const id of ids.slice(1, 3))
+    assert.match((await p.run(["versions", "deploy", id])).err, /No version/);
+  server.before = async () => {};
+  assert.equal(await p.sdb("versions", "prune", "--keep", "1"), `deleted ${ids[2]}\ndeleted ${ids[1]}\n`);
+  assert.deepEqual(await list(), [ids[3], ids[0]]);
+  assert.deepEqual(folders(), new Set([ids[3], ids[0]].map((id) => id.slice(0, 8))));
+  assert.equal(await titleOf(), "apple");
+  await p.sdb("versions", "deploy", ids[3]);
+  assert.equal(await titleOf(), "durian");
+  assert.ok(server.objects.has("other/file"));
+  assert.equal(await p.sdb("versions", "prune", "--keep", "2"), "Nothing to delete\n");
+  for (const wrong of [[], ["--keep"], ["--keep", "0"], ["--keep", "1.5"], ["1"]])
+    assert.match((await p.run(["versions", "prune", ...wrong])).err, /Usage/);
+});
+
+test("prune keeps files that another contract still needs, and a new upload restores a version", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  const settings = config(server.endpoint, { title: "find: query()" });
+  const other = settings
+    .replace("exact, query", "exact, query, sql")
+    .replace("host:", "queries: { ask: sql() },\n  host:");
+  await p.write("sdb.config.ts", settings);
+  await p.write("items.csv", items("apple"));
+  const shared = idIn(await p.sdb("deploy"));
+  await p.write("items.csv", items("banana"));
+  const second = idIn(await p.sdb("deploy"));
+  await p.write("items.csv", items("apple"));
+  await p.write("sdb.config.ts", other);
+  assert.equal(idIn(await p.sdb("deploy")).slice(0, 8), shared.slice(0, 8));
+  const app = await p.app();
+  assert.equal(await p.sdb("versions", "prune", "--keep", "1"), `deleted ${shared}\n`);
+  assert.equal((await (await app()).items.byId(1))[0].title, "apple");
+
+  // The same content arrives again after a deletion that stopped halfway.
+  await p.write("sdb.config.ts", settings);
+  await p.write("items.csv", items("cherry"));
+  await p.sdb("deploy");
+  server.before = async (method, key) =>
+    method === "DELETE" && key.endsWith("manifest.json") ? 403 : undefined;
+  assert.equal((await p.run(["versions", "prune", "--keep", "1"])).ok, false);
+  server.before = async () => {};
+  await p.write("items.csv", items("banana"));
+  assert.equal(idIn(await p.sdb("deploy")), second);
+  await p.sdb("versions", "prune", "--keep", "1");
+  const back = await p.app();
+  assert.equal((await (await back()).items.byId(1))[0].title, "banana");
+  assert.ok((await p.sdb("versions", "list")).includes(second));
+});
+
+test("prune marks versions that share files together, and keeps one that was just switched to", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  const settings = config(server.endpoint, { title: "find: query()" });
+  const other = settings
+    .replace("exact, query", "exact, query, sql")
+    .replace("host:", "queries: { ask: sql() },\n  host:");
+  const ids = [];
+  for (const title of ["apple", "banana"])
+    for (const text of [settings, other]) {
+      await p.write("items.csv", items(title));
+      await p.write("sdb.config.ts", text);
+      ids.push(idIn(await p.sdb("deploy")));
+    }
+  assert.equal(ids[0].slice(0, 8), ids[1].slice(0, 8));
+  server.before = async (method, key) =>
+    method === "DELETE" && key.endsWith("manifest.json") ? 403 : undefined;
+  assert.equal((await p.run(["versions", "prune", "--keep", "1"])).ok, false);
+  for (const id of ids.slice(0, 2))
+    assert.match((await p.run(["versions", "deploy", id])).err, /No version/);
+  server.before = async () => {};
+  assert.equal((await p.sdb("versions", "prune", "--keep", "1")).trim().split("\n").length, 2);
+
+  // Another command goes back to the older version while prune marks it.
+  const [, contract] = ids[3].split("-");
+  await p.write("items.csv", items("cherry"));
+  await p.sdb("deploy");
+  const pointer = [...server.objects.keys()].find((key) => key.startsWith("current/" + contract));
+  const record = [...server.objects.keys()].find((key) =>
+    key.startsWith(`versions/${pointer.slice(8, 24)}/${ids[3].slice(0, 8)}`),
+  );
+  const { version, revision, preload } = JSON.parse(server.objects.get(record).body);
+  server.before = async (method, key) => {
+    if (method === "PUT" && key === record)
+      server.objects.get(pointer).body = Buffer.from(
+        JSON.stringify({ versions: [{ version, revision, preload, percent: 100 }] }),
+      );
+  };
+  assert.equal(await p.sdb("versions", "prune", "--keep", "1"), "Nothing to delete\n");
+  assert.match(await p.sdb("versions", "list"), new RegExp(`${ids[3]}.*in use`));
+  assert.equal((await (await (await p.app())()).items.byId(1))[0].title, "banana");
+
+  // A mark that a stopped run left on the version in use is taken off.
+  const stored = server.objects.get(record);
+  assert.doesNotMatch(String(stored.body), /deleting/);
+  server.before = async () => {};
+  stored.body = Buffer.from(JSON.stringify({ ...JSON.parse(stored.body), deleting: true }));
+  await p.sdb("versions", "prune", "--keep", "1");
+  assert.doesNotMatch(String(server.objects.get(record).body), /deleting/);
+
+  // The version disappears while a command switches to it.
+  server.before = async (method, key) => {
+    if (method === "PUT" && key === pointer) server.objects.delete(record);
+  };
+  assert.match((await p.run(["versions", "deploy", ids[3]])).err, /prune deleted/);
 });

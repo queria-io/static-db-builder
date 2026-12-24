@@ -83,7 +83,7 @@ export function openStorage(service: Service): Storage {
   async function failed(action: string, response: Response): Promise<never> {
     const [code] = texts(await response.text(), "Code");
     const hint = [401, 403].includes(response.status)
-      ? ". The credentials must be valid and allow reading, writing and listing files here"
+      ? ". The credentials must be valid and allow this here"
       : "";
     throw Error(
       `Cannot ${action} in ${bucket}: ${response.status} ${code ?? response.statusText}${hint}`,
@@ -128,6 +128,11 @@ export function openStorage(service: Service): Storage {
       if (!response.ok) return failed("write " + path, response);
       await response.body?.cancel();
       return true;
+    },
+    async remove(path) {
+      const response = await request(service.url(prefix + path), { method: "DELETE" });
+      if (!response.ok && response.status !== 404) return failed("delete " + path, response);
+      await response.body?.cancel();
     },
     async list(directory) {
       const found: { path: string; bytes: number }[] = [];

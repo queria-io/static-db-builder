@@ -17,6 +17,7 @@ sidebar:
 | `sdb versions upload` | ビルド、アップロード、検査を行う。使用中のバージョンは変わらない |
 | `sdb versions deploy <id>` | アップロード済みのバージョンに切り替える。前のバージョンに戻すときも使う |
 | `sdb versions list` | アップロード済みのバージョンを新しい順に表示する |
+| `sdb versions prune --keep <数>` | 新しい順に指定した数のバージョンと、使用中のバージョンを残して、ほかを消す |
 
 | オプション | 使えるコマンド | 動作 |
 |---|---|---|
@@ -24,6 +25,6 @@ sidebar:
 | `--save` | `benchmark` | 結果を `benchmarks/<名前>.result.json` に書く |
 | `--open` | `benchmark` | 比較の画面をブラウザで開く |
 
-- `sdb versions list` と `sdb versions deploy` は元データを読まないので、元データがなくても前のバージョンに戻せます。
+- `sdb versions list`、`sdb versions deploy`、`sdb versions prune` は元データを読まないので、元データがなくても前のバージョンに戻せます。
 - [列をコードで宣言する](internals.md#コードで列を宣言する)設定で使えるのは、`sdb build` と `sdb check` だけです。`--update` は使えません。
 - 各コマンドの詳しい動作は、[検索結果を確かめる](../guide/check.md)、[検索の設定を比べて選ぶ](../guide/benchmark.md)、[デプロイして切り替える](../guide/deploy.md)にあります。
