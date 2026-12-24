@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildProject } from "static-db-builder/build";
+import { buildProject, describeSource } from "static-db-builder/build";
 import { createClient } from "static-db-builder/client";
 import { all, exact } from "static-db-builder/engine/parquet";
 import { local } from "static-db-builder/host/local";
@@ -58,6 +58,25 @@ test("a view joins tables, and may replace a table it reads", async (t) => {
     { title: "Water", area: "west", price: 2 },
   ]);
   assert.deepEqual(await db.items.byId("b"), [{ id: "b", title: "Tea" }]);
+});
+
+test("a view replaces a table that its source names without a schema", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "sdb-views-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = {
+    async snapshot({ db }) {
+      await db.run("create table items as select 1 as id");
+      const schema = await describeSource(db, "items");
+      return { version: "1", primary: "items", tables: { items: { relation: "items", schema } } };
+    },
+  };
+  const { count } = await buildProject({
+    source: views(source, { items: "select id + 1 as id from items" }),
+    indexes: { items: { all: all() } },
+    host: local(join(root, "sdb")),
+    output: join(root, "sdb.generated.ts"),
+  });
+  assert.equal(count, 2);
 });
 
 test("a view that cannot be read stops the build with its name", async (t) => {

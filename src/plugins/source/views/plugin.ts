@@ -3,6 +3,8 @@ import { describe } from "../../../core/source-schema.js";
 import type { SourcePlugin, SourceTable } from "../../../core/source.js";
 
 const schema = "sdb_views";
+// Apart from the views, so that a view and a table it reads can have the same name.
+const inputSchema = "sdb_view_inputs";
 const quote = (text: string) => "'" + text.replaceAll("'", "''") + "'";
 
 /** The tables that a query reads, without the names it defines itself in WITH. */
@@ -59,13 +61,18 @@ export function views(source: SourcePlugin, queries: Readonly<Record<string, str
         requested: inputs,
       });
       const tables: Record<string, SourceTable> = Object.assign(Object.create(null), input.tables);
-      await db.run(`create schema if not exists ${schema}`);
+      for (const name of [schema, inputSchema]) await db.run(`create schema if not exists ${name}`);
+      for (const name of new Set([...reads.values()].flat()))
+        if (Object.hasOwn(input.tables, name))
+          await db.run(
+            `create or replace view ${inputSchema}."${identifier(name)}" as select * from ${input.tables[name].relation}`,
+          );
       for (const [name, names] of reads) {
         const missing = names.filter((n) => !Object.hasOwn(input.tables, n));
         if (missing.length)
           throw Error(`View ${name} reads tables that the source does not have: ${missing.join(", ")}`);
         const inner = names
-          .map((n) => `"${identifier(n)}" as (select * from ${input.tables[n].relation})`)
+          .map((n) => `"${n}" as (select * from ${inputSchema}."${n}")`)
           .join(", ");
         const relation = `${schema}."${name}"`;
         await db.run(
