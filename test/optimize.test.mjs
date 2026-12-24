@@ -238,3 +238,18 @@ test("sdb optimize reads workloads/<name>.workload.ts and saves a result without
   );
   assert.match(run().stderr, /pick uses cost, which needs prices/);
 });
+
+test("the file list of a prefix search is offered the other way from what the rules chose", () => {
+  const offered = (pages) =>
+    parquetPlugin
+      .alternatives({
+        searches: { items: { suggest: prefix("name") } },
+        built: {
+          directoryCosts: { items_suggest: { wholeBytes: 1, splitBytes: 1, candidatePages: 9, chosen: { pages } } },
+        },
+        host: { range: true, maxFiles: 1e9, maxFile: 1e9 },
+      })
+      .map(({ name, tables }) => [name, tables.items_suggest.layout.directory.latencyMs]);
+  assert.deepEqual(offered(1), [["items_suggest-paged", 0]]);
+  assert.deepEqual(offered(9), [["items_suggest-whole", 86_400_000]]);
+});

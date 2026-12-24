@@ -317,6 +317,14 @@ export function defaultPlanner({
               .getRows()
               .map((row) => String(row[0]));
             const moved: string[] = [];
+            const own = (value: string, bytes: number) => {
+              account(bytes);
+              const number = Number(ids[0]) + (moved.length + 1) * buckets;
+              (large[table] ??= Object.create(null))[value] = number;
+              moved.push(value);
+              dedicated.set(table + "/" + number + ".parquet", value);
+              renameSync(path, dest + "/" + number + ".parquet");
+            };
             for (const value of keys) {
               // Reuse the temporary COPY path. Only oversized keys survive this probe.
               await db.run(
@@ -324,16 +332,10 @@ export function defaultPlanner({
                 [value],
               );
               const n = statSync(path).size;
-              if (n <= limits.maxReadBytes) continue;
-              account(n);
-              const number = Number(ids[0]) + (moved.length + 1) * buckets;
-              (large[table] ??= Object.create(null))[value] = number;
-              moved.push(value);
-              dedicated.set(table + "/" + number + ".parquet", value);
-              renameSync(path, dest + "/" + number + ".parquet");
+              if (n > limits.maxReadBytes) own(value, n);
             }
             await rm(path, { force: true });
-            if (moved.length < keys.length) {
+            while (moved.length < keys.length) {
               // Keep every other key in the original bucket. Parquet V2 permits
               // delta encoding without changing the row order or the read path.
               const where = moved.length
@@ -343,7 +345,31 @@ export function defaultPlanner({
                 `copy (select * from sdb_split ${where}) to '${quote(file)}' (format parquet, compression ${codec(table)}, parquet_version v2)`,
                 moved,
               );
-              account(statSync(file).size);
+              const rest = statSync(file).size;
+              if (rest <= limits.maxReadBytes || keys.length - moved.length < 2) {
+                account(rest);
+                break;
+              }
+              // Keys that each fit can be too large together. A key at least as large as a
+              // planned partition, by its share of the rows, moves to its own file until the
+              // others fit. Without such a key the partitions are too few, and the size check
+              // stops the build.
+              const most = await db.runAndReadAll(
+                `select ${id(key)}, count(*) * ${rest * 4} >= sum(count(*)) over () * ${limits.maxReadBytes} from sdb_split ${where} group by 1 order by count(*) desc, 1 limit 1`,
+                moved,
+              );
+              const [found, heavy] = most.getRows()[0];
+              if (!heavy) {
+                account(rest);
+                break;
+              }
+              const value = String(found);
+              await rm(file);
+              await db.run(
+                `copy (select * from sdb_split where ${id(key)} = ?) to '${quote(path)}' (format parquet, compression ${codec(table)})`,
+                [value],
+              );
+              own(value, statSync(path).size);
             }
             continue;
           } finally {
@@ -601,7 +627,6 @@ export function defaultPlanner({
         if (own !== undefined) {
           const { groups } = rangeIndex(data, t.key);
           if (
-            data.length <= limits.maxReadBytes ||
             !groups.length ||
             groups.some((g) => g.min !== own || g.max !== own)
           )
@@ -614,7 +639,9 @@ export function defaultPlanner({
               data.length +
               " > destination.limits.maxReadBytes=" +
               limits.maxReadBytes +
-              ". Increase buckets or raise the read limit.",
+              ". Increase buckets (now " +
+              t.buckets +
+              ") or raise the read limit.",
           );
         return;
       }
