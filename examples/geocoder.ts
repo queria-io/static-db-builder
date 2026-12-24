@@ -3,7 +3,7 @@ import { exact, parquet } from "static-db-builder/engine/parquet/client";
 import { integer, list, nullable, table, text } from "static-db-builder";
 import { createClient, type Transport } from "static-db-builder/client";
 
-// town.index_town_name の町名索引。numbers は町名ごとの番号の配列。
+// The town name index of town.index_town_name. numbers holds the numbers of each town name.
 const towns = table({
   name_key: nullable(text()),
   name_bucket: nullable(integer()),

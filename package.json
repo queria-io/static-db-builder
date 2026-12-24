@@ -12,7 +12,7 @@
   "sideEffects": [
     "./dist/cli/main.js"
   ],
-  "description": "Build and verify partitioned Parquet lookup indexes",
+  "description": "Build static search indexes from CSV, Parquet, DuckDB and FDL tables, and read them from apps without a server",
   "files": [
     "dist"
   ],
