@@ -45,7 +45,7 @@ export default defineWorkload({
 | `usage` | `searchesPerMonth` is the number of operations in a month. `updatesPerMonth` is how often you upload a new version. `versionsKept` is the number of versions that stay on the host. Default: 1 |
 | `network` | `latencyMs` is the time of one round trip, and `bytesPerSecond` the transfer speed. Default: `latencyMs` of the host or 50, and 20,000,000 |
 | `prices` | What the host charges for one request (`read`), one file written (`write`), and one byte stored for a month (`storedByte`), in any currency. `free` holds the amounts in a month that cost nothing: `reads`, `writes`, and `storedBytes` |
-| `pick` | The metric to make as small as possible (`minimize`), and the limits that must hold (`require`). `"current"` means the value of the current settings. Default: `{ minimize: "wait" }` |
+| `pick` | The metric to make as small as possible (`minimize`), and the limits that must hold (`require`). `"current"` means the value of the current settings. Default: `{ minimize: "response" }` |
 
 - One operation may call several searches. Write them all in `run`.
 - Use real queries where you can. The numbers describe these queries, so queries that differ from what users send give suggestions that do not fit.
@@ -95,6 +95,7 @@ Each engine offers settings that should keep the results. SDB builds every one f
 | `<file>-whole` | The file list of a `prefix()` search is split into pages | A prefix search takes one round trip less. A new client reads more |
 | `<table>_<search>-sstable` | The search is `exact()` of `engine/parquet` without `order`, and the host can serve byte ranges | One file instead of thousands, so an update writes few files. A new client takes one more round trip |
 | `<table>_<search>-parquet` | The search is `exact()` of `engine/sstable` | The opposite of the row above |
+| `<table>_<search>-ahead` | The search is `inverted()` without `access.readAhead` | A search of a short text takes one round trip less. A call of `terms()` that no search follows reads rows for nothing |
 | `combined` | Changes to two or more searches each improve the metric | The best change of each search, built together |
 
 - The best candidate becomes the starting point of the next round, up to three rounds. This finds, for example, a quarter of the partitions after half of them was an improvement.
@@ -108,6 +109,8 @@ Smaller is better for every metric. Numbers weighted by share are the mean of ea
 
 | Metric | Description |
 |---|---|
+| `response` | `wait` plus `compute`: the estimated time of an operation, weighted by share. The default metric to minimize |
+| `compute` | Time the search code ran on the machine that runs `sdb optimize`, with the files on its disk, weighted by share. Each query runs three times and the shortest run counts |
 | `wait` | Estimated time an operation waits for the host, weighted by share. For one query it is round trips × `latencyMs` + bytes ÷ `bytesPerSecond` |
 | `maxWait` | Estimated wait of the slowest query |
 | `bytes` | Bytes an operation reads, weighted by share |
@@ -120,9 +123,11 @@ Smaller is better for every metric. Numbers weighted by share are the mean of ea
 | `cost` | `requests`, `writes`, and `size` × `versionsKept`, each minus its free amount and multiplied by its price. Needs `prices` |
 
 - Bytes, reads, and round trips are measured as in `sdb benchmark`: for the first search of a new client, without the `manifest.json` read when the client is created. This fits an app that creates a client for each request, such as a Worker. An app that keeps one client reads less from the second search on.
-- `wait` is an estimate from two numbers. It leaves out the time to decompress and filter, and it uses one latency for every read. On some hosts the first read of a file is much slower than later ones. Measure the suggested settings on your host before you rely on the difference.
+- `compute` is measured, so it differs a little from run to run and from machine to machine. It shows which settings make the search code work more, such as decompressing more rows, and not the time on your host. When two candidates differ by a few percent in `response`, run again or minimize `wait`.
+- The first table of the output has a Response and a Compute column before Wait. The example above leaves them out.
+- `wait` is an estimate from two numbers. It leaves out the time to decompress and filter, which is in `compute`, and it uses one latency for every read. On some hosts the first read of a file is much slower than later ones. Measure the suggested settings on your host before you rely on the difference.
 - `cost` is an estimate. It leaves out egress fees, minimum charges, and the cost of the app itself.
 
 ## Result files
 
-`workloads/<name>.result.json`, written with `--save`, holds the metrics and the changes of every candidate, the chosen one, the version of the source data, and hashes of the workload and the results. It has no dates or run times, so the same data and settings give the same file. Commit it to see in Git how the suggestion changes as the data grows.
+`workloads/<name>.result.json`, written with `--save`, holds the metrics and the changes of every candidate, the chosen one, the version of the source data, and hashes of the workload and the results. It has no dates, no run times, and neither `response` nor `compute`, so the same data and settings give the same file. Commit it to see in Git how the suggestion changes as the data grows.

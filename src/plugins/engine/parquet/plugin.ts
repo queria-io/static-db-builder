@@ -264,6 +264,22 @@ function alternatives({ searches, built, overrides }: AlternativesInput): Altern
       },
     });
   }
+  // The rows of the terms depend on the dictionary only for which terms to use.
+  for (const [table, group] of Object.entries(searches))
+    for (const [id, setting] of Object.entries(group as Record<string, ParquetSetting>)) {
+      if (setting.plugin !== enginePlugin || setting.type !== "inverted" || setting.access?.readAhead)
+        continue;
+      const { plugin: _, code: __, returns: ___, type: ____, column, ...options } = setting;
+      found.push({
+        of: `indexes.${table}.${id}`,
+        name: `${table}_${id}-ahead`,
+        about:
+          "the rows of every term read together with the dictionary: one round trip less, more bytes for a text with many terms",
+        searches: {
+          [table]: { [id]: inverted(column, { ...options, access: { ...options.access, readAhead: true } }) },
+        },
+      });
+    }
   for (const [table, group] of Object.entries(searches))
     for (const [id, setting] of Object.entries(group)) {
       const column = /^exact:(.+)$/.exec(setting.returns ?? "")?.[1];

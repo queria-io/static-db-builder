@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { exact, prefix, enginePlugin as parquetPlugin } from "static-db-builder/engine/parquet";
+import { exact, inverted, prefix, enginePlugin as parquetPlugin } from "static-db-builder/engine/parquet";
 import { enginePlugin as sstablePlugin } from "static-db-builder/engine/sstable";
 import { local } from "static-db-builder/host/local";
 import { parquet } from "static-db-builder/source/parquet";
@@ -50,7 +50,7 @@ test("the numbers weigh operations by share and charge only what exceeds the fre
     usage: { searchesPerMonth: 1000, updatesPerMonth: 10, versionsKept: 2 },
     prices: { read: 0.01, write: 0.1, storedByte: 0.001, free: { reads: 500, writes: 20 } },
   };
-  const sample = (wait, bytes, trips, reads) => ({ wait, bytes, trips, reads });
+  const sample = (wait, bytes, trips, reads, compute = wait / 10) => ({ wait, bytes, trips, reads, compute });
   const { metrics, operations } = summarize(
     workload,
     { a: [sample(10, 100, 1, 1), sample(30, 300, 1, 1)], b: [sample(100, 1000, 3, 5)] },
@@ -58,6 +58,9 @@ test("the numbers weigh operations by share and charge only what exceeds the fre
   );
   assert.deepEqual(operations.a, { wait: 20, bytes: 200, trips: 1 });
   assert.deepEqual(metrics, {
+    // The wait for the host plus the time the search code ran.
+    response: 44,
+    compute: 4,
     wait: 40,
     maxWait: 100,
     bytes: 400,
@@ -237,6 +240,27 @@ test("sdb optimize reads workloads/<name>.workload.ts and saves a result without
     `export default { operations: { open: { queries: [1], run() { return [] } } }, pick: { minimize: "cost" } };`,
   );
   assert.match(run().stderr, /pick uses cost, which needs prices/);
+});
+
+test("an inverted search is offered with its rows read ahead, with the same results in fewer round trips", async (t) => {
+  const { config } = await setup(t, 5000);
+  const text = {
+    queries: ["a1b2", "ff00", "zz"],
+    run: async (db, q) =>
+      (await db.items.text.matches(await db.items.text.terms(q))).map((hit) => hit.row.id).sort(),
+  };
+  const report = await runWorkload(
+    config({ items: { text: inverted("name", { document: "id" }) } }),
+    { operations: { text }, pick: { minimize: "trips" } },
+    "text",
+    pool,
+  );
+  const [now, ahead] = ["current", "items_text-ahead"].map((name) => report.candidates.find((c) => c.name === name));
+  assert.equal(ahead.changed, 0);
+  assert.ok(ahead.metrics.trips < now.metrics.trips, `${ahead.metrics.trips} < ${now.metrics.trips}`);
+  assert.equal(report.picked, "items_text-ahead");
+  assert.ok(now.metrics.response >= now.metrics.wait);
+  assert.match(printed(report), /access: \{[^}]*readAhead: true/);
 });
 
 test("the file list of a prefix search is offered the other way from what the rules chose", () => {

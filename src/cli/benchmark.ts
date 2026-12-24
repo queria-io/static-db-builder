@@ -73,6 +73,8 @@ export type Answer = {
   nextBytes: number | null;
   reads: number;
   trips: number;
+  /** Time the search ran on this machine, with files read from the local disk. */
+  ms?: number;
   error?: string;
   /** The search worked in a new client, but failed after another search. */
   laterError?: string;
@@ -221,6 +223,8 @@ function grade(values: string[], expected: string[], match: Match) {
 export async function measure(
   build: Build<unknown>,
   { cases, search, match = "contains" }: Pick<Benchmark, "cases" | "search" | "match">,
+  /** How many times to run each search for its time. The shortest one is kept. */
+  timed = 1,
 ): Promise<Answer[]> {
   const { destination } = build;
   const directory = resolve(build.outDir, prefix(destination));
@@ -259,33 +263,41 @@ export async function measure(
         },
       );
     try {
-      const { answer, stages } = await waves(
-        async (_read, _once, fetchFile) => {
-          db = await bindClient(
-            build,
-            {
-              manifest,
-              files: (path) =>
-                fetchFile(async () => {
-                  const data = await files(path);
-                  count(path, data?.byteLength ?? 0);
-                  return data;
-                }),
-              range: (path, start, length) =>
-                fetchFile(async () => {
-                  const data = await files.range!(path, start, length);
-                  count(`${path}:${start}:${length}`, data.byteLength);
-                  return data;
-                }),
-            },
-            build.fallback,
-          );
-          return run(i);
-        },
-        async () => [],
-      );
+      const once = async () => {
+        const started = performance.now();
+        const result = await waves(
+          async (_read, _once, fetchFile) => {
+            db = await bindClient(
+              build,
+              {
+                manifest,
+                files: (path) =>
+                  fetchFile(async () => {
+                    const data = await files(path);
+                    count(path, data?.byteLength ?? 0);
+                    return data;
+                  }),
+                range: (path, start, length) =>
+                  fetchFile(async () => {
+                    const data = await files.range!(path, start, length);
+                    count(`${path}:${start}:${length}`, data.byteLength);
+                    return data;
+                  }),
+              },
+              build.fallback,
+            );
+            return run(i);
+          },
+          async () => [],
+        );
+        return { ...result, ms: performance.now() - started };
+      };
+      const { answer, stages, ms: firstMs } = await once();
       const first = bytes;
       const reads = seen.size;
+      // Other work on this machine only makes a run longer, so the shortest run is the closest.
+      let ms = firstMs;
+      for (let n = 1; n < timed; n++) ms = Math.min(ms, (await once()).ms);
       const next = await follow(first);
       const wanted = expected?.map(json);
       answers.push({
@@ -296,6 +308,7 @@ export async function measure(
         nextBytes: next,
         reads,
         trips: stages,
+        ms,
       });
     } catch (error) {
       if (/^search must return/.test((error as Error).message)) throw error;
