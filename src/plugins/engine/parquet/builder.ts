@@ -53,15 +53,14 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
         logical,
       });
       let prepared: Record<string, string> = {};
-      return async ({ out, temp, rows, usedFiles, unlimited, verify }) => {
-        if (!unlimited) prepared = (await config.prepare?.({ db, tables: selected, rows })) ?? {};
+      return async ({ out, temp, rows, usedFiles, verify }) => {
+        prepared = (await config.prepare?.({ db, tables: selected, rows })) ?? {};
         const written = await write({
           // The planner counts the manifest itself.
           reservedFiles: usedFiles - 1,
           out,
           temp,
           prepared,
-          unlimited,
           verify,
         });
         const { manifest: layout, inspect, columns: physical } = written;

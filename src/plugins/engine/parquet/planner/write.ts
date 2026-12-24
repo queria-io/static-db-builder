@@ -105,19 +105,16 @@ export function defaultPlanner({
     temp,
     prepared,
     verify: verifyRows,
-    unlimited,
     reservedFiles = 0,
   }: {
     out: string;
     temp: string;
     prepared: Record<string, string>;
     verify: boolean;
-    unlimited?: boolean;
     /** Files already written by other plugins, taken from the same limit. */
     reservedFiles?: number;
   }) {
     const limits = { ...configured, maxFiles: configured.maxFiles - reservedFiles };
-    if (unlimited) limits.maxFiles = Number.MAX_SAFE_INTEGER;
     const directoryCosts: Record<string, ReturnType<typeof encodeDirectory>["cost"]> =
       Object.create(null);
     const bucketOverrides: Record<string, { defaultBuckets: number; buckets: number }> =
@@ -415,15 +412,14 @@ export function defaultPlanner({
     // Each table may take an equal share of the slots left. Start with the smallest demand,
     // so that unused slots reach the larger tables in any declaration order.
     const demand: Record<string, number> = Object.create(null);
-    if (!unlimited)
-      for (const [name, t] of Object.entries(selected)) {
-        const group = priority(t);
-        if (group === 1) demand[name] = filteredStats.get(name)?.bytes ?? 0;
-        else if (group === 2 ? remaining > 1 : group === 3 && secondaryCount > 1)
-          demand[name] =
-            layouts[name]?.layout.buckets ??
-            wanted(t, knownBytes(t) ?? (await measure(name, relation(name))).bytes);
-      }
+    for (const [name, t] of Object.entries(selected)) {
+      const group = priority(t);
+      if (group === 1) demand[name] = filteredStats.get(name)?.bytes ?? 0;
+      else if (group === 2 ? remaining > 1 : group === 3 && secondaryCount > 1)
+        demand[name] =
+          layouts[name]?.layout.buckets ??
+          wanted(t, knownBytes(t) ?? (await measure(name, relation(name))).bytes);
+    }
 
     // Reserve the manifest and account for fixed outputs before dividing remaining slots.
     for (const [name, t] of Object.entries(selected).sort(
@@ -498,7 +494,7 @@ export function defaultPlanner({
                   `tables.${name}.layout.buckets ${buckets} > ${slots} allocated files. Reduce or remove this override.`,
                 );
               bucketOverrides[name] = { defaultBuckets, buckets };
-              if (!unlimited && !warned.has(name)) {
+              if (!warned.has(name)) {
                 warned.add(name);
                 console.warn("SDB bucket override", name, bucketOverrides[name]);
               }

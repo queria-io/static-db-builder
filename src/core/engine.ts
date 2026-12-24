@@ -60,8 +60,6 @@ export type WriteContext = {
   rows(table: string): string;
   /** Files already used from limits.maxFiles, including the manifest. */
   usedFiles: number;
-  /** Write once more without the file limit, to compare the amount read. */
-  unlimited: boolean;
   /** Check every written row. */
   verify: boolean;
 };
