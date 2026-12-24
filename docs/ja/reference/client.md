@@ -24,7 +24,7 @@ await db.items.byId("001")
 | `range(path, offset, length)` | ファイルの一部を返す関数。範囲を指定して読める置き場所で渡すと、ファイル全体ではなく必要な範囲だけを読む |
 | `baseURL` | Pagefind の検索で、Pagefind のコードを読む URL。ブラウザで `pagefind()` の検索を使うときに渡す |
 | `onRead(path, bytes)` | ファイルを読むたびに、パスと読んだバイト数を受け取る関数。読取量を数えるときに使う |
-| `manifest` | 先に読んでおいた manifest。渡すと最初の読み込みが 1 回減る。アプリと一緒にデプロイする索引（`versioned` を付けない `local()` と `workersAssets()`）だけで使える。`sdb deploy` を使う置き場所で渡すとエラーになる |
+| `manifest` | `loadManifest` で先に読んでおいた manifest。渡すと、索引を開くための読み込みが減る。[要求の間でバージョンを使い回す](#要求の間でバージョンを使い回す)を参照 |
 
 ## HTTP で読む
 
@@ -61,3 +61,26 @@ const db = await createClient(search, {
 ## 読むバージョン
 
 クライアントは、作ったときに使用中だったバージョンを読み続けます。新しいバージョンを読むには、クライアントを作り直します。アプリは、自分と同じ検索の設定と列の型で作られたバージョンだけを読みます。詳しくは[検索や列を変えたとき](../guide/deploy.md#検索や列を変えたとき)を参照してください。
+
+## 要求の間でバージョンを使い回す
+
+`sdb deploy` を使う置き場所では、`createClient` は最初に、使用中のバージョンとその manifest を読みます。要求ごとにクライアントを作るサーバーでは、`loadManifest` で manifest を一度読み、各クライアントに渡せます。
+
+```ts
+import { createClient, loadManifest, type Manifest } from "static-db-builder/client"
+import { search } from "./sdb.generated"
+
+let loaded: { manifest: Manifest; at: number } | undefined
+
+async function open() {
+  if (!loaded || Date.now() - loaded.at > 60_000) {
+    const manifest = await loadManifest(search.destination, files)
+    loaded = { manifest, at: Date.now() }
+  }
+  return createClient(search, { files, range, manifest: loaded.manifest })
+}
+```
+
+- クライアントは、渡した manifest のバージョンを読みます。この例では、切り替えてから 1 分以内に新しいバージョンを読み始めます。
+- 使い回すのは、読み終えた manifest にしてください。Cloudflare Workers では、別の要求が始めた読み込みを待てません。
+- アプリと一緒にデプロイする索引では、manifest を一度読んで、そのまま使い続けられます。

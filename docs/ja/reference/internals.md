@@ -130,7 +130,7 @@ const categories = await db.categories.all<{ category: string }>()
 
 `files` は置き場所の相対パスを受け、ファイルの ArrayBuffer を返す関数です。空の区画なら null、通信エラーなら例外を返します。丸読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
 
-クライアントは manifest を一度開き、検索の間はその版を使います。Worker では要求ごとに作ります。固定した版の manifest を使い回す場合は `loadManifest(destination, files)` の完了値を `manifest` として渡します。表の列情報はビルドで manifest に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回版と列を比較するには検索比較を設定します。
+クライアントは manifest を一度開き、検索の間はそのバージョンを使います。Worker では要求ごとに作ります。manifest を使い回す場合は `loadManifest(destination, files)` の完了値を `manifest` として渡します。表の列情報はビルドで manifest に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回のバージョンと列を比較するには検索比較を設定します。
 
 ### プランナーを差し替える
 

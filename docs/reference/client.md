@@ -24,7 +24,7 @@ await db.items.byId("001")
 | `range(path, offset, length)` | Returns part of a file. If you pass it for a host that supports byte ranges, the client reads only the ranges it needs instead of whole files |
 | `baseURL` | URL from which to load the Pagefind code. Pass it when you use `pagefind()` searches in the browser |
 | `onRead(path, bytes)` | Called with the path and the number of bytes after each read. Use it to measure reads |
-| `manifest` | A manifest you have already loaded. It saves the first read. Only for an index that you deploy with your app (`local()` without `versioned`, or `workersAssets()`). With hosts that use `sdb deploy`, passing it is an error |
+| `manifest` | A manifest you have already loaded with `loadManifest`. It saves the reads that open the index. See [Reuse a version between requests](#reuse-a-version-between-requests) |
 
 ## Read over HTTP
 
@@ -61,3 +61,26 @@ const db = await createClient(search, {
 ## Which version is read
 
 A client keeps reading the version that was in use when it was created. To read a new version, create a new client. An app reads only versions built with the same search settings and column types as its own. See [When you change searches or columns](../guide/deploy.md#when-you-change-searches-or-columns).
+
+## Reuse a version between requests
+
+With hosts that use `sdb deploy`, `createClient` first reads the version in use and its manifest. A server that creates a client for each request can load the manifest once with `loadManifest` and pass it to each client.
+
+```ts
+import { createClient, loadManifest, type Manifest } from "static-db-builder/client"
+import { search } from "./sdb.generated"
+
+let loaded: { manifest: Manifest; at: number } | undefined
+
+async function open() {
+  if (!loaded || Date.now() - loaded.at > 60_000) {
+    const manifest = await loadManifest(search.destination, files)
+    loaded = { manifest, at: Date.now() }
+  }
+  return createClient(search, { files, range, manifest: loaded.manifest })
+}
+```
+
+- The clients read the version that the manifest belongs to. In this example, a server reads a new version within one minute of the switch.
+- Keep the loaded manifest, not the promise. In Cloudflare Workers, a request cannot wait for a read that another request started.
+- For an index that you deploy with your app, load the manifest once and keep it.

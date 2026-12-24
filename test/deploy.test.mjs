@@ -6,7 +6,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createClient, httpFiles, httpRange } from "static-db-builder/client";
+import { createClient, httpFiles, httpRange, loadManifest } from "static-db-builder/client";
 import { r2 } from "static-db-builder/host/r2";
 import { local } from "static-db-builder/host/local";
 import { s3 } from "static-db-builder/host/s3";
@@ -326,6 +326,34 @@ test(`deploy does not replace a version that another deploy switched to: ${servi
   server.event = undefined;
   assert.match(await p.sdb("deploy"), /switched to/);
   assert.equal(once, false);
+});
+
+test("a manifest of the version in use opens clients without more reads", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  server.public = true;
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  await p.write("items.csv", items("apple"));
+  await p.sdb("deploy");
+  const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
+  const base = `${server.endpoint}/${bucket}/`;
+  const files = httpFiles(base);
+  const manifest = await loadManifest(search.destination, files);
+  const open = (manifest) => createClient(search, { files, range: httpRange(base), manifest });
+  const titleOf = async (manifest) => (await (await open(manifest)).items.byId(1))[0].title;
+  server.requests.length = 0;
+  await open(manifest);
+  assert.deepEqual(server.requests, []);
+  assert.equal(await titleOf(manifest), "apple");
+
+  // It stays on its version after a switch, and a new manifest follows the switch.
+  await p.write("items.csv", items("banana"));
+  await p.sdb("deploy");
+  assert.equal(await titleOf(manifest), "apple");
+  assert.equal(await titleOf(await loadManifest(search.destination, files)), "banana");
+  await assert.rejects(open({ ...manifest, revision: undefined }), /revision/);
+  await assert.rejects(loadManifest(search.destination, async () => null), /missing current/);
 });
 
 test("a folder on a server keeps versions like a bucket", async (t) => {
