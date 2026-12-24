@@ -115,7 +115,6 @@ export async function checkSearch<Q, D, P>(
   check: SearchCheck<Q, D, P>,
   files: Files,
   config: CheckTarget,
-  measurementOnly = false,
 ) {
   const { destination, engines } = config;
   const metadataOf = (manifest: Manifest, { engine }: EngineBuild) =>
@@ -237,7 +236,6 @@ export async function checkSearch<Q, D, P>(
   }
   const baseline = previous ? await measure(previous.read, "reference") : null;
   const result = await measure(files, "candidate");
-  if (measurementOnly) return result;
   const { maxGrowth } = check;
   // An engine that sizes files itself brings its own limits on growth. Reads are counted per
   // query, not per engine, so those limits apply only when no other engine is read.

@@ -111,13 +111,7 @@ export async function buildOn<Q>(
     },
     replay:
       check && check.inputs
-        ? (dir, unlimited) =>
-            checkSearch(
-              unlimited ? { ...check, reference: null } : check,
-              local(dir, destination),
-              config,
-              unlimited,
-            )
+        ? (dir) => checkSearch(check, local(dir, destination), config)
         : undefined,
     beforeSwitch: async (dir) => {
       if (check && check.expect) await checkExpectations({ expect: check.expect }, local(dir, destination), config);

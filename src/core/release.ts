@@ -36,7 +36,7 @@ export async function release(
     /** Runs before every pass that reads the source. */
     prepare?: () => Promise<void>;
     sourceBytes?: number;
-    replay?: (directory: string, unlimited: boolean) => Promise<import("./check.js").Sample[]>;
+    replay?: (directory: string) => Promise<import("./check.js").Sample[]>;
     beforeSwitch?: (directory: string) => Promise<void>;
     /** Receives the audit summary instead of the log. */
     report?: Report;
@@ -68,11 +68,10 @@ export async function release(
   await mkdir(target, { recursive: true });
   const temp = await mkdtemp(target + "/.candidate-");
   const out = temp + "/first";
-  async function pass(out: string, mode: "candidate" | "reproduction" | "unlimited") {
+  async function pass(out: string, mode: "candidate" | "reproduction") {
     const start = performance.now();
     await mkdir(out);
-    const unlimited = mode === "unlimited";
-    if (!unlimited) await options.prepare?.();
+    await options.prepare?.();
     const written = new Map<string, Written>();
     let usedFiles = 1;
     for (const [i, { engine, write }] of writers.entries()) {
@@ -83,13 +82,12 @@ export async function release(
         temp,
         rows: options.rows,
         usedFiles,
-        unlimited,
         verify: ci && mode === "candidate",
       });
       written.set(engine.name, result);
       usedFiles += result.count ?? 0;
       const next = writers[i + 1]?.engine.name;
-      if (!unlimited && next && usedFiles >= limits.maxFiles)
+      if (next && usedFiles >= limits.maxFiles)
         throw Error(
           `file count budget: ${usedFiles} files up to ${engine.name} leave none for ${next}. The limit is ${limits.maxFiles}`,
         );
@@ -133,7 +131,7 @@ export async function release(
       body = encode(bytes + Buffer.byteLength(body));
     await writeFile(out + "/" + file, body);
     const metrics = audit.finish(body);
-    enforce(metrics, unlimited ? { ...limits, maxFiles: Number.MAX_SAFE_INTEGER } : limits);
+    enforce(metrics, limits);
     if (metrics.files !== usedFiles) throw Error("unexpected output count");
     const results = [...written.values()];
     const preload = Object.fromEntries(
@@ -168,22 +166,11 @@ export async function release(
     if (!options.report) console.log(`SDB pass 1 ${first.metrics.seconds}`);
     const second = ci ? await pass(temp + "/second", "reproduction") : null;
     const differentFiles = second ? compare(first.inventory, second.inventory) : null;
-    const samples = await options.replay?.(out, false);
-    const reduced = Object.keys(first.budget.constrained).length > 0;
-    let increasedQueries: number | null = reduced && !samples ? null : 0;
-    if (reduced && samples) {
-      // Replay the same input with only the file cap removed. Never publish this tree.
-      const alternate = temp + "/unlimited";
-      await pass(alternate, "unlimited");
-      const other = await options.replay!(alternate, true);
-      if (other.length !== samples.length || samples.some((q, i) => q.answer !== other[i].answer))
-        throw Error("file budget comparison changed answers");
-      increasedQueries = samples.filter((q, i) => q.bytes > other[i].bytes).length;
-    }
+    const samples = await options.replay?.(out);
     const summary = {
       limits,
       engines: first.details,
-      fileBudget: { ...first.budget, queries: samples?.length ?? 0, increasedQueries },
+      fileBudget: { ...first.budget, queries: samples?.length ?? 0 },
       passes: second ? [first.metrics, second.metrics] : [first.metrics],
       differentFiles,
       checked: first.checked,

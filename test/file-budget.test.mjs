@@ -11,7 +11,7 @@ import { build } from "static-db-builder/build";
 import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";
 import { parquetEngine } from "../dist/plugins/engine/parquet/engine.js";
 
-test("compare each query to the same data with the file limit removed", async (t) => {
+test("report the tables that the file limit made larger, building the index once", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-cap-"));
   t.after(() => rm(outDir, { recursive: true, force: true }));
   const source = join(outDir, "input.parquet"),
@@ -40,7 +40,6 @@ test("compare each query to the same data with the file limit removed", async (t
     indexes: { suggest: prefix("labels", "label", { order: ["id"] }) },
   };
   const { fileBudget, engines } = await build(config);
-  assert.equal(fileBudget.increasedQueries, null);
   assert.equal(fileBudget.limit, 3);
   assert.equal(fileBudget.used, 3);
   assert.equal(engines.parquet.directories, 0);
@@ -48,12 +47,15 @@ test("compare each query to the same data with the file limit removed", async (t
   assert.ok(fileBudget.constrained.labels.requested > 1);
   assert.equal(engines.parquet.allocation.labels, 2);
   await writeFile(work, '"f0"\n"z"\n');
+  let answered = 0;
   const result = await build({
     ...config,
-    check: { inputs: [work], reference: null, answer: (db, q) => db.suggest(q) },
+    check: { inputs: [work], reference: null, answer: (db, q) => (answered++, db.suggest(q)) },
   });
   assert.equal(result.fileBudget.queries, 2);
-  assert.equal(result.fileBudget.increasedQueries, 1);
+  assert.deepEqual(result.fileBudget.constrained, fileBudget.constrained);
+  // A second index without the limit would answer each query again.
+  assert.equal(answered, 2);
 });
 
 test("bundled prefix replay rejects an extra directory stage even with byte savings", async (t) => {
