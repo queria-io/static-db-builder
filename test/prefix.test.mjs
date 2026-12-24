@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { all, prefix, lookup } from "static-db-builder";
 import { build } from "static-db-builder/build";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { createTableClient as createClient, loadManifest } from "static-db-builder/client";
 
 test("one sorted table, inclusive file bounds, ties, non-BMP characters and table overrides", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "prefix-"));
@@ -148,6 +148,12 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   paths.length = 0;
   const standalone = await createClient(published, remote);
   assert.deepEqual(paths, ["current.json", base + "data/v.json", base + path]);
+  assert.equal(warn.mock.callCount(), 1);
+  const reused = await createClient(published, {
+    ...remote,
+    manifest: await loadManifest(published.destination, remote.files),
+  });
+  assert.deepEqual(await reused.suggest("東"), await client.suggest("東"));
   assert.equal(warn.mock.callCount(), 1);
   // Rolling back is a single pointer write. An existing reader stays pinned.
   const keys = [...objects.keys()];

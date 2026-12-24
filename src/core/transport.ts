@@ -39,11 +39,21 @@ export function assertManifest(destination: Destination, manifest: Manifest, rev
   if (revision && manifest.revision !== revision) throw Error("current revision mismatch");
 }
 
+/** The manifest of the version in use. Pass it to several clients to read that version again. */
 export async function loadManifest(
-  destination: Destination,
+  destination: ClientDestination,
   files: Transport["files"],
 ): Promise<Manifest> {
-  const data = await files(prefix(destination) + "/" + destination.manifest);
+  const { pin } = destination;
+  if ("current" in pin) {
+    const { version, revision } = await readPointer(pin.current, files);
+    const pinned = { ...destination, pin: { version } };
+    const root = revisionRoot(revision);
+    const manifest = await loadManifest(pinned, (path) => files(root + path));
+    assertManifest(pinned, manifest, revision);
+    return manifest;
+  }
+  const data = await files(prefix({ ...destination, pin }) + "/" + destination.manifest);
   if (!data) throw Error("missing index version");
   return JSON.parse(new TextDecoder().decode(data));
 }
@@ -72,20 +82,33 @@ export type ClientDestination =
       pin: { current: true | string };
     });
 
+async function readPointer(
+  contract: true | string,
+  files: Transport["files"],
+  onRead?: Transport["onRead"],
+): Promise<Selected> {
+  const key = currentKey(contract);
+  const data = await files(key);
+  if (!data)
+    throw Error(`missing ${key}. Run sdb deploy with the settings that this app was built with`);
+  onRead?.(key, data.byteLength);
+  return decodePointer(data);
+}
+
 // Resolve current once. All subsequent reads, including Range, use the immutable build.
 export async function resolveClient(from: ClientDestination, io: Transport) {
   if ("current" in from.pin) {
-    if (checkHost(from.host).delivery !== "versioned" || io.manifest)
-      throw Error("current requires versioned files without a pinned manifest");
-    const key = currentKey(from.pin.current);
-    const data = await io.files(key);
-    if (!data)
-      throw Error(`missing ${key}. Run sdb deploy with the settings that this app was built with`);
-    io.onRead?.(key, data.byteLength);
-    const { version, revision, preload } = decodePointer(data);
+    if (checkHost(from.host).delivery !== "versioned")
+      throw Error("current requires versioned files");
+    const { manifest } = io;
+    const { version, revision, preload } = manifest
+      ? // The engines read their metadata first, so nothing has to be loaded early.
+        { version: manifest.version, revision: manifest.revision ?? "", preload: undefined }
+      : await readPointer(from.pin.current, io.files, io.onRead);
     const base = revisionRoot(revision);
     const range = io.range;
     const pinned: Transport = {
+      manifest,
       files: (path) => io.files(base + path),
       baseURL: io.baseURL && new URL(base, io.baseURL).href,
       range: range && ((path, offset, length) => range(base + path, offset, length)),

@@ -130,7 +130,7 @@ const categories = await db.categories.all<{ category: string }>()
 
 `files` takes a path relative to the host and returns the file as an ArrayBuffer. It returns null for an empty partition and throws when the request fails. The planner decompresses files that are read whole. For partial reads, add `range(path, offset, length)`.
 
-The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse the manifest of a pinned version, pass the resolved value of `loadManifest(destination, files)` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-the-previous-index).
+The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse a manifest, pass the resolved value of `loadManifest(destination, files)` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-the-previous-index).
 
 ### Replace the planner
 
