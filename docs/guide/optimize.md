@@ -92,6 +92,7 @@ Each engine offers settings that should keep the results. SDB builds every one f
 |---|---|---|
 | `<file>-<count>` | A file is split by key hash, as for `exact()` | Half the partitions mean fewer files and larger reads. Twice the partitions mean the opposite. The count stays between half and four times the count that the rules chose |
 | `<file>-paged` | The file list of a `prefix()` search is in one file | A new client reads less. A prefix search takes one more round trip |
+| `<file>-whole` | The file list of a `prefix()` search is split into pages | A prefix search takes one round trip less. A new client reads more |
 | `<table>_<search>-sstable` | The search is `exact()` of `engine/parquet` without `order`, and the host can serve byte ranges | One file instead of thousands, so an update writes few files. A new client takes one more round trip |
 | `<table>_<search>-parquet` | The search is `exact()` of `engine/sstable` | The opposite of the row above |
 | `combined` | Changes to two or more searches each improve the metric | The best change of each search, built together |

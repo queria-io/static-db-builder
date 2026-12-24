@@ -248,13 +248,20 @@ function alternatives({ searches, built, overrides }: AlternativesInput): Altern
   type Cost = { wholeBytes: number; splitBytes: number; candidatePages: number; chosen: { pages: number } };
   const { directoryCosts = {} } = (built ?? {}) as { directoryCosts?: Record<string, Cost> };
   for (const [file, cost] of Object.entries(directoryCosts)) {
-    if (cost.chosen.pages !== 1 || cost.candidatePages < 2 || overrides?.[file]?.layout.directory)
-      continue;
+    if (cost.candidatePages < 2 || overrides?.[file]?.layout.directory) continue;
+    const paged = cost.chosen.pages > 1;
     found.push({
       of: searchOf(file),
-      name: `${file}-paged`,
-      about: `the list of files in ${cost.candidatePages} pages: a new client reads less, a prefix search takes one more round trip`,
-      tables: { [file]: { layout: { ...overrides?.[file]?.layout, directory: { latencyMs: 0 } } } },
+      name: paged ? `${file}-whole` : `${file}-paged`,
+      about: paged
+        ? `the list of files in one file instead of ${cost.chosen.pages} pages: a prefix search takes one round trip less, a new client reads more`
+        : `the list of files in ${cost.candidatePages} pages: a new client reads less, a prefix search takes one more round trip`,
+      // A round trip that costs nothing always splits the list. One that costs a day never does.
+      tables: {
+        [file]: {
+          layout: { ...overrides?.[file]?.layout, directory: { latencyMs: paged ? 86_400_000 : 0 } },
+        },
+      },
     });
   }
   for (const [table, group] of Object.entries(searches))
