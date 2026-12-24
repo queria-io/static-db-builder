@@ -48,45 +48,39 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 type Item = Rows["items"]
 ```
 
-### プラグイン 1 つでクラウドに置く
+### フォルダに置いたファイルをすべて検索する
 
-`data` フォルダに CSV か Parquet を置き、次の設定を書くと、すべてのファイルを検索できる索引を作り、クラウドのストレージにデプロイできます。次は Amazon S3 の例です。
+`data` フォルダに CSV か Parquet を置き、`dataFolder()` を `plugins` に入れると、すべてのファイルを検索できる索引を作れます。`host` には、索引を置く場所を書きます。次は Amazon S3 の例です。
 
 ```ts
 // sdb.config.ts
 import { defineConfig } from "static-db-builder/config"
-import { aws } from "static-db-builder/preset/aws"
+import { s3 } from "static-db-builder/host/s3"
+import { dataFolder } from "static-db-builder/preset/data-folder"
 
 export default defineConfig({
-  plugins: [aws({ region: "ap-northeast-1", bucket: "my-data" })],
+  plugins: [dataFolder()],
+  host: s3({ region: "ap-northeast-1", bucket: "my-data" }),
 })
 ```
 
-バケットの準備と認証情報は、[クラウドにデプロイする](#クラウドにデプロイする)を参照してください。`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。
+`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。バケットの準備と、Google Cloud Storage、Azure Blob Storage、Cloudflare R2 に置く書き方は、[クラウドにデプロイする](#クラウドにデプロイする)を参照してください。
 
-| 配信先 | プラグイン | 読み込む名前 |
-|---|---|---|
-| Amazon S3 | `aws({ region, bucket })` | `static-db-builder/preset/aws` |
-| Google Cloud Storage | `googleCloud({ bucket })` | `static-db-builder/preset/google-cloud` |
-| Azure Blob Storage | `azure({ account, container })` | `static-db-builder/preset/azure` |
-| Cloudflare R2 | `cloudflare({ accountId, bucket })` | `static-db-builder/preset/cloudflare` |
-
-どのプラグインも、書いていない設定に次の値を入れます。違うのは `host` だけです。
+`dataFolder()` は、書いていない設定に次の値を入れます。
 
 | 設定 | 値 |
 |---|---|
 | `source` | `folder("data")`。`data` フォルダの直下にあるすべての CSV と Parquet。ファイル名を表の名前にする |
 | `indexes` | すべての表に [`query()`](#自由な条件で検索する) を付ける |
-| `host` | その配信先のプラグイン。`aws()` では `s3({ region, bucket })` |
 
-- フォルダは `aws({ data: "./tables", … })` のように変えられます。`prefix` など、`host` のプラグインの設定も書けます。
+- フォルダは `dataFolder("./tables")` のように変えられます。
 - フォルダの表は、すべての行と列をアップロードします。公開しない列があるときは、`select` で公開する列を指定してください。
 - `query()` は初回に表の全行を読みます。そのため、10 MiB を超えるファイルがあるとビルドを止めます。`indexes` にその表の検索を書くと、ビルドできます。
 - 自分で書いた設定が優先されます。`indexes` は表ごとに置き換えます。次の設定では、`items` は `byId` だけになり、ほかの表には `query()` が付きます。
 
 ```ts
 export default defineConfig({
-  plugins: [aws({ region: "ap-northeast-1", bucket: "my-data" })],
+  plugins: [dataFolder()],
   indexes: { items: { byId: exact("id") } },
 })
 ```
@@ -733,7 +727,7 @@ const db = await createClient(search, { files: httpFiles(url), range: httpRange(
 ```
 
 - ファイルは、認証なしで読めるように公開してください。ブラウザから別のドメインのファイルを読む場合は、CORS で `GET` と `Range` ヘッダーを許可します。
-- CDN を使う場合は、`Cache-Control` に従う設定にします。`current/` のファイルは `no-cache`、それ以外は 1 年間キャッシュできる値で置きます。
+- CDN はストレージのサービスとは別に用意します。`current/` のファイルは `no-cache`、それ以外は 1 年間キャッシュできる `Cache-Control` を付けて置くので、CDN はこの指定に従う設定にしてください。バージョンを切り替えたときに、CDN のキャッシュを消す必要はありません。
 
 Cloudflare Workers では、バケットを公開せずに読めます。次は R2 のバケットを `BUCKET` としてつないだ例です。
 
