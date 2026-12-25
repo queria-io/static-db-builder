@@ -71,7 +71,10 @@ export async function resolveColumns(
   select: readonly string[] | undefined,
 ): Promise<Resolved> {
   const found = new Map(source.schema.map((c) => [c.name, c]));
-  const names = select ?? [...found.keys()];
+  // The generated file lists the columns, and apps follow an index by the hash of that file.
+  // Keep the order of the last build, so that a source that reorders its columns stays the same index.
+  const kept = Object.keys(previous ?? {}).filter((name) => found.has(name));
+  const names = select ?? [...kept, ...[...found.keys()].filter((name) => !kept.includes(name))];
   if (!names.length || new Set(names).size !== names.length)
     throw Error("Select each column of " + table + " once");
   const schema: LogicalSchema = Object.create(null);

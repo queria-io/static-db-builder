@@ -27,7 +27,11 @@ function same(a: LogicalColumn, b?: LogicalColumn): boolean {
     !!b &&
     a.kind === b.kind &&
     a.nullable === b.nullable &&
-    (a.kind !== "list" || (b.kind === "list" && same(a.element, b.element)))
+    (a.kind !== "list" || (b.kind === "list" && same(a.element, b.element))) &&
+    (a.kind !== "struct" ||
+      (b.kind === "struct" &&
+        Object.keys(a.fields).join("\0") === Object.keys(b.fields).join("\0") &&
+        Object.entries(a.fields).every(([name, field]) => same(field, b.fields[name]))))
   );
 }
 export function verifyContracts(expected: Record<string, LogicalSchema>, manifest: Layout) {

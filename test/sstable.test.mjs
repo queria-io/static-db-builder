@@ -294,3 +294,61 @@ test("key ranges cover a table of large rows once, and small tables get none", a
     instance.closeSync();
   }
 });
+
+test("a source that reorders its columns keeps the generated file, so deployed apps follow the new index", async (t) => {
+  const { build, outDir } = await setup(t, "select i::int as id, 'n' || i as name, i % 3 as kind from range(50) r(i)");
+  const generated = () => readFile(join(outDir, "../sdb.generated.ts"), "utf8");
+  await build({ byId: exact("id"), idParquet: parquetExact("id") });
+  const first = await generated();
+  const file = join(outDir, "../rows.parquet");
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  try {
+    await db.run(`copy (select 'm' || i as name, i % 3 as kind, i::int as id from range(60) r(i)) to '${file}' (format parquet)`);
+  } finally {
+    db.closeSync();
+    instance.closeSync();
+  }
+  await build({ byId: exact("id"), idParquet: parquetExact("id") });
+  assert.equal(await generated(), first);
+});
+
+test("a STRUCT column comes back as the same object from both engines", async (t) => {
+  const { build, connect, outDir } = await setup(
+    t,
+    `select i::int as id,
+       case when i % 5 = 0 then null else {
+         'name': 'n' || i, 'big': 9007199254740993 + i, 'day': date '2000-01-01' + i::int,
+         'tags': [i::int, null], 'inner': {'a b': i % 2 = 0, 'raw': unhex(printf('%02x', i % 256))},
+         'gone': case when i % 2 = 0 then null else i / 4 end } end as info,
+       [{'k': 'x' || i, 'v': i::int}] as pairs
+     from range(200) r(i)`,
+  );
+  const searches = { byId: exact("id"), idParquet: parquetExact("id") };
+  await build(searches);
+  const generated = await readFile(join(outDir, "../sdb.generated.ts"), "utf8");
+  assert.match(generated, /info: nullable\(struct\(\{ "name": nullable\(text\(\)\), "big": /);
+  assert.match(generated, /"inner": nullable\(struct\(\{ "a b": nullable\(boolean\(\)\), "raw": nullable\(bytes\(\)\) \}\)\)/);
+  // The second build reads the types back from the generated file.
+  await build(searches);
+  assert.equal(await readFile(join(outDir, "../sdb.generated.ts"), "utf8"), generated);
+  const { db } = await connect();
+  for (const i of [0, 1, 2, 7, 199]) {
+    const expected = {
+      id: i,
+      info:
+        i % 5 === 0
+          ? null
+          : {
+              name: "n" + i,
+              big: 9007199254740993n + BigInt(i),
+              day: new Date(Date.UTC(2000, 0, 1 + i)),
+              tags: [i, null],
+              inner: { "a b": i % 2 === 0, raw: new Uint8Array([i % 256]) },
+              gone: i % 2 === 0 ? null : i / 4,
+            },
+      pairs: [{ k: "x" + i, v: i }],
+    };
+    for (const rows of [await db.items.byId(i), await db.items.idParquet(i)]) assert.deepEqual(rows, [expected]);
+  }
+});

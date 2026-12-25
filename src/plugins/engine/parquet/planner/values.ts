@@ -33,7 +33,20 @@ function decode(column: LogicalColumn, value: unknown, path: string): unknown {
       if (value instanceof Uint8Array) return value;
       break;
     case "list":
-      if (Array.isArray(value)) return value.map((v) => decode(column.element, v, path + "[]"));
+      if (Array.isArray(value))
+        return value.map((v) => decode(column.element, v ?? null, path + "[]"));
+      break;
+    case "struct":
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const record = value as Record<string, unknown>;
+        // A NULL field may be missing or undefined in what the Parquet reader returns.
+        return Object.fromEntries(
+          Object.entries(column.fields).map(([name, field]) => [
+            name,
+            decode(field, record[name] ?? null, path + "." + name),
+          ]),
+        );
+      }
       break;
   }
   throw Error("invalid " + column.kind + " value for " + path);
@@ -45,10 +58,11 @@ export function decodeRows<T>(rows: T[], schema: LogicalSchema | undefined, tabl
   for (const row of rows) {
     const record = row as Record<string, unknown>;
     for (const [name, column] of fields) {
-      // hyparquet returns an own property with value undefined for a NULL list.
+      // hyparquet returns an own property with value undefined for a NULL list or struct.
       // A missing column must still fail decoding.
       const value = record[name];
-      const nullList = column.kind === "list" && value === undefined && Object.hasOwn(record, name);
+      const nested = column.kind === "list" || column.kind === "struct";
+      const nullList = nested && value === undefined && Object.hasOwn(record, name);
       record[name] = decode(column, nullList ? null : value, table + "." + name);
     }
   }

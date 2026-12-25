@@ -26,6 +26,12 @@ function json(column: LogicalColumn, value: string, depth = 0): string {
       return `epoch_ms(${value})`;
     case "bytes":
       return `to_base64(${value})`;
+    case "struct": {
+      const fields = Object.entries(column.fields).map(
+        ([name, field]) => `${quote(name)} := ${json(field, `${value}.${quote(name)}`, depth)}`,
+      );
+      return `case when ${value} is null then null else struct_pack(${fields.join(", ")}) end`;
+    }
     case "list": {
       const item = "x" + depth;
       return `list_transform(${value}, lambda ${item}: ${json(column.element, item, depth + 1)})`;
@@ -51,7 +57,8 @@ function* pack(rows: string[], limit: number): Generator<{ rows: number; data: U
 function width(column: LogicalColumn, value: string): string {
   if (column.kind === "text") return `coalesce(strlen(${value}), 0)`;
   if (column.kind === "bytes") return `coalesce(octet_length(${value}) * 4 // 3, 0)`;
-  if (column.kind === "list") return `coalesce(strlen(${value}::varchar), 0)`;
+  if (column.kind === "list" || column.kind === "struct")
+    return `coalesce(strlen(${value}::varchar), 0)`;
   return "8";
 }
 

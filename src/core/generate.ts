@@ -107,10 +107,41 @@ export function render(
   ].join("\n");
 }
 
+/** The parts of code between top-level commas. Commas inside quotes and brackets do not count. */
+function split(code: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c === '"') {
+      for (i++; i < code.length && code[i] !== '"'; i++) if (code[i] === "\\") i++;
+    } else if ("({[".includes(c)) depth++;
+    else if (")}]".includes(c)) depth--;
+    else if (c === "," && !depth) {
+      parts.push(code.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (code.slice(start).trim()) parts.push(code.slice(start));
+  return parts.map((part) => part.trim());
+}
+
 function parseType(code: string): LogicalColumn {
-  const [, kind, inner] = /^(\w+)\((.*)\)$/.exec(code) ?? [];
+  const [, kind, inner] = /^(\w+)\((.*)\)$/s.exec(code) ?? [];
   if (kind === "nullable") return { ...parseType(inner), nullable: true };
   if (kind === "list") return kinds.list(parseType(inner));
+  if (kind === "struct") {
+    const [, body] = /^\{(.*)\}$/s.exec(inner.trim()) ?? [];
+    if (body === undefined) throw Error("unknown column type " + code);
+    const fields: Record<string, LogicalColumn> = Object.create(null);
+    for (const part of split(body)) {
+      const [, name, type] = /^("(?:[^"\\]|\\.)*"): (.+)$/s.exec(part) ?? [];
+      if (type === undefined) throw Error("unknown column type " + code);
+      fields[JSON.parse(name)] = parseType(type);
+    }
+    return kinds.struct(fields);
+  }
   const simple = {
     integer: kinds.integer,
     text: kinds.text,
@@ -139,9 +170,10 @@ export async function readGenerated(path: string) {
   const schemas: Record<string, LogicalSchema> = Object.create(null);
   const block = code.slice(code.indexOf("const columns"), code.indexOf("export type Rows"));
   try {
-    for (const [, name, body] of block.matchAll(/^\s*(\w+): table\(\{([^}]*)\}\)/gm)) {
+    // One column on each line. A struct has braces of its own, so a table ends at "  })".
+    for (const [, name, body] of block.matchAll(/^\s*(\w+): table\(\{\n(.*?)\n {2}\}\)/gms)) {
       const schema: LogicalSchema = (schemas[name] = Object.create(null));
-      for (const [, column, type] of body.matchAll(/^\s*("[^"]+"|\w+): ([\w()]+),?$/gm))
+      for (const [, column, type] of body.matchAll(/^\s*("(?:[^"\\]|\\.)+"|\w+): (.+?),?$/gm))
         schema[column.startsWith('"') ? JSON.parse(column) : column] = parseType(type);
       if (!Object.keys(schema).length) throw Error("no columns in " + name);
     }
