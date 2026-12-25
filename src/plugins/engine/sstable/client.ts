@@ -4,12 +4,12 @@ import {
   columnName,
   schemaKey,
   type Column,
-  type LogicalColumn,
   type LogicalSchema,
   type Row,
   type Table,
   type Value,
 } from "../../../core/logical.js";
+import { decode } from "../../../core/json-row.js";
 import { writeTable } from "#sdb-sstable-build";
 
 const engine = separate("sstable");
@@ -56,31 +56,6 @@ const keyTypes = { text: "string", integer: "number", bigint: "bigint" } as cons
 function checkKey(name: string, kind: KeyKind, key: unknown): asserts key is Key {
   if (typeof key !== keyTypes[kind] || (kind === "integer" && !Number.isSafeInteger(key)))
     throw TypeError(`${name} expects ${kind === "integer" ? "an integer" : `a ${keyTypes[kind]}`}`);
-}
-
-/** Reverses the conversion to JSON in build.ts. */
-function decode(column: LogicalColumn, value: unknown): unknown {
-  if (value === null) return null;
-  switch (column.kind) {
-    case "bigint":
-      return BigInt(value as string);
-    case "date":
-    case "timestamp":
-      return new Date(value as number);
-    case "bytes":
-      return Uint8Array.from(atob(value as string), (c) => c.charCodeAt(0));
-    case "list":
-      return (value as unknown[]).map((item) => decode(column.element, item));
-    case "struct":
-      return Object.fromEntries(
-        Object.entries(column.fields).map(([name, field]) => [
-          name,
-          decode(field, (value as Record<string, unknown>)[name] ?? null),
-        ]),
-      );
-    default:
-      return value;
-  }
 }
 
 const parse = (data: Uint8Array): unknown =>

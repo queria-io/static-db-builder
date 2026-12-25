@@ -19,6 +19,7 @@ sidebar:
 | `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)を参照 |
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行を、1 つのファイルの一部から。試験中。[キー順に並べた 1 つのファイルから探す](#キー順に並べた-1-つのファイルから探す)を参照 |
 | `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。試験中。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
+| `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを探す](#近いベクトルを探す)を参照 |
 | `static-db-builder/engine/pagefind` の `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を検索する](../guide/articles.md)を参照 |
 
 ## 共通の設定
@@ -81,6 +82,36 @@ const rows = await db.items.byId("a1")
 - 列は文字列、`integer`、`bigint` のどれかで、空の値を含められません。同じ値の行が複数ある場合、返す順序は決まっていません。
 - Workers の静的アセットのように範囲を指定して読めない置き場所では、ビルドを止めます。
 - 数百キロバイトの BLOB のような大きい行を扱えます。[`limits.maxReadBytes`](config.md) を、最も大きい行の大きさ以上にしてください。
+- ファイルの形式は SDB 独自のもので、次のリリースで変わることがあります。形式が変わったときは、索引を作り直します。
+
+## 近いベクトルを探す
+
+このエンジンは試験中です。`static-db-builder/engine/vector` の `nearest()` は、渡したベクトルに近いベクトルを持つ行を返します。列は実数のリストで、すべての行で長さが同じである必要があります。文章の埋め込みや、場所の指標の組などを入れます。
+
+```ts
+// sdb.config.ts
+import { nearest } from "static-db-builder/engine/vector"
+
+indexes: {
+  areas: { similar: nearest("features", { metric: "euclidean" }) },
+},
+```
+
+```ts
+const hits = await db.areas.similar(features, { limit: 5 })
+// [{ row: { name: "…", features: [ … ] }, distance: 0.41 }, … ]
+```
+
+| 設定 | 説明 | 既定値 |
+|---|---|---|
+| `metric` | `"cosine"` は向きを比べ、長さを無視する。`"euclidean"` は直線距離 | `"cosine"` |
+
+- アプリは最初の検索の前にすべてのベクトルを読み、入力と全件を比べます。そのため、答えは正確です。16 個の数からなるベクトル 22 万件で、サイズは 13 MiB、1 回の検索は約 20 ミリ秒です。件数が多い場合やベクトルが長い場合は、先にサイズと時間を確かめてください。
+- そのあとの検索は、返す行だけを読みます。返す件数は `limit` で指定し、既定値は 10 です。
+- ベクトルは 32 ビットの浮動小数点数で保存します。返す行のベクトルも、その精度です。
+- 距離が同じ行は、どのビルドでも同じ順で返ります。
+- ベクトルの無い行、長さの違うベクトル、NULL・NaN・無限大を含むベクトルがあると、ビルドを止めます。`"cosine"` では、すべて 0 のベクトルでも止めます。
+- 置き場所は、ファイルの一部を返せる必要があります。
 - ファイルの形式は SDB 独自のもので、次のリリースで変わることがあります。形式が変わったときは、索引を作り直します。
 
 ## PMTiles のファイルからタイルを読む

@@ -4,6 +4,7 @@ import { zstdCompressSync } from "node:zlib";
 import type { DuckDBValue } from "@duckdb/node-api";
 import type { SeparateOutput } from "../../../core/engine.js";
 import type { LogicalColumn, LogicalSchema } from "../../../core/logical.js";
+import { json, quote } from "../../../core/json-row.js";
 import type { BlockIndex } from "./client.js";
 
 /**
@@ -11,35 +12,6 @@ import type { BlockIndex } from "./client.js";
  * index, which a client reads whole before its first search, larger.
  */
 const blockBytes = 128 * 1024;
-
-const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
-
-/** SQL for a value that JSON can hold without losing digits. */
-function json(column: LogicalColumn, value: string, depth = 0): string {
-  switch (column.kind) {
-    case "bigint":
-      return `${value}::varchar`;
-    case "real":
-      return `${value}::double`;
-    case "date":
-    case "timestamp":
-      return `epoch_ms(${value})`;
-    case "bytes":
-      return `to_base64(${value})`;
-    case "struct": {
-      const fields = Object.entries(column.fields).map(
-        ([name, field]) => `${quote(name)} := ${json(field, `${value}.${quote(name)}`, depth)}`,
-      );
-      return `case when ${value} is null then null else struct_pack(${fields.join(", ")}) end`;
-    }
-    case "list": {
-      const item = "x" + depth;
-      return `list_transform(${value}, lambda ${item}: ${json(column.element, item, depth + 1)})`;
-    }
-    default:
-      return value;
-  }
-}
 
 /** Compresses rows into blocks. Splits a block that one search may not read. */
 function* pack(rows: string[], limit: number): Generator<{ rows: number; data: Uint8Array }> {

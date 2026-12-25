@@ -51,6 +51,7 @@ try {
      export * as internals from "static-db-builder/engine/parquet/internals";
      export * as sstable from "static-db-builder/engine/sstable/client";
      export * as pmtiles from "static-db-builder/engine/pmtiles/client";
+     export * as vector from "static-db-builder/engine/vector/client";
      export * as pagefind from "static-db-builder/engine/pagefind/client";`,
   );
   for (const conditions of [["workerd", "worker", "browser"], ["browser"]]) {
