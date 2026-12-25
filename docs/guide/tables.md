@@ -1,7 +1,7 @@
 ---
 description: Find rows by ID, by the start or part of a name, or by any condition.
 sidebar:
-  order: 1
+  order: 2
 ---
 
 # Search a table
@@ -21,7 +21,7 @@ This guide shows how to find rows in tables such as products, addresses, or comp
 | Find the areas that contain a point | `covers("geometry")`. See [Search by location](places.md) |
 | Find articles by relevance | `pagefind({ … })`. See [Search articles](articles.md) |
 
-A table can have any number of searches. SDB creates separate files for each one, so adding a search makes the index larger. The settings of each function are in [Search functions](../reference/search.md).
+A table can have any number of searches. SDB creates separate files for each one, so adding a search makes the index larger. The settings of each function are in [Search functions](../reference/search.md). For vectors, arrays, tiles, and SQL on large tables, see [Choose an engine](engines.md).
 
 ```ts
 // sdb.config.ts

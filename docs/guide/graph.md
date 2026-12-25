@@ -1,7 +1,7 @@
 ---
 description: Walk a table of nodes and links with exact() and many().
 sidebar:
-  order: 5
+  order: 6
 ---
 
 # Walk a graph

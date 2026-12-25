@@ -1,7 +1,7 @@
 ---
 description: Use inverted() to find names that are written slightly differently.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 # Find similar strings

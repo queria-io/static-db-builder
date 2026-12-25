@@ -25,6 +25,9 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 | `static-db-builder/engine/pagefind/japanese` | `japanese`. See [Match Japanese spelling variants](../guide/articles.md#match-japanese-spelling-variants) |
 | `static-db-builder/engine/sstable` | `exact` for one sorted file. See [Look up keys in one sorted file](search.md#look-up-keys-in-one-sorted-file) |
 | `static-db-builder/engine/pmtiles` | `pmtiles`. See [Read tiles from PMTiles archives](search.md#read-tiles-from-pmtiles-archives) |
+| `static-db-builder/engine/sqlite` | `sqlite`. See [Query a table with SQL](search.md#query-a-table-with-sql) |
+| `static-db-builder/engine/vector` | `nearest`. See [Find the nearest vectors](search.md#find-the-nearest-vectors) |
+| `static-db-builder/engine/zarr` | `grid`. See [Read a range of an array](search.md#read-a-range-of-an-array) |
 | `static-db-builder/host/local` | `local`. See [Hosts](hosts.md) |
 | `static-db-builder/host/workers-assets` | `workersAssets`. See [Hosts](hosts.md) |
 | `static-db-builder/host/s3` | `s3`. See [Hosts](hosts.md) |
@@ -40,7 +43,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 |---|---|
 | `static-db-builder/client` | `createClient`, `httpFiles`, `httpRange`, and `loadManifest`. See [Client](client.md) |
 
-The generated file imports the paths below. You import them yourself only when you [declare columns in code](internals.md#declare-columns-in-code). None of them loads DuckDB.
+The generated file imports the paths below. Except for `useWasm()`, you import from them yourself only when you [declare columns in code](internals.md#declare-columns-in-code). None of them loads DuckDB.
 
 | Import from | What it has |
 |---|---|
@@ -50,6 +53,9 @@ The generated file imports the paths below. You import them yourself only when y
 | `static-db-builder/engine/pagefind/client` | The Pagefind search |
 | `static-db-builder/engine/pmtiles/client` | The PMTiles search |
 | `static-db-builder/engine/sstable/client` | The search in one sorted file |
+| `static-db-builder/engine/sqlite/client` | The SQLite search, and `useWasm()`, which you call in your app |
+| `static-db-builder/engine/vector/client` | The search for the nearest vectors |
+| `static-db-builder/engine/zarr/client` | The search that reads a range of an array |
 
 ## For scripts and plugins
 
@@ -79,9 +85,12 @@ You rarely need to import these, because the functions above already type their 
 | `PluginSettings`, `PluginInput`, `PluginOutput` | `static-db-builder/plugin` | The argument of `validate()`, and the argument and result of `compile()` |
 | `AlternativesInput`, `Alternative`, `SettingCode` | `static-db-builder/plugin` | The argument of `alternatives()`, one item of its result, and the result of `callOf()` |
 | `SeparateIndex`, `SearchIndex`, `Engine`, `EngineBuilder`, `OpenContext`, `WriteContext`, `Written` | `static-db-builder/plugin` | The parts of an engine. See [Engine plugins](plugins.md#fields) |
-| `ParquetSetting`, `ContainsSettings`, `InvertedSettings`, `PagefindSetting`, `PagefindSettings`, `JapaneseSettings`, `SstableSetting`, `PmtilesSetting`, `PmtilesOptions` | The path of the search function | What the search functions return (`…Setting`), and the options they take |
+| `ParquetSetting`, `ContainsSettings`, `InvertedSettings`, `PagefindSetting`, `PagefindSettings`, `JapaneseSettings`, `SstableSetting`, `PmtilesSetting`, `PmtilesOptions`, `SqliteSetting`, `SqliteOptions`, `VectorSetting`, `NearestOptions`, `ZarrSetting`, `GridOptions` | The path of the search function | What the search functions return (`…Setting`), and the options they take |
 | `Query`, `Where`, `OrderBy`, `Term`, `TermMatch`, `TermAccess`, `Point` | `static-db-builder/engine/parquet/client` | The argument of [`query()`](../guide/tables.md#search-with-any-condition) and its parts, the results and `access` of [`inverted()`](../guide/similar.md), and the argument of [`covers()`](../guide/places.md) |
 | `SqlValue` | `static-db-builder/engine/parquet/sql` | A value you can embed in `db.sql` |
 | `PmtilesSource` | `static-db-builder/engine/pmtiles/client` | What a `pmtiles()` search returns. Pass it to `new PMTiles()` |
+| `Sql`, `SqlOptions` | `static-db-builder/engine/sqlite/client` | The function that a `sqlite()` search gives you, and its third argument |
+| `Hit` | `static-db-builder/engine/vector/client` | One result of a `nearest()` search |
+| `Read`, `Window` | `static-db-builder/engine/zarr/client` | The function that a `grid()` search gives you, and its result |
 
 The paths also export a few names that these pages do not mention, such as `enginePlugin`. SDB uses them itself, and they can change in any release.
