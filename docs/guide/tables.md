@@ -82,12 +82,15 @@ The first call reads every row of the table, and later calls reuse those rows. F
 | Greater or less | `{ gte: 100, lt: 500 }` (`lt`, `lte`, `gt`, `gte`) |
 | Text | `{ contains: "water" }`, `{ startsWith: "water" }`. Case and character width must match |
 | Text, compared after conversion | `{ contains: "SPEAKER", normalize: ["nfkc", "lowercase"] }` |
+| List that contains a value | `{ has: "audio" }`, `{ hasSome: ["audio", "video"] }`, `{ hasEvery: ["audio", "video"] }` |
+| A condition, or empty | `{ gte: 100, orNull: true }` |
 | Any of several conditions | `OR: [{ category: "audio" }, { price: { lt: 500 } }]` |
 
 - Conditions listed together must all match. Empty values match only `null` conditions, and never `{ not: null }` or any other condition.
 - `orderBy` puts empty values last in both ascending and descending order. To sort by several columns, write `[{ category: "asc" }, { price: "desc" }]`. Without `orderBy`, rows come back in the `order` of the config.
 - A condition whose value is `undefined` is an error. To leave out a condition, leave its column out of `where`.
-- List columns cannot be used for filtering or sorting.
+- Columns that hold a list of values take `has`, `hasSome`, `hasEvery`, `null`, and `{ not: null }`. They cannot be used for sorting.
+- `orNull: true` keeps the rows where the column is empty. Use it when an empty value means "no limit" or "unknown". For example, `{ max_age: { gte: 30, orNull: true } }` also returns rows without a maximum age.
 - Convert values from forms and requests, for example with `String(value)`. An object such as `{ not: null }` in user input would work as a condition.
 - Anyone who can download the index files can read the rows excluded by `where` and the columns excluded by `select` in a call. Keep private data out with `select` in the config, or remove it from the source data.
 

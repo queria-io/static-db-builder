@@ -172,6 +172,11 @@ void picked[0].id;
 void shop.products.query({ where: { id: "1" } });
 // @ts-expect-error text conditions do not apply to numbers
 void shop.products.query({ where: { id: { contains: "1" } } });
+void shop.products.query({ where: { tags: { has: "a" }, title: { startsWith: "a", orNull: true } } });
+// @ts-expect-error a list of text takes text
+void shop.products.query({ where: { tags: { has: 1 } } });
+// @ts-expect-error a list is not compared as a whole
+void shop.products.query({ where: { tags: ["a"] } });
 // @ts-expect-error lists cannot be sorted
 void shop.products.query({ orderBy: { tags: "asc" } });
 // @ts-expect-error unknown column
