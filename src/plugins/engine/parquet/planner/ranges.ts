@@ -54,6 +54,7 @@ export async function readGroups<T>(
       const num_rows = row_groups.reduce((n, g) => n + g.num_rows, 0n);
       // Preserve absolute offsets from the footer, but expose only the fetched bytes.
       return parquetReadObjects({
+        utf8: false,
         metadata: { ...metadata, row_groups, num_rows },
         file: {
           byteLength: end,

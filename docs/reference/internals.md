@@ -72,7 +72,7 @@ const rows = await db.catalog.byId(42)       // passing a string is a type error
 const list = await db.catalog.all()
 ```
 
-- `integer()` and `real()` are number, `bigint()` is a signed 64-bit bigint, `text()` is string, and `boolean()` is boolean. `date()` is a Date at midnight UTC, and `timestamp()` is a Date with millisecond precision. The build rejects values with finer precision.
+- `integer()` and `real()` are number, `bigint()` is a signed 64-bit bigint, `text()` is string, and `boolean()` is boolean. `date()` is a Date at midnight UTC, and `timestamp()` is a Date with millisecond precision. The build rejects values with finer precision. `bytes()` is a Uint8Array, from a BLOB column. A `bytes()` column cannot be a search key, a `where` condition, or a sort key.
 - `nullable(list(nullable(text())))` is `(string | null)[] | null`. If the key of an exact or prefix search can be NULL, remove those rows from the input.
 - The build checks every column of the input table. If a column was added or removed, has a different type, or has a NULL that is not allowed, convert the input or fix the declaration, and run the build again. Convert unsupported types before the build.
 - To try a number of partitions, add `tables: { byId: { layout: { buckets: 16 } } }` to the build config. A warning and `engines.parquet.bucketOverrides.byId` show the default and the value you set. The file count and read size are checked as usual. For a prefix search, `buckets` is the number of files that the sorted rows are split into. Fewer files mean fewer reads for prefixes that match many rows, and more bytes for the others.

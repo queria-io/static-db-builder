@@ -229,3 +229,68 @@ test("a table without rows returns nothing", async (t) => {
   const { db } = await connect();
   assert.deepEqual(await db.items.byId("a"), []);
 });
+
+test("a BLOB column comes back as the same bytes from both engines", async (t) => {
+  // Every byte value, an empty value and NULL. A list of BLOBs too.
+  const { build, connect, outDir } = await setup(
+    t,
+    `select i::int as id,
+       case when i % 7 = 0 then null when i % 7 = 1 then ''::blob
+         else unhex(repeat(printf('%02x', i % 256), 1 + i % 5) || 'ff00') end as body,
+       [unhex(printf('%02x', i % 256)), null] as parts
+     from range(600) r(i)`,
+  );
+  await build({ byId: exact("id"), idParquet: parquetExact("id") });
+  const { db } = await connect();
+  const generated = await readFile(join(outDir, "../sdb.generated.ts"), "utf8");
+  assert.match(generated, /body: nullable\(bytes\(\)\)/);
+  assert.match(generated, /parts: list\(nullable\(bytes\(\)\)\)/);
+  for (let i = 0; i < 600; i += 13) {
+    const byte = i % 256;
+    const body =
+      i % 7 === 0 ? null : i % 7 === 1 ? [] : [...Array(1 + (i % 5)).fill(byte), 0xff, 0x00];
+    for (const rows of [await db.items.byId(i), await db.items.idParquet(i)]) {
+      assert.equal(rows.length, 1);
+      const [row] = rows;
+      assert.ok(row.body === null || row.body instanceof Uint8Array);
+      assert.deepEqual(row.body && [...row.body], body);
+      assert.deepEqual([...row.parts[0]], [byte]);
+      assert.equal(row.parts[1], null);
+    }
+  }
+});
+
+test("key ranges cover a table of large rows once, and small tables get none", async () => {
+  const { keyRanges } = await import("../dist/plugins/engine/sstable/build.js");
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  try {
+    // 300 rows of about 1,000 bytes. Keys repeat, and one key holds more than a range.
+    await db.run(`create table rows as select case when i < 40 then 'big' else 'k' || (i // 3) end as name,
+      repeat('x', 1000) as body, unhex(repeat('00', 30)) as raw, [i] as codes, i as n from range(300) r(i)`);
+    const logical = {
+      name: { kind: "text", nullable: false },
+      body: { kind: "text", nullable: false },
+      raw: { kind: "bytes", nullable: false },
+      codes: { kind: "list", element: { kind: "bigint", nullable: false }, nullable: false },
+      n: { kind: "bigint", nullable: false },
+    };
+    assert.equal(await keyRanges(db, "rows", logical, "name"), undefined);
+    const small = { largeRow: 500, largeTable: 100_000, rangeBytes: 20_000 };
+    const ranges = await keyRanges(db, "rows", logical, "name", small);
+    assert.ok(ranges.length > 5);
+    const all = (await db.runAndReadAll("select n from rows order by name, n")).getRows().flat();
+    const parts = [];
+    for (const range of ranges) {
+      const found = await db.runAndReadAll("select n from rows where name between $1 and $2 order by name, n", range);
+      parts.push(...found.getRows().flat());
+    }
+    assert.deepEqual(parts, all);
+    // Rows are large but the table is small, or the table is large but the rows are small.
+    assert.equal(await keyRanges(db, "rows", logical, "name", { ...small, largeTable: 1e9 }), undefined);
+    assert.equal(await keyRanges(db, "rows", logical, "name", { ...small, largeRow: 5000 }), undefined);
+  } finally {
+    db.closeSync();
+    instance.closeSync();
+  }
+});

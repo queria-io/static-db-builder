@@ -19,6 +19,7 @@ export {
   real,
   date,
   timestamp,
+  bytes,
   list,
   nullable,
   type LogicalSchema,

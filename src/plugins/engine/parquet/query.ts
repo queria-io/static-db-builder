@@ -100,6 +100,7 @@ function compare(a: unknown, b: unknown) {
 
 function valid(kind: LogicalColumn["kind"], value: unknown) {
   if (kind === "text") return typeof value === "string";
+  if (kind === "bytes") return false;
   if (kind === "integer" || kind === "real") return Number.isFinite(value);
   if (kind === "date" || kind === "timestamp")
     return value instanceof Date && Number.isFinite(value.getTime());
@@ -203,6 +204,7 @@ function columnOf(schema: LogicalSchema, name: string) {
   if (!Object.hasOwn(schema, name))
     throw Error(`unknown column ${name}. Found: ${Object.keys(schema).join(", ")}`);
   if (schema[name].kind === "list") throw Error(name + " is a list and cannot be sorted");
+  if (schema[name].kind === "bytes") throw Error(name + " is bytes and cannot be sorted");
   return schema[name];
 }
 
