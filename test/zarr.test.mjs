@@ -92,6 +92,17 @@ test("a read fetches only the chunks its ranges touch", async (t) => {
   assert.deepEqual(reads.sort(), ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2"].map((c) => "cells/height/c/" + c));
 });
 
+test("a lost chunk is an error, and a chunk without rows is not read", async (t) => {
+  const { build, connect, store } = await setup(t, cells);
+  await build({ height: grid("height", { axes: ["y", "x"], chunks: [4, 4] }) });
+  const reads = [];
+  const db = await connect(reads);
+  assert.ok((await db.cells.height([8, 10], [8, 12])).data.every(Number.isNaN));
+  assert.deepEqual(reads, []);
+  await rm(join(store, "height/c/1/2"));
+  await assert.rejects(db.cells.height([4, 8], [8, 12]), /Missing zarr chunk height\/c\/1\/2/);
+});
+
 test("the files are a Zarr v3 array of little-endian float32 chunks", async (t) => {
   const { build, store } = await setup(t, cells);
   await build({ height: grid("height", { axes: ["y", "x"], chunks: [4, 4] }) });

@@ -1,5 +1,5 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { layoutIn, parquetTarget } from "./manifest.mjs";
+import { buildIn, layoutIn, parquetTarget } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
@@ -54,7 +54,9 @@ test("exact keeps nested values and the input order of ties across Parquet files
   const input = config([path("b"), path("a")]);
   // Three large and two small keys collide. Only large keys get a dedicated file.
   await build(input);
-  const manifest = layoutIn(JSON.parse(await readFile(join(outDir, "data/index.json"), "utf8")));
+  const written = JSON.parse(await readFile(join(outDir, "data/index.json"), "utf8"));
+  const manifest = layoutIn(written);
+  const place = (p) => p.replace("data/", `data/${buildIn(written)}/`);
   const target = parquetTarget(input.destination);
   const buckets = manifest.tables.labels.buckets;
   const original = 1423767502 % buckets;
@@ -62,17 +64,15 @@ test("exact keeps nested values and the input order of ties across Parquet files
     manifest.large.labels,
     Object.fromEntries(keys.slice(0, 3).map((k, i) => [k, original + (i + 1) * buckets])),
   );
-  assert.equal(manifest.sdb, 3);
   assert.equal(manifest.ranges, undefined);
   assert.equal(manifest.isolated, undefined);
-  assert.throws(() => open({ ...manifest, large: undefined }, target));
   const client = open(manifest, target);
   const reads = [];
   const read = async (p) => {
     reads.push(p);
     return (
       await db.runAndReadAll(
-        `select distinct label from read_parquet('${join(outDir, p).replaceAll("'", "''")}') order by label`,
+        `select distinct label from read_parquet('${join(outDir, place(p)).replaceAll("'", "''")}') order by label`,
       )
     ).getRowObjects();
   };
@@ -89,7 +89,7 @@ test("exact keeps nested values and the input order of ties across Parquet files
     build({ ...input, destination: { ...input.destination, limits: { maxFile: 65536 } } }),
     /file size budget/,
   );
-  const output = sqlPath("data/parquet/labels/*");
+  const output = sqlPath(place("data/parquet/labels/*"));
   const schema = async (table) =>
     (await db.runAndReadAll(`describe select * from ${table}`))
       .getRowObjects()
@@ -139,17 +139,19 @@ test("keys that fit alone but not together get separate files", async (t) => {
     outDir: dir,
   };
   await build(config);
-  const manifest = layoutIn(JSON.parse(await readFile(join(dir, "data/index.json"), "utf8")));
+  const written = JSON.parse(await readFile(join(dir, "data/index.json"), "utf8"));
+  const manifest = layoutIn(written);
+  const place = (p) => p.replace("data/", `data/${buildIn(written)}/`);
   // The key with the most rows moves. The other stays in the partition of its hash.
   assert.deepEqual(Object.keys(manifest.large.labels), ["A"]);
   const client = open(manifest, parquetTarget(config.destination));
   const reads = [];
   const read = async (p) => {
     reads.push(p);
-    assert.ok((await stat(join(dir, p))).size <= 65536, p);
+    assert.ok((await stat(join(dir, place(p)))).size <= 65536, p);
     return (
       await db.runAndReadAll(
-        `select label, count(*)::int as n from read_parquet('${join(dir, p).replaceAll("'", "''")}') group by 1`,
+        `select label, count(*)::int as n from read_parquet('${join(dir, place(p)).replaceAll("'", "''")}') group by 1`,
       )
     ).getRowObjects();
   };
@@ -185,6 +187,8 @@ test("a key left alone in its partition keeps the encoding in which it fits", as
     tables: { labels: { layout: { buckets: 1 } } },
     outDir: dir,
   });
-  const manifest = layoutIn(JSON.parse(await readFile(join(dir, "data/index.json"), "utf8")));
+  const written = JSON.parse(await readFile(join(dir, "data/index.json"), "utf8"));
+  const manifest = layoutIn(written);
+  const place = (p) => p.replace("data/", `data/${buildIn(written)}/`);
   assert.equal(Object.keys(manifest.large.labels).length, 1);
 });

@@ -1,6 +1,6 @@
 import { DuckDBScalarFunction, VARCHAR, type DuckDBConnection } from "@duckdb/node-api";
 import { normalizer, type Normalize } from "../../../core/normalize.js";
-import { identifier } from "../../../core/names.js";
+import { quoted } from "../../../core/names.js";
 
 type TermSource = {
   key: string;
@@ -48,8 +48,7 @@ export async function prepareTerms(
   options: TermSource,
   names: { dictionary: string; postings: string },
 ) {
-  identifier(source);
-  const quote = (name: string) => '"' + identifier(name) + '"';
+  const quote = quoted;
   const key = quote(options.key);
   const id = options.id && quote(options.id);
   const filter = options.filterBy && quote(options.filterBy);
@@ -62,7 +61,7 @@ export async function prepareTerms(
   const dictionary = quote(names.dictionary);
   const postings = quote(names.postings);
   if (dictionary === postings) throw Error("duplicate table name");
-  const total = documents ?? `(SELECT count(${id ? "DISTINCT " + id : "*"}) FROM "${source}")`;
+  const total = documents ?? `(SELECT count(${id ? "DISTINCT " + id : "*"}) FROM ${quote(source)})`;
   const normalize = options.normalize?.length && registerNormalizer(db, options.normalize);
   const text = normalize ? `${normalize}(${key})` : key;
   // Keep one list per source row. Both consumers share it only within this pass.
@@ -71,7 +70,7 @@ export async function prepareTerms(
     SELECT payload, CASE WHEN length(text) BETWEEN 1 AND ${size - 1} THEN [text]
     ELSE list_distinct([substr(text, i, ${size}) FOR i IN range(1, length(text) - ${size - 2})]) END AS tokens
     FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text
-      FROM (SELECT ${fields?.join(", ") ?? "*"} FROM "${source}"))`);
+      FROM (SELECT ${fields?.join(", ") ?? "*"} FROM ${quote(source)}))`);
 
   // Tokens are distinct within a row. With an id, DF counts each document once, while the postings retain every source row.
   await db.run(`CREATE OR REPLACE TEMP TABLE ${dictionary} AS

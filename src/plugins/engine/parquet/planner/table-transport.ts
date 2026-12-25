@@ -1,6 +1,6 @@
 import { decompress } from "fzstd";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
-import type { Destination } from "../../../../core/host.js";
+import { tableOfFile, type Destination } from "../../../../core/host.js";
 import { directoryPath } from "./directory.js";
 import type { Layout, RangeRead, Read } from "./reader.js";
 import { validateColumns } from "./schema.js";
@@ -9,7 +9,7 @@ import { decodeRows } from "./values.js";
 const compressors = { ZSTD: (data: Uint8Array) => decompress(data) };
 
 const tableOf = (destination: Destination, path: string) =>
-  path.slice(destination.path.length + 1).split(/[/.]/)[0];
+  tableOfFile(path.slice(destination.path.length + 1));
 
 type Files = (path: string) => Promise<ArrayBuffer | null>;
 export type TableFiles = { layout: Promise<Layout>; files: Files; range?: RangeRead };

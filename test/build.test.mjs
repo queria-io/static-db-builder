@@ -127,6 +127,6 @@ test("audit the second build independently of COPY statistics and keep the activ
     /ENOENT/,
   );
   const active = JSON.parse(await readFile(join(root, "data/index.json")));
-  assert.equal(active.version, "old");
+  assert.equal(active.sourceVersion, "old");
   assert.deepEqual(await readdir(root), ["data"]);
 });

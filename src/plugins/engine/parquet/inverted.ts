@@ -24,9 +24,9 @@ export function termFiles(
   name: string,
   { tokenize = "bigram", normalize = [] }: { tokenize?: Tokenize; normalize?: Normalize },
 ) {
-  const steps = [...(tokenize === "bigram" ? [] : [tokenize]), ...normalize];
-  const file = [name, ...steps].join("_");
-  return { dictionary: file + "_terms", postings: file + "_rare" };
+  const steps = [...(tokenize === "bigram" ? [] : [tokenize]), ...normalize].join("_");
+  const folder = steps ? name + "." + steps : name;
+  return { dictionary: folder + ".terms", postings: folder + ".rare" };
 }
 
 /** A term found in the index. */

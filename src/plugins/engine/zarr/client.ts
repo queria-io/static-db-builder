@@ -1,9 +1,10 @@
 import { decompress } from "fzstd";
+import { decodeEmpty } from "../../../core/empty.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { schemaKey, type LogicalSchema, type Table } from "../../../core/logical.js";
 import { writeArray } from "#sdb-zarr-build";
 
-const engine = separate("zarr");
+const engine = separate("zarr", 2);
 
 /** The column with the values, the columns with the position on each axis, and the chunk size. */
 export type Grid = {
@@ -13,8 +14,14 @@ export type Grid = {
   /** Cells that one read may return. */
   maxCells: number;
 };
-/** Cells on each axis. */
-export type Layout = Record<string, { shape: number[] }>;
+/** Cells on each axis, and the chunks without rows, which have no file. */
+export type Layout = Record<string, { shape: number[]; empty?: string }>;
+/** Chunks on each axis. */
+export const chunksOf = (shape: readonly number[], chunks: readonly number[]) =>
+  shape.map((cells, i) => Math.ceil(cells / chunks[i]));
+/** The number of a chunk, with the last axis changing fastest. */
+export const chunkNumber = (chunk: readonly number[], counts: readonly number[]) =>
+  chunk.reduce((n, at, i) => n * counts[i] + at, 0);
 export type Window = {
   /** Cells on each axis of the part that was read. */
   shape: number[];
@@ -41,10 +48,13 @@ function open(
   id: string,
   { files, layout }: SeparateFiles,
 ): Read {
-  const { shape } = ((layout ?? {}) as Layout)[id] ?? {};
+  const { shape, empty } = ((layout ?? {}) as Layout)[id] ?? {};
   if (!Array.isArray(shape) || shape.length !== axes.length)
     throw Error("Missing zarr layout " + id);
   const cells = chunks.reduce((a, b) => a * b, 1);
+  const counts = chunksOf(shape, chunks);
+  const isEmpty =
+    empty === undefined ? () => false : decodeEmpty(empty, counts.reduce((a, b) => a * b, 1));
   return async (...ranges) => {
     if (ranges.length !== axes.length)
       throw TypeError(`Pass ${axes.length} ranges, for ${axes.join(" and ")}`);
@@ -64,8 +74,12 @@ function open(
         [Math.floor(start / chunks[i]), Math.ceil(Math.min(end, shape[i]) / chunks[i])] as const,
     );
     const read = async (chunk: number[]) => {
+      if (isEmpty(chunkNumber(chunk, counts))) return;
       const file = await files(`${id}/c/${chunk.join("/")}`);
-      if (!file) return;
+      if (!file)
+        throw Error(
+          `Missing zarr chunk ${id}/c/${chunk.join("/")}. The index is not complete, or the app uses a version that was deleted.`,
+        );
       const bytes = decompress(new Uint8Array(file));
       if (bytes.length !== cells * 4) throw Error(`Short zarr chunk ${id}/c/${chunk.join("/")}`);
       const values = new Float32Array(bytes.buffer, bytes.byteOffset, cells);

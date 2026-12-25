@@ -1,3 +1,4 @@
+import { engineIn } from "./manifest.mjs";
 import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import test from "node:test";
@@ -111,8 +112,9 @@ test("one snapshot supports Parquet, Pagefind and another engine and rejects sta
     { row: { id: "second" } },
   ]);
   assert.equal((await db.metadata.byId("second"))[0].kind, "b");
+  const written = JSON.parse(await readFile(join(outDir, "data/manifest.json"), "utf8"));
   assert.deepEqual(
-    JSON.parse(await readFile(join(outDir, "data/pagefind/pages/rows.json"), "utf8")),
+    JSON.parse(await readFile(join(engineIn(join(outDir, "data"), written, "pagefind"), "pages/rows.json"), "utf8")),
     [{ id: "first" }, { id: "second" }],
   );
   await assert.rejects(
@@ -335,7 +337,8 @@ test("Pagefind sizes UTF-8 JSON including delimiters and shares contiguous range
     limit: bytes(2),
     bytes: bytes(5),
   });
-  const dir = join(root, "public/data/pagefind/pages");
+  const written = JSON.parse(await readFile(join(root, "public/data/manifest.json"), "utf8"));
+  const dir = join(engineIn(join(root, "public/data"), written, "pagefind"), "pages");
   await writeFile(
     join(dir, "pagefind.js"),
     `export const createInstance=()=>({init(){},async search(){return {results:[3,2,0,4].map(id=>({data:async()=>({raw_url:"/"+id})}))}}})`,

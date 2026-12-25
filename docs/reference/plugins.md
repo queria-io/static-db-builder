@@ -53,7 +53,7 @@ It returns:
 | Field | Description |
 |---|---|
 | `version` | Text that identifies the content of the data, such as a hash or a version ID |
-| `createdAt` | When this version was created. Optional. It becomes `created_at` in the [manifest](client.md#manifest) |
+| `createdAt` | When this version was created. Optional. It becomes `sourceCreatedAt` in the [manifest](client.md#manifest) |
 | `primary` | Name of the main table. It must be in `tables`. Use `table` when it is given |
 | `tables` | The tables by name. See the next table |
 
@@ -91,7 +91,7 @@ To store the index in another format, follow `EnginePlugin` from `static-db-buil
 - To let another engine stand in for a search, add `returns` to the result of the function in the config. It is a text that names what the search returns, such as `"exact:id"`. Two settings with the same text must return the same rows for the same call. `alternatives` of every engine sees the settings of all engines, and can offer its own search for one with a `returns` it covers.
 - To complete column names in the config, declare the search function with `<K extends string>`, type the column argument as `NoInfer<K>`, and return `SearchSetting<K>`.
 - Searches in `check` run in Node.js. If your engine uses a browser library, also provide a way to run it in Node.js when `baseURL` is not passed.
-- Files go in `<engine name>/<table>/` inside the index folder. `engines` in `manifest.json` records the format number and the plugin's own information under the name of each engine.
+- Files go in `<engine name>/<table>/` inside the folder of the build. See [File layout](internals.md#file-layout). `engines` in `manifest.json` records the format number and the plugin's own information under the name of each engine.
 - To lay out the files of several tables together, implement `Engine` and `EngineBuilder`. The Parquet engine works this way.
 
 ### Example

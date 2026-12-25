@@ -28,11 +28,11 @@ test("the same declaration can read both fixed and automatically sized filter ta
   const tables = plan({
     tags: { tables: () => ({ tags: { by: "key", key: "tag", filterBy: "language", order: [] } }) },
   });
-  assert.equal(tables.tags_hot.buckets, "auto");
+  assert.equal(tables["tags.hot"].buckets, "auto");
   for (const buckets of [1, 8, 64]) {
-    const manifest = layoutOf(tables, "v1", destination, (name) => name === "tags_hot" ? buckets : 1);
+    const manifest = layoutOf(tables, "v1", destination, (name) => name === "tags.hot" ? buckets : 1);
     assert.equal(verifyLayout(tables, manifest, destination), "v1");
-    manifest.tables.tags_hot.buckets *= 2;
+    manifest.tables["tags.hot"].buckets *= 2;
     assert.throws(() => verifyLayout(tables, manifest, destination), /unknown filtered hash/);
   }
 });

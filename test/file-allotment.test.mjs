@@ -54,14 +54,14 @@ test("the declaration order does not take files from a large table", async (t) =
     ["tiny", "small", "large"],
   ];
   const free = await run(orders[0], 1000);
-  assert.ok(free.files.large_byId >= 32);
+  assert.ok(free.files["large.byId"] >= 32);
   // Two more files hold the small tables, and one the manifest.
-  for (const names of orders) assert.deepEqual(await run(names, free.files.large_byId + 3), free);
+  for (const names of orders) assert.deepEqual(await run(names, free.files["large.byId"] + 3), free);
   // Without room for every table, the largest one gives way.
   for (const names of orders) {
-    const short = await run(names, free.files.large_byId + 2);
-    assert.deepEqual(Object.keys(short.constrained), ["large_byId"]);
-    assert.equal(short.files.small_byId, free.files.small_byId);
+    const short = await run(names, free.files["large.byId"] + 2);
+    assert.deepEqual(Object.keys(short.constrained), ["large.byId"]);
+    assert.equal(short.files["small.byId"], free.files["small.byId"]);
   }
 });
 
@@ -89,7 +89,7 @@ test("a bucket override counts as the demand of its table", async (t) => {
   ]) {
     const { constrained, files } = await run(names, 76, { searches });
     assert.deepEqual(constrained, {});
-    assert.ok(files.medium_byId > 32);
+    assert.ok(files["medium.byId"] > 32);
   }
 });
 

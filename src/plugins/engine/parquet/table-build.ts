@@ -169,7 +169,7 @@ type TableArguments = [
   schema: string,
   root: string,
   version: string,
-  created_at: string | null,
+  createdAt: string | null,
   options: TableOptions,
 ];
 

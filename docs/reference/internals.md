@@ -352,15 +352,30 @@ If you declare columns in code, add `tables: { labels: { layout: { zstdLevel: 9 
 
 The value is an integer from 1 to 22. `zstd` in the manifest records the default and the value used for each table. Setting it for a table that uses Snappy for partial reads is an error.
 
-### Manifest versions
+### Format numbers
 
-`sdb` in `manifest.json` is the version of the whole manifest, currently 5. The information of the Parquet engine, in `engines.parquet.metadata`, has its own `sdb`:
-
-| Value | Layout |
+| Where | What it covers |
 |---|---|
-| 1 | Low-level table declarations |
-| 3 | Low-level table declarations with separate files for large keys (`large`) |
-| 4 | Column types declared in code or in generated code |
+| `format` in `manifest.json` | The fields that SDB reads. Currently 6 |
+| `engines.<name>.format` in `manifest.json` | The files and the metadata of one engine |
+| `format` in `current/<number>.json` | The file that names the version in use |
+| `format` in `versions/<number>/<revision>.json` | The record of an uploaded version |
 
-- If you deploy the reader separately from the index and it supports only some of these, list them, as in `destination.reader: { versions: [1, 3] }`. The build then stops before you publish an index with another value.
-- A client does not open a manifest from a different version. When you update SDB, build the index again and deploy it together with the client.
+- A client opens an index only when these numbers are the ones it knows. When you update SDB to a version that changes one of them, build the index again and deploy it together with the app.
+- A client ignores fields that it does not know, so SDB can add fields without changing a number.
+- The number of the searches in `current/<number>.json` depends on the format numbers. After an update that changes them, `sdb deploy` writes another file, and the deployed app keeps reading its own version.
+- `sdb versions prune` never deletes a version that any file in `current/` names, whichever version of SDB wrote it. `sdb versions deploy` does not switch to a version from an earlier format. Use the version of SDB that uploaded it.
+- When several projects deploy to the same folder of a bucket, update SDB in all of them together. An earlier SDB may not read the files in `current/` that a later one writes, and then its `sdb deploy` and `sdb versions` commands stop with an error. Deployed apps are not affected.
+
+### File layout
+
+```text
+manifest.json
+<build>/<engine>/<table>/<search>/...
+```
+
+- `<build>` is the first 16 characters of `revision` in the manifest. With `sdb deploy`, the folder is `builds/<revision>/` instead, and holds the manifest too.
+- The Parquet engine names its files `0.parquet`, `1.parquet`, and so on. `all()` and `query()` write one file, `<table>/<search>.parquet`.
+- The pages of an external range list are `list.0.json`, `list.1.json`, and so on, in the folder of the prefix search.
+- `contains` and `inverted` have the folders `terms`, `rare`, and `hot` under the folder of the search. With `tokenize` or `normalize`, these are one folder deeper, in a folder named after those settings.
+- Names of tables, and names of searches of one table, must differ in more than case, because some file systems ignore it.

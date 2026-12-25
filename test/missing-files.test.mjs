@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient } from "static-db-builder/client";
 import { layoutIn } from "./manifest.mjs";
-import { decodeEmpty, encodeEmpty } from "../dist/plugins/engine/parquet/planner/empty.js";
+import { decodeEmpty, encodeEmpty } from "../dist/core/empty.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -74,8 +74,8 @@ test("a search never takes a lost file for no rows", async (t) => {
   const layout = layoutIn(JSON.parse(await readFile(join(folder, "sdb/manifest.json"), "utf8")));
   // The cases below need empty files in all three kinds of tables.
   const empty = Object.keys(layout.empty);
-  assert.ok(empty.includes("items_byId") && empty.includes("areas_at"));
-  assert.ok(empty.some((key) => key.startsWith("items_search_hot/")), empty.join());
+  assert.ok(empty.includes("items.byId") && empty.includes("areas.at"));
+  assert.ok(empty.some((key) => key.startsWith("items.search.hot/")), empty.join());
 
   const { search } = await import(pathToFileURL(join(cwd, "src/sdb.generated.ts")).href);
   const searches = {
@@ -123,8 +123,8 @@ test("a search never takes a lost file for no rows", async (t) => {
   assert.deepEqual(asked.filter((path) => !store.has(path)), []);
 
   const used = [...new Set(asked)];
-  assert.ok(used.some((path) => path.includes("areas_at/")));
-  assert.ok(used.some((path) => path.includes("items_search_hot/")));
+  assert.ok(used.some((path) => path.includes("areas/at/")));
+  assert.ok(used.some((path) => path.includes("items/search/hot/")));
   // Lose one file at a time.
   for (const lost of used) {
     const { found } = await answers(lost);

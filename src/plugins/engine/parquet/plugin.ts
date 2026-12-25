@@ -273,7 +273,7 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
     for (const [id, found] of Object.entries(group)) {
       if (found.plugin !== enginePlugin) continue;
       const setting = found as ParquetSetting & Search;
-      const file = table + "_" + id;
+      const file = table + "." + id;
       if (!isTermSearch(setting)) owners.set(file, { table, id, setting });
       else
         for (const [part, name] of Object.entries(termFiles(file, setting)))
@@ -336,7 +336,7 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
         continue;
       found.push({
         of: `indexes.${table}.${id}`,
-        name: `${table}_${id}-ahead`,
+        name: `${table}.${id}-ahead`,
         about:
           "the rows of every term read together with the dictionary: one round trip less, more bytes for a text with many terms",
         searches: {
@@ -351,7 +351,7 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
       if (column === undefined || setting.plugin === enginePlugin) continue;
       found.push({
         of: `indexes.${table}.${id}`,
-        name: `${table}_${id}-parquet`,
+        name: `${table}.${id}-parquet`,
         about: "one file per partition of keys: more files, no byte ranges needed",
         searches: { [table]: { [id]: exact(column) } },
       });
@@ -369,15 +369,10 @@ async function loadSql() {
 }
 
 async function validate({ tables, queries }: PluginSettings) {
-  const files = new Map<string, string>();
   let whole = false;
   for (const [name, group] of Object.entries(tables))
     for (const [id, setting] of Object.entries(group as Record<string, ParquetSetting>)) {
       const label = `indexes.${name}.${id}`;
-      const file = name + "_" + id;
-      if (files.has(file))
-        throw Error(`${files.get(file)} and ${label} use the same file name. Rename one of them.`);
-      files.set(file, label);
       if (setting.type === "sql") throw Error(label + ": put sql() in queries");
       validateLayout(label + ".layout", setting);
       whole ||= setting.type === "query" || setting.type === "all";
@@ -415,7 +410,7 @@ async function compile({
     const declared: Record<string, ReturnType<typeof declare>> = Object.create(null);
     const lines: string[] = [];
     for (const [id, setting] of Object.entries(group)) {
-      const file = name + "_" + id;
+      const file = name + "." + id;
       declared[id] = declare(`indexes.${name}.${id}`, schema, setting as Search);
       Object.assign(layouts, layoutsOf(file, setting as Search));
       if (setting.type === "query" || (setting.type === "all" && !whole[name])) whole[name] = file;

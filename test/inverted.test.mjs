@@ -45,9 +45,9 @@ test("matches() returns each row once with its terms and checks the filter value
   ]);
   assert.equal((await search.matches(found)).length, 3);
   assert.deepEqual(calls.slice(0, 3), [
-    ["cache", "words_terms", "AB", "BC", "CD"],
-    ["stream", "words_rare", "BC", ["west"]],
-    ["stream", "words_rare", "AB", ["west"]],
+    ["cache", "words.terms", "AB", "BC", "CD"],
+    ["stream", "words.rare", "BC", ["west"]],
+    ["stream", "words.rare", "AB", ["west"]],
   ]);
   // Values that the caller adds to a term come back with it.
   const [hit] = await search.matches([{ text: "BC", weight: 3 }]);
@@ -58,17 +58,17 @@ test("readAhead reads the rows with the dictionary, and the search reads nothing
   const [a, b, c] = [row("a", "ABC"), row("b", "AB"), row("c", "AB", "east")];
   const postings = { AB: [a, b, c], BC: [a] };
   // AB is split by zone, so its rows are read ahead only for the zone the search will use.
-  const split = (name, g) => name === "words_rare" && g === "AB";
+  const split = (name, g) => name === "words.rare" && g === "AB";
   const open = (access) =>
     fixture(inverted(items.label, { document: items.id, filterBy: items.zone, access }), postings, split);
   const ahead = open({ termsPerQuery: 3, readAhead: true });
   const where = { where: { zone: ["west"] } };
   const found = await ahead.search.terms("ABCD", where);
   assert.deepEqual(ahead.calls, [
-    ["stream", "words_rare", "AB", ["west"]],
-    ["stream", "words_rare", "BC", undefined],
-    ["stream", "words_rare", "CD", undefined],
-    ["cache", "words_terms", "AB", "BC", "CD"],
+    ["stream", "words.rare", "AB", ["west"]],
+    ["stream", "words.rare", "BC", undefined],
+    ["stream", "words.rare", "CD", undefined],
+    ["cache", "words.terms", "AB", "BC", "CD"],
   ]);
   assert.deepEqual(await ahead.search.matches(found, where), [
     { row: a, terms: found },
@@ -82,7 +82,7 @@ test("readAhead reads the rows with the dictionary, and the search reads nothing
   // A text with more terms than a search uses reads nothing ahead.
   const long = open({ termsPerQuery: 2, readAhead: true });
   await long.search.terms("ABCD");
-  assert.deepEqual(long.calls, [["cache", "words_terms", "AB", "BC", "CD"]]);
+  assert.deepEqual(long.calls, [["cache", "words.terms", "AB", "BC", "CD"]]);
   // The answers are those of a client that does not read ahead.
   const plain = open({ termsPerQuery: 3 });
   assert.deepEqual(
@@ -96,8 +96,8 @@ test("contains() reads only the rarest term, keeps equal rows and verifies the w
   const { calls, search } = fixture(contains(items.label), { AB: [a, a, b], BC: [a, a, b, b] });
   assert.deepEqual(await search("ABC"), [a, a]);
   assert.deepEqual(calls, [
-    ["cache", "words_terms", "AB", "BC"],
-    ["stream", "words_rare", "AB", undefined],
+    ["cache", "words.terms", "AB", "BC"],
+    ["stream", "words.rare", "AB", undefined],
   ]);
   // No row has CD, so no posting is read.
   assert.deepEqual(await search("ABCD"), []);

@@ -177,7 +177,7 @@ const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 - Values are stored as 32-bit floats. A cell without a row is `NaN`, and so is a cell past the end of an axis.
 - A part of the array without any row has no file, so an array that is mostly empty stays small.
 - The build stops when two rows have the same position, when a position is negative, or when a value or a position is NULL.
-- The files are a [Zarr](https://zarr.dev/) v3 array with zstd-compressed chunks, under `zarr/<table>/<search>/` in the index. Other Zarr libraries read them too.
+- The files are a [Zarr](https://zarr.dev/) v3 array with zstd-compressed chunks, under `zarr/<table>/<search>/` in the folder of the build. Other Zarr libraries read them too.
 - The number of files counts toward the limit of the host. Use larger chunks when the build stops for it.
 
 ## Read tiles from PMTiles archives

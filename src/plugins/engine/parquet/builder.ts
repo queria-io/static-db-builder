@@ -7,7 +7,6 @@ import { automatic, readPlanner, type Planner, type Tables } from "./planner/pla
 import type { Layout } from "./planner/reader.js";
 import { defaultPlanner, type WritePlanner } from "./planner/write.js";
 import type { Layouts } from "./planner/file-layout.js";
-import { assertReadable } from "../../../core/host.js";
 
 type Columns = Record<string, readonly (readonly string[])[]>;
 export type ParquetBuild = {
@@ -67,7 +66,7 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
         const { manifest: layout, inspect, columns: physical } = written;
         if (layout.version !== version) throw Error("unexpected manifest version");
         const directories = Object.entries(layout.directories ?? {}).flatMap(([name, dir]) =>
-          dir.pages.map((page, i) => [directoryName(destination, name, i), page.bytes] as const),
+          dir.pages.map((page, i) => [directoryName(name, i), page.bytes] as const),
         );
         return {
           inspect,
@@ -96,12 +95,8 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
             const own = Object.fromEntries(
               Object.entries(logical).filter(([name]) => Object.hasOwn(selected, name)),
             );
-            if (Object.keys(own).length) {
-              layout.logical = own;
-              layout.sdb = 4;
-            }
+            if (Object.keys(own).length) layout.logical = own;
             if (layout.ranges && !limits.range) throw Error("the host does not support range reads");
-            assertReadable(destination, layout);
             const columns: Columns = {};
             for (const name of Object.keys(selected)) {
               const fields = physical[name] ?? expected?.[name] ?? [];

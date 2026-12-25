@@ -53,7 +53,7 @@ export const jsonl = (path: string): SourcePlugin => ({
 | 項目 | 内容 |
 |---|---|
 | `version` | ハッシュやバージョンの ID のように、データの内容を識別する文字列 |
-| `createdAt` | このバージョンが作られた日時。省略できる。[manifest](client.md#manifest) の `created_at` になる |
+| `createdAt` | このバージョンが作られた日時。省略できる。[manifest](client.md#manifest) の `sourceCreatedAt` になる |
 | `primary` | 主となる表の名前。`tables` に含まれている必要がある。`table` が渡されたときは、その値を使う |
 | `tables` | 名前ごとの表。次の表を参照 |
 
@@ -91,7 +91,7 @@ export const jsonl = (path: string): SourcePlugin => ({
 - ほかのエンジンが検索を置き換えられるようにするには、設定に書く関数の返り値に `returns` を加えます。`returns` は、検索が返すものを表す `"exact:id"` のような文字列です。同じ文字列を持つ 2 つの設定は、同じ呼び出しに同じ行を返さなければなりません。各エンジンの `alternatives` は、すべてのエンジンの設定を受け取るので、対応できる `returns` を持つ検索に自分の検索を候補として出せます。
 - 設定で列名を補完できるようにするには、検索の関数を `<K extends string>` とし、列名の引数を `NoInfer<K>`、返り値を `SearchSetting<K>` にします。
 - `check` の検索は Node.js で実行します。ブラウザ用のライブラリを使うエンジンは、`baseURL` が渡されないときに Node.js で動かす方法も用意してください。
-- ファイルは 索引のフォルダの中の `<engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
+- ファイルは、ビルドのフォルダの中の `<engine の名前>/<表>/` に置きます。[ファイルの配置](internals.md#ファイルの配置)を参照してください。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
 - 複数の表のファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のエンジンはこの方法で作っています。
 
 ### 例

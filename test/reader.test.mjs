@@ -7,30 +7,27 @@ import { open } from "static-db-builder/engine/parquet/internals";
 import { waves } from "static-db-builder/check";
 
 const tables = {
-  names: { kind: "hash", path: "data/names", key: "name", buckets: 17, hash: "bucket[17]" },
-  words: { kind: "hash", path: "data/words", key: "word", buckets: 8, hash: "bucket[8]" },
+  names: { kind: "hash", key: "name", buckets: 17, hash: "bucket[17]" },
+  words: { kind: "hash", key: "word", buckets: 8, hash: "bucket[8]" },
   hot: {
     kind: "filtered",
-    path: "data/hot",
     group: "group_id",
     column: "city",
     buckets: 4,
     hash: "bucket[4]",
   },
-  metadata: { kind: "plain", path: "data/metadata" },
+  metadata: { kind: "plain" },
 };
-const manifest = { sdb: 1, version: "v1", tables };
+const manifest = { version: "v1", tables };
 
-test("reject incompatible versions, algorithms, paths and partition counts before reading", () => {
+test("reject incompatible versions, algorithms and partition counts before reading", () => {
   assert.throws(() => open(manifest, { ...target, pin: { version: "v2" } }));
-  assert.throws(() => open({ ...manifest, sdb: 2 }, target));
   for (const [name, patch] of [
     ["names", { hash: "unknown" }],
     ["names", { hash: "poly131" }],
     ["names", { hash: "bucket[16]" }],
     ["hot", { hash: "poly131" }],
     ["hot", { hash: "bucket[3]" }],
-    ["names", { path: "data/words" }],
     ["words", { buckets: 0 }],
     ["hot", { buckets: -1 }],
     ["names", { buckets: 1.5 }],

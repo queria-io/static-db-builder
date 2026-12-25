@@ -19,7 +19,7 @@ import type { LogicalSchema } from "./logical.js";
 import type { PluginOutput, PluginSettings, EnginePlugin, SearchSetting } from "./plugin.js";
 import type { SourceTable } from "./source.js";
 import { prefix as prefixOf, checkHost } from "./host.js";
-import { manifestFormat } from "./transport.js";
+import { manifestFormat, pointerFormat } from "./transport.js";
 
 export const outputOf = (config: Pick<Config, "output">) => resolve(config.output ?? "./src/sdb.generated.ts");
 /** Where the build writes. Versions wait outside the folder that is served until sdb deploy. */
@@ -51,7 +51,7 @@ async function checkTarget(config: Config) {
     const found = await readFile(join(directory, name), "utf8")
       .then(JSON.parse)
       .catch(() => null);
-    if (found?.sdb && found.engines && found.files) written = found.files;
+    if ((found?.format || found?.sdb) && found.engines && found.files) written = found.files;
   }
   if (files.length > written)
     throw Error(
@@ -100,6 +100,16 @@ async function validate(config: Config) {
     if (!word.test(id) || reserved.has(id))
       throw Error(`Rename ${JSON.stringify(id)} in ${place}. Use ASCII letters, digits and _.`);
   };
+  // Each name is a folder, and some file systems treat Search and search as one folder.
+  const differ = (entries: [string, unknown][], place: string) => {
+    const names = new Map<string, string>();
+    for (const [id] of entries) {
+      const other = names.get(id.toLowerCase());
+      if (other) throw Error(`Rename ${id} or ${other} in ${place}. They differ only in case`);
+      names.set(id.toLowerCase(), id);
+    }
+  };
+  differ(Object.entries(config.indexes), "indexes");
   const declared = (setting: SearchSetting, label: string) => {
     if (typeof setting?.plugin?.compile !== "function")
       throw Error(
@@ -110,6 +120,7 @@ async function validate(config: Config) {
     const searches = Object.entries(group);
     if (!searches.length) throw Error("Declare a search for " + name);
     usable(name, "indexes");
+    differ(searches, name);
     for (const [id, setting] of searches) {
       usable(id, "indexes");
       declared(setting, `indexes.${name}.${id}`);
@@ -196,7 +207,7 @@ async function compile(
     );
   const formats = [...engines.values()].map(({ engine: { name, format } }) => [name, format]);
   const contract = createHash("sha256")
-    .update(generate({ path, manifest }) + JSON.stringify([manifestFormat, formats, host.range]))
+    .update(generate({ path, manifest }) + JSON.stringify([manifestFormat, pointerFormat, formats, host.range]))
     .digest("hex")
     .slice(0, 16);
   const build: Build<unknown> = {
@@ -437,6 +448,6 @@ export async function checkProject(config: Config) {
   const { build: first } = await compile(config, plugins, schemas, "unknown");
   const directory = resolve(first.outDir, prefixOf(first.destination));
   const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
-  const { build } = await compile(config, plugins, schemas, JSON.parse(manifest).version);
+  const { build } = await compile(config, plugins, schemas, JSON.parse(manifest).sourceVersion);
   await checkOutput(build);
 }

@@ -95,9 +95,9 @@ async function open() {
 
 | 項目 | 内容 |
 |---|---|
-| `version` | 元データのバージョン |
-| `created_at` | 元データのそのバージョンが作られた日時を表す文字列。CSV や Parquet のファイルのように日時が分からない元データでは `null` |
-| `revision` | この索引のビルドを識別する SHA-256 |
+| `sourceVersion` | 元データのバージョン |
+| `sourceCreatedAt` | 元データのそのバージョンが作られた日時を表す文字列。CSV や Parquet のファイルのように日時が分からない元データでは `null` |
+| `revision` | 索引のこのバージョンを識別する SHA-256。`sdb versions list` は先頭の 8 文字を表示する |
 | `files`、`bytes` | ファイルの数と合計の大きさ |
-| `sdb` | manifest の形式のバージョン。[manifest のバージョン](internals.md#manifest-のバージョン)を参照 |
+| `format` | manifest の形式の番号。[形式の番号](internals.md#形式の番号)を参照 |
 | `engines` | エンジンごとの形式の番号とメタデータ。メタデータはエンジンだけが読むもので、どのリリースでも変わることがある |

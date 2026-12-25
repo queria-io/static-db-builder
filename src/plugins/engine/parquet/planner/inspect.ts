@@ -1,4 +1,5 @@
 import { parquetMetadata } from "hyparquet";
+import { tableOfFile } from "../../../../core/host.js";
 import { signature as columnSignature } from "./schema.js";
 
 /** Checks written Parquet files and collects the columns of each table. */
@@ -7,7 +8,7 @@ export function parquetFiles(check?: (table: string, name: string, data: Uint8Ar
   const schemas = new Map<string, string>();
   function inspect(name: string, data: Uint8Array) {
     if (!name.endsWith(".parquet")) throw Error("unexpected asset " + name);
-    const table = name.split(/[/.]/)[0];
+    const table = tableOfFile(name);
     check?.(table, name, data);
     const fields = parquetMetadata(data).schema;
     const signature = JSON.stringify(fields);
