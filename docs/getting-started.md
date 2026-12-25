@@ -1,21 +1,21 @@
 ---
-description: Build a small product search from a CSV file, from an empty folder to a page you can publish.
+description: Build a search page for museum artworks from a CSV file, from an empty folder to a page you can publish.
 sidebar:
   order: 2
 ---
 
 # Getting started
 
-This tutorial builds a page that searches a list of products by part of the name and by category. The search runs in the browser and reads static files, so there is no server to run. Near the end, you switch to 100,000 products and see how little one search reads.
+This tutorial builds a page that searches the artworks of a museum by part of the title and by department. The search runs in the browser and reads static files, so there is no server to run. You start with six artworks. Near the end, you switch to 160,000 and see how little one search reads.
 
-![The finished page: a search box with SPEAKER, a category menu, and three matching products with prices](getting-started.png)
+![The finished page: a search box with LAMP, a department menu, and three matching artworks with their artists](getting-started.png)
 
 You need Node.js 22.18 or later, which runs TypeScript files as they are.
 
 ## 1. Create a project
 
 ```sh
-mkdir product-search && cd product-search
+mkdir art-search && cd art-search
 npm init -y
 npm pkg set type=module scripts.dev="vite" scripts.build="sdb build && vite build"
 npm install static-db-builder vite
@@ -31,21 +31,21 @@ node_modules/
 dist/
 public/sdb/
 .sdb/
-large.csv
+moma.csv
 ```
 
 ## 2. Add the data
 
-Save this as `items.csv`.
+Save this as `artworks.csv`. The rows are from the [collection data](https://github.com/MuseumofModernArt/collection) that The Museum of Modern Art (MoMA) in New York publishes under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ([DOI](https://doi.org/10.5281/zenodo.25529495)).
 
 ```csv
-id,title,category,price
-001,Water bottle,kitchen,1800
-002,Bluetooth speaker,audio,4500
-003,Desk speaker,audio,7200
-004,Waterproof case,accessories,2400
-005,Speaker stand,accessories,3100
-006,Coffee grinder,kitchen,5600
+id,title,artist,department
+1962,Anywhere Lamp,Greta Von Nessen,Architecture & Design
+2449,Ceiling Lamp,Marianne Brandt,Architecture & Design
+56618,Untitled Film Still #21,Cindy Sherman,Photography
+78682,Broadway Boogie Woogie,Piet Mondrian,Painting & Sculpture
+79802,The Starry Night,Vincent van Gogh,Painting & Sculpture
+81901,Cat Lamp,Alexander Calder,Painting & Sculpture
 ```
 
 ## 3. Say how to search
@@ -58,12 +58,12 @@ import { csv } from "static-db-builder/source/csv"
 import { contains, exact } from "static-db-builder/engine/parquet"
 
 export default {
-  source: csv("./items.csv"),
+  source: csv("./artworks.csv"),
   indexes: {
-    items: {
+    artworks: {
       byId: exact("id"),
       search: contains("title", {
-        filterBy: "category",
+        filterBy: "department",
         normalize: ["nfkc", "lowercase"],
       }),
     },
@@ -71,9 +71,9 @@ export default {
 }
 ```
 
-- `items` is the table, named after the file.
+- `artworks` is the table, named after the file.
 - `byId` and `search` are names you choose. They become functions in your app.
-- `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by category, and `normalize` makes `SPEAKER` match "speaker".
+- `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by department, and `normalize` makes `LAMP` match "Lamp".
 
 ## 4. Build the search files
 
@@ -84,13 +84,13 @@ npx sdb build
 The build prints the type of each column.
 
 ```text
-items.id  text()  warning: kept as text because numbers would change "001". Set types in csv() to convert it
-items.title  text()
-items.category  text()
-items.price  integer()
+artworks.id  integer()
+artworks.title  text()
+artworks.artist  text()
+artworks.department  text()
 ```
 
-`id` stays text because `001` would become `1` as a number, so the warning is fine here. The build created two things:
+The build created two things:
 
 - `public/sdb/` holds the search files, called the index. The browser reads them.
 - `src/sdb.generated.ts` holds the column types and the list of searches. Your app imports it, so commit it to Git.
@@ -109,12 +109,12 @@ const files = (path: string) =>
   readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
 const db = await createClient(search, { files })
 
-const all = await db.items.search("speaker")
-const audio = await db.items.search("speaker", { where: { category: "audio" } })
+const all = await db.artworks.search("lamp")
+const sculptures = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
 
-console.log(all.map((item) => item.title))
-console.log(audio.map((item) => item.title))
-console.log(await db.items.byId("001"))
+console.log(all.map((artwork) => artwork.title))
+console.log(sculptures.map((artwork) => artwork.title))
+console.log(await db.artworks.byId(79802))
 ```
 
 ```sh
@@ -122,14 +122,14 @@ node try.ts
 ```
 
 ```text
-[ 'Bluetooth speaker', 'Desk speaker', 'Speaker stand' ]
-[ 'Bluetooth speaker', 'Desk speaker' ]
+[ 'Anywhere Lamp', 'Ceiling Lamp', 'Cat Lamp' ]
+[ 'Cat Lamp' ]
 [
   {
-    id: '001',
-    title: 'Water bottle',
-    category: 'kitchen',
-    price: 1800
+    id: 79802,
+    title: 'The Starry Night',
+    artist: 'Vincent van Gogh',
+    department: 'Painting & Sculpture'
   }
 ]
 ```
@@ -138,23 +138,24 @@ An editor that supports TypeScript completes the names of the searches and colum
 
 ## 6. Make the search page
 
-Create `index.html` with a search box, a category menu, and a list for the results.
+Create `index.html` with a search box, a department menu, and a list for the results.
 
 ```html
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Products</title>
+    <title>Artworks</title>
   </head>
   <body>
     <form>
-      <input name="text" type="search" placeholder="speaker" aria-label="Product name" />
-      <select name="category" aria-label="Category">
-        <option value="">All categories</option>
-        <option value="accessories">Accessories</option>
-        <option value="audio">Audio</option>
-        <option value="kitchen">Kitchen</option>
+      <input name="text" type="search" placeholder="lamp" aria-label="Title" />
+      <select name="department" aria-label="Department">
+        <option value="">All departments</option>
+        <option>Architecture &amp; Design</option>
+        <option>Drawings &amp; Prints</option>
+        <option>Painting &amp; Sculpture</option>
+        <option>Photography</option>
       </select>
     </form>
     <ul id="results"></ul>
@@ -176,24 +177,24 @@ const results = document.getElementById("results")
 
 const read = () => {
   const data = new FormData(form)
-  return { text: String(data.get("text")).trim(), category: String(data.get("category")) }
+  return { text: String(data.get("text")).trim(), department: String(data.get("department")) }
 }
 
-const find = async (text: string, category: string) =>
-  text.length < 2 ? [] : db.items.search(text, category ? { where: { category } } : {})
+const find = async (text: string, department: string) =>
+  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
 
-const line = ({ title, price }: Rows["items"]) => {
+const line = ({ title, artist }: Rows["artworks"]) => {
   const li = document.createElement("li")
-  li.textContent = `${title}: ${price} yen`
+  li.textContent = `${title}, ${artist}`
   return li
 }
 
 const show = async () => {
-  const { text, category } = read()
-  const items = await find(text, category)
+  const { text, department } = read()
+  const artworks = await find(text, department)
   const now = read()
   // Drop the result when the form has changed during the search
-  if (now.text === text && now.category === category) results?.replaceChildren(...items.slice(0, 20).map(line))
+  if (now.text === text && now.department === department) results?.replaceChildren(...artworks.slice(0, 20).map(line))
 }
 
 form.addEventListener("input", show)
@@ -215,7 +216,7 @@ Start the page.
 npm run dev
 ```
 
-Open the address it prints, which is usually `http://localhost:5173`, and type `SPEAKER`. Three products appear. Choose Audio, and two remain.
+Open the address it prints, which is usually `http://localhost:5173`, and type `LAMP`. Three artworks appear. Choose Painting & Sculpture, and one remains.
 
 ## 7. Check the results on every build
 
@@ -229,65 +230,60 @@ import { contains, exact } from "static-db-builder/engine/parquet"
 import type { Database } from "./src/sdb.generated.ts"
 
 export default {
-  source: csv("./items.csv"),
+  source: csv("./artworks.csv"),
   indexes: {
-    items: {
+    artworks: {
       byId: exact("id"),
       search: contains("title", {
-        filterBy: "category",
+        filterBy: "department",
         normalize: ["nfkc", "lowercase"],
       }),
     },
   },
   check: {
     async expect(db: Database) {
-      const items = await db.items.search("speaker", { where: { category: "audio" } })
-      assert(items.some((item) => item.title === "Desk speaker"), "Desk speaker is missing")
+      const artworks = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
+      assert(artworks.some((artwork) => artwork.title === "Cat Lamp"), "Cat Lamp is missing")
     },
   },
 }
 ```
 
-Delete the line of `Desk speaker` from `items.csv` and run `npx sdb build`. The build stops with this error, and `public/sdb/` keeps the previous index.
+Delete the line of `Cat Lamp` from `artworks.csv` and run `npx sdb build`. The build stops with this error, and `public/sdb/` keeps the previous index.
 
 ```text
-Error: Desk speaker is missing
+Error: Cat Lamp is missing
 ```
 
-Put the line back, add a product of your own, and build again. Reload the page to find the new product.
+Put the line back, add an artwork of your own, and build again. Reload the page to find the new artwork.
 
-## 8. Search 100,000 products
+## 8. Search 160,000 artworks
 
-Six products do not need an index. A page could download the whole list and filter it. Try a list where that is too much to download. Create `make-data.ts`, which adds 100,000 products to yours.
+Six artworks do not need an index. A page could download the whole list and filter it. Try a list where that is too much to download: the full MoMA collection. Download it as `moma.csv` (74 MB).
 
-```ts
-// make-data.ts
-import { readFileSync, writeFileSync } from "node:fs"
-
-const makers = ["Aoba", "Birch", "Cobalt", "Delta", "Ember", "Fjord", "Grove", "Harbor", "Nova", "Onyx"]
-const kinds = ["speaker,audio", "headphones,audio", "coffee grinder,kitchen", "phone case,accessories"]
-
-const row = (_: unknown, i: number) => {
-  const [kind, category] = kinds[i % 4].split(",")
-  return `P${i},${makers[i % 10]} ${kind} ${10_000 + i},${category},${1000 + (i % 9000)}`
-}
-const rows = Array.from({ length: 100_000 }, row)
-
-writeFileSync("large.csv", readFileSync("items.csv", "utf8") + rows.join("\n") + "\n")
+```sh
+curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
 ```
 
-Change `source` in `sdb.config.ts` to read the new file as the table `items`.
+This file has more columns, with other names. Import `views` in `sdb.config.ts`, and change `source` to make the table `artworks` from it with SQL.
 
 ```ts
-source: csv({ items: "./large.csv" }),
+import { views } from "static-db-builder/source/views"
+```
+
+```ts
+source: views(csv({ moma: "./moma.csv" }), {
+  artworks: `
+    select ObjectID::integer as id, Title as title, coalesce(Artist, '') as artist, Department as department
+    from moma where Title is not null`,
+}),
 ```
 
 ```sh
-node make-data.ts
 npx sdb build
 ```
 
-`src/sdb.generated.ts` stays the same, so the page needs no change. Reload it and search for `nova speaker`. To see how much one search reads, create `measure.ts`.
+This build takes about a minute. `src/sdb.generated.ts` stays the same, so the page needs no change. Reload it and search for `lamp` or `starry night`. To see how much one search reads, create `measure.ts`.
 
 ```ts
 // measure.ts
@@ -300,8 +296,8 @@ const files = (path: string) =>
 const reads: number[] = []
 const db = await createClient(search, { files, onRead: (_path, bytes) => reads.push(bytes) })
 
-const items = await db.items.search("nova speaker")
-console.log({ products: items.length, files: reads.length, bytes: reads.reduce((a, b) => a + b, 0) })
+const artworks = await db.artworks.search("lamp")
+console.log({ artworks: artworks.length, files: reads.length, bytes: reads.reduce((a, b) => a + b, 0) })
 ```
 
 ```sh
@@ -309,14 +305,14 @@ node measure.ts
 ```
 
 ```text
-{ products: 5000, files: 2, bytes: 19108 }
+{ artworks: 280, files: 7, bytes: 180772 }
 ```
 
-The list is 4.3 MB, or 0.8 MB when compressed. This search finds 5,000 products by reading 19 KB. When the page opens, it also reads `manifest.json`, which is 4 KB.
+As a CSV, the four columns that the page uses are 14 MB, or 2.6 MB when compressed. This search finds 280 artworks by reading 0.18 MB. In return, the index takes more space on the host: 118 MB for all files together.
 
 You did not write the code that makes this work:
 
-- SDB split the index into 346 files, so that a search reads only the ones it needs. The config stayed the same, apart from the file name.
+- SDB split the index into 2,000 files, so that a search reads only the ones it needs. In the config, only `source` changed.
 - The code that finds those files in the app is generated from the same config, so it always matches the index.
 - Your check ran on the new index too.
 

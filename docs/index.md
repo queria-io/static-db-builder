@@ -60,7 +60,7 @@ await db.items.byId("001")
 await db.items.search("speaker", { where: { category: "audio" } })
 ```
 
-[Getting started](getting-started.md) builds a search page with this config, from an empty folder to a site you can publish.
+[Getting started](getting-started.md) builds a search page with a config like this one, from an empty folder to a site you can publish.
 
 ## Next steps
 

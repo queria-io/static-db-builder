@@ -1,21 +1,21 @@
 ---
-description: CSV から商品の検索ページを作る手順。空のフォルダから、公開できるページができるまで。
+description: CSV から美術館の所蔵作品の検索ページを作る手順。空のフォルダから、公開できるページができるまで。
 sidebar:
   order: 2
 ---
 
 # はじめに
 
-商品の一覧を、名前の一部と分類で検索できるページを作ります。検索はブラウザで動き、静的なファイルを読むので、サーバーは要りません。最後に商品を 10 万件に増やし、1 回の検索で読む量が少ないことを確かめます。
+美術館の所蔵作品を、題名の一部と部門で検索できるページを作ります。検索はブラウザで動き、静的なファイルを読むので、サーバーは要りません。はじめは 6 件で作り、最後に 16 万件に増やして、1 回の検索で読む量が少ないことを確かめます。
 
-![完成したページ。検索欄にスピーカーと入力し、該当する 3 つの商品と価格が表示されている](getting-started.png)
+![完成したページ。検索欄に LAMP と入力し、該当する 3 つの作品と作者が表示されている](getting-started.png)
 
 TypeScript のファイルをそのまま実行できる Node.js 22.18 以降を使います。
 
 ## 1. プロジェクトを作る
 
 ```sh
-mkdir product-search && cd product-search
+mkdir art-search && cd art-search
 npm init -y
 npm pkg set type=module scripts.dev="vite" scripts.build="sdb build && vite build"
 npm install static-db-builder vite
@@ -31,21 +31,21 @@ node_modules/
 dist/
 public/sdb/
 .sdb/
-large.csv
+moma.csv
 ```
 
 ## 2. データを用意する
 
-次の内容を `items.csv` に保存します。
+次の内容を `artworks.csv` に保存します。ニューヨーク近代美術館（MoMA）が [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.ja) で公開している[所蔵作品のデータ](https://github.com/MuseumofModernArt/collection)（[DOI](https://doi.org/10.5281/zenodo.25529495)）から、6 件を抜き出したものです。
 
 ```csv
-id,title,category,price
-001,防水ボトル,台所,1800
-002,小型スピーカー,音響,4500
-003,卓上スピーカー,音響,7200
-004,防水ケース,小物,2400
-005,スピーカースタンド,小物,3100
-006,コーヒーミル,台所,5600
+id,title,artist,department
+1962,Anywhere Lamp,Greta Von Nessen,Architecture & Design
+2449,Ceiling Lamp,Marianne Brandt,Architecture & Design
+56618,Untitled Film Still #21,Cindy Sherman,Photography
+78682,Broadway Boogie Woogie,Piet Mondrian,Painting & Sculpture
+79802,The Starry Night,Vincent van Gogh,Painting & Sculpture
+81901,Cat Lamp,Alexander Calder,Painting & Sculpture
 ```
 
 ## 3. 検索のしかたを書く
@@ -58,12 +58,12 @@ import { csv } from "static-db-builder/source/csv"
 import { contains, exact } from "static-db-builder/engine/parquet"
 
 export default {
-  source: csv("./items.csv"),
+  source: csv("./artworks.csv"),
   indexes: {
-    items: {
+    artworks: {
       byId: exact("id"),
       search: contains("title", {
-        filterBy: "category",
+        filterBy: "department",
         normalize: ["nfkc", "lowercase"],
       }),
     },
@@ -71,9 +71,9 @@ export default {
 }
 ```
 
-- `items` は表の名前で、ファイル名から決まります。
+- `artworks` は表の名前で、ファイル名から決まります。
 - `byId` と `search` は自由に決められる名前です。アプリでは、この名前の関数を呼び出します。
-- `exact` は値の全体で、`contains` は値の一部で行を探します。`filterBy` を付けると分類で絞り込めます。`normalize` を付けると、半角の「ｽﾋﾟｰｶｰ」でも「スピーカー」が見つかります。
+- `exact` は値の全体で、`contains` は値の一部で行を探します。`filterBy` を付けると部門で絞り込めます。`normalize` を付けると、大文字の `LAMP` や全角の「ＬＡＭＰ」でも「Lamp」が見つかります。
 
 ## 4. 検索用のファイルを作る
 
@@ -84,13 +84,13 @@ npx sdb build
 ビルドすると、列ごとの型が表示されます。
 
 ```text
-items.id  text()  warning: kept as text because numbers would change "001". Set types in csv() to convert it
-items.title  text()
-items.category  text()
-items.price  integer()
+artworks.id  integer()
+artworks.title  text()
+artworks.artist  text()
+artworks.department  text()
 ```
 
-`id` は、数値にすると `001` が `1` に変わるので文字列のままです。ここでは警告が出たままで構いません。次の 2 つができます。
+次の 2 つができます。
 
 - `public/sdb/`: 検索用のファイル（索引）。ブラウザがここを読みます。
 - `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込むので、Git に入れます。
@@ -109,12 +109,12 @@ const files = (path: string) =>
   readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
 const db = await createClient(search, { files })
 
-const all = await db.items.search("スピーカー")
-const audio = await db.items.search("スピーカー", { where: { category: "音響" } })
+const all = await db.artworks.search("lamp")
+const sculptures = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
 
-console.log(all.map((item) => item.title))
-console.log(audio.map((item) => item.title))
-console.log(await db.items.byId("001"))
+console.log(all.map((artwork) => artwork.title))
+console.log(sculptures.map((artwork) => artwork.title))
+console.log(await db.artworks.byId(79802))
 ```
 
 ```sh
@@ -122,32 +122,40 @@ node try.ts
 ```
 
 ```text
-[ '小型スピーカー', '卓上スピーカー', 'スピーカースタンド' ]
-[ '小型スピーカー', '卓上スピーカー' ]
-[ { id: '001', title: '防水ボトル', category: '台所', price: 1800 } ]
+[ 'Anywhere Lamp', 'Ceiling Lamp', 'Cat Lamp' ]
+[ 'Cat Lamp' ]
+[
+  {
+    id: 79802,
+    title: 'The Starry Night',
+    artist: 'Vincent van Gogh',
+    department: 'Painting & Sculpture'
+  }
+]
 ```
 
 TypeScript に対応したエディタでは、検索と列の名前が補完され、書き間違いも分かります。
 
 ## 6. 検索ページを作る
 
-`index.html` に、検索欄、分類のメニュー、結果の一覧を置きます。
+`index.html` に、検索欄、部門のメニュー、結果の一覧を置きます。
 
 ```html
 <!doctype html>
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <title>商品の検索</title>
+    <title>所蔵作品の検索</title>
   </head>
   <body>
     <form>
-      <input name="text" type="search" placeholder="スピーカー" aria-label="商品名" />
-      <select name="category" aria-label="分類">
-        <option value="">すべての分類</option>
-        <option value="小物">小物</option>
-        <option value="音響">音響</option>
-        <option value="台所">台所</option>
+      <input name="text" type="search" placeholder="lamp" aria-label="題名" />
+      <select name="department" aria-label="部門">
+        <option value="">すべての部門</option>
+        <option>Architecture &amp; Design</option>
+        <option>Drawings &amp; Prints</option>
+        <option>Painting &amp; Sculpture</option>
+        <option>Photography</option>
       </select>
     </form>
     <ul id="results"></ul>
@@ -169,24 +177,24 @@ const results = document.getElementById("results")
 
 const read = () => {
   const data = new FormData(form)
-  return { text: String(data.get("text")).trim(), category: String(data.get("category")) }
+  return { text: String(data.get("text")).trim(), department: String(data.get("department")) }
 }
 
-const find = async (text: string, category: string) =>
-  text.length < 2 ? [] : db.items.search(text, category ? { where: { category } } : {})
+const find = async (text: string, department: string) =>
+  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
 
-const line = ({ title, price }: Rows["items"]) => {
+const line = ({ title, artist }: Rows["artworks"]) => {
   const li = document.createElement("li")
-  li.textContent = `${title}: ${price} 円`
+  li.textContent = `${title}, ${artist}`
   return li
 }
 
 const show = async () => {
-  const { text, category } = read()
-  const items = await find(text, category)
+  const { text, department } = read()
+  const artworks = await find(text, department)
   const now = read()
   // 検索中にフォームが変わったら、その結果は使わない
-  if (now.text === text && now.category === category) results?.replaceChildren(...items.slice(0, 20).map(line))
+  if (now.text === text && now.department === department) results?.replaceChildren(...artworks.slice(0, 20).map(line))
 }
 
 form.addEventListener("input", show)
@@ -208,11 +216,11 @@ export default { appType: "mpa" }
 npm run dev
 ```
 
-表示されたアドレス（通常は `http://localhost:5173`）を開き、「スピーカー」と入力すると、3 つの商品が出ます。分類で「音響」を選ぶと 2 つになります。
+表示されたアドレス（通常は `http://localhost:5173`）を開き、`LAMP` と入力すると、3 つの作品が出ます。部門で Painting & Sculpture を選ぶと 1 つになります。
 
 ## 7. ビルドのたびに結果を確かめる
 
-データが変わると、出るはずの商品が検索に出なくなることがあります。設定に `check` を加えると、新しい索引に切り替える前に検索結果を確かめられます。
+データが変わると、出るはずの作品が検索に出なくなることがあります。設定に `check` を加えると、新しい索引に切り替える前に検索結果を確かめられます。
 
 ```ts
 // sdb.config.ts
@@ -222,65 +230,60 @@ import { contains, exact } from "static-db-builder/engine/parquet"
 import type { Database } from "./src/sdb.generated.ts"
 
 export default {
-  source: csv("./items.csv"),
+  source: csv("./artworks.csv"),
   indexes: {
-    items: {
+    artworks: {
       byId: exact("id"),
       search: contains("title", {
-        filterBy: "category",
+        filterBy: "department",
         normalize: ["nfkc", "lowercase"],
       }),
     },
   },
   check: {
     async expect(db: Database) {
-      const items = await db.items.search("スピーカー", { where: { category: "音響" } })
-      assert(items.some((item) => item.title === "卓上スピーカー"), "卓上スピーカーが見つかりません")
+      const artworks = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
+      assert(artworks.some((artwork) => artwork.title === "Cat Lamp"), "Cat Lamp が見つかりません")
     },
   },
 }
 ```
 
-`items.csv` から「卓上スピーカー」の行を消して、`npx sdb build` を実行します。ビルドは次のエラーで止まり、`public/sdb/` には前の索引が残ります。
+`artworks.csv` から「Cat Lamp」の行を消して、`npx sdb build` を実行します。ビルドは次のエラーで止まり、`public/sdb/` には前の索引が残ります。
 
 ```text
-Error: 卓上スピーカーが見つかりません
+Error: Cat Lamp が見つかりません
 ```
 
-消した行を戻し、好きな商品を 1 行足して、もう一度ビルドします。ページを読み込み直すと、足した商品を検索できます。
+消した行を戻し、好きな作品を 1 行足して、もう一度ビルドします。ページを読み込み直すと、足した作品を検索できます。
 
-## 8. 10 万件から検索する
+## 8. 16 万件から検索する
 
-商品が 6 件なら、索引は要りません。一覧を全部ダウンロードして絞り込めば済みます。そこで、全部をダウンロードするには多すぎる件数で試します。10 万件の商品を加える `make-data.ts` を作ります。
+作品が 6 件なら、索引は要りません。一覧を全部ダウンロードして絞り込めば済みます。そこで、全部をダウンロードするには多すぎる件数で試します。MoMA の全所蔵作品のデータを、`moma.csv` としてダウンロードします（74 MB）。
 
-```ts
-// make-data.ts
-import { readFileSync, writeFileSync } from "node:fs"
-
-const makers = ["青葉", "白樺", "若草", "三日月", "朝霧", "入江", "木立", "みなと", "こだま", "夕凪"]
-const kinds = ["スピーカー,音響", "ヘッドホン,音響", "コーヒーミル,台所", "スマホケース,小物"]
-
-const row = (_: unknown, i: number) => {
-  const [kind, category] = kinds[i % 4].split(",")
-  return `P${i},${makers[i % 10]} ${kind} ${10_000 + i},${category},${1000 + (i % 9000)}`
-}
-const rows = Array.from({ length: 100_000 }, row)
-
-writeFileSync("large.csv", readFileSync("items.csv", "utf8") + rows.join("\n") + "\n")
+```sh
+curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
 ```
 
-`sdb.config.ts` の `source` を変えて、新しいファイルを表 `items` として読みます。
+このファイルは列が多く、列の名前も違います。`sdb.config.ts` で `views` を読み込み、`source` を変えて、SQL で表 `artworks` を作ります。
 
 ```ts
-source: csv({ items: "./large.csv" }),
+import { views } from "static-db-builder/source/views"
+```
+
+```ts
+source: views(csv({ moma: "./moma.csv" }), {
+  artworks: `
+    select ObjectID::integer as id, Title as title, coalesce(Artist, '') as artist, Department as department
+    from moma where Title is not null`,
+}),
 ```
 
 ```sh
-node make-data.ts
 npx sdb build
 ```
 
-`src/sdb.generated.ts` は変わらないので、ページを直す必要はありません。読み込み直して「こだま スピーカー」を検索します。1 回の検索で読む量は、`measure.ts` を作って調べます。
+このビルドには 1 分ほどかかります。`src/sdb.generated.ts` は変わらないので、ページを直す必要はありません。読み込み直して `lamp` や `starry night` を検索します。1 回の検索で読む量は、`measure.ts` を作って調べます。
 
 ```ts
 // measure.ts
@@ -293,8 +296,8 @@ const files = (path: string) =>
 const reads: number[] = []
 const db = await createClient(search, { files, onRead: (_path, bytes) => reads.push(bytes) })
 
-const items = await db.items.search("こだま スピーカー")
-console.log({ products: items.length, files: reads.length, bytes: reads.reduce((a, b) => a + b, 0) })
+const artworks = await db.artworks.search("lamp")
+console.log({ artworks: artworks.length, files: reads.length, bytes: reads.reduce((a, b) => a + b, 0) })
 ```
 
 ```sh
@@ -302,14 +305,14 @@ node measure.ts
 ```
 
 ```text
-{ products: 5000, files: 2, bytes: 19234 }
+{ artworks: 280, files: 7, bytes: 180772 }
 ```
 
-一覧は 5.0 MB、圧縮しても 0.8 MB あります。この検索は 19 KB を読むだけで、5,000 件を見つけました。このほかに、ページを開いたときに `manifest.json`（4 KB）を読みます。
+ページで使う 4 つの列だけを CSV にすると 14 MB、圧縮しても 2.6 MB あります。この検索は 0.18 MB を読むだけで、280 件を見つけました。その代わり、索引は全部のファイルを合わせて 118 MB になり、置き場所の容量を多く使います。
 
 この検索のために、自分で書かずに済んだものがあります。
 
-- SDB が索引を 302 個のファイルに分けたので、検索は必要なファイルだけを読みます。設定で変えたのは、ファイル名だけです。
+- SDB が索引を 2,000 個のファイルに分けたので、検索は必要なファイルだけを読みます。設定で変えたのは `source` だけです。
 - 必要なファイルを探すアプリ側のコードも同じ設定から作られるので、索引と食い違いません。
 - 手順 7 で書いた検査は、新しい索引にも実行されました。
 
