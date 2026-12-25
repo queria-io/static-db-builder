@@ -83,8 +83,6 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 The client was created before a deploy, and the files it knows are gone. Create the client again, for example by reloading the page. With cloud storage, keep at least two versions when you run `sdb versions prune`. If it also happens with a new client, some files were not uploaded.
 
-In version 0.14.0, the search returns no rows instead of this error.
-
 ### incompatible index
 
 The index and `sdb.generated.ts` come from different settings. Run `npx sdb build`, and release the index and the app together.

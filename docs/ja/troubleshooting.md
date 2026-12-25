@@ -83,8 +83,6 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 デプロイの前にクライアントを作ったので、そのクライアントが読むファイルがもうありません。ページを読み込み直すなどして、クライアントを作り直します。クラウドのストレージで `sdb versions prune` を実行するときは、2 つ以上のバージョンを残します。新しいクライアントでも起きるときは、アップロードされていないファイルがあります。
 
-0.14.0 では、このエラーの代わりに空の結果が返ります。
-
 ### incompatible index
 
 索引と `sdb.generated.ts` が、別の設定から作られています。`npx sdb build` を実行し、索引とアプリを一緒に公開します。

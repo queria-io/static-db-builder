@@ -187,7 +187,7 @@ In a browser, `useWasm()` is not needed when your bundler serves the file next t
 
 ## Read a range of an array
 
-This engine is experimental. It is not in version 0.14.0 and will be in the next release. `grid()` from `static-db-builder/engine/zarr` turns a column into an array and reads the cells in a range. Each row of the table gives one cell: the columns in `axes` hold its position as whole numbers from 0, and the first argument names the column with its value. Use it for values on a regular grid, such as elevation, population by mesh, or a series by time and place.
+This engine is experimental. `grid()` from `static-db-builder/engine/zarr` turns a column into an array and reads the cells in a range. Each row of the table gives one cell: the columns in `axes` hold its position as whole numbers from 0, and the first argument names the column with its value. Use it for values on a regular grid, such as elevation, population by mesh, or a series by time and place.
 
 ```ts
 // sdb.config.ts
