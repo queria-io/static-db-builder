@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { exact, inverted, prefix, enginePlugin as parquetPlugin } from "static-db-builder/engine/parquet";
-import { enginePlugin as sstablePlugin } from "static-db-builder/engine/sstable";
+import { enginePlugin as sstablePlugin, exact as exactSorted } from "static-db-builder/engine/sstable";
 import { local } from "static-db-builder/host/local";
 import { parquet } from "static-db-builder/source/parquet";
 import { choose, printed, runWorkload, summarize, unmet } from "../dist/cli/optimize.js";
@@ -28,7 +28,7 @@ async function setup(t, rows = 40000) {
     db.closeSync();
     instance.closeSync();
   }
-  const config = (indexes, host = local(join(dir, "out/sdb"), { versioned: true, latencyMs: 30 })) => ({
+  const config = (indexes, host = local(join(dir, "out/sdb"), { versioned: true })) => ({
     source: parquet(join(dir, "items.parquet")),
     indexes,
     host: { ...host, directory: join(dir, "out/sdb") },
@@ -180,14 +180,14 @@ test("the share of each operation decides whether the file list of a prefix sear
   assert.ok(paged.operations.open.bytes < mostlyOpen.candidates[0].operations.open.bytes);
   assert.ok(paged.operations.suggest.trips > mostlyOpen.candidates[0].operations.suggest.trips);
   const picked = mostlyOpen.candidates.find(({ name }) => name === mostlyOpen.picked);
-  assert.ok(picked.edits.some(({ path }) => path === "tables.items_suggest.layout"), mostlyOpen.picked);
+  assert.ok(picked.edits.some(({ path }) => path === "indexes.items.suggest"), mostlyOpen.picked);
   // When nearly every operation is a prefix search on a fast network, the extra round trip costs
   // more than the bytes it saves.
   const mostlySuggest = await run([1, 50], 1e9);
   const kept = mostlySuggest.candidates.find(({ name }) => name === mostlySuggest.picked);
-  assert.ok(kept.edits.every(({ path }) => path !== "tables.items_suggest.layout"), mostlySuggest.picked);
+  assert.ok(kept.edits.every(({ path }) => path !== "indexes.items.suggest"), mostlySuggest.picked);
   assert.deepEqual(paged.edits, [
-    { path: "tables.items_suggest.layout", before: "(not set)", after: '{"directory":{"latencyMs":0}}', imports: null },
+    { path: "indexes.items.suggest", before: 'prefix("name")', after: 'prefix("name", { layout: { fileList: "paged" } })', imports: null },
   ]);
 });
 
@@ -298,7 +298,41 @@ test("the file list of a prefix search is offered the other way from what the ru
         },
         host: { range: true, maxFiles: 1e9, maxFile: 1e9 },
       })
-      .map(({ name, tables }) => [name, tables.items_suggest.layout.directory.latencyMs]);
-  assert.deepEqual(offered(1), [["items_suggest-paged", 0]]);
-  assert.deepEqual(offered(9), [["items_suggest-whole", 86_400_000]]);
+      .map(({ name, searches }) => [name, searches.items.suggest.layout.fileList]);
+  assert.deepEqual(offered(1), [["items_suggest-paged", "paged"]]);
+  assert.deepEqual(offered(9), [["items_suggest-whole", "whole"]]);
+});
+
+test("an alternative changes the search that owns the file, whatever the searches are called", () => {
+  // The dictionary of a is items_a_terms, and the files of b start with the name of b_trigram.
+  const searches = {
+    items: {
+      a: inverted("name", { filterBy: "area" }),
+      a_terms: inverted("name", { document: "id" }),
+      b: inverted("name", { tokenize: "trigram", order: ["id"] }),
+      b_trigram: exactSorted("id"),
+    },
+  };
+  const offered = parquetPlugin.alternatives({
+    searches,
+    built: { hashBuckets: { items_a_terms: 4, items_a_rare: 8, items_a_terms_terms: 4, items_b_trigram_rare: 4 } },
+    host: { range: true, maxFiles: 1e9, maxFile: 1e9 },
+  });
+  const changes = Object.fromEntries(
+    offered.filter(({ name }) => /-\d+$/.test(name)).map(({ name, of, searches: { items } }) => {
+      const [[id, setting]] = Object.entries(items);
+      assert.equal(of, "indexes.items." + id);
+      return [name, setting.code.text];
+    }),
+  );
+  assert.deepEqual(changes, {
+    "items_a_terms-2": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 2 } } })',
+    "items_a_terms-8": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 8 } } })',
+    "items_a_rare-4": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 4 } } })',
+    "items_a_rare-16": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 16 } } })',
+    "items_a_terms_terms-2": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 2 } } })',
+    "items_a_terms_terms-8": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 8 } } })',
+    "items_b_trigram_rare-2": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 2 } } })',
+    "items_b_trigram_rare-8": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 8 } } })',
+  });
 });

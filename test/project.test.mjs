@@ -252,8 +252,7 @@ test("rows too large for one read stop the build at once, and limits.maxReadByte
   );
   const config = (limits) => `import { csv } from "static-db-builder/source/csv";
     import { exact } from "static-db-builder/engine/parquet";
-    export default { source: csv("./items.csv"), indexes: { items: { byId: exact("id") } },
-      tables: { items_byId: { layout: { buckets: 2 } } }, ${limits} };`;
+    export default { source: csv("./items.csv"), indexes: { items: { byId: exact("id", { layout: { buckets: 2 } }) } }, ${limits} };`;
   const small = await project(t, config(""), { "items.csv": "id,note\n" + rows.join("\n") + "\n" });
   const started = Date.now();
   const stopped = small.run("build");
@@ -304,6 +303,15 @@ test("config mistakes name the setting and the available columns", async (t) => 
     ["unfilteredDf: 5", /indexes\.items\.x: access\.unfilteredDf requires filterBy/],
   ])
     assert.match(await attempt(`p.inverted("title", { access: { ${access} } })`), error);
+  for (const [search, error] of [
+    [`p.exact("id", { layout: { bucket: 2 } })`, /items\.x\.layout: unknown setting bucket\. Use one of: buckets, zstdLevel/],
+    [`p.exact("id", { layout: { buckets: 0 } })`, /items\.x\.layout\.buckets must be an integer/],
+    [`p.exact("id", { layout: { fileList: "paged" } })`, /unknown setting fileList/],
+    [`p.prefix("title", { layout: { fileList: "split" } })`, /layout\.fileList must be "whole" or "paged"/],
+    [`p.all({ layout: { zstdLevel: 23 } })`, /layout\.zstdLevel must be an integer from 1 to 22/],
+    [`p.inverted("title", { layout: { buckets: 2 } })`, /unknown setting buckets\. Use one of: dictionary, postings/],
+  ])
+    assert.match(await attempt(search), error);
   assert.match(
     await attempt(`p.contains("title", { normalize: ["kana"] })`),
     /indexes\.items\.x: unknown normalize step kana\. Found: nfkc, lowercase/,
@@ -1016,7 +1024,7 @@ console.log(title, price);
 
 test("a config can describe its own host", async (t) => {
   const host = (delivery, maxFiles) =>
-    `host: { delivery: "${delivery}", maxFiles: ${maxFiles}, maxFile: 1e6, range: false, latencyMs: null }`;
+    `host: { delivery: "${delivery}", maxFiles: ${maxFiles}, maxFile: 1e6, range: false }`;
   const p = await project(t, config(host("bundled", 20)), { "items.csv": items });
   p.built();
   assert.equal((await (await p.open()).items.byId(1)).length, 1);

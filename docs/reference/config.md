@@ -21,7 +21,6 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 | `limits` | `maxReadBytes`: the most bytes that one lookup may read. Raise it when single rows are larger, such as rows that hold a document or a geometry | `{ maxReadBytes: 65536 }` |
 | `check` | Checks to run before switching to the new index. See [Check search results](../guide/check.md) | None |
 | `plugins` | Plugins that fill in settings, such as `dataFolder()` | None |
-| `tables` | File layout and compression by table. See [Internals and the low-level API](internals.md) | None |
 
 Ways to read source data:
 

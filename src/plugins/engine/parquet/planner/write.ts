@@ -1,5 +1,5 @@
 import { encodeDirectory } from "./directory-build.js";
-import type { Overrides } from "../../../../core/overrides.js";
+import { checkLayout, type Layouts } from "./file-layout.js";
 import { directoryName } from "./directory.js";
 import { splitFiltered } from "./filter.js";
 import { prefix, type Destination } from "../../../../core/host.js";
@@ -53,41 +53,22 @@ export function defaultPlanner({
   version: string;
   sourceBytes?: number;
   logical?: Record<string, import("../../../../core/logical.js").LogicalSchema>;
-  layouts?: Overrides;
+  layouts?: Layouts;
   limits?: ReturnType<typeof limitsOf>;
 }) {
   const folder = prefix(destination);
   const compression: NonNullable<Layout["zstd"]> = Object.create(null);
-  for (const name of Object.keys(layouts)) {
+  for (const [name, { layout }] of Object.entries(layouts)) {
     if (!Object.hasOwn(selected, name)) throw Error("unknown layout override " + name);
-    const layout = layouts[name]?.layout;
-    const buckets = layout?.buckets;
+    checkLayout(`layout of ${name}`, layout, ["buckets", "fileList", "zstdLevel"]);
     const table = selected[name];
-    if (buckets !== undefined) {
-      if (table.kind !== "sorted" && (table.kind !== "hash" || table.buckets !== "auto"))
-        throw Error(
-          `tables.${name}.layout.buckets requires an exact or prefix search with an automatic layout`,
-        );
-      if (!Number.isInteger(buckets) || buckets < 1 || buckets > 2147483647)
-        throw Error(`tables.${name}.layout.buckets must be an integer from 1 to 2147483647`);
-    }
-    for (const field of Object.keys(layout ?? {})) {
-      if (!["buckets", "directory", "zstdLevel"].includes(field))
-        throw Error(`unknown layout override tables.${name}.layout.${field}`);
-    }
-    const level = layout?.zstdLevel;
-    const opt = layouts[name]?.layout?.directory;
-    if (
-      opt !== undefined &&
-      (selected[name].kind !== "sorted" || !opt || typeof opt !== "object" || Array.isArray(opt))
-    )
-      throw Error("invalid directory override " + name);
-    if (
-      level === undefined
-        ? opt === undefined && buckets === undefined
-        : !Number.isInteger(level) || level < 1 || level > 22
-    )
-      throw Error("tables." + name + ".layout.zstdLevel must be 1..22");
+    const split = table.kind === "sorted" || (table.kind === "hash" && table.buckets === "auto");
+    if (layout.buckets !== undefined && !split)
+      throw Error(
+        `layout.buckets of ${name} requires files split by key with an automatic layout`,
+      );
+    if (layout.fileList !== undefined && table.kind !== "sorted")
+      throw Error(`layout.fileList of ${name} requires a prefix search`);
   }
   for (const [name, t] of Object.entries(selected)) {
     const defaultLevel = t.filterBy || t.kind === "filtered" ? 9 : 3;
@@ -577,7 +558,7 @@ export function defaultPlanner({
           const overridden = (defaultBuckets: number, buckets: number) => {
             if (buckets > slots)
               throw Error(
-                `tables.${name}.layout.buckets ${buckets} > ${slots} allocated files. Reduce or remove this override.`,
+                `layout.buckets of ${name}: ${buckets} > ${slots} allocated files. Reduce or remove this override.`,
               );
             bucketOverrides[name] = { defaultBuckets, buckets };
             if (!warned.has(name)) {
@@ -647,9 +628,8 @@ export function defaultPlanner({
               version,
               limits.maxFile,
               slots - bounds[name].length,
-              layouts[name]?.layout.directory,
+              layouts[name]?.layout.fileList,
               name,
-              limits.latencyMs,
             );
             const capacity = slots - data.length;
             if (info.files <= capacity) {

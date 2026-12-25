@@ -1,4 +1,4 @@
-import type { DirectoryOptions } from "../../../../core/overrides.js";
+import type { PrefixLayout } from "./file-layout.js";
 import { validate, type Bound, type Directory } from "./directory.js";
 
 // Count UTF-8 bytes including the envelope, commas and escaping.
@@ -31,15 +31,16 @@ function encode(parts: Bound[], version: string, limit: number) {
 
 // Planning assumptions, not measurements. One extra round trip competes
 // with the transfer time saved on a cold, selective prefix query.
-const defaults = { latencyMs: 50, bytesPerSecond: 20_000_000 };
+const latencyMs = 50;
+const bytesPerSecond = 20_000_000;
+const stageBytes = (latencyMs * bytesPerSecond) / 1000;
 export function encodeDirectory(
   parts: Bound[],
   version: string,
   maxFile: number,
   slots: number,
-  override?: DirectoryOptions,
+  fileList?: PrefixLayout["fileList"],
   name = "table",
-  targetLatencyMs: number | null = null,
 ) {
   validate(parts, parts.length);
   const whole = encode(parts, version, Infinity);
@@ -60,43 +61,30 @@ export function encodeDirectory(
   const inlineBytes = Buffer.byteLength(JSON.stringify({ bounds: { [name]: parts } }));
   const externalBytes =
     Buffer.byteLength(JSON.stringify({ directories: { [name]: whole.info } })) + wholeBytes;
-  function decide({
-    latencyMs = targetLatencyMs ?? defaults.latencyMs,
-    bytesPerSecond = defaults.bytesPerSecond,
-  }: DirectoryOptions) {
-    if (
-      !Number.isFinite(latencyMs) ||
-      latencyMs < 0 ||
-      !Number.isFinite(bytesPerSecond) ||
-      bytesPerSecond <= 0
-    )
-      throw Error("invalid directory latencyMs or bytesPerSecond");
-    const stageBytes = (latencyMs * bytesPerSecond) / 1000;
-    if (!Number.isFinite(stageBytes)) throw Error("invalid directory cost");
+  function decide(choice?: PrefixLayout["fileList"]) {
+    // Bytes that must be saved to pay for one more round trip.
+    const price = choice === "whole" ? Infinity : choice === "paged" ? 0 : stageBytes;
     const splitReason = forced
       ? "maxFile"
       : pages.length <= 1
         ? "singlePage"
         : pages.length > slots
           ? "fileBudget"
-          : splitBytes + stageBytes < wholeBytes
+          : splitBytes + price < wholeBytes
             ? "transfer"
-            : "latency";
-    const savings = splitReason === "transfer" ? wholeBytes - splitBytes - stageBytes : 0;
+            : (choice ?? "latency");
+    const savings = splitReason === "transfer" ? wholeBytes - splitBytes - price : 0;
     const reason =
       !forced && inlineBytes <= maxFile && (slots < 1 || inlineBytes <= externalBytes - savings)
         ? "inline"
         : splitReason;
     return {
-      latencyMs,
-      bytesPerSecond,
-      stageBytes,
       reason,
       pages: reason === "inline" ? 0 : forced || reason === "transfer" ? pages.length : 1,
     };
   }
-  const baseline = decide({});
-  const chosen = override ? decide(override) : baseline;
+  const baseline = decide();
+  const chosen = fileList ? decide(fileList) : baseline;
   const cost = {
     inlineBytes,
     externalBytes,
@@ -105,7 +93,7 @@ export function encodeDirectory(
     indexBytes,
     candidatePages: pages.length,
     chosen,
-    ...(override ? { baseline } : {}),
+    ...(fileList ? { baseline } : {}),
   };
   return {
     ...(chosen.pages === 0 ? { info: whole.info, data: [] } : chosen.pages === 1 ? whole : split),

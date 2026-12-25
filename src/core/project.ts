@@ -86,7 +86,6 @@ const settings: Record<keyof Config, true> = {
   host: true,
   manifest: true,
   limits: true,
-  tables: true,
   check: true,
 };
 
@@ -162,7 +161,6 @@ async function compile(
         queries,
         reference,
         use,
-        overrides: config.tables,
       }),
     );
   const engines = new Map<string, EngineBuild>();
@@ -343,7 +341,6 @@ export async function buildTarget(config: Config, { update = false } = {}) {
 type Variant = {
   name: string;
   indexes: Config["indexes"];
-  tables?: Config["tables"];
   /** Settings whose index files this one reads as they are. Used while their files are held. */
   filesOf?: Variant;
 };
@@ -364,9 +361,8 @@ export async function exploreProject<T extends object, R>(
     release: (variant: Variant) => Promise<void>,
   ) => Promise<R>,
 ) {
-  const prepare = async ({ name, indexes, tables }: Variant) => {
+  const prepare = async ({ name, indexes }: Variant) => {
     const variant: Config = { ...config, indexes, check: false };
-    if (tables) variant.tables = tables;
     try {
       return { config: variant, plugins: await validate(variant) };
     } catch (error) {

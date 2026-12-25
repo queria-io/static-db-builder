@@ -9,16 +9,14 @@ export const azureBlob = ({
   container,
   prefix,
   endpoint = `https://${account}.blob.core.windows.net`,
-  latencyMs,
 }: {
   account: string;
   container: string;
   /** Directory inside the container, such as "items/". */
   prefix?: string;
   endpoint?: string;
-  latencyMs?: number | null;
 }): HostPlugin => ({
-  ...objectStorage({ latencyMs }),
+  ...objectStorage(),
   maxFile: uploadLimit,
   storage: () => {
     if (!/^[a-z0-9]{3,24}$/.test(account)) throw Error("Invalid account " + JSON.stringify(account));

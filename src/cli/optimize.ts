@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProjectConfig as Config, Workload, WorkloadMetric as Metric } from "../core/config.js";
 import { limitsOf } from "../core/limits.js";
-import type { Overrides } from "../core/overrides.js";
 import type { Alternative, EnginePlugin, SearchSetting } from "../core/plugin.js";
 import { exploreProject } from "../core/project.js";
 import { amount, codeOf, digest, importsOf, json, measure, same } from "./benchmark.js";
@@ -220,23 +219,19 @@ export function choose(candidates: readonly Measured[], pick: Report["pick"]) {
   return (best ?? base)?.name ?? null;
 }
 
-type Variant = { name: string; about: string; indexes: Indexes; tables?: Overrides; filesOf?: Variant };
+type Variant = { name: string; about: string; indexes: Indexes; filesOf?: Variant };
 
-/** What a variant changes, to tell apart alternatives for the same search or file. */
-const targetOf = ({ of, searches = {}, tables = {} }: Alternative) =>
+/** What a variant changes, to tell apart alternatives for the same search. */
+const targetOf = ({ of, searches = {} }: Alternative) =>
   of ??
-  [
-    ...Object.entries(searches).flatMap(([table, group]) =>
-      Object.keys(group).map((id) => `indexes.${table}.${id}`),
-    ),
-    ...Object.keys(tables).map((file) => `tables.${file}`),
-  ]
+  Object.entries(searches)
+    .flatMap(([table, group]) => Object.keys(group).map((id) => `indexes.${table}.${id}`))
     .sort()
     .join(" ");
 
 /**
  * Builds the current settings, asks every plugin for settings that keep the answers, and measures
- * each one on the same rows. Then it builds the best change of each search or file together,
+ * each one on the same rows. Then it builds the best change of each search together,
  * because changes share the file limit of the host.
  */
 export async function runWorkload(
@@ -255,7 +250,7 @@ export async function runWorkload(
     limits: config.limits,
     pin: { bundled: true },
   });
-  const latencyMs = workload.network?.latencyMs ?? config.host.latencyMs ?? defaults.latencyMs;
+  const latencyMs = workload.network?.latencyMs ?? defaults.latencyMs;
   const bytesPerSecond = workload.network?.bytesPerSecond ?? defaults.bytesPerSecond;
   const operations = Object.entries(workload.operations);
   const signature = digest(
@@ -274,13 +269,12 @@ export async function runWorkload(
           throw Error(`${alternative.name}: sdb.config.ts has no indexes.${table}.${id}`);
       indexes[table] = { ...indexes[table], ...group };
     }
-    const tables = alternative.tables ? { ...from.tables, ...alternative.tables } : from.tables;
     const about = from.name === current ? alternative.about : `${alternative.about}, on top of ${from.name}`;
     // The files of the settings it starts from, or the files those settings read themselves.
     const filesOf = alternative.sameFiles ? from : undefined;
-    return { name: alternative.name, about, indexes, tables, filesOf };
+    return { name: alternative.name, about, indexes, filesOf };
   };
-  const describe = ({ name, about, indexes, tables }: Variant): Candidate => {
+  const describe = ({ name, about, indexes }: Variant): Candidate => {
     const edits: Candidate["edits"] = [];
     const imported = Object.values(base).flatMap((g) => Object.values(g).flatMap(importsOf));
     for (const [table, group] of Object.entries(indexes))
@@ -295,16 +289,6 @@ export async function runWorkload(
           imports: imports.join("\n") || null,
         });
       }
-    for (const [file, { layout }] of Object.entries(tables ?? {})) {
-      const before = config.tables?.[file]?.layout;
-      if (json(before) === json(layout)) continue;
-      edits.push({
-        path: `tables.${file}.layout`,
-        before: before ? json(before) : "(not set)",
-        after: json(layout),
-        imports: null,
-      });
-    }
     return { name, about, edits };
   };
 
@@ -316,7 +300,7 @@ export async function runWorkload(
     if (!/^SDB (bucket|layout|directory) override$/.test(String(args[0]))) warn(...args);
   };
   try {
-    const first: Variant = { name: current, about: "sdb.config.ts as it is", indexes: base, tables: config.tables };
+    const first: Variant = { name: current, about: "sdb.config.ts as it is", indexes: base };
     const { version, result } = await exploreProject(
       config,
       [first],
@@ -390,7 +374,6 @@ export async function runWorkload(
                 plugin.alternatives?.({
                   searches: from.variant.indexes,
                   built: from.details?.[plugin.name],
-                  overrides: from.variant.tables,
                   host: limits,
                 }) ?? [],
             )
@@ -416,13 +399,11 @@ export async function runWorkload(
               name: round === 1 ? "combined" : "combined-" + round,
               about: "together: " + winners.map(({ alternative }) => alternative.name).join(", "),
               searches: {},
-              tables: {},
             };
             merged.sameFiles = winners.every(({ alternative }) => alternative.sameFiles);
-            for (const { alternative: { searches = {}, tables = {} } } of winners) {
+            for (const { alternative: { searches = {} } } of winners) {
               for (const [table, group] of Object.entries(searches))
                 merged.searches![table] = { ...merged.searches![table], ...group };
-              Object.assign(merged.tables!, tables);
             }
             names.add(merged.name);
             winners.push({ alternative: merged, entry: await add(variantOf(merged, from.variant)) });

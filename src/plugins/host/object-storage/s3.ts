@@ -55,16 +55,14 @@ export const s3 = ({
   region,
   endpoint = `https://s3.${region}.amazonaws.com`,
   prefix,
-  latencyMs,
 }: {
   bucket: string;
   region: string;
   endpoint?: string;
   /** Directory inside the bucket, such as "items/". */
   prefix?: string;
-  latencyMs?: number | null;
 }): HostPlugin => ({
-  ...objectStorage({ latencyMs }),
+  ...objectStorage(),
   maxFile: uploadLimit,
   storage: () => {
     // It accepts S3 requests, but ignores the conditions that keep deploys apart.

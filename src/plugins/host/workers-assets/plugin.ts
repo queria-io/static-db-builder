@@ -6,8 +6,7 @@ import type { HostPlugin } from "../../../core/host.js";
  */
 export const workersAssets = ({
   directory,
-  latencyMs = null,
-}: { directory?: string; latencyMs?: number | null } = {}) =>
+}: { directory?: string } = {}) =>
   ({
     delivery: "bundled",
     ...(directory !== undefined && { directory }),
@@ -15,5 +14,4 @@ export const workersAssets = ({
     reserveFiles: 5_000,
     maxFile: 25 * 1024 ** 2,
     range: false,
-    latencyMs,
   }) as const satisfies HostPlugin;
