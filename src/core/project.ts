@@ -237,6 +237,7 @@ function withTables<T>(
       schema: config.schema,
       table: names[0],
       outDir: directoryOf(config),
+      memoryBytes: config.limits?.buildMemoryBytes,
     },
     async (ctx) => {
       const { db, input } = ctx;

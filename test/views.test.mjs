@@ -11,7 +11,7 @@ import { local } from "static-db-builder/host/local";
 import { csv } from "static-db-builder/source/csv";
 import { views } from "static-db-builder/source/views";
 
-async function setup(t, queries, indexes) {
+async function setup(t, queries, indexes, limits) {
   const root = await mkdtemp(join(tmpdir(), "sdb-views-"));
   await mkdir(join(root, "node_modules"));
   await symlink(fileURLToPath(new URL("..", import.meta.url)), join(root, "node_modules/static-db-builder"));
@@ -28,6 +28,7 @@ async function setup(t, queries, indexes) {
     indexes,
     host: local(join(root, "public/sdb")),
     output,
+    ...(limits ? { limits } : {}),
   });
   const { search } = await import(pathToFileURL(output).href);
   return createClient(search, {
@@ -86,4 +87,13 @@ test("a view that cannot be read stops the build with its name", async (t) => {
   await assert.rejects(build("select * from main.items"), /View v reads main\.items/);
   await assert.rejects(build("select * from items; select 1"), /View v must be one SELECT/);
   await assert.rejects(build("delete from items"), /View v/);
+});
+
+test("limits.buildMemoryBytes sets the memory that the build may use", async (t) => {
+  const queries = { settings: "select 'memory' as key, current_setting('memory_limit') as value from items limit 1" };
+  const indexes = { settings: { byKey: exact("key") } };
+  const read = async (limits) => (await (await setup(t, queries, indexes, limits)).settings.byKey("memory"))[0].value;
+  assert.equal(await read(), "2.0 GiB");
+  assert.equal(await read({ buildMemoryBytes: 512 * 1024 * 1024 }), "512.0 MiB");
+  await assert.rejects(read({ buildMemoryBytes: 1000 }), /limits\.buildMemoryBytes/);
 });
