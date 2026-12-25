@@ -30,6 +30,7 @@ indexes: { articles: {
 | `filterBy` | Columns you can filter with `where` when you search |
 | `select` | Columns to return. They are written to the files on the host, so remove private columns from the source data |
 | `language` | Language used to split text into words. For Japanese, use `"ja"` or `japanese()`, described below |
+| `ranking` | Optional. How results are ordered. Takes `termFrequency`, `termSimilarity`, `pageLength`, and `termSaturation`, as in `{ pageLength: 0.5 }`. They are passed to Pagefind, whose documentation on [ranking](https://pagefind.app/docs/ranking/) describes each one |
 
 When `language` is Japanese, Chinese, or Thai, search input is also split in that language. The results are therefore the same as in `check.expect` and `sdb benchmark`, even if `<html lang>` on the page is different. On a page that uses an index in a language that separates words with spaces, such as English, do not set `<html lang>` to Japanese, Chinese, or Thai. Words joined by symbols, such as `foo-bar`, may not be found.
 

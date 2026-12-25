@@ -19,7 +19,55 @@ SDB の部品は、元データを読む source、索引を作って読む engin
 
 ## 元データを読むプラグイン
 
-別の形式の元データを読む場合は `static-db-builder/build` の `SourcePlugin` を実装します。`snapshot` はビルドごとに1 回呼ばれ、同じ接続で参照できる版固定済みの論理表を返します。削除や列名変更の適用は入力側の責務です。SQL を返すため信頼できるプラグインだけを使ってください。
+別の形式の元データを読む場合は、`static-db-builder/build` の `SourcePlugin` を実装します。次の例は、JSON Lines のファイルを読みます。
+
+```ts
+// jsonl.ts
+import { createHash } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { describeSource, type SourcePlugin } from "static-db-builder/build"
+
+export const jsonl = (path: string): SourcePlugin => ({
+  async snapshot({ db, table = "input" }) {
+    const version = createHash("sha256").update(await readFile(path)).digest("hex")
+    const relation = `read_json('${path.replaceAll("'", "''")}', format = 'newline_delimited')`
+    const schema = await describeSource(db, relation)
+    return { version, primary: table, tables: { [table]: { relation, schema } } }
+  },
+})
+```
+
+設定には `source: jsonl("./items.jsonl")` と書きます。`snapshot()` はビルドごとに 1 回呼ばれます。接続 `db` から読める DuckDB のリレーションとして表を返し、すべての表を同じバージョンのデータにします。SDB は返された SQL を実行するので、信頼できるプラグインだけを使ってください。
+
+`snapshot()` は次の項目を受け取ります。
+
+| 項目 | 内容 |
+|---|---|
+| `db` | ビルドで使う DuckDB の接続 |
+| `table`、`requested` | `indexes` の最初の表と、それ以外の表の名前。少なくともこれらの表を返す |
+| `schema` | 設定の `schema` |
+| `outDir` | 索引のフォルダ。公開されるので、元データを書かない |
+
+返り値の項目は次のとおりです。
+
+| 項目 | 内容 |
+|---|---|
+| `version` | ハッシュやバージョンの ID のように、データの内容を識別する文字列 |
+| `createdAt` | このバージョンが作られた日時。省略できる。[manifest](client.md#manifest) の `created_at` になる |
+| `primary` | 主となる表の名前。`tables` に含まれている必要がある。`table` が渡されたときは、その値を使う |
+| `tables` | 名前ごとの表。次の表を参照 |
+
+それぞれの表は、次の項目を持ちます。
+
+| 項目 | 内容 |
+|---|---|
+| `relation` | SQL の `FROM` の後に書くもの。表の名前や `read_json()` の呼び出しなど。削除された行と列名の変更は、返す前に反映する |
+| `schema` | 列の情報。`describeSource(db, relation)` の返り値を渡す |
+| `untyped` | 元の文字のまま読んだ列の名前。[CSV](config.md#列の型) と同じように、SDB が値から型を決める。省略できる |
+| `stored` | ビューではなく、データベースに保存された表なら `true`。SDB が複数のスレッドで読む。省略できる |
+| `bytes` | 表の大きさ（バイト数）。ファイルの数の見積もりに使う。省略できる |
+
+型には `unnamed` と `reusableFiles` もあります。付属の元データの関数が使う項目なので、指定しないでください。
 
 ## エンジンのプラグイン
 
@@ -46,11 +94,166 @@ SDB の部品は、元データを読む source、索引を作って読む engin
 - ファイルは 索引のフォルダの中の `<engine の名前>/<表>/` に置きます。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
 - 複数の表のファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のエンジンはこの方法で作っています。
 
+### 例
+
+表の行数をテキストのファイルに保存するエンジンです。アプリがビルド用のコードを読み込まないように、ファイルを 2 つに分けます。1 つ目はアプリで使います。
+
+```ts
+// count-client.ts
+import { separate, type LogicalSchema, type SeparateIndex } from "static-db-builder/plugin"
+
+const engine = separate("count")
+
+export const count = <Id extends string>(logical: LogicalSchema, id: Id) => ({
+  engine,
+  logical,
+  contract: { id },
+  bind: ({ files }: Parameters<SeparateIndex["bind"]>[0]) =>
+    ({
+      [id]: async () => Number(new TextDecoder().decode((await files("count.txt"))!)),
+    }) as Record<Id, () => Promise<number>>,
+})
+```
+
+2 つ目は設定で使います。`write()` を加え、1 つ目を呼ぶコードを生成します。
+
+```ts
+// count.ts
+import { writeFile } from "node:fs/promises"
+import { callOf, type EnginePlugin, type SearchSetting, type SeparateIndex } from "static-db-builder/plugin"
+import { count as client } from "./count-client.ts"
+
+const plugin: EnginePlugin = {
+  name: "count",
+  async compile({ tables, reference, use }) {
+    const indexes: Record<string, SeparateIndex> = {}
+    const code: Record<string, string> = {}
+    for (const [table, { schema, searches }] of Object.entries(tables)) {
+      const [id, ...others] = Object.keys(searches)
+      if (others.length) throw Error("Write count() once for " + table)
+      indexes[table] = {
+        ...client(schema, id),
+        async write({ db, rows, out }) {
+          const result = await db.runAndReadAll("select count(*) from " + rows)
+          await writeFile(out + "/count.txt", String(result.value(0, 0)))
+        },
+      }
+      const logical = `${use("static-db-builder/plugin", "logicalOf")}(${reference(table)})`
+      code[table] = `${use("../count-client.ts", "count")}(${logical}, ${JSON.stringify(id)})`
+    }
+    return { indexes, code: { indexes: code } }
+  },
+}
+
+export const count = (): SearchSetting => ({ plugin, code: callOf("./count.ts", "count") })
+```
+
+```ts
+// sdb.config.ts
+import { exact } from "static-db-builder/engine/parquet"
+import { count } from "./count.ts"
+
+indexes: { items: { byId: exact("id"), total: count() } }
+```
+
+```ts
+await db.items.total() // 2
+```
+
+`use()` と `callOf()` に渡したモジュールのパスは、そのままファイルに書かれます。`use()` のパスは生成されるファイルのフォルダから、`callOf()` のパスは設定ファイルのフォルダから始めます。公開したパッケージの場合は、パッケージの名前を書きます。
+
 1 つの表に、別のエンジンの検索を並べて書けます。
 
 ```ts
 indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
 ```
+
+### 項目
+
+`compile(input)` は次の項目を受け取ります。
+
+| 項目 | 内容 |
+|---|---|
+| `tables` | このプラグインの検索。表ごとに `{ schema, searches }` の形で入る。`schema` には、`{ id: { kind: "integer", nullable: false } }` のように全列の型が入る |
+| `queries` | 設定の `queries` に書かれた、このプラグインの検索 |
+| `use(module, name)` | 生成するファイルで `name` を import し、コードに書く名前を返す |
+| `reference(table, column)` | 宣言した表を指すコードを返す。`column` を渡すと、その列を指すコードを返す |
+
+返り値の項目は次のとおりです。
+
+| 項目 | 内容 |
+|---|---|
+| `indexes` | 表ごとの索引の宣言 |
+| `queries` | `queries` の検索の宣言。名前ごとに、`engine` と、検索を返す `client()` を持つ。自分で作った `Engine` が要る。省略できる |
+| `code` | 同じ宣言を表すコード。`{ indexes, queries }` の形で返す |
+| `rules` | 結果を左右する規則のバージョン。`{ japanese: 1 }` のように名前ごとに番号を書く。番号が変わると、`sdb build --update` を実行するまで次のビルドが止まる。省略できる |
+| `builder` | `EngineBuilder`。省略できる。省略すると、SDB が宣言ごとに `write()` を呼ぶ |
+
+`SeparateIndex` の項目は次のとおりです。
+
+| 項目 | 内容 |
+|---|---|
+| `engine` | `separate()` の返り値 |
+| `logical` | 表の列の型。生成するコードでは、`static-db-builder/plugin` の `logicalOf(table)` で取り出せる |
+| `contract` | ファイルの内容を左右する設定。JSON で表せるデータで書く。違う設定で作られたアプリは、ファイルを読まずにエラーにする。省略できる |
+| `write({ db, rows, out, limits })` | DuckDB の接続 `db` でリレーション `rows` を読み、フォルダ `out` に 1 つ以上のファイルを書く。ファイル名に使えるのは、半角の英数字と `_`、`.`、`-`。オブジェクトを返すと、SDB が manifest に入れる |
+| `bind({ files, range, baseURL, remember, layout })` | 検索の関数を名前ごとに持つオブジェクトを返す。`layout` は `write()` が返した値。`remember(key, load)` は、`load` をクライアントごとに 1 回だけ呼ぶ。アプリが [`memory`](client.md#要求の間でバージョンを使い回す) を渡した場合は、バージョンごとに 1 回だけ呼ぶ |
+| `verify(published, next)` | [前回の索引との比較](../guide/check.md#前回の索引と比べる)の前に、公開中の索引と新しい索引で `write()` が返した値を比べる。比較できない組み合わせなら例外を投げる。省略できる |
+
+### Engine と EngineBuilder
+
+複数の表でファイルを共有するエンジンや、`queries` に書く検索を持つエンジンでは、この 2 つを実装します。多くのエンジンでは要りません。
+
+`Engine` はアプリで動きます。それぞれの宣言の `engine` に、`separate()` の返り値の代わりに指定します。
+
+| 項目 | 内容 |
+|---|---|
+| `name`、`format` | 半角の英小文字、数字、`-` で書いたエンジンの名前と、ファイルの形式の番号 |
+| `open(indexes, context, queries)` | エンジンのすべての検索をまとめて開き、`{ indexes, queries }` の形で返す |
+
+`context` の型は `OpenContext` です。`bind()` と同じ `files`、`range`、`baseURL`、`remember` があり、パスはエンジンのフォルダから始まります。ほかに次の項目があります。
+
+| 項目 | 内容 |
+|---|---|
+| `destination` | 索引の置き場所とフォルダ |
+| `metadata` | ビルドで `metadata()` が返した値の Promise |
+| `ready` | 通信をせずに `metadata` を使えるかどうか |
+| `preload` | ビルドが `preload` として返した名前の `Set`。クライアントが読んでいないときは入らない |
+| `shared` | アプリが `memory` を渡したかどうか |
+
+`EngineBuilder` はビルドで動きます。`compile()` から `builder` として返します。
+
+| 項目 | 内容 |
+|---|---|
+| `start(setup)` | `db`、`destination`、`version`、`limits`、`sourceBytes` を受け取り、ファイルを書く関数を返す。2 回の結果が同じかを調べるために、SDB がその関数を 2 回呼ぶことがある |
+| `adjustsFiles` | ほかのエンジンが残したファイル数に合わせて分け方を決めるエンジンでは `true`。ほかのエンジンの後に書く。省略できる |
+| `verify(metadata, destination, candidate)` | 宣言が既存の索引と合わなければ例外を投げる。省略できる |
+| `startup(metadata, destination)` | クライアントが最初の検索の前に読むパスか、`null` を返す。比較で読取量に数える。省略できる |
+| `compare(before, after, sentinels, growth)` | エンジンがこれだけのときに、比較で許す増加の条件を置き換える。`false` を返すと既定の条件を使う。省略できる |
+
+`start()` が返す関数は、`WriteContext` を受け取ります。
+
+| 項目 | 内容 |
+|---|---|
+| `out` | エンジンのファイルを書くフォルダ |
+| `temp` | 作業用のファイルを置くフォルダ。ビルドの後に SDB が削除する |
+| `rows(table)` | 表の行を読むリレーションの名前を返す |
+| `copied` | すでにビルドの中にコピーされているリレーション。もう一度コピーする必要がない |
+| `usedFiles` | `limits.maxFiles` のうち、すでに使ったファイルの数 |
+| `verify` | 書いた行をすべて検査するかどうか |
+
+返り値の型は `Written` です。必須の項目は `metadata` だけです。
+
+| 項目 | 内容 |
+|---|---|
+| `metadata()` | manifest に入れるオブジェクトを返す。`inspect` がすべてのファイルを調べた後に呼ばれる |
+| `inspect(path, data)` | ファイルを検査し、集計するグループの名前を返す |
+| `expected` | `inspect` で調べないファイル。パスごとに大きさをバイト数で書く |
+| `count` | 書いたファイルの数 |
+| `preload` | `open()` に `preload` として渡す名前 |
+| `constrained` | 上限のために、ファイルを予定より減らした表。名前ごとに `{ requested, planned }` を書く。ビルドが警告を表示する |
+| `details`、`checked` | ビルドの結果に加えるオブジェクト |
+| `verifyMs` | 行の検査にかかった時間（ミリ秒） |
 
 ## 置き場所のプラグイン
 
@@ -62,3 +265,14 @@ indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
 | `reserveFiles` | `maxFiles` のうち、ほかのファイルのために残す数。省略できる |
 | `directory` | ビルドが索引を書く手元のフォルダ。省略できる。既定は `./public/sdb`、`delivery` が `"versioned"` のときは `./.sdb/build/data` |
 | `storage()` | 置き場所のファイルの読み書き、一覧の取得、削除をする関数を返す。`sdb deploy` と `sdb versions` に必要。ない場合、SDB はファイルを作るだけになる |
+
+`storage()` は `Storage` 型のオブジェクトを返します。パスは索引の一番上の階層から始まり、区切りは `/` です。
+
+| 関数 | 内容 |
+|---|---|
+| `read(path, range)` | `{ data, etag }` を返す。ファイルがなければ `null` を返す。`data` は `ArrayBuffer`。`range` は `{ offset, length }` で、渡されなければファイル全体を返す |
+| `write(path, data, { type, cache, expected })` | ファイルを書いて `true` を返す。`type` は Content-Type、`cache` は `Cache-Control` の値。`expected` が ETag なら、ファイルの ETag が同じ場合だけ書く。`null` なら、ファイルがない場合だけ書く。条件に合わなければ、何も書かずに `false` を返す |
+| `list(prefix)` | フォルダ `prefix` の下にあるすべてのファイルを `{ path, bytes }[]` の形で返す |
+| `remove(path)` | ファイルを削除する。ファイルがなければ何もしない |
+
+`sdb deploy` は、`expected` を付けた `write()` でバージョンを切り替えます。置き場所の側で、比較と書き込みを 1 つの操作として行う必要があります。先に調べてから書く方法では、同時に実行した 2 つのデプロイが互いに上書きすることがあります。

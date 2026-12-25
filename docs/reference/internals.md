@@ -1,7 +1,7 @@
 ---
 description: The low-level API for declaring columns in code, and how files are split, described, and read.
 sidebar:
-  order: 7
+  order: 9
 ---
 
 # Internals and the low-level API
@@ -152,7 +152,7 @@ export const planner: Planner = {
 }
 ```
 
-You can also replace `planner.open`, which decides what to read, and `planner.verify`, which checks the plan against the manifest. To change how files are written, set `planner: { ...planner, write }` in the build only. The default is `defaultPlanner.write` from `static-db-builder/build`. A replacement can change the layout of Parquet files that follow the same table and manifest contract.
+You can also replace `planner.open`, which decides what to read, and `planner.verify`, which checks the plan against the manifest. To change how files are written, set `planner: { ...planner, write }` in the build only. The default is `defaultPlanner.write` from `static-db-builder/engine/parquet/internals`. A replacement can change the layout of Parquet files that follow the same table and manifest contract.
 
 ## Build
 
@@ -337,7 +337,7 @@ The 1,000,000 bytes assume 50 ms for one round trip and a transfer of 20,000,000
 
 `engines.parquet.directoryCosts.labels` shows `inlineBytes` in the manifest, `externalBytes` for the external list and its reference, `wholeBytes` for the external list alone, the estimate `splitBytes` for splitting, `indexBytes` for the growth of the top-level index, and the reason in `chosen.reason`. If you override the values, `baseline` keeps the default decision.
 
-When a short input has many matches, reading every row to show only the first few increases the amount read. If your app can compute ranks in advance, declare a helper table as `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` and read it with `db.ranked.get(key)`. For a helper table where you use every row, set the order with `all("code")`. Import both from the root of the package.
+When a short input has many matches, reading every row to show only the first few increases the amount read. If your app can compute ranks in advance, declare a helper table as `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` and read it with `db.ranked.get(key)`. For a helper table where you use every row, set the order with `all("code")`. Import both from `static-db-builder/engine/parquet/internals`.
 
 ### Compression by table
 
