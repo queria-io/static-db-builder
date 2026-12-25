@@ -1,5 +1,5 @@
 ---
-description: スクリプトから索引をビルドし、読み取りを数えて比較し、索引のファイルを検査する。
+description: スクリプトからインデックスをビルドし、読み取りを数えて比較し、インデックスのファイルを検査する。
 sidebar:
   order: 7
 ---
@@ -23,7 +23,7 @@ console.log(`${count} files, ${bytes} bytes, ${output}`)
 
 - 設定に書いたパスは、設定ファイルの場所ではなく、プロセスのカレントディレクトリから始まります。
 - `buildProject(config, { update: true })` は、`sdb build --update` と同じです。
-- ビルドか `check` が失敗すると、例外を投げて前回の索引を残します。
+- ビルドか `check` が失敗すると、例外を投げて前回のインデックスを残します。
 - アップロードはしません。アップロードには `sdb deploy` を使います。
 - 列名を文字列で書いた設定を受け取ります。列をコードで宣言する場合は、[`build()`](internals.md#sdb-build-と-build) を使います。
 
@@ -82,7 +82,7 @@ check(before, after)
 | `weight` | ほかのクエリと比較した頻度。`check()` と `checkReads()` が使う。既定値は 1 |
 | `byStage` | 段ごとの読み取りの回数。`checkPrefix()` だけが使う |
 
-次の関数は、前回の索引の計測値と今回の索引の計測値を同じ順番で受け取り、条件を満たさなければ例外を投げます。どの関数も、答えが同じであることを確認します。
+次の関数は、前回のインデックスの計測値と今回のインデックスの計測値を同じ順番で受け取り、条件を満たさなければ例外を投げます。どの関数も、答えが同じであることを確認します。
 
 | 関数 | 通る条件 |
 |---|---|
@@ -91,9 +91,9 @@ check(before, after)
 | `checkExact(before, after)` | バイト数、読み取りの回数、往復の回数の合計と 95 パーセンタイルが増えない |
 | `checkPrefix(before, after)` | バイト数と往復の回数の合計と 95 パーセンタイルが増えない。読み取りの回数が増えてよいのは、並行して読み、そのクエリのバイト数が減る場合だけ |
 
-## 索引のファイルを検査する
+## インデックスのファイルを検査する
 
-`static-db-builder/audit` は、検索をせずに索引のフォルダを検査します。ビルドも、デプロイ先の上限を確認するときに同じ関数を使います。
+`static-db-builder/audit` は、検索をせずにインデックスのフォルダを検査します。ビルドも、デプロイ先の上限を確認するときに同じ関数を使います。
 
 ```ts
 import { readFileSync } from "node:fs"
@@ -105,7 +105,7 @@ const found = scan(folder, "manifest.json", () => null)
 // 同じデータの 2 回のビルドが違うときに例外を投げる
 compare(found.inventory, scan("./second/sdb", "manifest.json", () => null).inventory)
 
-// 索引が上限を超えているときに例外を投げる
+// インデックスが上限を超えているときに例外を投げる
 const { files, bytes, maxFile } = found.finish(readFileSync(folder + "/manifest.json", "utf8"))
 enforce({ files, maxFile }, { maxFiles: 20_000, maxFile: 25 * 1024 ** 2 })
 ```

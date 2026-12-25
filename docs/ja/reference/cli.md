@@ -10,8 +10,8 @@ sidebar:
 
 | コマンド | 動作 |
 |---|---|
-| `sdb build` | 索引と `sdb.generated.ts` を作る。`check` を書いた場合は、切り替える前に検査する |
-| `sdb check` | いまローカルにある索引で `check` の検索をもう一度実行する |
+| `sdb build` | インデックスと `sdb.generated.ts` を作る。`check` を書いた場合は、切り替える前に検査する |
+| `sdb check` | いまローカルにあるインデックスで `check` の検索をもう一度実行する |
 | `sdb benchmark [名前]` | `benchmarks/<名前>.bench.ts` の候補を比較する。名前を省くとすべて実行する |
 | `sdb optimize [名前]` | `workloads/<名前>.workload.ts` の使い方について、同じ結果を返す設定を測り、もっともよい設定を提案する。名前を省くとすべて実行する |
 | `sdb deploy` | ビルド、アップロード、検査、新しいバージョンへの切り替えを続けて行う |
@@ -22,7 +22,7 @@ sidebar:
 
 | オプション | 使えるコマンド | 動作 |
 |---|---|---|
-| `--update` | `build`、`deploy`、`versions upload` | 列の型や検索の規則の変更を受け入れて、生成コードを作り直す。`deploy` と `versions upload` では、今のアプリが読めない索引になる変更も受け入れる。[列の型](config.md#列の型)を参照 |
+| `--update` | `build`、`deploy`、`versions upload` | 列の型や検索の規則の変更を受け入れて、生成コードを作り直す。`deploy` と `versions upload` では、今のアプリが読めないインデックスになる変更も受け入れる。[列の型](config.md#列の型)を参照 |
 | `--save` | `benchmark`、`optimize` | 結果を `benchmarks/<名前>.result.json` または `workloads/<名前>.result.json` に書く |
 | `--open` | `benchmark` | 比較の画面をブラウザで開く |
 

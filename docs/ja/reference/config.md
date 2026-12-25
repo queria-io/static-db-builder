@@ -15,9 +15,9 @@ sidebar:
 | `schema` | カタログでテーブルを持つスキーマ | `"main"` |
 | `queries` | 複数のテーブルにまたがる検索。`sql()` など | なし |
 | `select` | テーブルごとに公開する列 | すべての列 |
-| `host` | 索引を置く場所。[デプロイ先](hosts.md)を参照 | `local("./public/sdb")` |
+| `host` | インデックスを置く場所。[デプロイ先](hosts.md)を参照 | `local("./public/sdb")` |
 | `output` | アプリ用に生成する TypeScript のファイル | `./src/sdb.generated.ts` |
-| `manifest` | 索引を説明するファイルの名前 | `"manifest.json"` |
+| `manifest` | インデックスを説明するファイルの名前 | `"manifest.json"` |
 | `limits` | `maxReadBytes`: 1 回の検索で読んでよい最大のバイト数。文書や図形を持つ行のように、1 行が大きいテーブルでは大きくする。`buildMemoryBytes`: ビルドで DuckDB が使えるメモリの上限。大きいテーブルのビルドがメモリ不足で止まるときに大きくする | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
 | `check` | 切り替える前に実行する検査。[検索結果を確認する](../guide/check.md)を参照。`false` は省略と同じ | なし |
 | `plugins` | 設定を決めるプラグイン。[`dataFolder()`](../guide/tables.md#フォルダに置いたファイルをすべて検索する) など。自分で作る場合は[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
@@ -37,7 +37,7 @@ sidebar:
 | 項目 | 関数 | 内容 |
 |---|---|---|
 | `types` | `csv()` | 列の DuckDB の型。`{ types: { code: "INTEGER" } }` のように書く。[列の型](#列の型)を参照 |
-| `snapshotDir` | `csv()`、`parquet()`、`folder()` | ビルドで読む、元データのコピーを置くフォルダ。既定は `.sdb/sources`。索引のフォルダの外にする |
+| `snapshotDir` | `csv()`、`parquet()`、`folder()` | ビルドで読む、元データのコピーを置くフォルダ。既定は `.sdb/sources`。インデックスのフォルダの外にする |
 | `version` | `fdl()` | 読むバージョンの ID かタグ。既定は最新のバージョン |
 
 - `csv()` と `parquet()` には、`csv(["a.csv", "b.csv"])` のように、1 つのテーブルのファイルを複数渡せます。列と列の順番は、すべてのファイルで同じにします。パスは 1 つずつ書きます。`*.csv` のような指定はできません。
@@ -74,7 +74,7 @@ export default defineConfig<Rows>({
 source: csv("./items.csv", { types: { code: "INTEGER" } })
 ```
 
-2 回目からは、`sdb.generated.ts` に書いた型のまま読めるかを確認します。型は `// sdb:` で始まるコメントから読みます。フォーマッターで書き換えても構いませんが、この行は残してください。次の場合はビルドを止め、前回の索引を残します。
+2 回目からは、`sdb.generated.ts` に書いた型のまま読めるかを確認します。型は `// sdb:` で始まるコメントから読みます。フォーマッターで書き換えても構いませんが、この行は残してください。次の場合はビルドを止め、前回のインデックスを残します。
 
 - 前回の型では読めない値がある
 - 空欄がなかった列に空欄がある
@@ -83,7 +83,7 @@ source: csv("./items.csv", { types: { code: "INTEGER" } })
 
 変更を受け入れる場合は `npx sdb build --update` を実行します。
 
-索引には、元データのすべての列が入ります。公開しない列がある場合は、公開する列を `select` に書きます。
+インデックスには、元データのすべての列が入ります。公開しない列がある場合は、公開する列を `select` に書きます。
 
 ```ts
 select: { items: ["id", "title", "category"] }
@@ -99,9 +99,9 @@ export default {
 }
 ```
 
-`host` には、索引を置く場所を書きます。`local()` は `static-db-builder/host/local` から読み込みます。
+`host` には、インデックスを置く場所を書きます。`local()` は `static-db-builder/host/local` から読み込みます。
 
-- `local()` には、サイトとして公開するフォルダの中に、索引専用のフォルダを指定します。ビルドのたびにフォルダごと置き換えるので、ほかのファイルがあるとエラーで止まります。
+- `local()` には、サイトとして公開するフォルダの中に、インデックス専用のフォルダを指定します。ビルドのたびにフォルダごと置き換えるので、ほかのファイルがあるとエラーで止まります。
 - アプリの `httpFiles()` には、公開するフォルダの URL を渡します。上の例では `httpFiles("/")` です。GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`httpFiles("/<リポジトリ名>/")` にします。
 - ほかのデプロイ先は[デプロイ先](hosts.md)にあります。
 

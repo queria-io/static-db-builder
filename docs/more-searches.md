@@ -226,7 +226,7 @@ form.addEventListener("input", async () => {
 
 Run `npm run dev` and type `starry`. The browser suggests the titles that start with it.
 
-## 4. Change the index without changing the app
+## 4. Change the SQL index without changing the app
 
 Suppose visitors begin to ask how many works each artist has in each department. The index on `artist` finds the rows, but SQLite then reads each row to get its department. For an artist with many works, that is a lot to read. An index that also holds the department should read less. Write a benchmark to check this. It contains the settings you want to change.
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-CSV、Parquet、[FDL](https://www.npmjs.com/package/@queria-io/fdl) のテーブルから検索用の索引を作り、アプリで検索するためのコードを生成するライブラリです。索引は静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
+CSV、Parquet、[FDL](https://www.npmjs.com/package/@queria-io/fdl) のテーブルから検索用のインデックスを作り、アプリで検索するためのコードを生成するライブラリです。インデックスは静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
 
 ```sh
 npm install static-db-builder
@@ -33,7 +33,7 @@ export default {
 
 `npx sdb build` を実行すると、次の 2 つができます。
 
-- `public/sdb/`: 検索用の索引。サイトと一緒に配信します。Git には入れません
+- `public/sdb/`: 検索用のインデックス。サイトと一緒に配信します。Git には入れません
 - `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込みます。Git に入れます
 
 ```ts
