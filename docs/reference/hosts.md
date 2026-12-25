@@ -35,7 +35,6 @@ sidebar:
 | `maxFiles` | 95,000 | 100,000, of which `reserveFiles` keeps 5,000 for other files | `null` (no limit) |
 | `maxFile` | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
 | `range` | `false` | `false` | `true` |
-| `latencyMs` | `null` | `null` | `null` |
 
 - With `versioned: true`, `local()` has `delivery` `"versioned"`, `maxFiles` `null`, `maxFile` 1 GiB, and `range` `true`.
 - Without it, the limits of `local()` match Cloudflare Workers static assets. If your static hosting has lower limits, override them, as in `{ ...local(), maxFiles: 10_000 }`.
@@ -43,15 +42,6 @@ sidebar:
 - The defaults come from the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), the [static assets limits](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), and the [R2 limits](https://developers.cloudflare.com/r2/platform/limits/). If your plan or upload method has a lower limit, override it, as in `{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }`.
 - `maxFiles` covers one version. Keep track of the total, including earlier versions, on the host yourself.
 
-`latencyMs` is the round-trip time to the host. If you know it, set it as in this example, which assumes 30 ms:
-
-```ts
-// sdb.config.ts
-import { objectStorage } from "static-db-builder/host/object-storage"
-
-export default { source, indexes, host: objectStorage({ latencyMs: 30 }) }
-```
-
-SDB uses it to decide whether to split the list of key ranges for prefix searches. If it is `null`, SDB assumes 50 ms. The limits that were applied appear in `limits` of the build result.
+The limits that were applied appear in `limits` of the build result.
 
 If you declare columns in code, write the same value in `destination.host`. To use another place, see [Host plugins](plugins.md#host-plugins).

@@ -9,7 +9,6 @@ export const r2 = ({
   bucket,
   jurisdiction,
   prefix,
-  latencyMs,
 }: {
   accountId: string;
   bucket: string;
@@ -17,9 +16,8 @@ export const r2 = ({
   jurisdiction?: "eu" | "fedramp";
   /** Directory inside the bucket, such as "items/". */
   prefix?: string;
-  latencyMs?: number | null;
 }): HostPlugin => ({
-  ...objectStorage({ latencyMs }),
+  ...objectStorage(),
   maxFile: uploadLimit,
   storage: () => {
     if (!/^[0-9a-f]{32}$/.test(accountId))

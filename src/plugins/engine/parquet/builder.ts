@@ -6,7 +6,7 @@ import { directoryName, directoryPath } from "./planner/directory.js";
 import { automatic, readPlanner, type Planner, type Tables } from "./planner/plan.js";
 import type { Layout } from "./planner/reader.js";
 import { defaultPlanner, type WritePlanner } from "./planner/write.js";
-import { type Overrides } from "../../../core/overrides.js";
+import type { Layouts } from "./planner/file-layout.js";
 import { assertReadable } from "../../../core/host.js";
 
 type Columns = Record<string, readonly (readonly string[])[]>;
@@ -23,7 +23,7 @@ export type ParquetBuild = {
   /** Tables found in the source. Optional tables outside it are left out. */
   available?(): ReadonlySet<string> | Promise<ReadonlySet<string>>;
   schema?: string;
-  overrides?: Overrides;
+  overrides?: Layouts;
   /** Expected physical columns. A difference stops the build. */
   columns?: Columns;
 };

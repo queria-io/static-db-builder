@@ -23,7 +23,6 @@ export type HostPlugin = Readonly<{
   maxFiles: number | null;
   maxFile: number;
   range: boolean;
-  latencyMs: number | null;
   reserveFiles?: number;
   /**
    * Folder on this machine that the build writes. Default "./public/sdb", or "./.sdb/build/data"
@@ -48,8 +47,7 @@ export function checkHost(host: HostPlugin): HostPlugin {
         host.reserveFiles < 0 ||
         host.maxFiles === null ||
         host.reserveFiles >= host.maxFiles)) ||
-    (host.directory !== undefined && typeof host.directory !== "string") ||
-    (host.latencyMs !== null && (!Number.isFinite(host.latencyMs) || host.latencyMs < 0))
+    (host.directory !== undefined && typeof host.directory !== "string")
   )
     throw Error(
       "Invalid host. Use a host plugin, such as objectStorage() from static-db-builder/host/object-storage, or an object with the same settings",

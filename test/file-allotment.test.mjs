@@ -32,14 +32,13 @@ async function setup(t) {
     instance.closeSync();
   }
   let runs = 0;
-  return async (names, maxFiles, { search = exact("id"), tables } = {}) => {
+  return async (names, maxFiles, { search = exact("id"), searches = {} } = {}) => {
     const outDir = join(dir, String(runs++));
     const { fileBudget, engines } = await buildProject({
       source: parquet(files),
       host: { ...workersAssets({ directory: join(outDir, "data") }), maxFiles, reserveFiles: 0 },
       output: join(outDir, "sdb.generated.ts"),
-      indexes: Object.fromEntries(names.map((name) => [name, { byId: search }])),
-      ...(tables && { tables }),
+      indexes: Object.fromEntries(names.map((name) => [name, { byId: searches[name] ?? search }])),
       check: false,
     });
     return { constrained: fileBudget.constrained, files: engines.parquet.allocation };
@@ -81,12 +80,12 @@ test("a prefix table gets the files that smaller tables leave", async (t) => {
 
 test("a bucket override counts as the demand of its table", async (t) => {
   const run = await setup(t);
-  const tables = { medium_byId: { layout: { buckets: 40 } } };
+  const searches = { medium: exact("id", { layout: { buckets: 40 } }) };
   for (const names of [
     ["large", "medium"],
     ["medium", "large"],
   ]) {
-    const { constrained, files } = await run(names, 76, { tables });
+    const { constrained, files } = await run(names, 76, { searches });
     assert.deepEqual(constrained, {});
     assert.ok(files.medium_byId > 32);
   }

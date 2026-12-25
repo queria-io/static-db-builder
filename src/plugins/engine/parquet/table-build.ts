@@ -13,7 +13,7 @@ import { parquetEngine, type Binding } from "./engine.js";
 import { identifier } from "../../../core/names.js";
 import { readPlanner, type Planner, type Tables, type Destination } from "./planner/plan.js";
 import { defaultPlanner as write, type WritePlanner } from "./planner/write.js";
-import { type Overrides } from "../../../core/overrides.js";
+import type { Layouts } from "./planner/file-layout.js";
 import { prepareIndexes, type BuildIndex } from "./prepare.js";
 import type { Check } from "../../../core/queries.js";
 import { release, type EngineBuild } from "../../../core/release.js";
@@ -34,7 +34,7 @@ type Columns = Record<string, readonly (readonly string[])[]>;
 type Declared = (BuildIndex & { logical?: LogicalSchema }) | (SearchIndex & { write: unknown });
 export type BuildConfig<Q> = {
   indexes: Record<string, Declared | readonly Declared[]>;
-  tables?: Overrides;
+  tables?: Layouts;
   planner?: Planner & { write?: WritePlanner };
   destination: Destination;
   outDir: string;
@@ -158,7 +158,7 @@ type TableOptions = Pick<
 > & {
   planner?: WritePlanner;
   logical?: Record<string, LogicalSchema>;
-  overrides?: Overrides;
+  overrides?: Layouts;
   available?: ReadonlySet<string>;
   prepare?: (selected: Tables) => Promise<Record<string, string>>;
   columns?: Columns;

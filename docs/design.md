@@ -174,7 +174,7 @@ app → src/sdb.generated.ts → manifest.json → the files needed
 | Core | Column types, checks of file count and size, code generation, measuring reads, switching versions | File formats, text normalization, splitting text into terms, SQL |
 | Source | Getting the source data and fixing its version | How indexes are built, the host |
 | Engine | The meaning and settings of searches, file formats and partitioning, reading in the app | How to get the source data |
-| Host | Limits on file count and size, support for byte ranges, latency, reading and writing files | Kinds of searches, which version to use |
+| Host | Limits on file count and size, support for byte ranges, reading and writing files | Kinds of searches, which version to use |
 
 - Users choose the kind of search. The engine decides the file format, and there is no setting to choose one at run time.
 - Plugins do not depend on the internals of other plugins. One table can have searches from different engines.

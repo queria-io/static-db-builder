@@ -43,7 +43,7 @@ export default defineWorkload({
 |---|---|
 | `operations` | What the app does, by name. `run` takes `db` and one query, and returns an array of values that identify the results, in order. `queries` lists the queries to run. `share` says how often the app does this compared with the other operations. Default: 1 |
 | `usage` | `searchesPerMonth` is the number of operations in a month. `updatesPerMonth` is how often you upload a new version. `versionsKept` is the number of versions that stay on the host. Default: 1 |
-| `network` | `latencyMs` is the time of one round trip, and `bytesPerSecond` the transfer speed. Default: `latencyMs` of the host or 50, and 20,000,000 |
+| `network` | `latencyMs` is the time of one round trip, and `bytesPerSecond` the transfer speed. Default: 50 and 20,000,000 |
 | `prices` | What the host charges for one request (`read`), one file written (`write`), and one byte stored for a month (`storedByte`), in any currency. `free` holds the amounts in a month that cost nothing: `reads`, `writes`, and `storedBytes` |
 | `pick` | The metric to make as small as possible (`minimize`), and the limits that must hold (`require`). `"current"` means the value of the current settings. Default: `{ minimize: "response" }` |
 
@@ -75,9 +75,9 @@ companies_byId-sstable     100.4 ms  106.2 ms  320.3 KiB  361.1 KiB          2.8
 
 To use it, edit sdb.config.ts:
 
-tables.companies_suggest.layout
-- (not set)
-+ {"directory":{"latencyMs":0}}
+indexes.companies.suggest
+- prefix("name")
++ prefix("name", { layout: { fileList: "paged" } })
 ```
 
 This example is a table of 300,000 rows with `exact("id")` and `prefix("name")`, where four of five operations open a row by ID. With the current settings, every new client reads the list of files of the prefix search, also when it only opens a row. Splitting that list into pages makes opening a row faster and a prefix search slower, and the shares decide which matters more.

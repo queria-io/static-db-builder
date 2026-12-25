@@ -3,9 +3,18 @@ import { contracts } from "./contracts.js";
 import { table, type Column, type LogicalSchema } from "../../../core/logical.js";
 import { normalizer, type Normalize } from "../../../core/normalize.js";
 import * as client from "./client.js";
-import { checkAccess, type TermAccess } from "./inverted.js";
+import { checkAccess, termFiles, type TermAccess } from "./inverted.js";
 import { termSize, type Tokenize } from "./terms.js";
 import { plan, schemas } from "./planner/plan.js";
+import { filteredTable } from "./planner/reader.js";
+import {
+  checkLayout,
+  type FileLayout,
+  type KeyLayout,
+  type Layouts,
+  type PrefixLayout,
+  type TermLayout,
+} from "./planner/file-layout.js";
 import { callOf } from "../../../core/plugin.js";
 import type {
   Alternative,
@@ -19,7 +28,9 @@ import type {
 
 /** DuckDB sort expressions, such as a column name or "length(title)". */
 type Order = { order?: readonly string[] };
-type TermSettings<C = string> = Order & {
+/** How the files are written. The build chooses what is left out, and answers stay the same. */
+type Written<L> = { layout?: L };
+type TermSettings<C = string> = Order & Written<TermLayout> & {
   /** Text column whose values can be passed as where when searching. */
   filterBy?: C;
   /** Column that identifies one document when several rows describe the same one. */
@@ -35,11 +46,11 @@ export type InvertedSettings<C = string> = TermSettings<C> & {
   access?: TermAccess;
 };
 type Search =
-  | ({ type: "exact"; column: string } & Order)
-  | ({ type: "prefix"; column: string } & Order)
-  | { type: "covers"; column: string; level?: number }
-  | ({ type: "all" } & Order)
-  | ({ type: "query" } & Order)
+  | ({ type: "exact"; column: string } & Order & Written<KeyLayout>)
+  | ({ type: "prefix"; column: string } & Order & Written<PrefixLayout>)
+  | ({ type: "covers"; column: string; level?: number } & Written<KeyLayout>)
+  | ({ type: "all" } & Order & Written<FileLayout>)
+  | ({ type: "query" } & Order & Written<FileLayout>)
   | ({ type: "contains"; column: string } & ContainsSettings)
   | ({ type: "inverted"; column: string } & InvertedSettings);
 type TermSearch = Extract<Search, { type: "contains" | "inverted" }>;
@@ -55,7 +66,7 @@ const code = (name: string, ...args: unknown[]) =>
 /** Rows whose column equals the value. */
 export const exact = <K extends string>(
   column: NoInfer<K>,
-  options: Order = {},
+  options: Order & Written<KeyLayout> = {},
 ): ParquetSetting<K> => ({
   ...options,
   plugin: enginePlugin,
@@ -68,7 +79,7 @@ export const exact = <K extends string>(
 /** Rows whose column starts with the text. */
 export const prefix = <K extends string>(
   column: NoInfer<K>,
-  options: Order = {},
+  options: Order & Written<PrefixLayout> = {},
 ): ParquetSetting<K> => ({
   ...options,
   plugin: enginePlugin,
@@ -79,7 +90,7 @@ export const prefix = <K extends string>(
 /** Areas that contain a point. The column holds GeoJSON Polygon or MultiPolygon text. */
 export const covers = <K extends string>(
   column: NoInfer<K>,
-  options: { level?: number } = {},
+  options: { level?: number } & Written<KeyLayout> = {},
 ): ParquetSetting<K> => ({
   ...options,
   plugin: enginePlugin,
@@ -110,14 +121,14 @@ export const inverted = <K extends string>(
   column,
 });
 /** Every row, in one file. */
-export const all = (options: Order = {}): ParquetSetting => ({
+export const all = (options: Order & Written<FileLayout> = {}): ParquetSetting => ({
   ...options,
   plugin: enginePlugin,
   code: code("all", options),
   type: "all",
 });
 /** Rows chosen by conditions passed at call time. The client reads the whole table once. */
-export const query = (options: Order = {}): ParquetSetting => ({
+export const query = (options: Order & Written<FileLayout> = {}): ParquetSetting => ({
   ...options,
   plugin: enginePlugin,
   code: code("query", options),
@@ -129,6 +140,15 @@ export const sql = (): ParquetSetting => ({
   code: code("sql"),
   type: "sql",
 });
+
+const searchFunctions = { exact, prefix, covers, contains, inverted, all, query };
+/** The same search with some options replaced, and its code. */
+function withOptions(setting: ParquetSetting & Search, change: object): ParquetSetting {
+  const { plugin: _, code: __, returns: ___, type, ...rest } = setting;
+  const { column, ...options } = { column: undefined, ...rest };
+  const make = searchFunctions[type] as (...args: unknown[]) => ParquetSetting;
+  return make(...(column === undefined ? [] : [column]), { ...options, ...change });
+}
 
 /** Row order within a file. Only the build uses it, so the generated code omits it. */
 function ordered<I extends { tables(name: string): Record<string, Access> }>(
@@ -144,6 +164,41 @@ function ordered<I extends { tables(name: string): Record<string, Access> }>(
       ]),
     );
   return { ...index, tables };
+}
+
+/** Layouts of one search, by the name of its files. */
+function layoutsOf(file: string, setting: Search): Layouts {
+  const { layout } = setting;
+  if (!layout) return {};
+  if (!isTermSearch(setting)) return { [file]: { layout: layout as PrefixLayout } };
+  const { dictionary, postings } = layout as TermLayout;
+  const files = termFiles(file, setting);
+  // Rows split by filterBy are written to files of their own, whose number follows the values.
+  const { buckets: _, ...split } = postings ?? {};
+  return {
+    ...(dictionary && { [files.dictionary]: { layout: dictionary } }),
+    ...(postings && { [files.postings]: { layout: postings } }),
+    ...(setting.filterBy && postings && { [filteredTable(files.postings)]: { layout: split } }),
+  };
+}
+const layoutFields = {
+  exact: ["buckets", "zstdLevel"],
+  prefix: ["buckets", "fileList", "zstdLevel"],
+  covers: ["buckets", "zstdLevel"],
+  all: ["zstdLevel"],
+  query: ["zstdLevel"],
+};
+function validateLayout(label: string, setting: Search) {
+  const { layout } = setting;
+  if (layout === undefined) return;
+  if (!isTermSearch(setting)) 
+    return checkLayout(label, layout as PrefixLayout, layoutFields[setting.type]);
+  const parts = layout as Record<string, KeyLayout>;
+  for (const [part, value] of Object.entries(parts)) {
+    if (part !== "dictionary" && part !== "postings")
+      throw Error(`${label}: unknown setting ${part}. Use one of: dictionary, postings`);
+    checkLayout(`${label}.${part}`, value, ["buckets", "zstdLevel"]);
+  }
 }
 
 const isTermSearch = (setting: Setting): setting is TermSearch =>
@@ -210,22 +265,37 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
  * Halves and doubles the partitions of files split by key hash, pages the file list of a prefix
  * search, and offers exact() in place of the same search of another engine.
  */
-function alternatives({ searches, built, overrides }: AlternativesInput): Alternative[] {
+function alternatives({ searches, built }: AlternativesInput): Alternative[] {
   const found: Alternative[] = [];
-  // Files are named after the search they belong to, with a suffix when a search has several.
-  const paths = Object.entries(searches).flatMap(([table, group]) =>
-    Object.keys(group).map((id) => [`${table}_${id}`, `indexes.${table}.${id}`] as const),
-  );
-  const searchOf = (file: string) =>
-    paths
-      .filter(([name]) => file === name || file.startsWith(name + "_"))
-      .sort((a, b) => b[0].length - a[0].length)[0]?.[1];
+  type Owner = { table: string; id: string; setting: ParquetSetting & Search; part?: keyof TermLayout };
+  const owners = new Map<string, Owner>();
+  for (const [table, group] of Object.entries(searches))
+    for (const [id, found] of Object.entries(group)) {
+      if (found.plugin !== enginePlugin) continue;
+      const setting = found as ParquetSetting & Search;
+      const file = table + "_" + id;
+      if (!isTermSearch(setting)) owners.set(file, { table, id, setting });
+      else
+        for (const [part, name] of Object.entries(termFiles(file, setting)))
+          owners.set(name, { table, id, setting, part: part as keyof TermLayout });
+    }
+  /** The search with a change to the layout of one of its files. */
+  const relaid = ({ table, id, setting, part }: Owner, change: PrefixLayout) => {
+    const now = setting.layout as Record<string, object> | undefined;
+    const layout = part ? { ...now, [part]: { ...now?.[part], ...change } } : { ...now, ...change };
+    return {
+      of: `indexes.${table}.${id}`,
+      searches: { [table]: { [id]: withOptions(setting, { layout }) } },
+    };
+  };
   type Built = {
     hashBuckets?: Record<string, number>;
     bucketOverrides?: Record<string, { defaultBuckets: number }>;
   };
   const { hashBuckets = {}, bucketOverrides = {} } = (built ?? {}) as Built;
   for (const [file, buckets] of Object.entries(hashBuckets)) {
+    const owner = owners.get(file);
+    if (!owner) continue;
     // The rules size a file at a quarter of the bytes one search may read. Half the partitions
     // still leave room for keys that share a file unevenly, and fewer do not.
     const rule = bucketOverrides[file]?.defaultBuckets ?? buckets;
@@ -233,13 +303,12 @@ function alternatives({ searches, built, overrides }: AlternativesInput): Altern
       if (!Number.isSafeInteger(count) || count < rule / 2 || count > rule * 4 || count === rule)
         continue;
       found.push({
-        of: searchOf(file),
+        ...relaid(owner, { buckets: count }),
         name: `${file}-${count}`,
         about:
           count < buckets
             ? `${count} partitions instead of ${buckets}: half the files, larger reads`
             : `${count} partitions instead of ${buckets}: smaller reads, twice the files`,
-        tables: { [file]: { layout: { ...overrides?.[file]?.layout, buckets: count } } },
       });
     }
   }
@@ -248,20 +317,16 @@ function alternatives({ searches, built, overrides }: AlternativesInput): Altern
   type Cost = { wholeBytes: number; splitBytes: number; candidatePages: number; chosen: { pages: number } };
   const { directoryCosts = {} } = (built ?? {}) as { directoryCosts?: Record<string, Cost> };
   for (const [file, cost] of Object.entries(directoryCosts)) {
-    if (cost.candidatePages < 2 || overrides?.[file]?.layout.directory) continue;
+    const owner = owners.get(file);
+    if (!owner || cost.candidatePages < 2) continue;
+    if ((owner.setting.layout as PrefixLayout | undefined)?.fileList) continue;
     const paged = cost.chosen.pages > 1;
     found.push({
-      of: searchOf(file),
+      ...relaid(owner, { fileList: paged ? "whole" : "paged" }),
       name: paged ? `${file}-whole` : `${file}-paged`,
       about: paged
         ? `the list of files in one file instead of ${cost.chosen.pages} pages: a prefix search takes one round trip less, a new client reads more`
         : `the list of files in ${cost.candidatePages} pages: a new client reads less, a prefix search takes one more round trip`,
-      // A round trip that costs nothing always splits the list. One that costs a day never does.
-      tables: {
-        [file]: {
-          layout: { ...overrides?.[file]?.layout, directory: { latencyMs: paged ? 86_400_000 : 0 } },
-        },
-      },
     });
   }
   // The rows of the terms depend on the dictionary only for which terms to use.
@@ -269,14 +334,13 @@ function alternatives({ searches, built, overrides }: AlternativesInput): Altern
     for (const [id, setting] of Object.entries(group as Record<string, ParquetSetting>)) {
       if (setting.plugin !== enginePlugin || setting.type !== "inverted" || setting.access?.readAhead)
         continue;
-      const { plugin: _, code: __, returns: ___, type: ____, column, ...options } = setting;
       found.push({
         of: `indexes.${table}.${id}`,
         name: `${table}_${id}-ahead`,
         about:
           "the rows of every term read together with the dictionary: one round trip less, more bytes for a text with many terms",
         searches: {
-          [table]: { [id]: inverted(column, { ...options, access: { ...options.access, readAhead: true } }) },
+          [table]: { [id]: withOptions(setting, { access: { ...setting.access, readAhead: true } }) },
         },
         sameFiles: true,
       });
@@ -315,6 +379,7 @@ async function validate({ tables, queries }: PluginSettings) {
         throw Error(`${files.get(file)} and ${label} use the same file name. Rename one of them.`);
       files.set(file, label);
       if (setting.type === "sql") throw Error(label + ": put sql() in queries");
+      validateLayout(label + ".layout", setting);
       whole ||= setting.type === "query" || setting.type === "all";
       if (!isTermSearch(setting)) continue;
       try {
@@ -337,13 +402,13 @@ async function compile({
   queries,
   reference,
   use,
-  overrides,
 }: PluginInput): Promise<PluginOutput> {
   const parquet = use(module, "parquet");
   const indexes: Record<string, ReturnType<typeof client.parquet>> = Object.create(null);
   const code: PluginOutput["code"] = { indexes: {}, queries: {} };
   // Tables stored whole, with the file that sql() reads.
   const whole: Record<string, string> = Object.create(null);
+  const layouts: Layouts = {};
 
   for (const [name, { schema, searches }] of Object.entries(tables)) {
     const group = searches as Record<string, ParquetSetting>;
@@ -352,6 +417,7 @@ async function compile({
     for (const [id, setting] of Object.entries(group)) {
       const file = name + "_" + id;
       declared[id] = declare(`indexes.${name}.${id}`, schema, setting as Search);
+      Object.assign(layouts, layoutsOf(file, setting as Search));
       if (setting.type === "query" || (setting.type === "all" && !whole[name])) whole[name] = file;
 
       const helper = setting.type === "all" ? "allRows" : setting.type;
@@ -408,7 +474,7 @@ async function compile({
   const builder = parquetBuilder({
     tables: planned,
     logical: schemas(planned, contracts(indexes)),
-    overrides,
+    overrides: layouts,
     async prepare({ db, rows }) {
       const relations: Record<string, string> = {};
       // Each table feeds its own searches.

@@ -11,7 +11,6 @@ export function limitsOf(destination: Destination) {
   const plugin = checkHost(destination.host);
   return {
     range: plugin.range,
-    latencyMs: plugin.latencyMs,
     maxFiles: cap(
       destination.limits?.maxFiles,
       (plugin.maxFiles ?? unlimited) - (plugin.reserveFiles ?? 0),
