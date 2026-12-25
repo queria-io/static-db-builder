@@ -56,11 +56,11 @@ export const Search = () => {
 ```
 
 - `current` は、前の入力の結果が後から届いたときに、その結果を捨てるためのものです。
-- `src/db.ts` はブラウザで索引を読みます。サーバーで描画するときは、`useEffect` の中のようにブラウザだけで検索を呼び出し、`db.ts` もそこで `import("./db.ts")` を使って読み込みます。
+- `src/db.ts` はブラウザでインデックスを読みます。サーバーで描画するときは、`useEffect` の中のようにブラウザだけで検索を呼び出し、`db.ts` もそこで `import("./db.ts")` を使って読み込みます。
 
 ## Cloudflare Workers の検索 API
 
-モバイルアプリやほかのサイトから使えるように、索引の前に API を置けます。次の Worker は、ページと索引を静的アセットとして配信し、`/api/search` に応答します。
+モバイルアプリやほかのサイトから使えるように、インデックスの前に API を置けます。次の Worker は、ページとインデックスを静的アセットとして配信し、`/api/search` に応答します。
 
 ```sh
 npm install -D cf @cloudflare/vite-plugin@2
@@ -111,7 +111,7 @@ import { cloudflare } from "@cloudflare/vite-plugin"
 export default { plugins: [cloudflare()] }
 ```
 
-`.gitignore` に `.cloudflare/` を追加し、索引を作って、ローカルで Worker を動かします。
+`.gitignore` に `.cloudflare/` を追加し、インデックスを作って、ローカルで Worker を動かします。
 
 ```sh
 npx sdb build
@@ -124,12 +124,12 @@ npx cf dev
 [{"id":1962,"title":"Anywhere Lamp","artist":"Greta Von Nessen","department":"Architecture & Design"}, …]
 ```
 
-`npx cf deploy` は、ページと Worker をビルドして公開します。索引を最新にするため、その前に `npx sdb build` を実行します。
+`npx cf deploy` は、ページと Worker をビルドして公開します。インデックスを最新にするため、その前に `npx sdb build` を実行します。
 
-- 索引は静的アセットに含まれるので、誰でもダウンロードできます。公開したくないときは R2 のバケットに置き、[バインディングで読みます](../reference/client.md#cloudflare-workers-で-r2-から読む)。
-- Cloudflare には、静的アセットの数とサイズに上限があります。`host: workersAssets()` を設定すると、索引が上限に収まらないときにビルドが止まります。有料プランの上限を使うので、無料プランでは `{ ...workersAssets(), maxFiles: 20_000 }` と書きます。[上限](../reference/hosts.md#上限)を参照してください。
+- インデックスは静的アセットに含まれるので、誰でもダウンロードできます。公開したくないときは R2 のバケットに置き、[バインディングで読みます](../reference/client.md#cloudflare-workers-で-r2-から読む)。
+- Cloudflare には、静的アセットの数とサイズに上限があります。`host: workersAssets()` を設定すると、インデックスが上限に収まらないときにビルドが止まります。有料プランの上限を使うので、無料プランでは `{ ...workersAssets(), maxFiles: 20_000 }` と書きます。[上限](../reference/hosts.md#上限)を参照してください。
 - この Worker は、リクエストのたびに `manifest.json` を読みます。1 回だけ読む方法は[リクエストの間でバージョンを再利用する](../reference/client.md#リクエストの間でバージョンを再利用する)にあります。
 
 ## Node.js の検索 API
 
-サーバーでは、[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でディスクの索引を読めます。サーバーの起動時にクライアントを 1 回作り、リクエストの処理の中で検索を呼び出します。索引を入れ替えたら、サーバーを再起動します。
+サーバーでは、[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でディスクのインデックスを読めます。サーバーの起動時にクライアントを 1 回作り、リクエストの処理の中で検索を呼び出します。インデックスを入れ替えたら、サーバーを再起動します。

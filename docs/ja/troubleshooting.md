@@ -6,7 +6,7 @@ sidebar:
 
 # 困ったとき
 
-エラーの文でこのページの中を検索してください。ビルドに失敗しても、前の索引と `sdb.generated.ts` はそのまま残ります。
+エラーの文でこのページの中を検索してください。ビルドに失敗しても、前のインデックスと `sdb.generated.ts` はそのまま残ります。
 
 ## sdb build のエラー
 
@@ -20,7 +20,7 @@ Error: The source no longer matches src/sdb.generated.ts:
 列の型が変わりました。よくある原因は、数値の列に `A12` のような値が 1 つ混ざったことです。空の値が入ったときも、型が `text()` から `nullable(text())` に変わります。
 
 - 値が間違っているときは、元データを直してビルドし直します。
-- 正しい変更なら、`npx sdb build --update` を実行し、アプリの型を検査してから、新しい索引と一緒にアプリを公開します。
+- 正しい変更なら、`npx sdb build --update` を実行し、アプリの型を検査してから、新しいインデックスと一緒にアプリを公開します。
 
 どんな値が入っても文字列のままにしたい列には、型を指定します。[列の型](reference/config.md#列の型)を参照してください。
 
@@ -38,11 +38,11 @@ Error: indexes.items.search: unknown column dept. Found: id, title, department
 Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase buckets or change the host.
 ```
 
-索引のファイルの 1 つが、デプロイ先の上限より大きくなりました。`select` で返す列を減らすか、1 ファイル 1 GiB まで置ける[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。
+インデックスのファイルの 1 つが、デプロイ先の上限より大きくなりました。`select` で返す列を減らすか、1 ファイル 1 GiB まで置ける[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)にインデックスを置きます。
 
 ### invalid byte estimate or no partition budget
 
-索引のファイルの数が、デプロイ先の `maxFiles` を超えます。アプリで使わない検索を消すか、ファイルの数に上限のない[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。デプロイ先ごとの上限は[上限](reference/hosts.md#上限)にあります。
+インデックスのファイルの数が、デプロイ先の `maxFiles` を超えます。アプリで使わない検索を消すか、ファイルの数に上限のない[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)にインデックスを置きます。デプロイ先ごとの上限は[上限](reference/hosts.md#上限)にあります。
 
 ### メモリ不足
 
@@ -59,15 +59,15 @@ Error: parquet file invalid (footer != PAR1)
 SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
 ```
 
-サーバーが、索引のファイルの代わりに HTML のページを返しました。`manifest.json` の URL をブラウザで開くと、サーバーが何を返しているかを確認できます。
+サーバーが、インデックスのファイルの代わりに HTML のページを返しました。`manifest.json` の URL をブラウザで開くと、サーバーが何を返しているかを確認できます。
 
-- シングルページアプリのサーバーは、存在しないパスに `index.html` を返します。索引のフォルダでは 404 を返すようにします。Vite の開発サーバーでは、`vite.config.ts` に `appType: "mpa"` を書きます。
+- シングルページアプリのサーバーは、存在しないパスに `index.html` を返します。インデックスのフォルダでは 404 を返すようにします。Vite の開発サーバーでは、`vite.config.ts` に `appType: "mpa"` を書きます。
 - サイトがサブフォルダにあるときは、`httpFiles("/<リポジトリ名>/")` のように URL に追加します。
 - サーバーにファイルが無いときは、アプリをビルドする前に `sdb build` を実行し、アップロードするファイルに `public/sdb/` が入っているか確認します。
 
 ### missing index version
 
-`manifest.json` に対して `files` が `null` を返しました。その URL に索引がありません。`httpFiles()` に渡した URL を確認してください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
+`manifest.json` に対して `files` が `null` を返しました。その URL にインデックスがありません。`httpFiles()` に渡した URL を確認してください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
 
 ### 403 sdb/manifest.json
 
@@ -75,7 +75,7 @@ SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
 
 ### Failed to fetch
 
-ブラウザがリクエストを止めたか、接続できませんでした。索引が別のドメインにあるときは、ストレージの CORS の設定で `GET` と `Range` ヘッダーを許可します。[クラウドのストレージに置く](guide/deploy.md#クラウドのストレージに置く)を参照してください。
+ブラウザがリクエストを止めたか、接続できませんでした。インデックスが別のドメインにあるときは、ストレージの CORS の設定で `GET` と `Range` ヘッダーを許可します。[クラウドのストレージに置く](guide/deploy.md#クラウドのストレージに置く)を参照してください。
 
 ### Missing index file
 
@@ -87,7 +87,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### incompatible index
 
-索引と `sdb.generated.ts` が、別の設定から作られています。`npx sdb build` を実行し、索引とアプリを一緒に公開します。
+インデックスと `sdb.generated.ts` が、別の設定から作られています。`npx sdb build` を実行し、インデックスとアプリを一緒に公開します。
 
 ### id expects an integer
 
@@ -99,7 +99,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### The query read more than 4194304 bytes
 
-SQL は、読む量が 4 MiB を超えると止まります。多くの場合、条件の列から始まるインデックスが `sqlite()` にありません。`indexes` に追加します。それだけ読む必要がある SQL では、3 つ目の引数に `{ maxReadBytes }` を渡します。
+SQL は、読む量が 4 MiB を超えると止まります。多くの場合、`sqlite()` の `indexes` に、条件の列から始まるインデックスがありません。`indexes` に追加します。それだけ読む必要がある SQL では、3 つ目の引数に `{ maxReadBytes }` を渡します。
 
 ### contains requires at least 2 characters
 
@@ -110,7 +110,7 @@ SQL は、読む量が 4 MiB を超えると止まります。多くの場合、
 - 検索は大文字と小文字を区別します。`contains("title")` に `lamp` を渡しても「Lamp」は見つかりません。区別しないようにするには、`normalize: ["nfkc", "lowercase"]` を追加します。`exact` と `prefix` にはこの設定がないので、小文字にした列を用意し、入力も小文字にして検索します。
 - `where` には、データにある値と同じ値を渡します。存在しない値を渡すと、エラーにならず空の結果が返ります。
 - ページに前のデータが表示されるときは、ページを読み込み直します。クライアントは、開いたときのバージョンを読み続けます。それでも変わらないときは、`manifest.json` が `Cache-Control: no-cache` で配信されているか確認します。
-- クラウドのストレージを使う場合、検索や列を変えても、公開済みのアプリは、そのアプリ用に作られた前の索引を読み続けます。[検索や列を変えたとき](guide/deploy.md#検索や列を変えたとき)を参照してください。
+- クラウドのストレージを使う場合、検索や列を変えても、公開済みのアプリは、そのアプリ用に作られた前のインデックスを読み続けます。[検索や列を変えたとき](guide/deploy.md#検索や列を変えたとき)を参照してください。
 
 必ず出てほしい行を [`check.expect`](guide/check.md) に書いておくと、行が出なくなったときにビルドが止まります。
 

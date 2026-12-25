@@ -8,6 +8,11 @@ sidebar:
 
 SDB (Static Database Builder) builds search files, called indexes, from CSV, Parquet, or FDL tables, and generates the functions your app uses to search them. The indexes are static files, so you can put them on a static site or in cloud storage and search them without running a database server.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/overview-narrow.svg">
+  <img src="https://sdb.staticdatabase.org/overview.svg" alt="SDB reads your data and sdb.config.ts, and builds an index of static files and typed search functions. Your app calls the functions, which read the index over HTTP." width="644" height="290" style="width: 100%; height: auto">
+</picture>
+
 ## Try it
 
 Search 160,000 artworks in the [MoMA collection data](https://github.com/MuseumofModernArt/collection) (CC0) by title. The index is served as static files from the same site as this page, so the demo runs without a database server. The number and size of the files that each search reads are shown below the search box.

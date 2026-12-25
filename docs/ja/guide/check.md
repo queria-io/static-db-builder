@@ -1,15 +1,15 @@
 ---
-description: check.expect で期待する検索結果を確認し、前回の索引と答えや読取量を比較する。
+description: check.expect で期待する検索結果を確認し、前回のインデックスと答えや読取量を比較する。
 sidebar:
   order: 8
 ---
 
 # 検索結果を確認する
 
-`sdb build` は、新しい索引を作ったあと、切り替える前に設定の `check` を実行します。`check` が失敗すると、ビルドを止めて前の索引を残します。まず `expect` を書きます。実際に使われるクエリの一覧があり、変わった答えをすべて見つけたいときは、前回の索引との比較も追加します。両方を一緒に書くこともできます。
+`sdb build` は、新しいインデックスを作ったあと、切り替える前に設定の `check` を実行します。`check` が失敗すると、ビルドを止めて前のインデックスを残します。まず `expect` を書きます。実際に使われるクエリの一覧があり、変わった答えをすべて見つけたいときは、前回のインデックスとの比較も追加します。両方を一緒に書くこともできます。
 
 - `expect`: 決まった検索と、期待する結果を書く
-- `inputs`・`reference`・`answer`: クエリの一覧を前回の索引と今回の索引の両方で実行し、答えと読取量を比較する
+- `inputs`・`reference`・`answer`: クエリの一覧を前回のインデックスと今回のインデックスの両方で実行し、答えと読取量を比較する
 
 ## 期待する結果を書く
 
@@ -38,7 +38,7 @@ export default defineConfig<Rows>({
 - 検査用の検索語や `assert` は、アプリ用の生成コードに入りません。
 - 確認するのは、関数に書いた条件だけです。ブラウザでファイルを配信できるか、読み込めるかは確認しません。
 
-`sdb check` を実行すると、いまローカルにある索引で同じ関数を実行します。元データの読み込みと索引の作成はしません。`check` を書いていない場合、`sdb check` は失敗します。
+`sdb check` を実行すると、いまローカルにあるインデックスで同じ関数を実行します。元データの読み込みとインデックスの作成はしません。`check` を書いていない場合、`sdb check` は失敗します。
 
 ## 設定の全文の例
 
@@ -78,9 +78,9 @@ export default defineConfig<Rows>({
 
 検索の設定の候補を比較して選ぶ方法は、[検索の設定を比較して選ぶ](benchmark.md)にあります。
 
-## 前回の索引と比較する
+## 前回のインデックスと比較する
 
-`check` に `reference`、`inputs`、`answer` を書くと、`inputs` のクエリを前回の索引と今回の索引の両方で実行し、答えと読取量を比較します。
+`check` に `reference`、`inputs`、`answer` を書くと、`inputs` のクエリを前回のインデックスと今回のインデックスの両方で実行し、答えと読取量を比較します。
 
 ```ts
 import { httpPublished } from "static-db-builder/config"
@@ -90,7 +90,7 @@ const check = {
   reference: httpPublished(
     new URL("https://example.org/"),
     process.env.SDB_PUBLISHED_TOKEN ?? "",
-    // 公開中の索引は https://example.org/sdb/manifest.json にある
+    // 公開中のインデックスは https://example.org/sdb/manifest.json にある
     { host: local(), path: "sdb", manifest: "manifest.json", pin: { bundled: true } },
   ),
   inputs: ["checks/names.jsonl", "checks/branches.jsonl"],
@@ -102,27 +102,27 @@ const check = {
 | 項目 | 内容 |
 |---|---|
 | `inputs` | クエリを 1 行に 1 つ書いた JSON Lines のファイル。たとえば各行に `"地図"` のような JSON の文字列を置く |
-| `answer(db, q, prepared)` | クエリ `q` から答えを返す関数。SDB が前回の索引と今回の索引のそれぞれでクライアントを作って渡す |
-| `prepare(db)` | 省略できる。索引ごとに 1 回だけ呼ばれ、返した値が `answer` の 3 つ目の引数になる。市区町村の一覧のように、どのクエリでも使う値を読んでおくときに使う |
-| `reference` | 前回の索引の読み方。下で説明する。最初のビルドでは `null` にする |
+| `answer(db, q, prepared)` | クエリ `q` から答えを返す関数。SDB が前回のインデックスと今回のインデックスのそれぞれでクライアントを作って渡す |
+| `prepare(db)` | 省略できる。インデックスごとに 1 回だけ呼ばれ、返した値が `answer` の 3 つ目の引数になる。市区町村の一覧のように、どのクエリでも使う値を読んでおくときに使う |
+| `reference` | 前回のインデックスの読み方。下で説明する。最初のビルドでは `null` にする |
 | `maxGrowth` | 省略できる。取得の回数と読取量の増加を許す割合。既定は `0.05`（5%）。Parquet のエンジンだけを使い、ファイルの分け方も SDB に任せている場合は使われず、どちらの増加も許さない |
 
 `reference` には、次のどれかを指定します。
 
-- `httpPublished()`: 公開中の索引を HTTPS で読む
-- `manifest.json` があるフォルダのパス: 元データのバージョンが、今回の索引と同じである必要がある。同じデータで分け方を比較するときに使う
+- `httpPublished()`: 公開中のインデックスを HTTPS で読む
+- `manifest.json` があるフォルダのパス: 元データのバージョンが、今回のインデックスと同じである必要がある。同じデータで分け方を比較するときに使う
 - manifest と、ファイルを読む関数を返す関数: 型は `static-db-builder/build` の `Published`
-- `null`: 今回の索引でクエリを実行するだけで、前回との比較はしない
+- `null`: 今回のインデックスでクエリを実行するだけで、前回との比較はしない
 
 比較のしかたは次のとおりです。
 
 - SDB は、クエリごとに読んだバイト数、取得の回数、往復の回数を数えます。各ファイルの先頭のクエリは、全体とは別に読取量と回数も確認します。
 - クライアントはクエリごとに作り直すので、キャッシュはクエリをまたぎません。`prepare` の読み取りは数えません。
-- `prepare` の結果は、モジュールの変数に覚えずに返り値で渡してください。前回と今回の索引が同じ値を使うと、2 つの違いを比較できません。
+- `prepare` の結果は、モジュールの変数に覚えずに返り値で渡してください。前回と今回のインデックスが同じ値を使うと、2 つの違いを比較できません。
 - 複数のテーブルを組み合わせる `queries` を `answer` で使うときは、ビルドの設定にも `queries` を書きます。
-- `check` を省略した場合と `false` の場合は、前回の索引を読みません。
+- `check` を省略した場合と `false` の場合は、前回のインデックスを読みません。
 
-`httpPublished()` は、公開中の索引の manifest を HTTPS で 1 回読み、必要なファイルだけを同じ ETag で取得します。URL は `https:` で始まり `/` で終わるものを渡し、トークンは空にできません。配信する側では、次のように応答します。
+`httpPublished()` は、公開中のインデックスの manifest を HTTPS で 1 回読み、必要なファイルだけを同じ ETag で取得します。URL は `https:` で始まり `/` で終わるものを渡し、トークンは空にできません。配信する側では、次のように応答します。
 
 - Bearer 認証をかける
 - 同じリリースのすべてのファイルに、同じ強い ETag を付ける
@@ -139,7 +139,7 @@ const check = {
 ```ts
 check: {
   inputs: ["queries.jsonl"],
-  reference: null, // 最初のビルド。次からは前回の索引を指定する
+  reference: null, // 最初のビルド。次からは前回のインデックスを指定する
   async answer(db: Database, q: unknown) {
     assert.ok(typeof q === "string")
     return db.articles.search(q, { limit: 3 })

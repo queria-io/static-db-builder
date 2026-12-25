@@ -1,5 +1,5 @@
 ---
-description: 索引を置く場所のプラグインと、それぞれの上限。
+description: インデックスを置く場所のプラグインと、それぞれの上限。
 sidebar:
   order: 5
 ---

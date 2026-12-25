@@ -14,7 +14,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[検索の設定を比較して選ぶ](../guide/benchmark.md)、[使い方に合う設定を探す](../guide/optimize.md)、[検索結果を確認する](../guide/check.md#前回の索引と比較する)を参照 |
+| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[検索の設定を比較して選ぶ](../guide/benchmark.md)、[使い方に合う設定を探す](../guide/optimize.md)、[検索結果を確認する](../guide/check.md#前回のインデックスと比較する)を参照 |
 | `static-db-builder/source/csv` | `csv`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/parquet` | `parquet`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/folder` | `folder`。[元データ](config.md#元データ)を参照 |
@@ -63,7 +63,7 @@ sidebar:
 |---|---|
 | `static-db-builder/build` | `buildProject` と、元データを読むプラグインの型。[スクリプトからビルドする](scripts.md#スクリプトからビルドする)と[元データを読むプラグイン](plugins.md#元データを読むプラグイン)を参照 |
 | `static-db-builder/check` | 読み取りを数えて比較する関数。[読み取りを数えて比較する](scripts.md#読み取りを数えて比較する)を参照 |
-| `static-db-builder/audit` | 索引のファイルを検査する関数。[索引のファイルを検査する](scripts.md#索引のファイルを検査する)を参照 |
+| `static-db-builder/audit` | インデックスのファイルを検査する関数。[インデックスのファイルを検査する](scripts.md#インデックスのファイルを検査する)を参照 |
 | `static-db-builder/plugin` | `separate`、`callOf`、`logicalOf` と、エンジンのプラグインの型。[エンジンのプラグイン](plugins.md#エンジンのプラグイン)を参照 |
 | `static-db-builder/engine/parquet/internals` | Parquet のエンジンを作っている部品。どのリリースでも変わることがある。[仕組みと低水準の API](internals.md#低水準のテーブルの宣言)を参照 |
 
