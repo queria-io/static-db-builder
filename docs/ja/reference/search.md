@@ -118,7 +118,7 @@ const hits = await db.areas.similar(features, { limit: 5 })
 
 ## SQL で表を検索する
 
-このエンジンは試験中です。`static-db-builder/engine/sqlite` の `sqlite()` は、表を [SQLite](https://www.sqlite.org/) のファイルに書き出し、アプリがそのファイルに SQL を実行します。SQLite は、ファイルのうちクエリに必要なページだけを読みます。訪問者が条件を自由に組み合わせる絞り込みのように、検索の条件を前もって決められない場合に使います。
+このエンジンは試験中で、SDB 0.14.0 以降で使えます。`static-db-builder/engine/sqlite` の `sqlite()` は、表を [SQLite](https://www.sqlite.org/) のファイルに書き出し、アプリがそのファイルに SQL を実行します。SQLite は、ファイルのうちクエリに必要なページだけを読みます。訪問者が条件を自由に組み合わせる絞り込みのように、検索の条件を前もって決められない場合に使います。
 
 ```ts
 // sdb.config.ts
@@ -151,7 +151,7 @@ const rows = await db.rounds.sql(
 
 ## 配列の範囲を読む
 
-このエンジンは試験中です。`static-db-builder/engine/zarr` の `grid()` は、列を配列にして、指定した範囲のセルを読みます。表の 1 行が 1 つのセルになります。`axes` の列にはセルの位置を 0 以上の整数で入れ、最初の引数には値の列を指定します。標高、メッシュごとの人口、時点と場所ごとの系列のように、規則的な格子に並ぶ値に使います。
+このエンジンは試験中で、SDB 0.15.0 以降で使えます。`static-db-builder/engine/zarr` の `grid()` は、列を配列にして、指定した範囲のセルを読みます。表の 1 行が 1 つのセルになります。`axes` の列にはセルの位置を 0 以上の整数で入れ、最初の引数には値の列を指定します。標高、メッシュごとの人口、時点と場所ごとの系列のように、規則的な格子に並ぶ値に使います。
 
 ```ts
 // sdb.config.ts

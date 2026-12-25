@@ -26,8 +26,25 @@ Start with `static-db-builder/engine/parquet`. It covers most table searches and
 | Links between things | [`exact()` and `many()`](graph.md) | `parquet` or `sstable` | Depends on the engine |
 
 - "Cloud storage" means a host that serves part of a file, such as `s3()`, `gcs()`, `azureBlob()`, or `r2()`. A folder on a server with `versioned: true` also works. The build stops when the host cannot do this.
-- Experimental engines can change in any release, including their file format.
+- Experimental engines can change in any release, including their file format. `sqlite()` needs SDB 0.14.0 or later, and `grid()` needs 0.15.0 or later. `npm ls static-db-builder` prints the version you have.
 - To compare engines on your own data, see [Compare search settings](benchmark.md).
+
+## Static database patterns
+
+Static databases follow eight patterns, grouped by how you search the data. These functions build each of them.
+
+| Pattern | Functions | Limits |
+|---|---|---|
+| Table | `exact()`, `prefix()`, `contains()`, `query()`, `sql()` | `query()` and `sql()` read whole tables, so they suit small ones |
+| Database file | `sqlite()` (experimental) | A query reads one table, and totals over a large table stop at the read limit |
+| Key-value | `exact()` of the Parquet engine, or of the sstable engine (experimental) | |
+| Full-text search | `pagefind()` for articles, `contains()` and `inverted()` for short text such as names | No search that combines words and vectors |
+| Vector | `nearest()` (experimental) | Compares every vector, so the app downloads all of them |
+| Spatial | `covers()` for areas, `pmtiles()` (experimental) for tiles | No search for features that overlap an area you choose |
+| Array | `grid()` (experimental) | Built from a table with one row for each cell |
+| Graph | `exact()` and `many()` | For answers a few steps away. For routes on roads, use [Routes](https://github.com/queria-io/routes) |
+
+To combine patterns, add several searches to one table. SDB builds and switches their files together, so every search uses the same version of the data.
 
 ## Look up rows by ID
 
@@ -46,7 +63,7 @@ There are three ways to let your app choose the conditions when it searches.
 | Join tables | No | Yes | No |
 | Extra package in your app | None | `squirreling` | `@journeyapps/wa-sqlite` |
 
-Use `query()` while the table is small. When a visitor would wait too long for the download, use `sqlite()` and add an index for the conditions you expect.
+Use `query()` while the table is small. When the table is too large to download, use `sqlite()` and add an index for the conditions you expect.
 
 ### SQLite and Parquet on a large table
 
