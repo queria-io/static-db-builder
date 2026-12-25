@@ -1289,3 +1289,42 @@ test("names that differ only in case are rejected on every system", async (t) =>
   );
   assert.match(p.run("build").err, /Rename search or Search in items\. They differ only in case/);
 });
+
+test("a column keeps its type when some rows have no value", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/source/csv";
+     import { exact } from "static-db-builder/engine/parquet";
+     import { local } from "static-db-builder/host/local";
+     export default { source: csv("./items.csv"), indexes: { items: { byId: exact("id") } }, host: local() };`,
+    { "items.csv": "id,n,d,r,b,t,e\na,10,2026-01-01,1.5,true,001,\nb,,,,,,\nc,5,2026-01-02,2.5,false,2,\n" },
+  );
+  const out = p.built();
+  for (const line of ["n  nullable(integer())", "d  nullable(date())", "r  nullable(real())", "b  nullable(boolean())"])
+    assert.ok(out.includes(`items.${line}\n`), line + "\n" + out);
+  assert.match(out, /items\.t {2}nullable\(text\(\)\) {2}warning: .*"001"/);
+  assert.match(out, /items\.e .*no values/);
+  const [row] = await (await p.open()).items.byId("b");
+  assert.deepEqual([row.n, row.d, row.r, row.b], [null, null, null, null]);
+});
+
+test("the generated file holds any field name of a struct", async (t) => {
+  const p = await project(
+    t,
+    `import { parquet } from "static-db-builder/source/parquet";
+     import { exact } from "static-db-builder/engine/parquet";
+     import { local } from "static-db-builder/host/local";
+     export default { source: parquet("./items.parquet"), indexes: { items: { byId: exact("id") } }, host: local() };`,
+  );
+  const field = "a\u2028b\u2029*/`";
+  const instance = await DuckDBInstance.create();
+  const db = await instance.connect();
+  await db.run(
+    `copy (select 1 id, {'${field}': 'x'} s) to '${join(p.cwd, "items.parquet")}' (format parquet)`,
+  );
+  db.closeSync();
+  instance.closeSync();
+  p.built();
+  p.built();
+  assert.equal((await (await p.open()).items.byId(1))[0].s[field], "x");
+});

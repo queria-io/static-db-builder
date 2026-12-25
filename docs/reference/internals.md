@@ -363,7 +363,7 @@ The value is an integer from 1 to 22. `zstd` in the manifest records the default
 
 - A client opens an index only when these numbers are the ones it knows. When you update SDB to a version that changes one of them, build the index again and deploy it together with the app.
 - A client ignores fields that it does not know, so SDB can add fields without changing a number.
-- The number of the searches in `current/<number>.json` depends on the format numbers. After an update that changes them, `sdb deploy` writes another file, and the deployed app keeps reading its own version.
+- The number of the searches in `current/<number>.json` depends on the format numbers. After an update that changes them, `sdb deploy` stops until `sdb build` has written the generated code again. It then writes another file, and the deployed app keeps reading its own version.
 - `sdb versions prune` never deletes a version that any file in `current/` names, whichever version of SDB wrote it. `sdb versions deploy` does not switch to a version from an earlier format. Use the version of SDB that uploaded it.
 - When several projects deploy to the same folder of a bucket, update SDB in all of them together. An earlier SDB may not read the files in `current/` that a later one writes, and then its `sdb deploy` and `sdb versions` commands stop with an error. Deployed apps are not affected.
 

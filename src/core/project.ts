@@ -9,7 +9,6 @@ import type { ProjectConfig as Config } from "./config.js";
 import {
   importer,
   readGenerated,
-  readRules,
   reference,
   render,
   stageGenerated,
@@ -149,6 +148,10 @@ async function validate(config: Config) {
   return plugins;
 }
 
+/** Code without the spaces and trailing commas that only format it. */
+const compact = (code: string) =>
+  code.replace(/("(?:[^"\\]|\\.)*")|\s+|,(?=\s*[)}\]])/g, (_, text = "") => text);
+
 async function compile(
   config: Config,
   plugins: Map<EnginePlugin, PluginSettings>,
@@ -197,17 +200,17 @@ async function compile(
   const place = { host, path, manifest, ...(maxReadBytes ? { limits: { maxReadBytes } } : {}) };
   const versioned = checkHost(host).delivery === "versioned";
   const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
-  const generate = (destination: object) =>
-    render(
-      schemas,
-      destination as Parameters<typeof render>[1],
-      outputs.map((o) => o.code),
-      lines(),
-      rules,
-    );
-  const formats = [...engines.values()].map(({ engine: { name, format } }) => [name, format]);
+  // What the files depend on. The rest of the generated file can change without a new contract.
+  const agreed = {
+    formats: [manifestFormat, pointerFormat],
+    place: [path, manifest, host.range],
+    columns: schemas,
+    rules,
+    imports: lines(),
+    engines: [...engines.values()].map(({ engine: { name, format } }, i) => [name, format, outputs[i].code]),
+  };
   const contract = createHash("sha256")
-    .update(generate({ path, manifest }) + JSON.stringify([manifestFormat, pointerFormat, formats, host.range]))
+    .update(JSON.stringify(agreed, (_, value) => (typeof value === "string" ? compact(value) : value)))
     .digest("hex")
     .slice(0, 16);
   const build: Build<unknown> = {
@@ -219,11 +222,11 @@ async function compile(
     check: config.check,
   };
   // Versioned readers follow the current version, so data updates need no redeploy.
-  const code = generate({
-    ...place,
-    pin: versioned ? { current: contract } : { bundled: true },
-  });
-  return { build, code, rules };
+  const pin = versioned ? { current: contract } : ({ bundled: true } as const);
+  const state = { columns: schemas, rules, ...(versioned && { contract }) };
+  const codes = outputs.map((o) => o.code);
+  const code = render(schemas, { ...place, pin }, codes, lines(), state);
+  return { build, code, state };
 }
 
 type Tables = {
@@ -310,8 +313,11 @@ export async function buildProject(config: Config, options?: { update?: boolean 
   return { ...result, output };
 }
 
-/** Also returns the declarations, to search the files after they are uploaded. */
-export async function buildTarget(config: Config, { update = false } = {}) {
+/**
+ * Also returns the declarations, to search the files after they are uploaded. With deploy, it stops
+ * when apps with the current generated file could not read the new index.
+ */
+export async function buildTarget(config: Config, { update = false, deploy = false } = {}) {
   const plugins = await validate(config);
   await checkTarget(config);
   const output = outputOf(config);
@@ -320,19 +326,23 @@ export async function buildTarget(config: Config, { update = false } = {}) {
     throw error;
   });
   const previous = update ? null : generated;
-  const accepted = update ? {} : await readRules(output);
+  const accepted = previous?.rules ?? {};
   return withTables(
     config,
     Object.keys(config.indexes),
-    previous,
+    previous?.columns,
     console.log,
     async ({ ctx, schemas, write }) => {
-      const { build, code, rules } = await compile(config, plugins, schemas, ctx.input.version);
-      for (const [name, version] of Object.entries(rules))
+      const { build, code, state } = await compile(config, plugins, schemas, ctx.input.version);
+      for (const [name, version] of Object.entries(state.rules))
         if (Object.hasOwn(accepted, name) && accepted[name] !== version)
           throw Error(
             `The search rules of ${name} changed from version ${accepted[name]} to ${version}, so answers can differ. Run sdb build --update to accept the change. The previous index is unchanged.`,
           );
+      if (deploy && previous?.contract && previous.contract !== state.contract)
+        throw Error(
+          `Apps with the current ${output} cannot read the new index, because the searches or the version of static-db-builder changed. Run sdb build to write the file again, sdb deploy to upload the index, and then deploy your app with the file. Nothing was uploaded.`,
+        );
       const staged = await stageGenerated(output, code);
       const result = await write(build, ({ fileBudget: { constrained, limit } }) => {
         const names = Object.keys(constrained);
@@ -390,7 +400,7 @@ export async function exploreProject<T extends object, R>(
   return withTables(
     config,
     names,
-    previous,
+    previous?.columns,
     () => {},
     async ({ ctx, schemas, write }) => {
       // Files kept after measuring, for settings that read the same files.
@@ -443,7 +453,7 @@ export async function tryProject<T extends object>(
 
 export async function checkProject(config: Config) {
   const plugins = await validate(config);
-  const schemas = await readGenerated(outputOf(config));
+  const schemas = (await readGenerated(outputOf(config)))?.columns;
   if (!schemas) throw Error("Run sdb build first");
   const { build: first } = await compile(config, plugins, schemas, "unknown");
   const directory = resolve(first.outDir, prefixOf(first.destination));

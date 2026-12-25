@@ -35,7 +35,9 @@ async function measure(db: DuckDBConnection, relation: string, name: string, unt
   const fields = [`count(${c})`, `countif(${c} is null)`];
   if (untyped) {
     fields.push(`coalesce(bool_or(contains(${c}, '.')), false)`);
-    for (const kind of order) fields.push(`coalesce(bool_and(${holds[kind](c)}), false)`);
+    // Rows without a value fit every type.
+    for (const kind of order)
+      fields.push(`coalesce(bool_and(${holds[kind](c)}) filter (${c} is not null), false)`);
     // Show one value that kept a column of numbers as text.
     fields.push(
       `case when bool_and(${looksNumeric(c)}) then min(${c}) filter (not ${holds.integer(c)} and not ${holds.real(c)}) end`,
@@ -71,7 +73,7 @@ export async function resolveColumns(
   select: readonly string[] | undefined,
 ): Promise<Resolved> {
   const found = new Map(source.schema.map((c) => [c.name, c]));
-  // The generated file lists the columns, and apps follow an index by the hash of that file.
+  // The generated file lists the columns, and their order is part of the contract that apps follow.
   // Keep the order of the last build, so that a source that reorders its columns stays the same index.
   const kept = Object.keys(previous ?? {}).filter((name) => found.has(name));
   const names = select ?? [...kept, ...[...found.keys()].filter((name) => !kept.includes(name))];
