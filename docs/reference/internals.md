@@ -77,7 +77,7 @@ const list = await db.catalog.all()
 - The generated file keeps the column order of the last build. A source that only reorders its columns gives the same generated file, so deployed apps keep following new versions of the index.
 - `nullable(list(nullable(text())))` is `(string | null)[] | null`. If the key of an exact or prefix search can be NULL, remove those rows from the input.
 - The build checks every column of the input table. If a column was added or removed, has a different type, or has a NULL that is not allowed, convert the input or fix the declaration, and run the build again. Convert unsupported types before the build.
-- To try a number of partitions, add `tables: { byId: { layout: { buckets: 16 } } }` to the build config. A warning and `engines.parquet.bucketOverrides.byId` show the default and the value you set. The file count and read size are checked as usual. For a prefix search, `buckets` is the number of files that the sorted rows are split into. Fewer files mean fewer reads for prefixes that match many rows, and more bytes for the others.
+- To try a number of partitions, set it on the search, as in `exact("id", { layout: { buckets: 16 } })`. If you declare columns in code, add `tables: { byId: { layout: { buckets: 16 } } }` to the build config. A warning and `engines.parquet.bucketOverrides.byId` show the default and the value you set. The file count and read size are checked as usual. For a prefix search, `buckets` is the number of files that the sorted rows are split into. Fewer files mean fewer reads for prefixes that match many rows, and more bytes for the others.
 
 The [examples based on three services](https://github.com/queria-io/static-db-builder/tree/main/examples) also show area conditions and arrays.
 
@@ -331,15 +331,9 @@ A comparison for prefix search checks that no search takes more round trips. Mor
 
 With a bundled manifest, the first search takes one round trip if the range list is in the manifest, and normally two if it is external. With object storage, it normally takes three, including `current.json`. After that, searches only load data. If the range list is split and a matching page is not loaded yet, that adds one round trip. The order is kept even when the same key spans files. An empty prefix returns an empty array.
 
-When the range list is external, SDB compares reading the whole list with reading the first page and one more. The estimate for splitting includes the largest extra page and the growth of the manifest. SDB splits the list if the bytes saved exceed `latencyMs × bytesPerSecond / 1000` and the files fit within the limit. In a tie, it uses one file. The file size limit of the host takes priority. This estimate does not cover the time for broad prefixes that span many pages, or for clients that stay open.
+When the range list is external, SDB compares reading the whole list with reading the first page and one more. The estimate for splitting includes the largest extra page and the growth of the manifest. SDB splits the list if the bytes saved exceed 1,000,000 and the files fit within the limit. In a tie, it uses one file. The file size limit of the host takes priority. This estimate does not cover the time for broad prefixes that span many pages, or for clients that stay open.
 
-The defaults are assumed values of 50 ms and 20,000,000 bytes per second. Change them in the build config only to match your host.
-
-```ts
-tables: {
-  labels: { layout: { directory: { latencyMs: 20, bytesPerSecond: 5_000_000 } } },
-}
-```
+The 1,000,000 bytes assume 50 ms for one round trip and a transfer of 20,000,000 bytes per second. To decide with your other operations in mind, set it on the search, as in `prefix("name", { layout: { fileList: "paged" } })`. `"whole"` keeps the list in one file. `"paged"` splits it when that makes the first read smaller. The file count and file size limits win over both. `sdb optimize` measures and compares the two.
 
 `engines.parquet.directoryCosts.labels` shows `inlineBytes` in the manifest, `externalBytes` for the external list and its reference, `wholeBytes` for the external list alone, the estimate `splitBytes` for splitting, `indexBytes` for the growth of the top-level index, and the reason in `chosen.reason`. If you override the values, `baseline` keeps the default decision.
 
@@ -347,11 +341,13 @@ When a short input has many matches, reading every row to show only the first fe
 
 ### Compression by table
 
-The default Zstd level is 9 for posting tables that have a filter column and for tables split by a filter column, and 3 for the others. To save storage, for example, add this to the build config:
+The default Zstd level is 9 for posting tables that have a filter column and for tables split by a filter column, and 3 for the others. To save storage, for example, set this on the search:
 
 ```ts
-tables: { labels: { layout: { zstdLevel: 9 } } }
+byId: exact("id", { layout: { zstdLevel: 9 } })
 ```
+
+If you declare columns in code, add `tables: { labels: { layout: { zstdLevel: 9 } } }` to the build config.
 
 The value is an integer from 1 to 22. `zstd` in the manifest records the default and the value used for each table. Setting it for a table that uses Snappy for partial reads is an error.
 

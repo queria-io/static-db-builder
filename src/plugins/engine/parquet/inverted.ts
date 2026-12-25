@@ -16,6 +16,19 @@ import type { Access } from "./access.js";
 import type { Read, open } from "./planner/reader.js";
 import { termSize, termsOf, type Tokenize } from "./terms.js";
 
+/**
+ * Files of a term index, by what they hold. Separate names stop a client from reading terms
+ * spelled or cut the other way.
+ */
+export function termFiles(
+  name: string,
+  { tokenize = "bigram", normalize = [] }: { tokenize?: Tokenize; normalize?: Normalize },
+) {
+  const steps = [...(tokenize === "bigram" ? [] : [tokenize]), ...normalize];
+  const file = [name, ...steps].join("_");
+  return { dictionary: file + "_terms", postings: file + "_rare" };
+}
+
 /** A term found in the index. */
 export type Term = {
   text: string;
@@ -88,14 +101,7 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
   const filterBy = options.filterBy && columnName(logical, options.filterBy);
   const id = options.document && columnName(logical, options.document);
   checkAccess({ termsPerQuery, unfilteredDf }, filterBy);
-  // Separate names stop a client from reading terms spelled or cut the other way.
-  const suffix = [...(tokenize === "bigram" ? [] : [tokenize]), ...(normalize ?? [])]
-    .map((step) => "_" + step)
-    .join("");
-  const names = (name: string) => ({
-    dictionary: name + suffix + "_terms",
-    postings: name + suffix + "_rare",
-  });
+  const names = (name: string) => termFiles(name, options);
 
   function filterValues({ where }: TermWhere<S, F> = {}) {
     if (!where) return undefined;

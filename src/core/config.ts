@@ -1,7 +1,6 @@
 import type { Check } from "./queries.js";
 import type { RunSdbBuild, SearchSetting } from "./plugin.js";
 import type { SourcePlugin } from "./source.js";
-import type { Overrides } from "./overrides.js";
 import type { HostPlugin } from "./host.js";
 import type { ConfigPlugin } from "./config-plugin.js";
 export type { ConfigPlugin, PluginConfig } from "./config-plugin.js";
@@ -48,7 +47,6 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
    * whose single rows are larger, such as rows that hold a document or a geometry.
    */
   limits?: { maxReadBytes?: number };
-  tables?: Overrides;
   // The client type depends on the generated file, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check?: Check<Q, any, any> | false;
@@ -139,7 +137,7 @@ export type Workload = {
     /** Versions that stay on the host. Default 1. */
     versionsKept?: number;
   };
-  /** For wait. Default: latencyMs of the host or 50, and 20,000,000 bytes a second. */
+  /** For wait. Default: 50, and 20,000,000 bytes a second. */
   network?: { latencyMs?: number; bytesPerSecond?: number };
   /** What the host charges, in any currency. free is the amount in a month that costs nothing. */
   prices?: {

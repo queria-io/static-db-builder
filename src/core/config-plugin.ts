@@ -14,7 +14,7 @@ export type PluginConfig = Omit<Config, "plugins" | "indexes"> & {
 type Applied = Omit<Config, "plugins">;
 
 /** Settings with one entry per table or name. Entries are added one by one. */
-const grouped = new Set(["indexes", "queries", "select", "tables"]);
+const grouped = new Set(["indexes", "queries", "select"]);
 const isGroup = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 

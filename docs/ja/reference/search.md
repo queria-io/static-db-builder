@@ -23,7 +23,7 @@ sidebar:
 
 ## 共通の設定
 
-`exact`、`prefix`、`all`、`query` で使えるのは `order` だけです。`contains` と `inverted` では、次の設定をすべて使えます。
+`exact`、`prefix`、`all`、`query` では `order` と `layout`、`covers` では `layout` を使えます。`contains` と `inverted` では、次の設定をすべて使えます。
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `contains` と `inverted` は、列の値を短い語に分けた転置索引を使います。分け方は `tokenize` で選びます。`"bigram"`（既定）は 2 文字ずつ、`"trigram"` は 3 文字ずつ、1 文字ずらしながら分けます。`trigram` は 1 語に一致する行が減る代わりに、語の種類が増え、`contains` の入力は 3 文字以上になります。
@@ -38,6 +38,15 @@ sidebar:
 - 1 つの文書が複数の行に分かれている場合は、`document` に文書を表す列を指定します。
 - `order` には、行の並べ替えに使う列名か DuckDB の式を、`order: ["price", "id"]` のように並べます。
 - 完全一致で見つからないときだけ `contains` で探す場合は、完全一致と同時に `db.items.search.preload(text)` を呼ぶと、語の辞書を先に読めます。
+- `layout` は、索引のファイルの書き方を変えます。検索の結果は変わりません。既定では、置き場所の上限とデータの量からビルドが決めます。`sdb optimize` が候補を測って勧めた場合に使います。
+
+  | 項目 | 使える検索 | 内容 |
+  |---|---|---|
+  | `buckets` | `all` と `query` 以外 | ファイルを分ける数。増やすと、1 回に読む量が減り、ファイルが増える |
+  | `zstdLevel` | すべて | 圧縮のレベル。1〜22 |
+  | `fileList` | `prefix` | 検索が最初に読むファイルの一覧。`"whole"` は 1 つにまとめ、`"paged"` は分ける |
+
+  `contains` と `inverted` は、語の辞書と、語ごとの行を別のファイルに書きます。`inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel: 9 } } })` のように、`dictionary` と `postings` に分けて書きます。`filterBy` を使う場合、件数の多い語の行はその値ごとに分かれ、`buckets` はほかの行だけに効きます。
 
 ## 複数の値をまとめて引く
 

@@ -9,15 +9,13 @@ export const gcs = ({
   bucket,
   prefix,
   endpoint = "https://storage.googleapis.com",
-  latencyMs,
 }: {
   bucket: string;
   /** Directory inside the bucket, such as "items/". */
   prefix?: string;
   endpoint?: string;
-  latencyMs?: number | null;
 }): HostPlugin => ({
-  ...objectStorage({ latencyMs }),
+  ...objectStorage(),
   maxFile: uploadLimit,
   storage: () => {
     if (!/^[\w.-]+$/.test(bucket)) throw Error("Invalid bucket " + JSON.stringify(bucket));

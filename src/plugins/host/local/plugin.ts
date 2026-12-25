@@ -8,7 +8,7 @@ import { openDirectory } from "./storage.js";
  */
 export function local(
   directory = "./public/sdb",
-  { versioned = false, latencyMs = null }: { versioned?: boolean; latencyMs?: number | null } = {},
+  { versioned = false }: { versioned?: boolean } = {},
 ): HostPlugin {
   if (versioned)
     return {
@@ -17,7 +17,6 @@ export function local(
       // Files are read into memory before they are copied.
       maxFile: 1024 ** 3,
       range: true,
-      latencyMs,
       storage: () => openDirectory(directory),
     };
   return {
@@ -26,6 +25,5 @@ export function local(
     maxFiles: 95_000,
     maxFile: 25 * 1024 ** 2,
     range: false,
-    latencyMs,
   };
 }

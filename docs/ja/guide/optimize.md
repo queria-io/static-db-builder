@@ -43,7 +43,7 @@ export default defineWorkload({
 |---|---|
 | `operations` | アプリの操作を、名前ごとに書く。`run` は `db` と質問 1 件を受け取り、結果を特定する値の配列を順番どおりに返す。`queries` は実行する質問の一覧。`share` は、ほかの操作と比べた頻度。既定値は 1 |
 | `usage` | `searchesPerMonth` は 1 か月の操作の回数。`updatesPerMonth` は 1 か月に新しいバージョンをアップロードする回数。`versionsKept` は置き場所に残すバージョンの数で、既定値は 1 |
-| `network` | `latencyMs` は 1 往復の時間、`bytesPerSecond` は転送の速さ。既定値は、置き場所の `latencyMs` または 50 と、20,000,000 |
+| `network` | `latencyMs` は 1 往復の時間、`bytesPerSecond` は転送の速さ。既定値は、50 と 20,000,000 |
 | `prices` | 置き場所の料金。1 回の要求（`read`）、1 ファイルの書き込み（`write`）、1 バイトを 1 か月保存（`storedByte`）の金額を書く。通貨は問わない。`free` には、1 か月のうち無料になる量を `reads`、`writes`、`storedBytes` で書く |
 | `pick` | 小さくしたい指標（`minimize`）と、守る条件（`require`）。`"current"` は今の設定の値。既定値は `{ minimize: "response" }` |
 
@@ -75,9 +75,9 @@ companies_byId-sstable     100.4 ms  106.2 ms  320.3 KiB  361.1 KiB          2.8
 
 To use it, edit sdb.config.ts:
 
-tables.companies_suggest.layout
-- (not set)
-+ {"directory":{"latencyMs":0}}
+indexes.companies.suggest
+- prefix("name")
++ prefix("name", { layout: { fileList: "paged" } })
 ```
 
 この例は、30 万行の表に `exact("id")` と `prefix("name")` を付け、操作 5 回のうち 4 回が ID で行を開く場合です。今の設定では、新しいクライアントは、行を開くだけのときも、前方一致の検索が使うファイルの一覧を読みます。この一覧をページに分けると、行を開く操作は速くなり、前方一致の検索は遅くなります。どちらの影響が大きいかは、操作の頻度で決まります。

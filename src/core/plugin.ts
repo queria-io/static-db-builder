@@ -1,5 +1,4 @@
 import type { EngineBuilder, SearchIndex, SearchQuery } from "./engine.js";
-import type { Overrides } from "./overrides.js";
 import { schemaKey, type LogicalSchema, type Table } from "./logical.js";
 export {
   separate,
@@ -57,13 +56,11 @@ export type Alternative = {
   about: string;
   /**
    * The search it belongs to, such as "indexes.items.byId". Alternatives of one search are not
-   * combined with each other. Default: the searches and files it changes.
+   * combined with each other. Default: the searches it changes.
    */
   of?: string;
   /** Searches to replace, by table and name. */
   searches?: Record<string, Record<string, SearchSetting>>;
-  /** Layout settings to add under tables in the config, by file name. */
-  tables?: Overrides;
   /**
    * Set when the index files stay byte for byte the same and only the client reads them
    * differently. sdb optimize then measures on the files it already built instead of building again.
@@ -75,8 +72,6 @@ export type AlternativesInput = {
   searches: Record<string, Record<string, SearchSetting>>;
   /** What the builder of this plugin returned as details for the current settings. */
   built?: unknown;
-  /** Layout settings already in the config. */
-  overrides?: Overrides;
   host: { range: boolean; maxFiles: number; maxFile: number };
 };
 
@@ -134,8 +129,6 @@ export type PluginInput = {
   tables: Record<string, { schema: LogicalSchema; searches: Record<string, SearchSetting> }>;
   /** Client members that span tables, such as db.sql. */
   queries: Record<string, SearchSetting>;
-  /** Layout settings from tables in the config, by file name. */
-  overrides?: Overrides;
   /** Code that refers to a table's columns, or to one column, in the generated file. */
   reference(table: string, column?: string): string;
   /** Import a name in the generated file. Returns the name to use in code. */

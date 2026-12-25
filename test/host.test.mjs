@@ -12,20 +12,17 @@ import { build, defaultPlanner } from "static-db-builder/engine/parquet/internal
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import { limitsOf } from "../dist/core/limits.js";
 import { lookupPlan } from "../dist/plugins/engine/parquet/planner/optimizer.js";
-import { encodeDirectory } from "../dist/plugins/engine/parquet/planner/directory-build.js";
 
 test("built-in destinations and custom profiles bound the planner", () => {
   // Earlier releases took these names. Say what to write instead.
   for (const host of ["r2", undefined, objectStorage])
     assert.throws(() => limitsOf({ host }), /Invalid host\. Use a host plugin, such as objectStorage\(\)/);
-  assert.equal(limitsOf({ host: objectStorage({ latencyMs: 30 }) }).latencyMs, 30);
   assert.deepEqual(
     limitsOf({ host: workersAssets(), limits: { maxFiles: 100001, maxFile: 2 ** 30 } }),
     {
       maxFiles: 95000,
       maxFile: 25 * 2 ** 20,
       range: false,
-      latencyMs: null,
       maxReadBytes: 65536,
     },
   );
@@ -35,7 +32,6 @@ test("built-in destinations and custom profiles bound the planner", () => {
     { maxFiles: 0 },
     { maxFile: Infinity },
     { reserveFiles: 100000 },
-    { latencyMs: NaN },
     { delivery: "other" },
   ])
     assert.throws(() => limitsOf({ host: { ...workersAssets(), ...props } }), /Invalid host/);
@@ -43,20 +39,6 @@ test("built-in destinations and custom profiles bound the planner", () => {
     assert.equal(lookupPlan(65536, 4, 2 ** 20, 65536, range).partial, false);
     assert.equal(lookupPlan(65536, 3, 2 ** 20, 65536, range).partial, range);
   }
-});
-
-test("latency is a directory planning input and table overrides have priority", () => {
-  const items = Array.from({ length: 1024 }, (_, i) => {
-    const k = String(i).padStart(5, "0");
-    return { min: k, max: k };
-  });
-  const pick = (ms, override) =>
-    encodeDirectory(items, "one", 2 ** 20, 1024, override, "items", ms).cost;
-  assert.equal(pick(50).chosen.pages, 1);
-  assert.ok(pick(0).chosen.pages > 1);
-  const result = pick(0, { latencyMs: 50 });
-  assert.equal(result.chosen.pages, 1);
-  assert.ok(result.baseline.pages > 1);
 });
 
 test("same input and limits use whole files without Range and groups with Range", async (t) => {
@@ -74,7 +56,7 @@ test("same input and limits use whole files without Range and groups with Range"
     instance.closeSync();
   }
   for (const range of [false, true]) {
-    const host = { ...objectStorage(), maxFiles: 2, maxFile: 2 ** 20, range, latencyMs: 12 };
+    const host = { ...objectStorage(), maxFiles: 2, maxFile: 2 ** 20, range };
     let passed;
     const config = {
       indexes: { byLabel: exact("label", { key: (q) => q, accept: () => true }) },
@@ -93,7 +75,6 @@ test("same input and limits use whole files without Range and groups with Range"
       maxFiles: 2,
       maxFile: 2 ** 20,
       range,
-      latencyMs: 12,
       maxReadBytes: 65536,
     });
     assert.deepEqual(result.limits, passed);

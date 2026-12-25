@@ -9,6 +9,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { table, text } from "static-db-builder";
 import { exact, prefix } from "static-db-builder/engine/parquet/client";
+import { local } from "static-db-builder/host/local";
+import { parquet } from "static-db-builder/source/parquet";
+import * as engine from "static-db-builder/engine/parquet";
+import { buildProject } from "../dist/core/project.js";
 
 test("a hash layout override reports its baseline and remains subject to the build limits", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-buckets-"));
@@ -51,9 +55,9 @@ test("a hash layout override reports its baseline and remains subject to the bui
     warn.mock.calls.map((c) => c.arguments),
     [["SDB bucket override", "lookup", { defaultBuckets, buckets }]],
   );
-  await assert.rejects(run(128), /tables.lookup.layout.buckets 128 > 127/);
+  await assert.rejects(run(128), /layout\.buckets of lookup: 128 > 127/);
   for (const count of [0, -1, 1.5, NaN, 2147483648])
-    await assert.rejects(run(count), /layout.buckets must be an integer/);
+    await assert.rejects(run(count), /layout of lookup\.buckets must be an integer/);
   await assert.rejects(run(1), /lookup byte budget/);
   assert.deepEqual(await load(), actual);
 });
@@ -89,4 +93,62 @@ test("buckets sets the number of files of a prefix search", async (t) => {
   assert.notEqual(rule.files, 3);
   assert.equal(set.files, 3);
   assert.deepEqual(set.overrides.suggest, { defaultBuckets: rule.files, buckets: 3 });
+});
+
+test("layout of a search in sdb.config.ts reaches each of its files and leaves the generated code alone", async (t) => {
+  const outDir = await mkdtemp(join(tmpdir(), "sdb-layout-"));
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  t.after(async () => {
+    db.closeSync();
+    instance.closeSync();
+    await rm(outDir, { recursive: true, force: true });
+  });
+  const input = join(outDir, "input.parquet");
+  await db.run(
+    `copy (select 'k' || i as id, 'common ' || md5(i::varchar) as body, 'a' || (i % 8) as area from range(3000) r(i)) to '${input}' (format parquet)`,
+  );
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(console, "log", () => {});
+  const run = async (name, layouts = {}) => {
+    const directory = join(outDir, name);
+    const output = join(outDir, "sdb.generated.ts");
+    const { engines } = await buildProject({
+      source: parquet(input),
+      host: local(directory),
+      output,
+      indexes: {
+        items: {
+          byId: engine.exact("id", { layout: layouts.byId }),
+          text: engine.inverted("body", { tokenize: "trigram", document: "id", filterBy: "area", layout: layouts.text }),
+        },
+      },
+      check: false,
+    });
+    const layout = layoutIn(JSON.parse(await readFile(join(directory, "manifest.json"), "utf8")));
+    return {
+      overrides: engines.parquet.bucketOverrides,
+      levels: Object.fromEntries(Object.entries(layout.zstd).map(([file, { level }]) => [file, level])),
+      code: (await readFile(output, "utf8")).replace(`"path":"${name}"`, ""),
+    };
+  };
+  const rule = await run("rule");
+  const set = await run("set", {
+    byId: { zstdLevel: 5 },
+    text: { dictionary: { buckets: 3, zstdLevel: 6 }, postings: { buckets: 7, zstdLevel: 4 } },
+  });
+  assert.deepEqual(
+    Object.entries(set.overrides).map(([file, { buckets }]) => [file, buckets]).sort(),
+    [["items_text_trigram_rare", 7], ["items_text_trigram_terms", 3]],
+  );
+  assert.deepEqual(set.levels, {
+    items_byId: 5,
+    items_text_trigram_terms: 6,
+    items_text_trigram_rare: 4,
+    // The rows of common terms, split by area.
+    items_text_trigram_hot: 4,
+  });
+  assert.deepEqual(Object.keys(rule.levels).sort(), Object.keys(set.levels).sort());
+  // Deployed apps keep following the index.
+  assert.equal(set.code, rule.code);
 });

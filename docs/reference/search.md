@@ -23,7 +23,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 
 ## Common settings
 
-`exact`, `prefix`, `all`, and `query` take only `order`. `contains` and `inverted` take all of the settings below.
+`exact`, `prefix`, `all`, and `query` take `order` and `layout`, and `covers` takes `layout`. `contains` and `inverted` take all of the settings below.
 
 - You can pass values for the columns in `filterBy` as `where` when you search. With several values, as in `where: { category: ["audio", "accessories"] }`, rows that match any of them are returned. Files for common terms are split by the value of `filterBy`, so adding `where` reduces the amount read.
 - `contains` and `inverted` use an inverted index, which splits column values into short terms. Choose how with `tokenize`. `"bigram"` (default) takes every 2 characters, and `"trigram"` every 3, moving one character at a time. With `trigram`, fewer rows match each term, but there are more different terms, and the input of `contains` must have at least 3 characters.
@@ -38,6 +38,15 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 - If one document is split into several rows, set `document` to the column that identifies the document.
 - `order` lists the column names or DuckDB expressions to sort the rows by, as in `order: ["price", "id"]`.
 - If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` together with the exact match to load the term dictionary early.
+- `layout` changes how the index files are written. The results stay the same. By default, the build decides from the limits of the host and the size of the data. Use it when `sdb optimize` measured a setting and suggests it.
+
+  | Setting | Searches | Description |
+  |---|---|---|
+  | `buckets` | All except `all` and `query` | Number of files to split into. More files mean smaller reads |
+  | `zstdLevel` | All | Compression level, from 1 to 22 |
+  | `fileList` | `prefix` | The list of files that a search reads first. `"whole"` keeps it in one file, and `"paged"` splits it |
+
+  `contains` and `inverted` write the term dictionary and the rows of each term to separate files. Set them separately under `dictionary` and `postings`, as in `inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel: 9 } } })`. With `filterBy`, the rows of common terms are split by its values, and `buckets` applies only to the other rows.
 
 ## Look up many values at once
 
