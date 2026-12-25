@@ -6,7 +6,7 @@ sidebar:
 
 # Internals and the low-level API
 
-Read this page when writing searches in `sdb.config.ts`, as in [Getting started](../index.md#usage), is not enough. It covers:
+Read this page when writing searches in `sdb.config.ts`, as in [Getting started](../index.md#try-it), is not enough. It covers:
 
 - Declaring columns and searches in code, and sharing the declarations between the build and the app
 - Low-level table declarations, where you write search conditions as functions

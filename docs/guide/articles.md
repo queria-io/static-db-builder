@@ -1,7 +1,7 @@
 ---
 description: Use Pagefind to find articles by relevance, including Japanese spelling variants.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 # Search articles

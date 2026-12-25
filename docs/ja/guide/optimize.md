@@ -1,7 +1,7 @@
 ---
 description: アプリが索引をどう使うかを書くと、sdb optimize がほかの設定を測り、数値のよい設定を提案します。
 sidebar:
-  order: 8
+  order: 9
 ---
 
 # 使い方に合う設定を探す

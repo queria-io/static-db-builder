@@ -1,7 +1,7 @@
 ---
 description: check.expect で期待する検索結果を確かめ、前回の索引と答えや読取量を比べる。
 sidebar:
-  order: 6
+  order: 7
 ---
 
 # 検索結果を確かめる
