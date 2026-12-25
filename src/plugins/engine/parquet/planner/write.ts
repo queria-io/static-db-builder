@@ -380,15 +380,17 @@ export function defaultPlanner({
             while (moved.length < keys.length) {
               // Keep every other key in the original bucket. Parquet V2 permits
               // delta encoding without changing the row order or the read path.
+              // V2 can also be larger. A key left alone keeps V1, in which it was measured to fit.
+              const encoding = keys.length - moved.length > 1 ? "v2" : "v1";
               const where = moved.length
                 ? `where ${id(key)} not in (${moved.map(() => "?").join(",")})`
                 : "";
               await db.run(
-                `copy (select * from sdb_split ${where}) to '${quote(file)}' (format parquet, compression ${codec(table)}, parquet_version v2)`,
+                `copy (select * from sdb_split ${where}) to '${quote(file)}' (format parquet, compression ${codec(table)}, parquet_version ${encoding})`,
                 moved,
               );
               const rest = statSync(file).size;
-              if (rest <= limits.maxReadBytes || keys.length - moved.length < 2) {
+              if (rest <= limits.maxReadBytes) {
                 account(rest);
                 break;
               }

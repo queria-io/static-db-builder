@@ -217,6 +217,7 @@ export function pagefindSearches<
             layout: ctx.layout?.[id] as Record<string, unknown>,
             files: (path) => ctx.files(id + "/" + path),
             baseURL: ctx.baseURL && new URL(id + "/", ctx.baseURL).href,
+            remember: (key, load) => ctx.remember(id + "/" + key, load),
           });
           return [id, Object.assign(search as object, { attach })];
         }),

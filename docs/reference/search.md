@@ -67,7 +67,7 @@ const rows = await db.items.byId("a1")
 Pass both `files` and `range` to `createClient` in your app. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
 
 - Each search creates a data file, `data.sst`, and an index file, `index.zst`. With `exact()` of the Parquet engine, the number of files grows with the number of rows. With this engine, it stays the same.
-- The first search reads the whole index file, and the client keeps it. After that, each search reads part of `data.sst` once. The index file grows with the total size of the rows. Reuse the client instead of creating one for each search.
+- The first search reads the whole index file, and the client keeps it. After that, each search reads part of `data.sst` once. The index file grows with the total size of the rows. Reuse the client instead of creating one for each search, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.
 - The column must be text, `integer`, or `bigint`, without empty values. When several rows have the same value, their order is not defined.
 - The build stops on hosts that cannot read byte ranges, such as Workers static assets.
 - The file format is specific to SDB and may change in the next release. When it changes, rebuild the index.

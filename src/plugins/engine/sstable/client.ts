@@ -77,7 +77,12 @@ function decode(column: LogicalColumn, value: unknown): unknown {
 const parse = (data: Uint8Array): unknown =>
   JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decompress(data)));
 
-function open(logical: LogicalSchema, name: string, id: string, { files, range }: SeparateFiles) {
+function open(
+  logical: LogicalSchema,
+  name: string,
+  id: string,
+  { files, range, remember }: SeparateFiles,
+) {
   if (!range)
     throw Error("The sstable engine reads parts of a file. Pass range to createClient");
   const kind = logical[name].kind as KeyKind;
@@ -93,12 +98,7 @@ function open(logical: LogicalSchema, name: string, id: string, { files, range }
     for (const length of lengths) offsets.push(offsets.at(-1)! + length);
     return { keys, offsets };
   }
-  let pending: ReturnType<typeof load> | undefined;
-  const index = () =>
-    (pending ??= load().catch((error) => {
-      pending = undefined;
-      throw error;
-    }));
+  const index = () => remember(id, load);
 
   /** Number of blocks whose first key is before the key, or also equal to it. */
   function count(keys: BlockIndex["keys"], key: Key, equal: boolean) {
