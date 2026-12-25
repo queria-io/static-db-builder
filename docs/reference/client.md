@@ -39,7 +39,7 @@ const db = await createClient(search, { files: httpFiles(url), range: httpRange(
 ```
 
 - For a site served at `/<repository>/`, such as GitHub Pages, write `httpFiles("/<repository>/")`.
-- To read from Cloudflare Workers static assets, set `files` to `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))`.
+- To read from Cloudflare Workers static assets, set `files` to `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))`. The Vite development server rejects this host name with 403, so with the Cloudflare Vite plugin, use the origin of the request, as in [Search API on Cloudflare Workers](../guide/apps.md#search-api-on-cloudflare-workers).
 
 ## Read from R2 in Cloudflare Workers
 

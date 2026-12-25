@@ -1,7 +1,7 @@
 ---
 description: Upload the index to cloud storage or a server with sdb deploy, and switch to the new version.
 sidebar:
-  order: 10
+  order: 11
 ---
 
 # Deploy and switch versions

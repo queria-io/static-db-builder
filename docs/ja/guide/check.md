@@ -1,12 +1,12 @@
 ---
 description: check.expect で期待する検索結果を確かめ、前回の索引と答えや読取量を比べる。
 sidebar:
-  order: 7
+  order: 8
 ---
 
 # 検索結果を確かめる
 
-`sdb build` は、新しい索引を作ったあと、切り替える前に設定の `check` を実行します。`check` が失敗すると、ビルドを止めて前の索引を残します。`check` には 2 つの書き方があり、両方を一緒に書くこともできます。
+`sdb build` は、新しい索引を作ったあと、切り替える前に設定の `check` を実行します。`check` が失敗すると、ビルドを止めて前の索引を残します。まず `expect` を書きます。実際に使われる質問の一覧があり、変わった答えをすべて見つけたいときは、前回の索引との比較も加えます。両方を一緒に書くこともできます。
 
 - `expect`: 決まった検索と、期待する結果を書く
 - `inputs`・`reference`・`answer`: 質問の一覧を前回の索引と今回の索引の両方で実行し、答えと読取量を比べる
@@ -39,6 +39,44 @@ export default defineConfig<Rows>({
 - 確かめるのは、関数に書いた条件だけです。ブラウザでファイルを配信できるか、読み込めるかは確かめません。
 
 `sdb check` を実行すると、いま手元にある索引で同じ関数を実行します。元データの読み込みと索引の作成はしません。`check` を書いていない場合、`sdb check` は失敗します。
+
+## 設定の全文の例
+
+id、title、body、kind が文字列の記事の CSV を使う例です。期待する ID と検索語は、自分の記事に合わせてください。
+
+```ts
+import assert from "node:assert/strict";
+import { defineConfig } from "static-db-builder/config";
+import { csv } from "static-db-builder/source/csv";
+import { exact } from "static-db-builder/engine/parquet";
+import { pagefind } from "static-db-builder/engine/pagefind";
+import type { Database, Rows } from "./src/sdb.generated.ts";
+
+export default defineConfig<Rows>({
+  source: csv("./articles.csv"),
+  indexes: {
+    articles: {
+      byId: exact("id"),
+      search: pagefind({
+        fields: ["title", "body"],
+        select: ["id", "title"],
+        filterBy: ["kind"],
+        language: "ja",
+      }),
+    },
+  },
+  check: {
+    async expect(db: Database) {
+      const hits = await db.articles.search("静的データベース", { limit: 1 });
+      assert.deepEqual(hits.map(hit => hit.row.id), ["/blog/introducing-udus-dev"]);
+      const [article] = await db.articles.byId(hits[0].row.id);
+      assert.equal(article.title, hits[0].row.title);
+    },
+  },
+});
+```
+
+検索の設定の候補を比べて選ぶ方法は、[検索の設定を比べて選ぶ](benchmark.md)にあります。
 
 ## 前回の索引と比べる
 
@@ -111,41 +149,3 @@ check: {
   },
 }
 ```
-
-## 設定の全文の例
-
-id、title、body、kind が文字列の記事の CSV を使う例です。期待する ID と検索語は、自分の記事に合わせてください。
-
-```ts
-import assert from "node:assert/strict";
-import { defineConfig } from "static-db-builder/config";
-import { csv } from "static-db-builder/source/csv";
-import { exact } from "static-db-builder/engine/parquet";
-import { pagefind } from "static-db-builder/engine/pagefind";
-import type { Database, Rows } from "./src/sdb.generated.ts";
-
-export default defineConfig<Rows>({
-  source: csv("./articles.csv"),
-  indexes: {
-    articles: {
-      byId: exact("id"),
-      search: pagefind({
-        fields: ["title", "body"],
-        select: ["id", "title"],
-        filterBy: ["kind"],
-        language: "ja",
-      }),
-    },
-  },
-  check: {
-    async expect(db: Database) {
-      const hits = await db.articles.search("静的データベース", { limit: 1 });
-      assert.deepEqual(hits.map(hit => hit.row.id), ["/blog/introducing-udus-dev"]);
-      const [article] = await db.articles.byId(hits[0].row.id);
-      assert.equal(article.title, hits[0].row.title);
-    },
-  },
-});
-```
-
-検索の設定の候補を比べて選ぶ方法は、[検索の設定を比べて選ぶ](benchmark.md)にあります。
