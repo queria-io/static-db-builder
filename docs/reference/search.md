@@ -140,7 +140,7 @@ const rows = await db.rounds.sql(
 | `indexes` | Columns of each index. A query whose conditions start with the columns of an index reads little. Other queries read the whole table |
 
 - Install `@journeyapps/wa-sqlite` in your app. The engine runs SQLite as WebAssembly.
-- Pass SQLite's WebAssembly with `useWasm()` from `static-db-builder/engine/sqlite/client` before the first query. In Node.js, pass the bytes of `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm`. In Cloudflare Workers, import that file and pass the module. Browsers fetch the file by themselves when the bundler serves it.
+- Pass SQLite's WebAssembly with `useWasm()` from `static-db-builder/engine/sqlite/client` before the first query. In Node.js, pass the bytes of `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm`. In Cloudflare Workers, import that file and pass the module; this has not been verified on Workers yet. Browsers fetch the file by themselves when the bundler serves it.
 - The table name in SQL is the table name in the config. Each table has its own file, so a query reads one table.
 - A query stops with an error when it reads more than 4 MiB. Add an index for its conditions, or pass `{ maxReadBytes }` as the third argument.
 - Columns can be integer, bigint, text, real and boolean. Booleans are stored as 0 and 1. Leave other columns out with `select`.

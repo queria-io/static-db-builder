@@ -140,7 +140,7 @@ const rows = await db.rounds.sql(
 | `indexes` | インデックスごとの列。条件がインデックスの列の先頭から始まるクエリは、読む量が少なくなる。それ以外のクエリは表全体を読む |
 
 - アプリに `@journeyapps/wa-sqlite` をインストールします。このエンジンは SQLite を WebAssembly で動かします。
-- 最初のクエリの前に、`static-db-builder/engine/sqlite/client` の `useWasm()` で SQLite の WebAssembly を渡します。Node.js では `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm` のバイト列を渡します。Cloudflare Workers ではそのファイルを import して、モジュールを渡します。ブラウザーは、バンドラーがそのファイルを配信していれば自分で取得します。
+- 最初のクエリの前に、`static-db-builder/engine/sqlite/client` の `useWasm()` で SQLite の WebAssembly を渡します。Node.js では `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm` のバイト列を渡します。Cloudflare Workers ではそのファイルを import して、モジュールを渡します。Workers での動作はまだ確かめていません。ブラウザーは、バンドラーがそのファイルを配信していれば自分で取得します。
 - SQL で使う表の名前は、設定の表の名前です。表ごとに別のファイルになるので、1 つのクエリが読めるのは 1 つの表です。
 - 4 MiB より多く読んだクエリは、エラーで止まります。条件に合うインデックスを足すか、3 番目の引数に `{ maxReadBytes }` を渡します。
 - 使える列は integer、bigint、text、real、boolean です。boolean は 0 と 1 で保存します。それ以外の列は `select` で外します。
