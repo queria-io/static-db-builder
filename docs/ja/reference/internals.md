@@ -131,7 +131,7 @@ const rows = await db.byLabel({ value: "sample", categories: new Set(["guide"]) 
 const categories = await db.categories.all<{ category: string }>()
 ```
 
-`files` は置き場所の相対パスを受け、ファイルの ArrayBuffer を返す関数です。空の区画なら null、通信エラーなら例外を返します。丸読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
+`files` は置き場所の相対パスを受け、ファイルの ArrayBuffer を返す関数です。ファイルが無ければ null、通信エラーなら例外を返します。行の無い区画のファイルは要求しないので、null が返ると検索は `Missing index file` のエラーになります。丸読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
 
 クライアントは manifest を一度開き、検索の間はそのバージョンを使います。Worker では要求ごとに作ります。manifest を使い回す場合は `loadManifest(destination, files)` の完了値を `manifest` として渡します。表の列情報はビルドで manifest に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回のバージョンと列を比較するには検索比較を設定します。
 
@@ -288,6 +288,7 @@ await build({ source, indexes, destination, outDir: "./dist" })
 - 1 語の転置表を単独の Zstd Parquet にしたサイズが B を超える語を大きな語として扱います。小さな語を除くため、試し書きの候補は行の JSON バイト数と列数から見積もります。この見積もりは厳密な上界ではありません。
 - 大きな語のうち、文書数が `unfilteredDf` 以下のものは、絞り込みなしで読むことがあるので単独ファイルにまとめます。`unfilteredDf` を超えるものは、`filterBy` の値を `bucket[N]` で分けます。`contains` は `unfilteredDf` が 1 の場合と同じです。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても絞り込みの対象外の行を返しません。
 - 分割数は、対象の語を個別に試し書きした平均バイト数と読取予算から求めます。最大の語がファイル上限に収まるために必要な数も考慮します。列の値の種類と、NULL 用の枠を引いた後の語あたりのファイル枠を上限に、2 のべき乗で決めます。配置後に実際のファイル数とサイズも検査します。
+- 行の無い区画にはファイルを作りません。manifest の `empty` に、その区画を 1 区画 1 ビットの base64 で記録します。クライアントは、記録した区画には通信せずに 0 行を返し、それ以外のファイルが無いときはエラーにします。
 - manifest の `filtered` に絞り込み列の値ごとに読む語とグループ番号、`allocation` に各表が使用するファイル数を記録します。manifest 自身は含みません。
 
 ### ファイル枠を確認する

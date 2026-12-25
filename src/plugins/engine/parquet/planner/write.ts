@@ -1,12 +1,13 @@
 import { encodeDirectory } from "./directory-build.js";
 import { checkLayout, type Layouts } from "./file-layout.js";
 import { directoryName } from "./directory.js";
+import { encodeEmpty } from "./empty.js";
 import { splitFiltered } from "./filter.js";
 import { prefix, type Destination } from "../../../../core/host.js";
-import { open, type Layout } from "./reader.js";
+import { filesIn, open, type Layout, type Partition } from "./reader.js";
 import { enforce } from "../../../../core/audit.js";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { lookupPlan, batchPlan, filterPlan } from "./optimizer.js";
 import { limitsOf } from "../../../../core/limits.js";
@@ -137,6 +138,21 @@ export function defaultPlanner({
       filteredStats.set(split.sub, split.stats);
     }
     const large: NonNullable<Layout["large"]> = Object.create(null);
+    const empty: NonNullable<Layout["empty"]> = Object.create(null);
+    /** Records the files that no row belongs to, from what is on disk. */
+    function recordEmpty(name: string, t: Tables[string]) {
+      if ((t.kind !== "hash" && t.kind !== "filtered") || t.buckets === "auto") return;
+      const total = filesIn(t as Partition);
+      const folder = out + "/" + name;
+      const names = existsSync(folder) ? readdirSync(folder) : [];
+      for (const [key, files] of t.kind === "hash"
+        ? [[name, names] as const]
+        : names.map((group) => [name + "/" + group, readdirSync(folder + "/" + group)] as const)) {
+        const exists = new Set(files.map((file) => Number(file.slice(0, -".parquet".length))));
+        if (Array.from({ length: total }, (_, i) => i).some((i) => !exists.has(i)))
+          empty[key] = encodeEmpty(total, exists);
+      }
+    }
     const dedicated = new Map<string, string>();
     const partialTables = new Set<string>();
     const resolved = { ...selected };
@@ -654,6 +670,7 @@ export function defaultPlanner({
         } else {
           await emit(name, table, view);
           allocated[name] = count - before;
+          recordEmpty(name, table);
         }
       } finally {
         overrides.clear();
@@ -666,6 +683,7 @@ export function defaultPlanner({
     manifest.allocation = allocated;
     manifest.zstd = codecs;
     if (Object.keys(filtered).length) manifest.filtered = filtered;
+    if (Object.keys(empty).length) manifest.empty = empty;
     if (Object.keys(large).length) {
       // Older readers must reject this layout instead of silently missing keys.
       manifest.sdb = 3;

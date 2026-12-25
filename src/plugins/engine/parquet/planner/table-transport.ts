@@ -67,7 +67,10 @@ export async function connect(
   const cache = new Map<string, Promise<unknown[]>>();
   const load = async <T>(path: string) => {
     const file = await io.files(path);
-    if (!file) return [];
+    if (!file)
+      throw Error(
+        `Missing index file ${path}. The index is not complete, or the app uses a version that was deleted.`,
+      );
     const name = tableOf(destination, path);
     return decodeRows(await decodeFile<T>(layout, name, file), layout.logical?.[name], name);
   };
