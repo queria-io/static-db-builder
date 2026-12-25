@@ -9,19 +9,10 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parquetReadObjects } from "hyparquet";
-import {
-  bigint,
-  exact,
-  inverted,
-  layoutOf,
-  nullable,
-  open,
-  plan,
-  table,
-  text,
-  verifyLayout,
-} from "static-db-builder";
-import { build } from "static-db-builder/build";
+import { bigint, nullable, table, text } from "static-db-builder";
+import { exact, inverted } from "static-db-builder/engine/parquet/client";
+import { layoutOf, open, plan, verifyLayout } from "static-db-builder/engine/parquet/internals";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { prepareTerms } from "../dist/plugins/engine/parquet/inverted-build.js";
 import { checkReads, waves } from "static-db-builder/check";
 const match = { key: (q) => q, rows: 10, accept: () => true, order: ["id"] };
@@ -206,7 +197,7 @@ test("automatic text preserves selection order and filter scope on hash collisio
     `copy (select * from (values ('2','AB','west'),('1','AB','east'),('3','BC','west')) x(id,label,zone)) to '${source.replaceAll("'", "''")}' (format parquet)`,
   );
   const indexes = { words };
-  const { build: generate } = await import("static-db-builder/build");
+  const { build: generate } = await import("static-db-builder/engine/parquet/internals");
   await generate({
     source: { version: "r1", files: [source] },
     indexes,
@@ -253,7 +244,7 @@ test("exact and postings share a large-key map without confusing row count with 
   );
   const skewed = table({ id: text(), label: text(), zone: text(), payload: text() });
   const words = inverted(skewed.label, { document: skewed.id, filterBy: skewed.zone });
-  const { build: generate } = await import("static-db-builder/build");
+  const { build: generate } = await import("static-db-builder/engine/parquet/internals");
   await generate({
     source: { version: "r1", files: [source] },
     indexes: { labels: exact("label", { ...match, rows: undefined }), words },
@@ -329,7 +320,7 @@ test("only over-budget terms use filter buckets, independent of document count",
     JSON.parse(await readFile(join(root, "objects/r1/meta.json"))).files,
   );
   assert.throws(() => open({ ...manifest, filtered: undefined }, target), /filter layout/);
-  const { createTableClient: createClient } = await import("static-db-builder/client");
+  const { createTableClient: createClient } = await import("static-db-builder/engine/parquet/internals");
   const paths = [];
   const client = await createClient(
     { indexes, destination },
@@ -344,7 +335,7 @@ test("only over-budget terms use filter buckets, independent of document count",
 });
 
 test("a custom index prepares its own relation and reads it through the client", async (t) => {
-  const { createTableClient: createClient } = await import("static-db-builder/client");
+  const { createTableClient: createClient } = await import("static-db-builder/engine/parquet/internals");
   const outDir = await mkdtemp(join(tmpdir(), "sdb-custom-"));
   t.after(() => rm(outDir, { recursive: true, force: true }));
   const catalog = join(outDir, "input.db");

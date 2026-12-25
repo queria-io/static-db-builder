@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { all, integer, list, prefix, table, text } from "static-db-builder";
-import { build } from "static-db-builder/build";
+import { integer, list, table, text } from "static-db-builder";
+import { prefix } from "static-db-builder/engine/parquet/client";
+import { all } from "static-db-builder/engine/parquet/internals";
+import { build } from "static-db-builder/engine/parquet/internals";
 
 async function fixture(t) {
   const cwd = await mkdtemp(join(tmpdir(), "sdb schema-"));

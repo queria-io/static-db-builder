@@ -1,6 +1,7 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { contains, exact, type Destination } from "static-db-builder";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { contains, exact } from "static-db-builder/engine/parquet/client";
+import { type Destination } from "static-db-builder/engine/parquet/internals";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 type Item = { id: string; label: string; zone: string };
 type Query = { value: string };
 const match = {
@@ -33,7 +34,8 @@ a[0].missing;
 
 // @ts-expect-error The Parquet reader owns the decoder.
 await createClient({ indexes, destination }, { files: async () => null, compressors: {} });
-import { prefix, all } from "static-db-builder";
+import { prefix } from "static-db-builder/engine/parquet/client";
+import { all } from "static-db-builder/engine/parquet/internals";
 const completion = prefix<Item>("items", "label", { order: ["id"] });
 const lists = await createClient(
   { indexes: { completion }, destination, auxiliary: { tags: all("label") } },
@@ -45,19 +47,7 @@ await lists.completion(42);
 // @ts-expect-error key column must exist
 prefix<Item>("items", "missing", { order: ["id"] });
 
-import {
-  table,
-  integer,
-  text,
-  date,
-  timestamp,
-  bigint,
-  real,
-  boolean,
-  list,
-  nullable,
-  type InferRow,
-} from "static-db-builder";
+import { table, integer, text, date, timestamp, bigint, real, boolean, list, nullable, type InferRow } from "static-db-builder";
 const articles = table({
   id: integer(),
   title: text(),
@@ -103,7 +93,7 @@ exact(articles.tags);
 // @ts-expect-error unknown columns cannot set the order
 prefix(articles.title, { order: [articles.missing] });
 
-import { build } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 await build({
   indexes: {
     suggest: prefix(articles.title),
@@ -144,13 +134,7 @@ import "./engines.mjs";
 
 // query: columns, value types and the returned columns come from the declaration.
 import { parquet as grouped, query as conditions } from "static-db-builder/engine/parquet/client";
-import {
-  integer as int,
-  table as declare,
-  text as str,
-  nullable as opt,
-  list as many,
-} from "static-db-builder";
+import { integer as int, table as declare, text as str, nullable as opt, list as many } from "static-db-builder";
 const products = declare({ id: int(), title: opt(str()), tags: many(str()) });
 const shop = await createClient(
   {

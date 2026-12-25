@@ -83,10 +83,11 @@ const list = await db.catalog.all()
 
 ## 低水準の表の宣言
 
-以下の関数を使った低水準の表宣言は createTableClient で開きます。通常の検索は上のエンジン宣言と createClient を使います。Parquet の索引名は物理表の名前にも使うため、グループをまたいで一意にしてください。
+以下の関数は `static-db-builder/engine/parquet/internals` にあります。この入口は Parquet のエンジンを構成する部品を公開していて、どのリリースでも変わることがあります。これらを使った低水準の表宣言は createTableClient で開きます。通常の検索は上のエンジン宣言と createClient を使います。Parquet の索引名は物理表の名前にも使うため、グループをまたいで一意にしてください。
 
 ```ts
-import { exact, type Destination } from "static-db-builder"
+import { exact } from "static-db-builder/engine/parquet/client"
+import { type Destination } from "static-db-builder/engine/parquet/internals"
 import { workersAssets } from "static-db-builder/host/workers-assets"
 
 type Item = { id: string, label: string, category: string }
@@ -107,8 +108,8 @@ export const destination: Destination = {
 ### 前方一致の例
 
 ```ts
-import { prefix } from "static-db-builder";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { prefix } from "static-db-builder/engine/parquet/client";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import manifest from "./out/data/v.json" with { type: "json" };
 
 const indexes = { suggest: prefix("labels", "label", { order: ["id"] }) };
@@ -119,10 +120,10 @@ const rows = await db.suggest("東");
 
 ### 開く
 
-`static-db-builder/build` はビルド時だけ使います。Worker は設定のうち検索宣言と置き場所を共有し、`static-db-builder/client` からクライアントを作ります。
+ビルドはビルド時だけ実行します。Worker は設定のうち検索宣言と置き場所を共有し、`createTableClient` でクライアントを作ります。
 
 ```ts
-import { createTableClient as createClient } from "static-db-builder/client"
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals"
 import { indexes, auxiliary, destination } from "./search-spec.ts"
 
 const db = await createClient({ indexes, auxiliary, destination }, { files })
@@ -139,7 +140,7 @@ const categories = await db.categories.all<{ category: string }>()
 既定の設定で、プランナーがキーのハッシュ分割、グループの値をそのまま使う分割、キー順の行グループと範囲取得を扱います。変更する場合は同じ `planner` をビルドと読み手の両方に渡します。
 
 ```ts
-import { readPlanner, type Planner } from "static-db-builder/client"
+import { readPlanner, type Planner } from "static-db-builder/engine/parquet/internals"
 
 export const planner: Planner = {
   plan(indexes, auxiliary) {
@@ -188,7 +189,7 @@ npx sdb build
 既存のスクリプトからも同じ処理を呼べます。
 
 ```ts
-import { build } from "static-db-builder/build"
+import { build } from "static-db-builder/engine/parquet/internals"
 import config from "./sdb.config.ts"
 
 await build(config)

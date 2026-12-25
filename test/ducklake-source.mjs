@@ -6,10 +6,11 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { build } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { fdl } from "static-db-builder/source/fdl";
-import { exact, table, text } from "static-db-builder";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { table, text } from "static-db-builder";
+import { exact } from "static-db-builder/engine/parquet/client";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 
 const root = await mkdtemp(join(tmpdir(), "sdb-lake-"));
 const id = "019a2f10-0c4d-7e88-a1b2-000000000001";

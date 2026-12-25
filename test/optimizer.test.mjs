@@ -4,11 +4,12 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { build } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lookupPlan } from "../dist/plugins/engine/parquet/planner/optimizer.js";
-import { exact, plan, layoutOf, verifyLayout } from "static-db-builder";
+import { exact } from "static-db-builder/engine/parquet/client";
+import { plan, layoutOf, verifyLayout } from "static-db-builder/engine/parquet/internals";
 
 test("byte planning respects the remaining slots and the individual file budget", () => {
   const kib = 1024;

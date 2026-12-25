@@ -6,24 +6,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import {
-  all,
-  prefix,
-  exact,
-  contains,
-  table,
-  integer,
-  text,
-  bigint,
-  boolean,
-  date,
-  timestamp,
-  real,
-  nullable,
-  list,
-} from "static-db-builder";
-import { build } from "static-db-builder/build";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { table, integer, text, bigint, boolean, date, timestamp, real, nullable, list } from "static-db-builder";
+import { prefix, exact, contains } from "static-db-builder/engine/parquet/client";
+import { all } from "static-db-builder/engine/parquet/internals";
+import { build } from "static-db-builder/engine/parquet/internals";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 
 test("logical values survive a storage change, incompatible readers cannot publish", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "logical-"));

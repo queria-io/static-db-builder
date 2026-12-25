@@ -12,8 +12,8 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { build } from "../dist/build.js";
-import { verifyLayout } from "../dist/search.js";
+import { build } from "../dist/parquet-internals.js";
+import { verifyLayout } from "../dist/parquet-internals.js";
 
 test("check multiplicity, layout changes, failed candidates and deletion", async () => {
   const root = await mkdtemp(join(tmpdir(), "sdb-test-"));

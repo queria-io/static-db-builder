@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { labelColumns, labelFile } from "./parquet-file.mjs";
-import { layoutOf } from "../dist/search.js";
+import { layoutOf } from "../dist/parquet-internals.js";
 import { checkExact } from "../dist/core/check.js";
 import { checkSearch, local } from "../dist/core/queries.js";
 import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";

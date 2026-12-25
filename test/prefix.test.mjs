@@ -7,9 +7,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { all, prefix, lookup } from "static-db-builder";
-import { build } from "static-db-builder/build";
-import { createTableClient as createClient, loadManifest } from "static-db-builder/client";
+import { prefix } from "static-db-builder/engine/parquet/client";
+import { all, lookup } from "static-db-builder/engine/parquet/internals";
+import { build } from "static-db-builder/engine/parquet/internals";
+import { loadManifest } from "static-db-builder/client";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 
 test("one sorted table, inclusive file bounds, ties, non-BMP characters and table overrides", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "prefix-"));

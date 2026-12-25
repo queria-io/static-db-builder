@@ -6,8 +6,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { prefix } from "static-db-builder";
-import { build } from "static-db-builder/build";
+import { prefix } from "static-db-builder/engine/parquet/client";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";
 import { parquetEngine } from "../dist/plugins/engine/parquet/engine.js";
 
@@ -63,7 +63,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
   t.after(() => rm(outDir, { recursive: true, force: true }));
   const { mkdir, readFile, cp } = await import("node:fs/promises");
   const { checkSearch, local } = await import("../dist/core/queries.js");
-  const { plan } = await import("static-db-builder");
+  const { plan } = await import("static-db-builder/engine/parquet/internals");
   const source = join(outDir, "input.parquet"),
     work = join(outDir, "q.jsonl");
   const instance = await DuckDBInstance.create(":memory:"),
