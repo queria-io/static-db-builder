@@ -1,7 +1,7 @@
 ---
 description: Describe what your app does with the index, and let sdb optimize measure other settings and suggest the best ones.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 # Find better settings for your workload
