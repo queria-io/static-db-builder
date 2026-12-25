@@ -88,6 +88,7 @@ The first call reads every row of the table, and later calls reuse those rows. F
 
 - Conditions listed together must all match. Empty values match only `null` conditions, and never `{ not: null }` or any other condition.
 - `orderBy` puts empty values last in both ascending and descending order. To sort by several columns, write `[{ category: "asc" }, { price: "desc" }]`. Without `orderBy`, rows come back in the `order` of the config.
+- `offset` skips that many rows before `limit` is applied, as in `{ limit: 20, offset: 40 }` for the third page. Without `limit`, every matching row is returned.
 - A condition whose value is `undefined` is an error. To leave out a condition, leave its column out of `where`.
 - Columns that hold a list of values take `has`, `hasSome`, `hasEvery`, `null`, and `{ not: null }`. They cannot be used for sorting.
 - `orNull: true` keeps the rows where the column is empty. Use it when an empty value means "no limit" or "unknown". For example, `{ max_age: { gte: 30, orNull: true } }` also returns rows without a maximum age.

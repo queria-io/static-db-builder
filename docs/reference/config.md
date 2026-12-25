@@ -10,7 +10,7 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 
 | Setting | Description | Default |
 |---|---|---|
-| `source` | Source data: `csv()`, `parquet()`, `folder()`, or `fdl()` | None. Optional if a plugin sets it |
+| `source` | Source data. See [Source data](#source-data) | None. Optional if a plugin sets it |
 | `indexes` | Searches for each table. See [Search functions](search.md) | None. Optional if a plugin sets it |
 | `schema` | Schema that holds the tables in a catalog | `"main"` |
 | `queries` | Searches that span tables, such as `sql()` | None |
@@ -19,10 +19,10 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 | `output` | TypeScript file generated for your app | `./src/sdb.generated.ts` |
 | `manifest` | Name of the file that describes the index | `"manifest.json"` |
 | `limits` | `maxReadBytes`: the most bytes that one lookup may read. Raise it when single rows are larger, such as rows that hold a document or a geometry. `buildMemoryBytes`: the most memory that DuckDB may use during the build. Raise it when a large table stops the build with an out-of-memory error | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
-| `check` | Checks to run before switching to the new index. See [Check search results](../guide/check.md) | None |
-| `plugins` | Plugins that fill in settings, such as `dataFolder()` | None |
+| `check` | Checks to run before switching to the new index. See [Check search results](../guide/check.md). `false` is the same as leaving it out | None |
+| `plugins` | Plugins that fill in settings, such as [`dataFolder()`](../guide/tables.md#search-every-file-in-a-folder). To write your own, see [Config plugins](plugins.md#config-plugins) | None |
 
-Ways to read source data:
+## Source data
 
 | Write this | Import from | What it reads |
 |---|---|---|
@@ -31,6 +31,18 @@ Ways to read source data:
 | `folder("./data")` | `static-db-builder/source/folder` | CSV and Parquet files directly in the folder. File names become table names, so use only ASCII letters, digits, and `_` |
 | `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl` |
 | `views(source, { … })` | `static-db-builder/source/views` | Tables made with SQL from another source. See [Make tables with SQL](../guide/tables.md#make-tables-with-sql) |
+
+Options go in the second argument:
+
+| Option | Functions | Description |
+|---|---|---|
+| `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. See [Column types](#column-types) |
+| `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for the copy of the source that the build reads. Default: `.sdb/sources`. It must be outside the folder of the index |
+| `version` | `fdl()` | ID or tag of the version to read. Default: the latest version |
+
+- `csv()` and `parquet()` also take a list of files for one table, as in `csv(["a.csv", "b.csv"])`. The files must have the same columns in the same order. Write each path. Patterns such as `*.csv` are not supported.
+- The copy in `snapshotDir` contains every row and column of the source, including those you do not publish. Keep it out of Git and out of what you deploy. Earlier copies are not deleted automatically.
+- To read another format, write a [source plugin](plugins.md#source-plugins).
 
 ## Complete column names in the config
 

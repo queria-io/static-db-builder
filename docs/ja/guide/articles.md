@@ -30,6 +30,7 @@ indexes: { articles: {
 | `filterBy` | 検索するときに `where` で絞り込む列 |
 | `select` | 検索結果で返す列。返す列は置き場所のファイルに入るので、公開できない列は元データから除く |
 | `language` | 文章を語に分ける言語。日本語は `"ja"` か、次の節の `japanese()` |
+| `ranking` | 省略できる。結果の並べ方。`{ pageLength: 0.5 }` のように、`termFrequency`、`termSimilarity`、`pageLength`、`termSaturation` を指定する。値は Pagefind に渡す。それぞれの意味は、Pagefind の [ranking の説明](https://pagefind.app/docs/ranking/)を参照 |
 
 `language` が日本語・中国語・タイ語の索引では、検索語も `language` の言語で語に分けます。そのため、ページの `<html lang>` が違っていても、`check.expect` や `sdb benchmark` と同じ結果になります。英語のように空白で区切る言語の索引を使うページでは、`<html lang>` に日本語・中国語・タイ語を指定しないでください。`foo-bar` のように記号でつながった語が見つからないことがあります。
 

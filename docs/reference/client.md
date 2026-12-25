@@ -85,5 +85,19 @@ async function open() {
 
 - The clients read the version that the manifest belongs to. In this example, a server reads a new version within one minute of the switch.
 - `memory` keeps the index files of the sstable engine and the file lists of prefix searches. Each of them is read only by the first client of a version that needs it. It holds finished reads only, and drops the values of other versions. Use one `Map` for each index.
+- Load the manifest again when it is old, as the example does. A client never replaces a manifest you passed.
 - Keep the loaded manifest, not the promise. In Cloudflare Workers, a request cannot wait for a read that another request started.
 - For an index that you deploy with your app, load the manifest once and keep it.
+
+## Manifest
+
+`loadManifest()` returns the content of `manifest.json`. You can show these fields in your app, for example to say when the data was updated:
+
+| Field | Description |
+|---|---|
+| `version` | Version of the source data |
+| `created_at` | When that version of the source was created, as text. `null` when the source does not say, as with CSV and Parquet files |
+| `revision` | SHA-256 that identifies this build of the index |
+| `files`, `bytes` | Number of files and their total size |
+| `sdb` | Version of the manifest format. See [Manifest versions](internals.md#manifest-versions) |
+| `engines` | Format number and metadata of each engine. Only the engines read the metadata, and it can change in any release |
