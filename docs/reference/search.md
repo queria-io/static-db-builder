@@ -18,6 +18,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 | `all()` | Every row |
 | `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guide/tables.md#search-with-any-condition) |
 | `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input, read from part of a single file. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
+| `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | A PMTiles archive listed in the table, opened by name. Experimental. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
 | `pagefind({ … })` from `static-db-builder/engine/pagefind` | Rows whose text matches the words, most relevant first. See [Search articles](../guide/articles.md) |
 
 ## Common settings
@@ -71,3 +72,37 @@ Pass both `files` and `range` to `createClient` in your app. See [Read over HTTP
 - The column must be text, `integer`, or `bigint`, without empty values. When several rows have the same value, their order is not defined.
 - The build stops on hosts that cannot read byte ranges, such as Workers static assets.
 - The file format is specific to SDB and may change in the next release. When it changes, rebuild the index.
+
+## Read tiles from PMTiles archives
+
+This engine is experimental. `pmtiles()` from `static-db-builder/engine/pmtiles` places [PMTiles](https://docs.protomaps.com/pmtiles/) archives in the index, so that your app reads single tiles from them. The tiles can hold anything, such as maps, elevation, or a road network. The table has one row for each archive.
+
+```ts
+// sdb.config.ts
+import { pmtiles } from "static-db-builder/engine/pmtiles"
+
+indexes: {
+  tilesets: { tiles: pmtiles("name", { file: "file", from: "https://example.com/tiles/" }) },
+},
+```
+
+The search returns a source for the [pmtiles](https://www.npmjs.com/package/pmtiles) library.
+
+```ts
+import { PMTiles } from "pmtiles"
+
+const roads = new PMTiles(db.tilesets.tiles("roads"))
+const tile = await roads.getZxy(12, 3638, 1612)
+```
+
+| Setting | Description |
+|---|---|
+| `file` | Column with the path or URL of each archive. Required |
+| `from` | Folder, or its URL, that the paths in `file` start from |
+| `sha256` | Column with the SHA-256 of each archive. The build stops when a file does not match |
+| `metadata` | Entries that the metadata of every archive must have, such as `{ spec: "my-tiles/1" }`. The build stops for other archives, and an app built with other entries does not open the index. Use it to keep an app from reading tiles in a format it does not know |
+
+- Archives are copied as they are. The header and the root directory also go in the manifest, so opening an archive needs no request. Larger archives have further directories, and the library reads those when a tile needs them.
+- The library keeps the directories it has read. To keep them between requests, pass one cache to every `PMTiles`, as in `new PMTiles(source, cache)`. The key of a source is a digest of its content, so one cache also works across versions.
+- It works on hosts that can read byte ranges, such as `r2()`, `s3()`, and `objectStorage()`. The build stops on other hosts, such as Workers static assets. Pass both `files` and `range` to `createClient`.
+- Each version holds a full copy of its archives, even of those that did not change. Delete old versions with `sdb versions prune`.

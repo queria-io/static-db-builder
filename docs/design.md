@@ -91,10 +91,11 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 | Search by location (areas that contain a point) | `engine/parquet` |
 | Reading all rows of a small table to filter or aggregate with conditions or SQL | `all()`, `query()`, and `sql()` of `engine/parquet` |
 | Finding articles by relevance | `engine/pagefind` |
+| Reading tiles of any content by position (experimental) | `engine/pmtiles` |
 | Vector search, and hybrid search that combines it with word search | In scope. Not built yet |
 | SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
 | Drawing maps | Out of scope. Use map tiles and a map rendering library |
-| Finding routes on roads or your own paths | To be integrated. The boundary with Routes is under discussion. Not built yet |
+| Finding routes on roads or your own paths | `engine/pmtiles` serves the tiles (experimental). [Routes](https://github.com/queria-io/routes) reads them and computes routes |
 | Aggregation that uses search results | Out of scope. Do this in the app or with another library |
 
 - Serving tables as they are and reading them with SQL is the job of table formats such as Iceberg. SDB mainly creates indexes that the source tables do not have, such as term dictionaries and areas cut into grid cells.
@@ -112,20 +113,18 @@ If we divide static databases into eight types by what you use to find the data,
 | Full-text search | Words in text | `pagefind()`. For short text such as names, `contains()` and `inverted()` | Nothing |
 | Table | Column values and conditions | `query()` and `sql()` for small tables | Filtering and aggregating large tables with any condition |
 | Spatial | Position or area | `covers()` for areas that contain a point | Finding features that overlap a given area |
-| Graph | Connections between things | Look up a table of connections with `exact()` to get the neighbors | Finding routes and reachable areas (to be integrated) |
+| Graph | Connections between things | Look up a table of connections with `exact()` to get the neighbors. For routes and reachable areas, Routes searches a network in tiles served by `pmtiles()` | Nothing |
 | Database file | SQL across tables | `sql()` can join small tables | An engine that writes files such as SQLite or DuckDB |
 | Vector | Similar meaning or appearance | None | A vector search engine |
 | Array | Coordinates such as time, latitude, and longitude | None | A source for data that is not a table, and an engine for it |
 
 - Every type except arrays should fit the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. Arrays also need a change in the core, because a source must return tables with rows and columns.
-- We plan to integrate [Routes](https://github.com/queria-io/routes) to find routes and reachable areas. Routes is a library that divides roads into tile files and reads only the tiles it needs to compute a route. Besides roads, it will cover paths that differ from user to user, such as inside buildings, in warehouses, and on game maps.
-  - In the division under discussion, Routes handles the tile format, conversion from map data, and the computation of routes and reachable areas. The SDB engine is a thin layer that calls Routes and connects it to builds, versions, deploys, checks, and benchmarks.
-  - The proposed source data is a table of points and a table of the connections between them. How much OpenStreetMap data a source should read directly is not decided.
-  - A call of its own shape, such as one that takes an origin and a destination, can be added as a search in `queries`. The engine decides the arguments and the result, so it does not have to look like a filter on columns. Changes to the core must keep this property.
-  - One engine can read two tables. Write both in `indexes` with at least one search each. The column types of tables used only in `queries` are not passed to the engine yet. The core will pass them when this is added.
-  - A result does not have to be rows, so an engine can return the list of points on the route and the total weight.
-  - Bytes and round trips are counted even when the next file depends on what was read. Farther points need more round trips, so the engine will have a setting that limits how much one search reads.
-  - The comparison with the previous index stops if any query needs even one more round trip. For routes, simply adding a path changes that number. An engine can have its own criteria (`compare`), but they are used only when it is the only engine. When routes are added, each engine will be compared by its own criteria so that it can be used alongside others.
+- Routes and reachable areas are found by [Routes](https://github.com/queria-io/routes), a library that divides a network into tiles and reads only the ones that a search reaches.
+  - Routes handles what the tiles contain, how to make them, and the search. SDB handles placing the tiles, versions, deploys, checks, and benchmarks. The two meet at PMTiles, an existing format, so `engine/pmtiles` has nothing specific to routes and also serves maps or elevation.
+  - `metadata` of `pmtiles()` names the format of the tiles. The build stops for archives in another format, and an app does not open tiles that it cannot read.
+  - Networks that differ from user to user, such as inside buildings, in warehouses, and on game maps, work the same way. Routes makes PMTiles from a table of points and a table of the connections between them, and SDB serves them. The build of Routes already starts from such tables, which it first makes from OpenStreetMap data.
+  - Bytes and round trips are counted even when the next tile depends on what was read, because every read goes through the client. Farther points need more round trips. The limit on how far a search goes is a setting of Routes.
+  - The comparison with the previous index stops if any query needs even one more round trip. For routes, simply adding a road changes that number. Check routes with `check.expect` instead. An engine can have its own criteria (`compare`), but they are used only when it is the only engine.
 - To combine types, write searches from different engines on one table. Indexes from the same build are switched together, so the data versions never differ between types. Merging the results of several searches into one ranking is done in the app.
 
 ## How search works

@@ -74,6 +74,8 @@
     "./engine/pagefind": "./dist/plugins/engine/pagefind/plugin.js",
     "./engine/pagefind/client": "./dist/plugins/engine/pagefind/client.js",
     "./engine/pagefind/japanese": "./dist/plugins/engine/pagefind/japanese.js",
+    "./engine/pmtiles": "./dist/plugins/engine/pmtiles/plugin.js",
+    "./engine/pmtiles/client": "./dist/plugins/engine/pmtiles/client.js",
     "./engine/sstable": "./dist/plugins/engine/sstable/plugin.js",
     "./engine/sstable/client": "./dist/plugins/engine/sstable/client.js"
   },
@@ -111,6 +113,7 @@
     "kuromojin": "3.1.0",
     "pagefind": "1.6.0",
     "playwright-core": "1.57.0",
+    "pmtiles": "4.5.0",
     "squirreling": "0.17.17",
     "typescript": "5.9.3"
   },
