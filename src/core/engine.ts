@@ -1,3 +1,4 @@
+import { SdbError } from "./errors.js";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { Sample } from "./check.js";
 import type { LogicalSchema } from "./logical.js";
@@ -201,7 +202,7 @@ async function openSeparate(indexes: Record<string, SeparateIndex>, context: Ope
   for (const [name, index] of Object.entries(indexes)) {
     const { layout, ...contract } = metadata[name] ?? {};
     if (JSON.stringify(contract) !== JSON.stringify(contractOf(index)))
-      throw Error("incompatible engine declaration " + name);
+      throw new SdbError("SDB_INCOMPATIBLE_INDEX", "incompatible engine declaration " + name);
     opened[name] = index.bind({
       layout,
       files: (path) => context.files(name + "/" + path),

@@ -1,3 +1,4 @@
+import { SdbError } from "../../../../core/errors.js";
 import type { parquetMetadata } from "hyparquet";
 type Fields = ReturnType<typeof parquetMetadata>["schema"];
 export type Columns = Record<string, readonly (readonly string[])[]>;
@@ -12,5 +13,5 @@ export function validateColumns(
   name: string,
 ) {
   if (expected && JSON.stringify(signature(fields)) !== JSON.stringify(expected))
-    throw Error("incompatible columns " + name);
+    throw new SdbError("SDB_INCOMPATIBLE_INDEX", "incompatible columns " + name);
 }

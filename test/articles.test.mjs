@@ -45,6 +45,13 @@ async function setup(t, engine) {
   };
 }
 
+test("Pagefind rejects conditions that would be ignored", async () => {
+  const { request } = await import("../dist/plugins/engine/pagefind/articles.js");
+  for (const options of [{ where: null }, { where: "" }, { where: false }, { top: 1 }, { where: { lang: 1 } }])
+    assert.throws(() => request(["lang"], options), { code: "SDB_INVALID_ARGUMENT" });
+  assert.deepEqual(request(["lang"], { where: undefined }).filters, []);
+});
+
 test("Pagefind emits a real bundle and keeps projected data out of the index", async (context) => {
   const engine = pagefind(t, { ...opts, projection: "grouped" });
   assert.deepEqual(Object.keys(engine.settings), ["required", "automatic", "tunable"]);

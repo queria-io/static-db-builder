@@ -41,7 +41,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/client` | `createClient`、`httpFiles`、`httpRange`、`loadManifest`。[アプリから読む](client.md)を参照 |
+| `static-db-builder/client` | `createClient`、`httpFiles`、`httpRange`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
 
 次のパスは、生成されたファイルが import します。`useWasm()` を除いて、自分で import するのは、[コードで列を宣言する](internals.md#コードで列を宣言する)場合だけです。どれも DuckDB を読み込みません。
 
@@ -93,4 +93,4 @@ sidebar:
 | `Hit` | `static-db-builder/engine/vector/client` | `nearest()` の検索結果の 1 件 |
 | `Read`、`Window` | `static-db-builder/engine/zarr/client` | `grid()` の検索を呼ぶ関数と、その返り値 |
 
-これらのパスは、`enginePlugin` のように、このサイトで説明していない名前もいくつか export しています。SDB の内部で使うもので、どのリリースでも変わることがあります。
+これらのパスは、`enginePlugin` のように、このサイトで説明していない名前もいくつか export しています。SDB の内部で使うもので、どのリリースでも変わることがあります。変わらないものは[互換性](compatibility.md)にまとめています。

@@ -89,6 +89,31 @@ async function open() {
 - 使い回すのは、読み終えた manifest にしてください。Cloudflare Workers では、別の要求が始めた読み込みを待てません。
 - アプリと一緒にデプロイする索引では、manifest を一度読んで、そのまま使い続けられます。
 
+## エラー
+
+クライアントは `SdbError` を投げます。エラーの種類は `code` で分かります。メッセージは変わることがあるので、`code` で判定してください。
+
+| `code` | 意味 | 対処 |
+|---|---|---|
+| `SDB_INVALID_ARGUMENT` | 検索に渡した値の型が違う、知らないオプションがある、または、エンジンに必要な `range` を `createClient` に渡していない | 呼び出しを直す。利用者の入力なら 400 エラーを返す |
+| `SDB_MISSING_FILE` | 索引のファイルが無い | アップロードを確かめる。バージョンが消されていたら、クライアントを作り直す |
+| `SDB_INCOMPATIBLE_INDEX` | アプリと索引を、違う設定や違うバージョンの SDB で作った | ビルドし直し、索引とアプリをデプロイする |
+| `SDB_READ_FAILED` | サーバーがエラーを返した、または、求めたバイト数より少なく返した | もう一度実行する |
+
+```ts
+try {
+  return Response.json(await db.items.byId(id))
+} catch (error) {
+  if ((error as { code?: string }).code === "SDB_INVALID_ARGUMENT")
+    return new Response("bad request", { status: 400 })
+  throw error
+}
+```
+
+- 検索は値の型を変換しません。整数の列には `byId("1")` ではなく `byId(1)` と書きます。URL から取った値は文字列なので、先に変換してください。
+- 自分で書いた `files` と `range`、`fetch` のエラーは、そのまま投げます。
+- TypeScript では、`SdbError` と `SdbErrorCode` を `static-db-builder/client` から import できます。
+
 ## manifest
 
 `loadManifest()` は、`manifest.json` の内容を返します。次の項目は、データの更新日を表示する場合などにアプリで使えます。

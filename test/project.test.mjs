@@ -1328,3 +1328,72 @@ test("the generated file holds any field name of a struct", async (t) => {
   p.built();
   assert.equal((await (await p.open()).items.byId(1))[0].s[field], "x");
 });
+
+test("a wrong call of a search says what is wrong, with a code", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/source/csv";
+     import { all, contains, covers, exact, inverted, prefix, query } from "static-db-builder/engine/parquet";
+     import { local } from "static-db-builder/host/local";
+     export default { source: csv("./items.csv"), host: local(), indexes: { items: {
+       byId: exact("id"), byTitle: exact("title"), suggest: prefix("title"), find: query(), every: all(),
+       search: contains("title", { filterBy: "category" }), similar: inverted("title"), at: covers("area"),
+     } } };`,
+  );
+  const area = JSON.stringify({ type: "Polygon", coordinates: [[[139, 35], [140, 35], [140, 36], [139, 35]]] });
+  await writeFile(
+    join(p.cwd, "items.csv"),
+    `id,title,category,area\n1,speaker,audio,"${area.replaceAll('"', '""')}"\n`,
+  );
+  p.built();
+  const { items } = await p.open();
+  assert.equal((await items.byId(1)).length, 1);
+  assert.equal((await items.byId.many([1, 2])).length, 1);
+  assert.equal((await Promise.all([1, 2].map(items.byId))).flat().length, 1);
+  assert.deepEqual(await items.byTitle(""), []);
+  assert.equal((await items.search("speaker", { where: { category: "audio" } })).length, 1);
+  assert.equal((await items.search("speaker", undefined)).length, 1);
+  const wrong = [
+    [() => items.byId("1"), /id expects an integer/],
+    [() => items.byId(1.5), /id expects an integer/],
+    [() => items.byId(), /id expects an integer/],
+    [() => items.byId({ not: null }), /id expects an integer/],
+    [() => items.byId.many(["1"]), /id expects an integer/],
+    [() => items.byId.many("1"), /expects a list/],
+    [() => items.byTitle(1), /title expects a string/],
+    [() => items.byTitle(null), /title expects a string/],
+    [() => items.suggest(1), /title expects a string/],
+    [() => items.search(1), /title expects a string/],
+    [() => items.search("speaker", { limit: 1 }), /unknown search option limit/],
+    [() => items.search("no such text", { limit: 1 }), /unknown search option limit/],
+    [() => items.search("speaker", { where: null }), /where must be an object/],
+    [() => items.search("speaker", { where: { category: 1 } }), /where.category must be text/],
+    [() => items.search("speaker", { where: { category: ["audio", 1] } }), /where.category must be text/],
+    [() => items.similar.terms(1), /title expects a string/],
+    [() => items.similar.matches(["sp"]), /expects terms/],
+    [() => items.similar.matches([], { limit: 1 }), /unknown search option limit/],
+    [() => items.at({ latitude: "35", longitude: 139 }), /as numbers/],
+    [() => items.at(), /as numbers/],
+    [() => items.suggest("speaker", { limit: 1 }), /unknown search option limit/],
+    [() => items.byId(1, { limit: 1 }), /unknown search option limit/],
+    [() => items.every({ limit: 1 }), /unknown search option limit/],
+    [() => items.similar.matches([null]), /expects terms/],
+    [() => items.find({ were: {} }), /unknown search option were. Found: where, orderBy/],
+    [() => items.find(5), /must be an object/],
+    [() => items.find(null), /must be an object/],
+    [() => items.find({ where: "" }), /where must be an object/],
+    [() => items.find({ where: false }), /where must be an object/],
+    [() => items.find({ where: { OR: [false] } }), /where.OR must be an object/],
+    [() => items.find({ orderBy: null }), /orderBy must be an object/],
+    [() => items.find({ select: "id" }), /select must be an array/],
+    [() => items.find({ where: { title: { contains: "a", normalize: ["x"] } } }), /unknown normalize step/],
+    [() => items.find({ where: { id: "1" } }), /where.id must be integer/],
+  ];
+  for (const [call, message] of wrong)
+    await assert.rejects(async () => call(), (error) => {
+      assert.match(error.message, message);
+      assert.equal(error.name, "SdbError");
+      assert.equal(error.code, "SDB_INVALID_ARGUMENT", error.message);
+      return true;
+    });
+});

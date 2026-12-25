@@ -1,3 +1,4 @@
+import { checkKey, invalid, withoutOptions, type KeyKind } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import type { PrepareContext } from "./prepare.js";
 import type { Access, Match } from "./access.js";
@@ -17,20 +18,28 @@ export function exact<Q, R>(
   o?: Partial<Omit<Match<Q, R>, "order">> & { rows?: number; order?: readonly string[] },
 ) {
   if (typeof key === "string") return keyed(key, o as Parameters<typeof keyed<Q, R>>[1]);
-  return { ...byColumn<Q, R>(key.name, o?.order), logical: key.logical };
+  const kind = key.logical[key.name].kind as KeyKind;
+  return { ...byColumn<Q, R>(key.name, kind, o?.order), logical: key.logical };
 }
 
-function byColumn<Q, R>(key: string, order?: readonly string[]) {
+function byColumn<Q, R>(key: string, kind: KeyKind, order?: readonly string[]) {
   const index = keyed<Q, R>(key, { key: String, accept: () => true, order });
   return {
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
-      return Object.assign(index.bind(db, name, read, stream), {
+      const find = index.bind(db, name, read, stream);
+      const search = withoutOptions(async (value: Q) => {
+        checkKey(key, kind, value);
+        return find(value);
+      });
+      return Object.assign(search, {
         /** Rows of several values. Each file is read once. */
-        async many(values: readonly Q[]): Promise<R[]> {
+        many: withoutOptions(async (values: readonly Q[]): Promise<R[]> => {
+          if (!Array.isArray(values)) throw invalid("many() expects a list of values");
+          for (const value of values) checkKey(key, kind, value);
           const keys = values.map(String).filter(Boolean);
           return (await db.getMany<R>(stream, name, keys)).map(copyRow);
-        },
+        }),
       });
     },
   };

@@ -1,3 +1,4 @@
+import { SdbError } from "../../../../core/errors.js";
 import type { RangeRead } from "../../../../core/read.js";
 import { validateColumns, type Columns } from "./schema.js";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
@@ -49,7 +50,7 @@ export async function readGroups<T>(
       const tail = index.groups[last];
       const end = tail.offset + tail.length;
       const buffer = await read(path, start, end - start);
-      if (buffer.byteLength !== end - start) throw Error("incomplete Parquet range");
+      if (buffer.byteLength !== end - start) throw new SdbError("SDB_READ_FAILED", "short range of " + path);
       const row_groups = metadata.row_groups.slice(first, last + 1);
       const num_rows = row_groups.reduce((n, g) => n + g.num_rows, 0n);
       // Preserve absolute offsets from the footer, but expose only the fetched bytes.

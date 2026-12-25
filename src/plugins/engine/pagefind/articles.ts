@@ -1,3 +1,4 @@
+import { checkObject, checkOptions, invalid } from "../../../core/errors.js";
 import {
   columnName,
   schemaKey,
@@ -49,13 +50,16 @@ export type Description = ReturnType<typeof description>;
 
 export function request<F extends string>(
   names: string[],
-  { limit = Number.MAX_SAFE_INTEGER, where }: Request<F> = {},
+  options: Request<F> = {},
 ) {
-  if (!Number.isSafeInteger(limit) || limit < 0) throw Error("Invalid limit");
+  checkOptions(options, ["limit", "where"]);
+  const { limit = Number.MAX_SAFE_INTEGER, where } = options;
+  if (where !== undefined) checkObject("where", where);
+  if (!Number.isSafeInteger(limit) || limit < 0) throw invalid("Invalid limit");
   const filters = Object.entries(where ?? {}) as [string, string][];
   for (const [name, value] of filters) {
     if (!names.includes(name) || typeof value !== "string" || !value.trim())
-      throw Error("Invalid filter " + name);
+      throw invalid("Invalid filter " + name);
   }
   return { limit, filters };
 }

@@ -1,3 +1,4 @@
+import { SdbError, checkOptions, invalid } from "../../../core/errors.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { schemaKey, type LogicalSchema, type Table } from "../../../core/logical.js";
 import { writeDatabase } from "#sdb-sqlite-build";
@@ -17,6 +18,11 @@ export type Sql = <R = Record<string, SqlValue>>(
   params?: readonly SqlValue[],
   options?: SqlOptions,
 ) => Promise<R[]>;
+
+const isValue = (value: unknown): value is SqlValue =>
+  value === null ||
+  ["string", "number", "bigint"].includes(typeof value) ||
+  value instanceof Uint8Array;
 
 /** Bytes read at a time. SQLite asks for one page of 4 KiB, and its neighbors are often next. */
 const chunkBytes = 16 * 1024;
@@ -38,6 +44,7 @@ type Api = {
   vfs_register(vfs: object, makeDefault: boolean): number;
   open_v2(name: string, flags: number, vfs: string): Promise<number>;
   statements(db: number, sql: string): AsyncIterable<number>;
+  bind_parameter_count(statement: number): number;
   bind_collection(stmt: number, params: readonly SqlValue[]): number;
   column_names(stmt: number): string[];
   column(stmt: number, index: number): SqlValue;
@@ -134,7 +141,7 @@ let opened = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
 function open(table: string, { range, layout }: SeparateFiles): Sql {
-  if (!range) throw Error("The sqlite engine reads parts of a file. Pass range to createClient");
+  if (!range) throw invalid("The sqlite engine reads parts of a file. Pass range to createClient");
   const { bytes } = (layout ?? {}) as Partial<Layout>;
   if (!Number.isSafeInteger(bytes)) throw Error("Missing sqlite layout " + table);
   const chunks = new Map<number, Promise<Uint8Array>>();
@@ -146,11 +153,11 @@ function open(table: string, { range, layout }: SeparateFiles): Sql {
     const length = Math.min(chunkBytes, bytes! - n * chunkBytes);
     budget.left -= length;
     if (budget.left < 0)
-      throw Error(
+      throw invalid(
         `The query read more than ${budget.limit} bytes of ${table}. Add an index for its conditions, or raise maxReadBytes`,
       );
     const loading = range("data.sqlite", n * chunkBytes, length).then((data) => {
-      if (data.byteLength !== length) throw Error("Short sqlite range " + table);
+      if (data.byteLength !== length) throw new SdbError("SDB_READ_FAILED", "Short sqlite range " + table);
       return new Uint8Array(data);
     });
     chunks.set(n, loading);
@@ -189,9 +196,17 @@ function open(table: string, { range, layout }: SeparateFiles): Sql {
   const cause = (error: unknown) => {
     const { failed } = reader;
     reader.failed = undefined;
-    return failed ?? Error(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
+    return failed ?? invalid(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
   };
-  return (query, params = [], { maxReadBytes = defaultReadBytes } = {}) => {
+  return async (query, params = [], options = {}) => {
+    if (typeof query !== "string") throw invalid("The search expects SQL as a string");
+    checkOptions(options, ["maxReadBytes"]);
+    const { maxReadBytes = defaultReadBytes } = options;
+    if (!Number.isSafeInteger(maxReadBytes) || maxReadBytes < 1)
+      throw invalid("maxReadBytes must be a positive integer");
+    // SQLite reads a value that was not bound as NULL, and the query then finds nothing.
+    if (!Array.isArray(params) || !params.every(isValue))
+      throw invalid("The values must be an array of string, number, bigint, Uint8Array or null");
     const run = async () => {
       const { api, db, row } = await connect().catch((error: unknown) => {
         // A file that failed to open is opened again by the next query.
@@ -202,6 +217,9 @@ function open(table: string, { range, layout }: SeparateFiles): Sql {
       const rows: Record<string, SqlValue>[] = [];
       try {
         for await (const statement of api.statements(db, query)) {
+          const wanted = api.bind_parameter_count(statement);
+          if (wanted > params.length)
+            throw invalid(`The query has ${wanted} parameters, but ${params.length} values`);
           api.bind_collection(statement, params);
           const columns = api.column_names(statement);
           while ((await api.step(statement)) === row)

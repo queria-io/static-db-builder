@@ -110,7 +110,7 @@ console.log(await db.items.search("speaker", { where: { category: "audio" } }))
 node try.ts
 ```
 
-The first two searches return the water bottle, and the last one returns both speakers.
+Every search returns an array of rows, and an empty one when nothing matches. The first two return the water bottle, and the last one returns both speakers. For a key without repeated values, take the first row: `const [item] = await db.items.byId("001")`.
 
 ## Search from a website
 

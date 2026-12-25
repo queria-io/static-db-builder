@@ -167,4 +167,7 @@ test("the build and the client name what they cannot do", async (t) => {
   const db = await connect();
   await assert.rejects(db.items.sql("select nope from items"), /sqlite: .*nope/);
   await assert.rejects(db.items.sql("delete from items"), /sqlite: /);
+  const one = "select id from items where id = ?";
+  for (const args of [[one], [one, 1], [one, [undefined]], [one, [new Date()]], [one, null], [one, [1], { maxReadBytes: "x" }], [one, [1], { limit: 1 }], [1], ["selec"]])
+    await assert.rejects(db.items.sql(...args), { code: "SDB_INVALID_ARGUMENT" }, JSON.stringify(args));
 });

@@ -20,3 +20,8 @@ jobs:
           CHROME: /usr/bin/google-chrome
       - run: node test/pack-sources.mjs
       - run: node test/ducklake-source.mjs
+      # The earliest version that package.json names.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+      - run: node test/pack-sources.mjs

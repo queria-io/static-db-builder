@@ -1,3 +1,4 @@
+import { SdbError } from "./errors.js";
 import { filesRoot } from "./host.js";
 import {
   byEngine,
@@ -34,10 +35,6 @@ export async function createClient<
   const I extends Record<string, Entry>,
   C extends Record<string, SearchQuery> = {},
 >(config: ClientConfig<I, C>, io: Transport): Promise<Client<I, C>> {
-  if (Object.hasOwn(config, "auxiliary"))
-    throw Error(
-      "createClient does not read auxiliary tables. Declare them in indexes with allRows()",
-    );
   return (await bindClient(config, io)) as Client<I, C>;
 }
 
@@ -120,9 +117,9 @@ export async function bindClient(
     };
     const metadata = manifest.then(({ engines }) => {
       const found = Object.hasOwn(engines, engine.name) ? engines[engine.name] : undefined;
-      if (!found) throw Error(`The index has no files for ${engine.name}. Run sdb build again.`);
+      if (!found) throw new SdbError("SDB_INCOMPATIBLE_INDEX", `The index has no files for ${engine.name}. Run sdb build again.`);
       if (found.format !== engine.format)
-        throw Error(
+        throw new SdbError("SDB_INCOMPATIBLE_INDEX", 
           `${engine.name} files use format ${found.format}, but this client reads ${engine.format}. Build and deploy both together.`,
         );
       return found.metadata;
@@ -188,7 +185,7 @@ export function httpFiles(
   return async (path: string) => {
     const response = await fetcher(root + path);
     if (response.status === 404) return null;
-    if (!response.ok) throw Error(response.status + " " + path);
+    if (!response.ok) throw new SdbError("SDB_READ_FAILED", response.status + " " + path);
     return response.arrayBuffer();
   };
 }
@@ -202,11 +199,15 @@ export function httpRange(
   return async (path: string, offset: number, length: number) => {
     const headers = { Range: `bytes=${offset}-${offset + length - 1}` };
     const response = await fetcher(root + path, { headers });
-    if (!response.ok) throw Error(response.status + " " + path);
+    if (!response.ok)
+      throw new SdbError(
+        response.status === 404 ? "SDB_MISSING_FILE" : "SDB_READ_FAILED",
+        response.status + " " + path,
+      );
     const body = await response.arrayBuffer();
     // Some caches ignore Range and send the whole file with 200.
     const data = response.status === 206 ? body : body.slice(offset, offset + length);
-    if (data.byteLength !== length) throw Error("short range of " + path);
+    if (data.byteLength !== length) throw new SdbError("SDB_READ_FAILED", "short range of " + path);
     return data;
   };
 }
