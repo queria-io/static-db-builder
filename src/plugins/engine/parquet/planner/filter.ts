@@ -30,8 +30,8 @@ export async function splitFiltered(
   const overhead = 4096 + rows.columnNames().reduce((n, c) => n + 1024 + 8 * c.length, 0);
   await db.run(`create or replace temp table ${ids} as
     select ${key},row_number() over(order by ${key})::int as __slot
-    from ${input} p group by ${key}
-    having sum(octet_length(encode(to_json(p))) * 2 + 32) + ${overhead} > ${limit}`);
+    from (select ${key},octet_length(encode(to_json(struct_pack(*columns(*))))) as __bytes from ${input})
+    group by ${key} having sum(__bytes * 2 + 32) + ${overhead} > ${limit}`);
   const large = new Map<number, number>();
   try {
     const stats =
