@@ -249,12 +249,37 @@ test("an inverted search is offered with its rows read ahead, with the same resu
     run: async (db, q) =>
       (await db.items.text.matches(await db.items.text.terms(q))).map((hit) => hit.row.id).sort(),
   };
-  const report = await runWorkload(
-    config({ items: { text: inverted("name", { document: "id" }) } }),
-    { operations: { text }, pick: { minimize: "trips" } },
-    "text",
-    pool,
-  );
+  const run = async () => {
+    const lines = [];
+    const write = process.stderr.write;
+    process.stderr.write = (line) => lines.push(String(line));
+    try {
+      const report = await runWorkload(
+        config({ items: { text: inverted("name", { document: "id" }) } }),
+        { operations: { text }, pick: { minimize: "trips" } },
+        "text",
+        pool,
+      );
+      return { report, lines: lines.join("") };
+    } finally {
+      process.stderr.write = write;
+    }
+  };
+  const { report, lines } = await run();
+  // The files are the same, so only the settings in sdb.config.ts are built.
+  assert.match(lines, /text: building current\n/);
+  assert.match(lines, /text: measuring items_text-ahead\n/);
+  assert.doesNotMatch(lines, /building items_text-ahead/);
+  // A build of its own gives the same numbers.
+  const { enginePlugin } = await import("../dist/plugins/engine/parquet/plugin.js");
+  const { alternatives } = enginePlugin;
+  enginePlugin.alternatives = (input) => alternatives(input).map(({ sameFiles: _, ...rest }) => rest);
+  t.after(() => (enginePlugin.alternatives = alternatives));
+  const rebuilt = await run();
+  assert.match(rebuilt.lines, /building items_text-ahead/);
+  const numbers = ({ candidates }) =>
+    candidates.map(({ name, metrics: { response: _, compute: __, ...rest }, answers, changed }) => ({ name, rest, answers, changed }));
+  assert.deepEqual(numbers(report), numbers(rebuilt.report));
   const [now, ahead] = ["current", "items_text-ahead"].map((name) => report.candidates.find((c) => c.name === name));
   assert.equal(ahead.changed, 0);
   assert.ok(ahead.metrics.trips < now.metrics.trips, `${ahead.metrics.trips} < ${now.metrics.trips}`);

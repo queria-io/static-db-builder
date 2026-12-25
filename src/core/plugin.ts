@@ -64,6 +64,11 @@ export type Alternative = {
   searches?: Record<string, Record<string, SearchSetting>>;
   /** Layout settings to add under tables in the config, by file name. */
   tables?: Overrides;
+  /**
+   * Set when the index files stay byte for byte the same and only the client reads them
+   * differently. sdb optimize then measures on the files it already built instead of building again.
+   */
+  sameFiles?: boolean;
 };
 export type AlternativesInput = {
   /** Every search in the config, by table and name. Those of other plugins are included. */

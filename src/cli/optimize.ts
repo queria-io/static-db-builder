@@ -220,7 +220,7 @@ export function choose(candidates: readonly Measured[], pick: Report["pick"]) {
   return (best ?? base)?.name ?? null;
 }
 
-type Variant = { name: string; about: string; indexes: Indexes; tables?: Overrides };
+type Variant = { name: string; about: string; indexes: Indexes; tables?: Overrides; filesOf?: Variant };
 
 /** What a variant changes, to tell apart alternatives for the same search or file. */
 const targetOf = ({ of, searches = {}, tables = {} }: Alternative) =>
@@ -276,7 +276,9 @@ export async function runWorkload(
     }
     const tables = alternative.tables ? { ...from.tables, ...alternative.tables } : from.tables;
     const about = from.name === current ? alternative.about : `${alternative.about}, on top of ${from.name}`;
-    return { name: alternative.name, about, indexes, tables };
+    // The files of the settings it starts from, or the files those settings read themselves.
+    const filesOf = alternative.sameFiles ? from : undefined;
+    return { name: alternative.name, about, indexes, tables, filesOf };
   };
   const describe = ({ name, about, indexes, tables }: Variant): Candidate => {
     const edits: Candidate["edits"] = [];
@@ -345,13 +347,13 @@ export async function runWorkload(
         const details = (output as { engines?: Record<string, unknown> }).engines ?? {};
         return { ...summarize(workload, samples, output), changed, failed, answers: digest(values), details };
       },
-      async (attempt) => {
+      async (attempt, release) => {
         type Entry = Candidate & { variant: Variant; details?: Record<string, unknown> };
         const measured: Entry[] = [];
         const add = async (variant: Variant) => {
-          // Every candidate is a whole build, so show which one is running.
-          process.stderr.write(`${label}: building ${variant.name}\n`);
-          const { details, ...numbers } = { details: undefined, ...(await attempt(variant)) };
+          // A candidate is a whole build unless it reads the files of the settings it starts from.
+          process.stderr.write(`${label}: ${variant.filesOf ? "measuring" : "building"} ${variant.name}\n`);
+          const { details, ...numbers } = { details: undefined, ...(await attempt(variant, true)) };
           const entry: Entry = { ...describe(variant), ...numbers, variant, details };
           measured.push(entry);
           // A run can take hours. The numbers of each candidate show as soon as they exist.
@@ -400,7 +402,10 @@ export async function runWorkload(
             if (names.has(alternative.name)) throw Error(`Two alternatives are named ${alternative.name}`);
             names.add(alternative.name);
             const entry = await add(variantOf(alternative, from.variant));
-            if (!better(entry, from)) continue;
+            if (!better(entry, from)) {
+              await release(entry.variant);
+              continue;
+            }
             const key = targetOf(alternative);
             const found = best.get(key);
             if (!found || entry.metrics![goal]! < found.entry.metrics![goal]!) best.set(key, { alternative, entry });
@@ -413,6 +418,7 @@ export async function runWorkload(
               searches: {},
               tables: {},
             };
+            merged.sameFiles = winners.every(({ alternative }) => alternative.sameFiles);
             for (const { alternative: { searches = {}, tables = {} } } of winners) {
               for (const [table, group] of Object.entries(searches))
                 merged.searches![table] = { ...merged.searches![table], ...group };
@@ -422,6 +428,8 @@ export async function runWorkload(
             winners.push({ alternative: merged, entry: await add(variantOf(merged, from.variant)) });
           }
           for (const { entry } of winners) if (better(entry, incumbent)) incumbent = entry;
+          // Only the settings of the next round are read again.
+          for (const { variant } of measured) if (variant !== incumbent.variant) await release(variant);
           if (incumbent === from) break;
         }
         const picked = unmet(measured, incumbent, pick).length ? null : incumbent.name;
