@@ -156,3 +156,34 @@ test("keys that fit alone but not together get separate files", async (t) => {
   assert.deepEqual(await client.get(read, "labels", "✻"), [{ label: "✻", n: 2000 }]);
   assert.equal(new Set(reads).size, 2);
 });
+
+test("a key left alone in its partition keeps the encoding in which it fits", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "sdb-encoding-"));
+  const engine = await DuckDBInstance.create(":memory:");
+  const db = await engine.connect();
+  t.after(async () => {
+    db.closeSync();
+    engine.closeSync();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const file = join(dir, "input.parquet");
+  // Random doubles are larger as Parquet V2 than as V1.
+  await db.run(`copy (select case when i % 2 = 0 then 'A' else '✻' end as label,
+    (hash(i) % 1000000) / 1e4 as value from range(5000) r(i))
+    to '${file.replaceAll("'", "''")}' (format parquet, compression zstd)`);
+  await build({
+    source: { files: [file], version: "v1" },
+    indexes: { labels: exact("label", { key: (q) => q, accept: () => true }) },
+    destination: {
+      host: workersAssets(),
+      pin: { bundled: true },
+      path: "data",
+      manifest: "index.json",
+      limits: { maxReadBytes: 15_000 },
+    },
+    tables: { labels: { layout: { buckets: 1 } } },
+    outDir: dir,
+  });
+  const manifest = layoutIn(JSON.parse(await readFile(join(dir, "data/index.json"), "utf8")));
+  assert.equal(Object.keys(manifest.large.labels).length, 1);
+});
