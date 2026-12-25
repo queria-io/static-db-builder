@@ -80,7 +80,7 @@ async function openTables(
 /** Options are for callers that declare Parquet tables themselves. */
 export const parquetEngine = (options: Options = {}): Engine => ({
   name: "parquet",
-  format: 1,
+  format: 2,
   open: (indexes, context, queries) => openTables(indexes, context, queries, options),
 });
 /** The engine of every parquet() declaration. */

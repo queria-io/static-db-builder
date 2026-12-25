@@ -136,8 +136,9 @@ test("reject a thenable search name and retry failed reads", async () => {
   };
   const db = await createClient({ indexes: only, destination }, { manifest, files });
   await assert.rejects(db.byName("q"), /offline/);
-  assert.deepEqual(await db.byName("q"), []);
-  assert.equal(tries, 2);
+  await assert.rejects(db.byName("q"), /Missing index file .*byName/);
+  await assert.rejects(db.byName("q"), /Missing index file/);
+  assert.equal(tries, 3);
   const invalid = { then: indexes.byName };
   await assert.rejects(
     createClient(

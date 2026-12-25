@@ -2,6 +2,7 @@ import { decodeRows } from "./values.js";
 import { directory, matches, validate, type Directory, type DirectoryFiles, type Remember } from "./directory.js";
 import type { Columns } from "./schema.js";
 import { location, checkHost, type Destination } from "../../../../core/host.js";
+import { decodeEmpty } from "./empty.js";
 import { bucketTransform, hash, size } from "./layout.js";
 import { identifier } from "../../../../core/names.js";
 import type { Read, RangeRead } from "../../../../core/read.js";
@@ -27,6 +28,8 @@ export type Layout = {
   zstd?: Record<string, { defaultLevel: number; level: number }>;
   allocation?: Record<string, number>;
   filtered?: Record<string, Record<string, number>>;
+  /** Files that a table does not have. See empty.ts. The key of a filtered table is name/group. */
+  empty?: Record<string, string>;
 
   logical?: Record<string, import("../../../../core/logical.js").LogicalSchema>;
   format?: "parquet";
@@ -117,7 +120,16 @@ export function openWith(
     )
       throw Error("invalid dedicated partition");
   }
-  const filtered = features.filtered?.(tables, suffix);
+  const filesOf = new Map<string, (i: number) => boolean>();
+  for (const [key, encoded] of Object.entries(layout.empty ?? {})) {
+    const [name, group, ...rest] = key.split("/");
+    const t = tables.get(name);
+    if (rest.length || (group === undefined ? t?.kind !== "hash" : t?.kind !== "filtered"))
+      throw Error("invalid list of empty files " + key);
+    filesOf.set(key, decodeEmpty(encoded, filesIn(t as Part)));
+  }
+  const isEmpty: IsEmpty = (key, i) => filesOf.get(key)?.(i) ?? false;
+  const filtered = features.filtered?.(tables, suffix, isEmpty);
   const sorted = features.sorted?.(tables, suffix, layout, destination, range, load, remember);
   function unavailable(): never {
     throw Error("undeclared table operation");
@@ -148,6 +160,7 @@ export function openWith(
       }
       const file = layout.large?.[name]?.[key];
       const bucket = typeof file === "number" ? file : hash(numeric ? BigInt(key) : key, t.buckets);
+      if (typeof file !== "number" && isEmpty(name, bucket)) continue;
       const path = t.path + "/" + bucket + suffix;
       const group = paths.get(path);
       if (group) group.push(key);
@@ -159,7 +172,7 @@ export function openWith(
       ...[...paths].map(async ([path, group]) => {
         if (!ranges) return read<T>(path);
         const index = ranges[path];
-        if (!index) return [];
+        if (!index) throw Error("missing ranges of " + path);
         const fetchRange = read.range ?? range;
         if (!fetchRange) throw Error("missing range reader for " + name);
         const { readGroups } = await import("./ranges.js");
@@ -240,7 +253,20 @@ export function sortedReader(
     },
   };
 }
-export function filteredReader(tables: Parts, suffix: string) {
+type IsEmpty = (key: string, file: number) => boolean;
+/** Files of a hash table, or of one group of a filtered table. */
+export const filesIn = (t: Partition) =>
+  t.kind === "hash" ? t.buckets : t.kind === "filtered" ? t.buckets + Number(!!t.nullBucket) : 1;
+
+export function filteredReader(
+  tables: Parts,
+  suffix: string,
+  isEmpty: IsEmpty = () => false,
+) {
+  function readPart<T>(read: Read, name: string, group: number, bucket: number): Promise<T[]> {
+    if (isEmpty(name + "/" + group, bucket)) return Promise.resolve([]);
+    return read<T>(filteredPart(name).path + "/" + group + "/" + bucket + suffix);
+  }
   function filteredPart(name: string) {
     const t = tables.get(name);
     if (t?.kind !== "filtered") throw Error("expected filtered table " + name);
@@ -268,7 +294,7 @@ export function filteredReader(tables: Parts, suffix: string) {
       bucket >= t.buckets + Number(!!t.nullBucket)
     )
       throw Error("invalid partition");
-    return read<T>(t.path + "/" + group + "/" + bucket + suffix);
+    return readPart<T>(read, name, group, bucket);
   }
   return {
     groups,
@@ -280,7 +306,7 @@ export function filteredReader(tables: Parts, suffix: string) {
     async filterValue<T>(read: Read, name: string, group: number, code: string) {
       const t = filteredPart(name);
       if (!Number.isSafeInteger(group) || group < 0) throw Error("invalid group");
-      return read<T>(t.path + "/" + group + "/" + partition(code, t) + suffix);
+      return readPart<T>(read, name, group, partition(code, t));
     },
   };
 }

@@ -109,7 +109,7 @@ location /sdb/current/ {
 - If another deploy switched versions after your build started, SDB stops without overwriting it.
 - `<id>` looks like `327de512-dd37`. Versions with the same last four characters can be read by the same app.
 - `sdb deploy` does not delete earlier versions. To delete them, run `sdb versions prune --keep 3` after a deploy. It keeps 3 versions for each combination of [searches and columns](#when-you-change-searches-or-columns), and the versions in use.
-- An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted.
+- An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted. The searches of `engine/parquet` throw when a file that they need was deleted.
 - "Newest" is by upload time. If you went back to an earlier version, or uploaded several versions before switching, check with `sdb versions list` that `n` includes the version that was in use until now.
 - Do not run `prune` at the same time as `sdb deploy`, `sdb versions upload`, or `sdb versions deploy`. If `prune` stops halfway, run it again to delete the rest. The credentials must also allow deleting files. For an Azure SAS, add `d` to `--permissions`.
 

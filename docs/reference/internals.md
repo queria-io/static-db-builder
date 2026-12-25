@@ -131,7 +131,7 @@ const rows = await db.byLabel({ value: "sample", categories: new Set(["guide"]) 
 const categories = await db.categories.all<{ category: string }>()
 ```
 
-`files` takes a path relative to the host and returns the file as an ArrayBuffer. It returns null for an empty partition and throws when the request fails. The planner decompresses files that are read whole. For partial reads, add `range(path, offset, length)`.
+`files` takes a path relative to the host and returns the file as an ArrayBuffer. It returns null when there is no such file and throws when the request fails. SDB does not request a partition without rows, so a search throws `Missing index file` when `files` returns null. The planner decompresses files that are read whole. For partial reads, add `range(path, offset, length)`.
 
 The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse a manifest, pass the resolved value of `loadManifest(destination, files)` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-the-previous-index).
 
@@ -288,6 +288,7 @@ For `contains` and `inverted`, SDB plans the term dictionary and the posting tab
 - A term is large if its postings, written alone as Zstd Parquet, exceed B. To skip small terms, SDB chooses which terms to try from the JSON size of the rows and the number of columns. This estimate is not a strict upper bound.
 - Among large terms, those with a document count of at most `unfilteredDf` may be read without a filter, so each is kept in a single file. Those above `unfilteredDf` are split by `bucket[N]` of the `filterBy` value. `contains` works as if `unfilteredDf` were 1. NULL has its own partition. The column value is checked again after reading, so a hash collision never returns rows outside the filter.
 - The number of partitions comes from the average size of the large terms, written one by one as a trial, and the read budget. It also accounts for the number needed to fit the largest term within the file size limit. It is a power of 2, capped by the number of distinct column values and by the files available per term after setting aside the one for NULL. The actual number and size of the files are checked afterwards.
+- A partition without rows has no file. The manifest records these partitions in `empty`, one bit for each partition in base64. The client returns no rows for them without a request, and throws when any other file is missing.
 - The manifest records, in `filtered`, the terms to read by filter value with their group numbers, and in `allocation`, the number of files used by each table. The manifest itself is not counted.
 
 ### Check the file budget
