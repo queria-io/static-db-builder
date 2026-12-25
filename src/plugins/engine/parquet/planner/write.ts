@@ -353,11 +353,16 @@ export function defaultPlanner({
           await db.run("set disabled_optimizers='statistics_propagation'");
           try {
             await db.run(`create temp table sdb_split as select * from ${input}`);
-            const keys = (
-              await db.runAndReadAll(`select distinct ${id(key)} from sdb_split order by 1`)
-            )
-              .getRows()
-              .map((row) => String(row[0]));
+            // A file is no larger than its rows written as JSON plus the footer, so a key whose
+            // rows are below half the limit as JSON fits. Writing every key to measure it takes
+            // one COPY for each key, which never ends for a partition of many small keys.
+            const sizes = (
+              await db.runAndReadAll(
+                `select ${id(key)}, sum(strlen(cast(to_json(s) as varchar))) * 2 > ${limits.maxReadBytes} from sdb_split s group by 1 order by 1`,
+              )
+            ).getRows();
+            const keys = sizes.map((row) => String(row[0]));
+            const probed = sizes.filter((row) => row[1]).map((row) => String(row[0]));
             const moved: string[] = [];
             const own = (value: string, bytes: number) => {
               account(bytes);
@@ -367,7 +372,7 @@ export function defaultPlanner({
               dedicated.set(table + "/" + number + ".parquet", value);
               renameSync(path, dest + "/" + number + ".parquet");
             };
-            for (const value of keys) {
+            for (const value of probed) {
               // Reuse the temporary COPY path. Only oversized keys survive this probe.
               await db.run(
                 `copy (select * from sdb_split where ${id(key)} = ?) to '${quote(path)}' (format parquet, compression ${codec(table)})`,
@@ -690,7 +695,7 @@ export function defaultPlanner({
               limits.maxReadBytes +
               ". Increase buckets (now " +
               t.buckets +
-              ") or raise the read limit.",
+              ") or raise limits.maxReadBytes in sdb.config.ts.",
           );
         return;
       }
