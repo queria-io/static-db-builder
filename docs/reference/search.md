@@ -20,6 +20,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 | `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input, read from part of a single file. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
 | `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | A PMTiles archive listed in the table, opened by name. Experimental. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
 | `nearest("embedding")` from `static-db-builder/engine/vector` | Rows whose vector is nearest to the input, nearest first. Experimental. See [Find the nearest vectors](#find-the-nearest-vectors) |
+| `sqlite({ … })` from `static-db-builder/engine/sqlite` | Rows of a SQL query that the app writes, read from a SQLite file. Experimental. See [Query a table with SQL](#query-a-table-with-sql) |
 | `grid("height", { axes: ["y", "x"] })` from `static-db-builder/engine/zarr` | The values of a range of cells of an array. Experimental. See [Read a range of an array](#read-a-range-of-an-array) |
 | `pagefind({ … })` from `static-db-builder/engine/pagefind` | Rows whose text matches the words, most relevant first. See [Search articles](../guide/articles.md) |
 
@@ -114,6 +115,39 @@ const hits = await db.areas.similar(features, { limit: 5 })
 - The build stops when a row has no vector, a vector of another length, or NULL, NaN or infinity in a vector. With `"cosine"`, it also stops for a vector of zeros.
 - The host must serve byte ranges.
 - The file format is specific to SDB and may change in the next release. When it changes, rebuild the index.
+
+## Query a table with SQL
+
+This engine is experimental. `sqlite()` from `static-db-builder/engine/sqlite` writes the table to a [SQLite](https://www.sqlite.org/) file, and your app runs SQL on it. SQLite reads only the pages of the file that a query needs. Use it when the conditions of a search are not known in advance, such as filters that a visitor combines freely.
+
+```ts
+// sdb.config.ts
+import { sqlite } from "static-db-builder/engine/sqlite"
+
+indexes: {
+  rounds: { sql: sqlite({ indexes: [["prefecture_code", "end_date"], ["subsidy_id"]] }) },
+},
+```
+
+```ts
+const rows = await db.rounds.sql(
+  "select title, end_date from rounds where prefecture_code = ? and end_date >= ? order by end_date limit 10",
+  ["13", "2026-12-25"],
+)
+```
+
+| Setting | Description |
+|---|---|
+| `indexes` | Columns of each index. A query whose conditions start with the columns of an index reads little. Other queries read the whole table |
+
+- Install `@journeyapps/wa-sqlite` in your app. The engine runs SQLite as WebAssembly.
+- Pass SQLite's WebAssembly with `useWasm()` from `static-db-builder/engine/sqlite/client` before the first query. In Node.js, pass the bytes of `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm`. In Cloudflare Workers, import that file and pass the module; this has not been verified on Workers yet. Browsers fetch the file by themselves when the bundler serves it.
+- The table name in SQL is the table name in the config. Each table has its own file, so a query reads one table.
+- A query stops with an error when it reads more than 4 MiB. Add an index for its conditions, or pass `{ maxReadBytes }` as the third argument.
+- Columns can be integer, bigint, text, real and boolean. Booleans are stored as 0 and 1. Leave other columns out with `select`.
+- The file can only be read. Statements that change it fail.
+- A client keeps the parts of the file it has read, so create a client for each request in a Worker.
+- The host must serve byte ranges.
 
 ## Read a range of an array
 

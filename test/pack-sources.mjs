@@ -53,6 +53,7 @@ try {
      export * as pmtiles from "static-db-builder/engine/pmtiles/client";
      export * as vector from "static-db-builder/engine/vector/client";
      export * as zarr from "static-db-builder/engine/zarr/client";
+     export * as sqlite from "static-db-builder/engine/sqlite/client";
      export * as pagefind from "static-db-builder/engine/pagefind/client";`,
   );
   for (const conditions of [["workerd", "worker", "browser"], ["browser"]]) {
@@ -63,6 +64,8 @@ try {
       platform: "neutral",
       mainFields: ["module", "main"],
       conditions,
+      // An optional peer: apps that use the sqlite engine install it themselves.
+      external: ["@journeyapps/wa-sqlite", "@journeyapps/wa-sqlite/*"],
       format: "esm",
       write: false,
       metafile: true,
