@@ -50,7 +50,7 @@ type Item = Rows["items"]
 
 ## Documentation
 
-- [Getting started](docs/index.md)
+- [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page
 - Guides: [Choose an engine](docs/guide/engines.md), [Search a table](docs/guide/tables.md), [Find similar strings](docs/guide/similar.md), [Search by location](docs/guide/places.md), [Search articles](docs/guide/articles.md), [Walk a graph](docs/guide/graph.md), [Check search results](docs/guide/check.md), [Compare search settings](docs/guide/benchmark.md), [Find better settings for your workload](docs/guide/optimize.md), [Deploy and switch versions](docs/guide/deploy.md)
 - Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Writing plugins](docs/reference/plugins.md), [Build and check from scripts](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and the low-level API](docs/reference/internals.md)
 - [Design](docs/design.md)
