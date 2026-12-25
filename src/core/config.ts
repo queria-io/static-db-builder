@@ -100,6 +100,8 @@ export const defineBenchmark = <R extends AnyRows = AnyRows>(
 
 /** Numbers that sdb optimize compares. Smaller is better for all of them. */
 export type WorkloadMetric =
+  | "response"
+  | "compute"
   | "wait"
   | "maxWait"
   | "bytes"

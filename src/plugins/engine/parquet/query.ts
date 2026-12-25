@@ -13,7 +13,25 @@ import {
 } from "../../../core/logical.js";
 
 type Scalar<C extends LogicalColumn> = NonNullable<Value<C>>;
-type Conditions<C extends LogicalColumn> = {
+type OrNull = {
+  /** Also match rows where this column is empty. Goes with another condition. */
+  orNull?: true;
+};
+type Element<C extends LogicalColumn> = C extends { kind: "list"; element: infer E }
+  ? E extends LogicalColumn
+    ? Scalar<E>
+    : never
+  : never;
+type ListConditions<C extends LogicalColumn> = {
+  /** Lists that contain this value. */
+  has?: Element<C>;
+  /** Lists that contain at least one of these values. */
+  hasSome?: readonly Element<C>[];
+  /** Lists that contain all of these values. */
+  hasEvery?: readonly Element<C>[];
+  not?: null;
+} & OrNull;
+type Conditions<C extends LogicalColumn> = OrNull & {
   /** Rows with another value. Empty values never match, except with not: null. */
   not?: Value<C>;
   in?: readonly Scalar<C>[];
@@ -36,6 +54,10 @@ type Sortable<S extends LogicalSchema> = {
 /** Every condition must hold. */
 export type Where<S extends LogicalSchema> = {
   [K in Sortable<S>]?: Value<S[K]> | Conditions<S[K]>;
+} & {
+  [K in Exclude<keyof S & string, Sortable<S>>]?:
+    | ListConditions<S[K]>
+    | (null extends Value<S[K]> ? null : never);
 } & {
   /** At least one of these must hold. */
   OR?: readonly Where<S>[];
@@ -91,14 +113,54 @@ const comparisons: Record<string, (order: number) => boolean> = {
   gte: (n) => n >= 0,
 };
 
+const keyOf = (value: unknown) => (value instanceof Date ? value.getTime() : value);
+
+/** Conditions on a column of lists. */
+function listCondition(element: LogicalColumn, name: string, input: Plain): Test {
+  const label = "where." + name;
+  if (typeof input !== "object" || Array.isArray(input) || input instanceof Date)
+    throw Error(`${name} is a list. Use { has: … }, { hasSome: […] } or { hasEvery: […] }`);
+  const entries = Object.entries(input);
+  if (!entries.length) throw Error(label + " has no condition");
+  const tests = entries.map(([op, value]): Test => {
+    const path = label + "." + op;
+    if (op === "not" && value === null) return (row) => row[name] !== null;
+    if (op !== "has" && op !== "hasSome" && op !== "hasEvery")
+      throw Error("unknown condition " + path);
+    if (op !== "has" && !Array.isArray(value)) throw Error(path + " must be an array");
+    const wanted = (op === "has" ? [value] : (value as unknown[])).map((item) => {
+      if (!valid(element.kind, item)) throw Error(`${path} must be ${element.kind}`);
+      return keyOf(item);
+    });
+    return (row) => {
+      if (row[name] === null) return false;
+      const values = new Set((row[name] as unknown[]).map(keyOf));
+      return op === "hasSome"
+        ? wanted.some((item) => values.has(item))
+        : wanted.every((item) => values.has(item));
+    };
+  });
+  return (row) => tests.every((test) => test(row));
+}
+
 function condition(schema: LogicalSchema, name: string, input: unknown): Test {
-  const { kind } = columnOf(schema, name);
+  if (!Object.hasOwn(schema, name)) columnOf(schema, name);
+  const column = schema[name];
+  if (input === null) return (row) => row[name] === null;
+  if (typeof input === "object" && Object.hasOwn(input, "orNull")) {
+    const { orNull, ...rest } = input as Plain;
+    // A false or unset flag would silently drop rows the caller meant to keep.
+    if (orNull !== true) throw Error(`where.${name}.orNull must be true`);
+    const test = condition(schema, name, rest);
+    return (row) => row[name] === null || test(row);
+  }
+  if (column.kind === "list") return listCondition(column.element, name, input as Plain);
+  const { kind } = column;
   const label = "where." + name;
   const check = (value: unknown, path: string) => {
     if (!valid(kind, value)) throw Error(`${path} must be ${kind}`);
     return value;
   };
-  if (input === null) return (row) => row[name] === null;
   if (typeof input !== "object" || input instanceof Date) {
     const value = check(input, label);
     return (row) => row[name] !== null && compare(row[name], value) === 0;
@@ -119,9 +181,8 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
     }
     if (op === "in") {
       if (!Array.isArray(value)) throw Error(path + " must be an array");
-      const key = (v: unknown) => (v instanceof Date ? v.getTime() : v);
-      const values = new Set(value.map((v) => key(check(v, path))));
-      return (row) => values.has(key(row[name]));
+      const values = new Set(value.map((v) => keyOf(check(v, path))));
+      return (row) => values.has(keyOf(row[name]));
     }
     if (kind === "text" && (op === "contains" || op === "startsWith")) {
       const text = spell(check(value, path) as string);
@@ -141,7 +202,7 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
 function columnOf(schema: LogicalSchema, name: string) {
   if (!Object.hasOwn(schema, name))
     throw Error(`unknown column ${name}. Found: ${Object.keys(schema).join(", ")}`);
-  if (schema[name].kind === "list") throw Error(name + " is a list and cannot be compared");
+  if (schema[name].kind === "list") throw Error(name + " is a list and cannot be sorted");
   return schema[name];
 }
 

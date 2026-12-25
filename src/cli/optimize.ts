@@ -12,6 +12,16 @@ type Indexes = Record<string, Record<string, SearchSetting>>;
 
 /** What each number means. Smaller is better for all of them. */
 export const metrics: Record<Metric, { label: string; unit: "ms" | "bytes" | "count" | "money"; about: string }> = {
+  response: {
+    label: "Response",
+    unit: "ms",
+    about: "Wait plus compute: the estimated time of an operation, weighted by share",
+  },
+  compute: {
+    label: "Compute",
+    unit: "ms",
+    about: "Time the search code ran on this machine, without the wait for the host",
+  },
   wait: {
     label: "Wait",
     unit: "ms",
@@ -118,7 +128,7 @@ function validate(workload: Workload, name: string) {
       fail(`pick.require.${metric} must be a number or "${current}"`);
 }
 
-type Sample = { wait: number; bytes: number; trips: number; reads: number };
+type Sample = { wait: number; bytes: number; trips: number; reads: number; compute: number };
 
 /** The numbers of one set of settings, from what each operation read. */
 export function summarize(
@@ -149,6 +159,8 @@ export function summarize(
     : undefined;
   return {
     metrics: {
+      response: round(weighted("wait") + weighted("compute"), 1),
+      compute: round(weighted("compute"), 1),
       wait: round(weighted("wait"), 1),
       maxWait: all.length ? round(Math.max(...all.map((s) => s.wait)), 1) : undefined,
       bytes: round(weighted("bytes")),
@@ -234,7 +246,7 @@ export async function runWorkload(
   pool: readonly EnginePlugin[],
 ): Promise<Report> {
   validate(workload, label);
-  const pick = workload.pick ?? { minimize: "wait" as const };
+  const pick = workload.pick ?? { minimize: "response" as const };
   const base = config.indexes as Indexes;
   const limits = limitsOf({
     host: config.host,
@@ -315,14 +327,15 @@ export async function runWorkload(
           const answers = await measure(build, {
             search: run,
             cases: queries.map((query) => ({ query })),
-          });
+          }, 3);
           failed += answers.filter((a) => a.error ?? a.laterError).length;
           samples[id] = answers
             .filter((a) => a.error === undefined)
-            .map(({ bytes, trips, reads }) => ({
+            .map(({ bytes, trips, reads, ms = 0 }) => ({
               bytes,
               trips,
               reads,
+              compute: ms,
               wait: trips * latencyMs + (bytes / bytesPerSecond) * 1000,
             }));
           values.push(...answers.map((a) => (a.error === undefined ? a.values : ["error: " + a.error])));
@@ -343,7 +356,7 @@ export async function runWorkload(
           measured.push(entry);
           // A run can take hours. The numbers of each candidate show as soon as they exist.
           const problems = unmet(measured, entry, { minimize: pick.minimize });
-          const shown = (["wait", "bytes", "files"] as const).map(
+          const shown = (["response", "wait", "bytes", "files"] as const).map(
             (metric) => `${metrics[metric].label.toLowerCase()} ${format(metric, entry.metrics?.[metric])}`,
           );
           process.stderr.write(
@@ -431,12 +444,15 @@ export async function runWorkload(
   }
 }
 
+/** Times measured on this machine differ from run to run, so the saved file leaves them out. */
+const timeless = ({ response: _, compute: __, ...numbers }: Numbers = {}) => numbers;
+
 /** The part to keep in Git. It has no times, so running again gives the same file. */
 export function saved({ name: _, candidates, ...rest }: Report, sdb: string) {
   const kept = candidates.map(({ name, about, edits, metrics: numbers, operations, changed, failed, answers, error }) => ({
     name,
     about,
-    ...(error ? { error } : { metrics: numbers, operations, changed, failed, answers }),
+    ...(error ? { error } : { metrics: timeless(numbers), operations, changed, failed, answers }),
     edits: edits.map(({ path, after }) => ({ path, after })),
   }));
   return JSON.stringify({ sdb, ...rest, candidates: kept }, null, 2) + "\n";

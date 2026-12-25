@@ -23,7 +23,7 @@ const schema = table({
   big: bigint(),
   day: nullable(date()),
   sold: nullable(boolean()),
-  tags: list(text()),
+  tags: nullable(list(text())),
 })[schemaKey];
 
 let seed = 7;
@@ -40,12 +40,13 @@ const rows = Array.from({ length: 400 }, (_, id) => ({
   big: pick([1n, 9007199254740993n, 9007199254740992n]),
   day: pick([null, ...days]),
   sold: pick([null, true, false]),
-  tags: ["x"],
+  tags: pick([null, [], ["x"], ["x", "y"], ["y", "z", "x"], ["z"]]),
 }));
 
 const literal = (v) => {
   if (v === null) return "null";
   if (v instanceof Date) return `date '${v.toISOString().slice(0, 10)}'`;
+  if (Array.isArray(v)) return `[${v.map(literal).join(",")}]::varchar[]`;
   return typeof v === "string" ? `'${v.replaceAll("'", "''")}'` : String(v);
 };
 const samples = {
@@ -59,6 +60,24 @@ const samples = {
 const signs = { lt: "<", lte: "<=", gt: ">", gte: ">=" };
 
 function condition() {
+  const [name, input, sql] = random(6) ? plainCondition() : listCondition();
+  if (input === null || typeof input !== "object" || input instanceof Date || random(4))
+    return [name, input, sql];
+  return [name, { ...input, orNull: true }, `(${sql} or ${name} is null)`];
+}
+function listCondition() {
+  const op = pick(["null", "notNull", "has", "hasSome", "hasEvery"]);
+  if (op === "null") return ["tags", null, "tags is null"];
+  if (op === "notNull") return ["tags", { not: null }, "tags is not null"];
+  if (op === "has") {
+    const value = pick(["x", "y", "w"]);
+    return ["tags", { has: value }, `list_contains(tags, ${literal(value)})`];
+  }
+  const values = pick([[], ["x"], ["x", "y"], ["w", "z"]]);
+  const call = op === "hasSome" ? "list_has_any" : "list_has_all";
+  return ["tags", { [op]: values }, `${call}(tags, ${literal(values)})`];
+}
+function plainCondition() {
   const name = pick(Object.keys(samples));
   const value = pick(samples[name]);
   const ops = ["equal", "null", "not", "notNull", "in"];
@@ -94,10 +113,10 @@ function where(depth = 1) {
 test("query returns the same rows in the same order as DuckDB", async () => {
   const db = await (await DuckDBInstance.create()).connect();
   await db.run(
-    `create table t(id integer, title varchar, price integer, rate double, big bigint, day date, sold boolean)`,
+    `create table t(id integer, title varchar, price integer, rate double, big bigint, day date, sold boolean, tags varchar[])`,
   );
   const names = ["id", ...Object.keys(samples)];
-  const values = rows.map((r) => "(" + names.map((n) => literal(r[n])).join(",") + ")");
+  const values = rows.map((r) => "(" + [...names, "tags"].map((n) => literal(r[n])).join(",") + ")");
   await db.run("insert into t values " + values.join(","));
   let nonempty = 0;
   for (let i = 0; i < 1000; i++) {
@@ -146,6 +165,15 @@ test("query rejects requests that would otherwise return wrong rows", () => {
     [{ where: { price: { gt: 1, normalize: ["nfkc"] } } }, /unknown condition/],
     [{ where: { price: { lt: null } } }, /where\.price\.lt must be integer/],
     [{ where: { tags: "x" } }, /list/],
+    [{ where: { tags: ["x"] } }, /list/],
+    [{ where: { tags: { has: 1 } } }, /where\.tags\.has must be text/],
+    [{ where: { tags: { has: undefined } } }, /where\.tags\.has must be text/],
+    [{ where: { tags: { hasSome: "x" } } }, /must be an array/],
+    [{ where: { tags: { contains: "x" } } }, /unknown condition where\.tags\.contains/],
+    [{ where: { tags: {} } }, /no condition/],
+    [{ where: { price: { orNull: true } } }, /no condition/],
+    [{ where: { price: { gt: 1, orNull: false } } }, /orNull must be true/],
+    [{ orderBy: { tags: "asc" } }, /list and cannot be sorted/],
     [{ orderBy: { price: "up" } }, /asc or desc/],
     [{ select: ["cost"] }, /unknown column cost/],
     [{ limit: -1 }, /limit/],

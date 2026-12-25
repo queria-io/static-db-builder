@@ -7,9 +7,10 @@ import { termsOf } from "../dist/plugins/engine/parquet/terms.js";
 
 const items = table({ id: text(), label: text(), zone: text() });
 /** An index over postings held in memory. */
-function fixture(index, postings) {
+function fixture(index, postings, split = () => false) {
   const calls = [];
   const db = {
+    split,
     async getMany(read, name, keys) {
       calls.push([read, name, ...keys]);
       return keys
@@ -50,6 +51,43 @@ test("matches() returns each row once with its terms and checks the filter value
   // Values that the caller adds to a term come back with it.
   const [hit] = await search.matches([{ text: "BC", weight: 3 }]);
   assert.equal(hit.terms[0].weight, 3);
+});
+
+test("readAhead reads the rows with the dictionary, and the search reads nothing more", async () => {
+  const [a, b, c] = [row("a", "ABC"), row("b", "AB"), row("c", "AB", "east")];
+  const postings = { AB: [a, b, c], BC: [a] };
+  // AB is split by zone, so its rows are read ahead only for the zone the search will use.
+  const split = (name, g) => name === "words_rare" && g === "AB";
+  const open = (access) =>
+    fixture(inverted(items.label, { document: items.id, filterBy: items.zone, access }), postings, split);
+  const ahead = open({ termsPerQuery: 3, readAhead: true });
+  const where = { where: { zone: ["west"] } };
+  const found = await ahead.search.terms("ABCD", where);
+  assert.deepEqual(ahead.calls, [
+    ["stream", "words_rare", "AB", ["west"]],
+    ["stream", "words_rare", "BC", undefined],
+    ["stream", "words_rare", "CD", undefined],
+    ["cache", "words_terms", "AB", "BC", "CD"],
+  ]);
+  assert.deepEqual(await ahead.search.matches(found, where), [
+    { row: a, terms: found },
+    { row: b, terms: [found[0]] },
+  ]);
+  assert.equal(ahead.calls.length, 4);
+  // Without the filter, the split term waits for the search.
+  const unfiltered = open({ termsPerQuery: 3, readAhead: true });
+  await unfiltered.search.terms("ABCD");
+  assert.equal(unfiltered.calls.length, 3);
+  // A text with more terms than a search uses reads nothing ahead.
+  const long = open({ termsPerQuery: 2, readAhead: true });
+  await long.search.terms("ABCD");
+  assert.deepEqual(long.calls, [["cache", "words_terms", "AB", "BC", "CD"]]);
+  // The answers are those of a client that does not read ahead.
+  const plain = open({ termsPerQuery: 3 });
+  assert.deepEqual(
+    await plain.search.matches(await plain.search.terms("ABCD"), where),
+    await ahead.search.matches(found, where),
+  );
 });
 
 test("contains() reads only the rarest term, keeps equal rows and verifies the whole text", async () => {

@@ -188,6 +188,10 @@ export function openWith(
       return read<T>(t.path + suffix);
     },
     getMany,
+    /** Whether the rows of a key are split by filter value, so that reading them all is large. */
+    split(name: string, key: string) {
+      return typeof layout.filtered?.[name]?.[key] === "number";
+    },
     get<T>(read: Read, name: string, key: string, filters?: ReadonlySet<string>) {
       return getMany<T>(read, name, [key], filters);
     },
