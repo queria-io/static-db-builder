@@ -71,6 +71,13 @@ function decode(column: LogicalColumn, value: unknown): unknown {
       return Uint8Array.from(atob(value as string), (c) => c.charCodeAt(0));
     case "list":
       return (value as unknown[]).map((item) => decode(column.element, item));
+    case "struct":
+      return Object.fromEntries(
+        Object.entries(column.fields).map(([name, field]) => [
+          name,
+          decode(field, (value as Record<string, unknown>)[name] ?? null),
+        ]),
+      );
     default:
       return value;
   }

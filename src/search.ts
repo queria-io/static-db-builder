@@ -21,6 +21,7 @@ export {
   timestamp,
   bytes,
   list,
+  struct,
   nullable,
   type LogicalSchema,
   type LogicalColumn,

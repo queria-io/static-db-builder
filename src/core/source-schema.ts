@@ -17,10 +17,46 @@ const kinds = {
   BLOB: "bytes",
 } as const;
 
+/** The fields of STRUCT(a INTEGER, "b c" VARCHAR[]), or undefined when the text is not one. */
+function fieldsOf(type: string): [name: string, type: string][] | undefined {
+  if (!type.startsWith("STRUCT(") || !type.endsWith(")")) return;
+  const fields: [string, string][] = [];
+  let depth = 0;
+  let quoted = false;
+  let start = 7;
+  const add = (end: number) => {
+    const part = type.slice(start, end).trim();
+    const [, name, bare, rest] = /^(?:"((?:[^"]|"")*)"|([^\s"]+))\s+(.+)$/s.exec(part) ?? [];
+    if (rest === undefined) throw Error("Cannot read the type " + type);
+    fields.push([name !== undefined ? name.replaceAll('""', '"') : bare, rest]);
+    start = end + 1;
+  };
+  for (let i = 7; i < type.length - 1; i++) {
+    const c = type[i];
+    if (c === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === "," && !depth) add(i);
+  }
+  add(type.length - 1);
+  return fields;
+}
+
 function column(type: string, nullable: boolean): LogicalColumn | undefined {
   if (type.endsWith("[]")) {
     const element = column(type.slice(0, -2), true);
     return element && { kind: "list", element, nullable };
+  }
+  const parts = fieldsOf(type);
+  if (parts) {
+    const fields: Record<string, LogicalColumn> = Object.create(null);
+    for (const [name, inner] of parts) {
+      const field = column(inner, true);
+      if (!field || name === "__proto__") return;
+      fields[name] = field;
+    }
+    return { kind: "struct", fields, nullable };
   }
   const kind = kinds[type as keyof typeof kinds];
   return kind && { kind, nullable };
@@ -37,7 +73,16 @@ export async function describe(db: DuckDBConnection, relation: string) {
 
 export function expression(field: LogicalColumn, imports?: Set<string>): string {
   imports?.add(field.kind);
-  const inner = field.kind === "list" ? expression(field.element, imports) : "";
+  const inner =
+    field.kind === "list"
+      ? expression(field.element, imports)
+      : field.kind === "struct"
+        ? "{ " +
+          Object.entries(field.fields)
+            .map(([name, item]) => JSON.stringify(name) + ": " + expression(item, imports))
+            .join(", ") +
+          " }"
+        : "";
   const code = field.kind + "(" + inner + ")";
   if (!field.nullable) return code;
   imports?.add("nullable");
@@ -53,6 +98,11 @@ function invalid(field: LogicalColumn, value: string, depth = 0): string | undef
     const predicate = invalid(field.element, item, depth + 1);
     if (predicate) conditions.push(`len(list_filter(${value}, lambda ${item}: ${predicate})) > 0`);
   }
+  if (field.kind === "struct")
+    for (const [name, item] of Object.entries(field.fields)) {
+      const predicate = invalid(item, `${value}."${identifierText(name)}"`, depth);
+      if (predicate) conditions.push(`(${value} is not null and (${predicate}))`);
+    }
   if (field.kind === "real") conditions.push("not isfinite(" + value + ")");
   if (field.kind === "date" || field.kind === "timestamp")
     conditions.push(`not isfinite(${value}) or abs(epoch(${value})) > 8640000000000`);
@@ -60,8 +110,15 @@ function invalid(field: LogicalColumn, value: string, depth = 0): string | undef
   return conditions.join(" or ") || undefined;
 }
 
+const identifierText = (name: string) => name.replaceAll('"', '""');
+
 function compatible(a: LogicalColumn, b: LogicalColumn): boolean {
   if (a.kind === "list") return b.kind === "list" && compatible(a.element, b.element);
+  if (a.kind === "struct") {
+    if (b.kind !== "struct") return false;
+    const [x, y] = [Object.keys(a.fields), Object.keys(b.fields)];
+    return x.length === y.length && x.every((k, i) => k === y[i] && compatible(a.fields[k], b.fields[k]));
+  }
   return a.kind === b.kind;
 }
 

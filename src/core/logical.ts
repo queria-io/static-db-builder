@@ -3,6 +3,7 @@ import { identifier } from "./names.js";
 export type LogicalColumn = (
   | { kind: "integer" | "text" | "bigint" | "date" | "boolean" | "real" | "timestamp" | "bytes" }
   | { kind: "list"; element: LogicalColumn }
+  | { kind: "struct"; fields: Readonly<Record<string, LogicalColumn>> }
 ) & { nullable: boolean };
 export type LogicalSchema = Record<string, LogicalColumn>;
 
@@ -17,6 +18,9 @@ export const timestamp = () => ({ kind: "timestamp", nullable: false }) as const
 export const bytes = () => ({ kind: "bytes", nullable: false }) as const;
 export const list = <C extends LogicalColumn>(element: C) =>
   ({ kind: "list", element, nullable: false }) as const;
+/** Named values, from a STRUCT column. Rows hold an object. A struct cannot be a key, a filter or a sort key. */
+export const struct = <const F extends Record<string, LogicalColumn>>(fields: F) =>
+  ({ kind: "struct", fields, nullable: false }) as const;
 export const nullable = <C extends LogicalColumn>(column: C) =>
   ({ ...column, nullable: true }) as Omit<C, "nullable"> & { nullable: true };
 
@@ -33,7 +37,9 @@ type Values = {
 export type Value<C extends LogicalColumn> =
   | (C extends { kind: "list"; element: infer E extends LogicalColumn }
       ? Value<E>[]
-      : C extends { kind: keyof Values }
+      : C extends { kind: "struct"; fields: infer F extends Record<string, LogicalColumn> }
+        ? { -readonly [K in keyof F]: Value<F[K]> }
+        : C extends { kind: keyof Values }
         ? Values[C["kind"]]
         : never)
   | (C["nullable"] extends true ? null : never);

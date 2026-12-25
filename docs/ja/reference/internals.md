@@ -73,6 +73,8 @@ const list = await db.catalog.all()
 ```
 
 - `integer()` と `real()` は number、`bigint()` は符号付き64ビットの bigint、`text()` は string、`boolean()` は boolean です。`date()` は UTC 零時の Date、`timestamp()` はミリ秒精度の Date です。ミリ秒未満の値はビルドで拒否します。`bytes()` は Uint8Array で、BLOB の列から作ります。`bytes()` の列は、検索の鍵、`where` の条件、並べ替えの鍵に使えません。
+- `struct({ name: text(), size: integer() })` はオブジェクトで、STRUCT の列から作ります。構造体の中に配列やほかの構造体を入れられ、配列の中に構造体も入れられます。構造体のフィールドは NULL を許します。`struct()` の列は、検索の鍵、`where` の条件、並べ替えの鍵に使えません。
+- 生成ファイルは、前回のビルドの列の順序を保ちます。元データの列の順序だけが変わった場合、生成ファイルは変わりません。デプロイ済みのアプリは、索引の新しいバージョンを読み続けます。
 - `nullable(list(nullable(text())))` は `(string | null)[] | null` です。完全一致と前方一致の鍵に NULL がある場合は入力側で除きます。
 - ビルドは入力表の全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
 - 分割数を試す場合は `tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `engines.parquet.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。前方一致の検索では、`buckets` は並べた行を分けるファイルの数です。少なくすると、多くの行に一致する接頭辞の読み取り回数が減り、ほかの接頭辞が読む量は増えます。
