@@ -146,6 +146,36 @@ test("loads the index once, then reads one range within the limit for each key",
   assert.ok(reads.every(([, , length]) => length > 0 && length <= 64 * 1024));
 });
 
+test("clients that share memory read the index once per version", async (t) => {
+  const rows = (n) => `select i::int as id, md5(i::varchar) as noise from range(${n}) r(i)`;
+  const { build, connect } = await setup(t, rows(20000));
+  await build({ byId: exact("id") });
+  const reads = [];
+  const { search, io } = await connect(reads);
+  const memory = new Map();
+  const indexReads = async (id) => {
+    reads.length = 0;
+    const db = await createClient(search, { ...io, memory });
+    const found = await db.items.byId(id);
+    return [found.length, reads.filter(([path]) => path.endsWith("index.zst")).length];
+  };
+  assert.deepEqual(await indexReads(1), [1, 1]);
+  assert.deepEqual(await indexReads(19999), [1, 0]);
+  const kept = [...memory.keys()];
+  const other = new Map([["another-version:key", 1]]);
+  const db = await createClient(search, { ...io, memory: other });
+  await db.items.byId(1);
+  assert.deepEqual([...other.keys()], kept);
+  const failing = new Map();
+  let fail = true;
+  const files = (path) => (fail && path.endsWith("index.zst") ? Promise.reject(Error("down")) : io.files(path));
+  const flaky = await createClient(search, { ...io, files, memory: failing });
+  await assert.rejects(flaky.items.byId(1), /down/);
+  assert.equal(failing.size, 0);
+  fail = false;
+  assert.equal((await flaky.items.byId(1)).length, 1);
+});
+
 test("many keys read neighboring blocks in one range", async (t) => {
   const { build, connect } = await setup(
     t,

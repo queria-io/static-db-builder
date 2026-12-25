@@ -5,6 +5,8 @@ export type Bound = { min: string; max: string };
 type Page = { first: number; bytes: number; min?: string; max?: string };
 export type Directory = { files: number; pages: Page[] };
 export type DirectoryFiles = (path: string) => Promise<ArrayBuffer | null>;
+/** Keeps the checked pages, so that clients of the same version read and check each page once. */
+export type Remember = <T>(path: string, load: () => Promise<T>) => Promise<T>;
 
 export function directoryName(destination: Destination, name: string, page: number) {
   const tag =
@@ -41,6 +43,7 @@ export function directory(
   size: number,
   version: string,
   load?: DirectoryFiles,
+  remember: Remember = (_, load) => load(),
 ) {
   const { files, pages } = info;
   if (
@@ -80,7 +83,7 @@ export function directory(
       if (pages.length > 1 && !matches(page as Bound, key)) return [];
       let pending = cache.get(i);
       if (!pending) {
-        pending = get(i, range);
+        pending = remember(directoryPath(destination, name, i), () => get(i, range));
         cache.set(i, pending);
         pending.catch(() => cache.delete(i));
       }

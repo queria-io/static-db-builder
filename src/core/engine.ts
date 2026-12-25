@@ -19,6 +19,13 @@ export type OpenContext = {
   preload?: ReadonlySet<string>;
   files(path: string): Promise<ArrayBuffer | null>;
   range?: RangeFiles;
+  /**
+   * The value of load, which runs once per client, or once per version when the app passes memory
+   * to createClient. Use it for a file that every search needs.
+   */
+  remember<T>(key: string, load: () => Promise<T>): Promise<T>;
+  /** Whether the app passed memory. Reading a file early for one search then rarely pays off. */
+  shared?: boolean;
   /** Absolute URL of the engine's directory, for engines that load their own files. */
   baseURL?: string;
 };
@@ -58,6 +65,8 @@ export type WriteContext = {
   temp: string;
   /** Rows of a table, as a relation name. */
   rows(table: string): string;
+  /** Relations that rows returns and that are already copied to the build, in a fixed order. */
+  copied?: ReadonlySet<string>;
   /** Files already used from limits.maxFiles, including the manifest. */
   usedFiles: number;
   /** Check every written row. */
@@ -176,7 +185,7 @@ export type SeparateOutput = {
   /** maxFiles is the number of files still available to this declaration. */
   limits: Pick<Limits, "maxReadBytes" | "maxFile" | "maxFiles" | "range">;
 };
-export type SeparateFiles = Pick<OpenContext, "files" | "range" | "baseURL"> & {
+export type SeparateFiles = Pick<OpenContext, "files" | "range" | "baseURL" | "remember"> & {
   layout?: Record<string, unknown>;
 };
 export type SeparateMetadata = Record<
@@ -198,6 +207,7 @@ async function openSeparate(indexes: Record<string, SeparateIndex>, context: Ope
       files: (path) => context.files(name + "/" + path),
       range: range && ((path, offset, length) => range(name + "/" + path, offset, length)),
       baseURL: baseURL && new URL(name + "/", baseURL).href,
+      remember: (key, load) => context.remember(name + "/" + key, load),
     });
   }
   return { indexes: opened };

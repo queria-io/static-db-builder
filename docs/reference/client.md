@@ -24,6 +24,7 @@ await db.items.byId("001")
 | `range(path, offset, length)` | Returns part of a file. If you pass it for a host that supports byte ranges, the client reads only the ranges it needs instead of whole files |
 | `baseURL` | URL from which to load the Pagefind code. Pass it when you use `pagefind()` searches in the browser |
 | `onRead(path, bytes)` | Called with the path and the number of bytes after each read. Use it to measure reads |
+| `memory` | A `Map` shared by clients, which keeps what searches read once for each version. See [Reuse a version between requests](#reuse-a-version-between-requests) |
 | `manifest` | A manifest you have already loaded with `loadManifest`. It saves the reads that open the index. See [Reuse a version between requests](#reuse-a-version-between-requests) |
 
 ## Read over HTTP
@@ -71,16 +72,18 @@ import { createClient, loadManifest, type Manifest } from "static-db-builder/cli
 import { search } from "./sdb.generated"
 
 let loaded: { manifest: Manifest; at: number } | undefined
+const memory = new Map<string, unknown>()
 
 async function open() {
   if (!loaded || Date.now() - loaded.at > 60_000) {
     const manifest = await loadManifest(search.destination, files)
     loaded = { manifest, at: Date.now() }
   }
-  return createClient(search, { files, range, manifest: loaded.manifest })
+  return createClient(search, { files, range, manifest: loaded.manifest, memory })
 }
 ```
 
 - The clients read the version that the manifest belongs to. In this example, a server reads a new version within one minute of the switch.
+- `memory` keeps the index files of the sstable engine and the file lists of prefix searches. Each of them is read only by the first client of a version that needs it. It holds finished reads only, and drops the values of other versions. Use one `Map` for each index.
 - Keep the loaded manifest, not the promise. In Cloudflare Workers, a request cannot wait for a read that another request started.
 - For an index that you deploy with your app, load the manifest once and keep it.

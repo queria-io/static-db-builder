@@ -54,6 +54,31 @@ function merge(name: string, parts: unknown[]) {
   return merged;
 }
 
+/** Reads each key once. memory holds the values of one version, so older ones are dropped. */
+function keep(memory: Map<string, unknown> | undefined, revision: string) {
+  const pending = new Map<string, Promise<unknown>>();
+  return <T>(key: string, load: () => Promise<T>): Promise<T> => {
+    const id = revision + ":" + key;
+    if (memory?.has(id)) return Promise.resolve(memory.get(id) as T);
+    const started = pending.get(id);
+    if (started) return started as Promise<T>;
+    const reading = load().then(
+      (value) => {
+        for (const old of memory?.keys() ?? [])
+          if (!old.startsWith(revision + ":")) memory!.delete(old);
+        memory?.set(id, value);
+        return value;
+      },
+      (error) => {
+        pending.delete(id);
+        throw error;
+      },
+    );
+    pending.set(id, reading);
+    return reading;
+  };
+}
+
 /** Opens every engine once. fallback also opens declarations that name no engine. */
 export async function bindClient(
   config: ClientConfig<Record<string, object>, Record<string, object>>,
@@ -78,6 +103,7 @@ export async function bindClient(
     },
   );
   const { onRead, range, baseURL } = pinned;
+  const remember = keep(pinned.memory, revision ?? "");
 
   const contextOf = (engine: Engine): OpenContext => {
     const own = destinationOf(destination, engine.name);
@@ -117,6 +143,8 @@ export async function bindClient(
           return data;
         }),
       baseURL: baseURL && new URL(own.path + "/", baseURL).href,
+      remember: (key, load) => remember(own.path + "/" + key, load),
+      shared: !!pinned.memory,
     };
   };
 

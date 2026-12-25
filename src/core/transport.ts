@@ -24,6 +24,11 @@ export type Transport = {
   baseURL?: string;
   onRead?: (path: string, bytes: number) => void;
   range?: (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
+  /**
+   * Keeps what a search reads once per version, such as the index file of the sstable engine, for
+   * clients created later. Holds finished values only, never a read that another request started.
+   */
+  memory?: Map<string, unknown>;
 };
 
 export function assertManifest(destination: Destination, manifest: Manifest, revision?: string) {
@@ -113,6 +118,7 @@ export async function resolveClient(from: ClientDestination, io: Transport) {
       baseURL: io.baseURL && new URL(base, io.baseURL).href,
       range: range && ((path, offset, length) => range(base + path, offset, length)),
       onRead: io.onRead,
+      memory: io.memory,
     };
     return {
       destination: { ...from, pin: { version } },
