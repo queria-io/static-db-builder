@@ -113,7 +113,7 @@
   },
   "peerDependencies": {
     "@journeyapps/wa-sqlite": "^2.0.11",
-    "@queria-io/fdl": "^0.32.0",
+    "@queria-io/fdl": "^0.33.0",
     "kuromojin": "^3.1.0",
     "pagefind": "^1.6.0",
     "squirreling": "0.17.17"
@@ -137,7 +137,7 @@
   },
   "devDependencies": {
     "@journeyapps/wa-sqlite": "^2.0.11",
-    "@queria-io/fdl": "0.32.0",
+    "@queria-io/fdl": "0.33.0",
     "@types/node": "22.20.8",
     "esbuild": "0.27.2",
     "kuromojin": "3.1.0",

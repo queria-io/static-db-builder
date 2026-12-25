@@ -38,7 +38,7 @@ Options go in the second argument:
 |---|---|---|
 | `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. See [Column types](#column-types) |
 | `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for the copy of the source that the build reads. Default: `.sdb/sources`. It must be outside the folder of the index |
-| `version` | `fdl()` | ID or tag of the version to read. Default: the latest version |
+| `version` | `fdl()` | Version to read: a number (`2.0.1`), a compatible range (`^2`), or a commit ID. Default: the latest version |
 
 - `csv()` and `parquet()` also take a list of files for one table, as in `csv(["a.csv", "b.csv"])`. The files must have the same columns in the same order. Write each path. Patterns such as `*.csv` are not supported.
 - The copy in `snapshotDir` contains every row and column of the source, including those you do not publish. Keep it out of Git and out of what you deploy. Earlier copies are not deleted automatically.
