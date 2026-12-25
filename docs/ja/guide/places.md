@@ -1,7 +1,7 @@
 ---
 description: covers() で、緯度と経度を含む区域を探す。
 sidebar:
-  order: 3
+  order: 4
 ---
 
 # 位置で探す

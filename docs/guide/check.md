@@ -1,7 +1,7 @@
 ---
 description: Check expected results with check.expect, and compare answers and reads with the previous index.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 # Check search results

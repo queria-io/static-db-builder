@@ -25,6 +25,9 @@ sidebar:
 | `static-db-builder/engine/pagefind/japanese` | `japanese`。[日本語の表記の違いに対応する](../guide/articles.md#日本語の表記の違いに対応する)を参照 |
 | `static-db-builder/engine/sstable` | キー順に並べた 1 つのファイルから探す `exact`。[キー順に並べた 1 つのファイルから探す](search.md#キー順に並べた-1-つのファイルから探す)を参照 |
 | `static-db-builder/engine/pmtiles` | `pmtiles`。[PMTiles のファイルからタイルを読む](search.md#pmtiles-のファイルからタイルを読む)を参照 |
+| `static-db-builder/engine/sqlite` | `sqlite`。[SQL で表を検索する](search.md#sql-で表を検索する)を参照 |
+| `static-db-builder/engine/vector` | `nearest`。[近いベクトルを探す](search.md#近いベクトルを探す)を参照 |
+| `static-db-builder/engine/zarr` | `grid`。[配列の範囲を読む](search.md#配列の範囲を読む)を参照 |
 | `static-db-builder/host/local` | `local`。[置き場所](hosts.md)を参照 |
 | `static-db-builder/host/workers-assets` | `workersAssets`。[置き場所](hosts.md)を参照 |
 | `static-db-builder/host/s3` | `s3`。[置き場所](hosts.md)を参照 |
@@ -40,7 +43,7 @@ sidebar:
 |---|---|
 | `static-db-builder/client` | `createClient`、`httpFiles`、`httpRange`、`loadManifest`。[アプリから読む](client.md)を参照 |
 
-次のパスは、生成されたファイルが import します。自分で import するのは、[コードで列を宣言する](internals.md#コードで列を宣言する)場合だけです。どれも DuckDB を読み込みません。
+次のパスは、生成されたファイルが import します。`useWasm()` を除いて、自分で import するのは、[コードで列を宣言する](internals.md#コードで列を宣言する)場合だけです。どれも DuckDB を読み込みません。
 
 | パス | 入っているもの |
 |---|---|
@@ -50,6 +53,9 @@ sidebar:
 | `static-db-builder/engine/pagefind/client` | Pagefind の検索 |
 | `static-db-builder/engine/pmtiles/client` | PMTiles の検索 |
 | `static-db-builder/engine/sstable/client` | キー順に並べた 1 つのファイルから探す検索 |
+| `static-db-builder/engine/sqlite/client` | SQLite の検索と、アプリで呼ぶ `useWasm()` |
+| `static-db-builder/engine/vector/client` | 近いベクトルを探す検索 |
+| `static-db-builder/engine/zarr/client` | 配列の範囲を読む検索 |
 
 ## スクリプトとプラグインで使うもの
 
@@ -79,9 +85,12 @@ sidebar:
 | `PluginSettings`、`PluginInput`、`PluginOutput` | `static-db-builder/plugin` | `validate()` の引数、`compile()` の引数と返り値 |
 | `AlternativesInput`、`Alternative`、`SettingCode` | `static-db-builder/plugin` | `alternatives()` の引数、その返り値の 1 件、`callOf()` の返り値 |
 | `SeparateIndex`、`SearchIndex`、`Engine`、`EngineBuilder`、`OpenContext`、`WriteContext`、`Written` | `static-db-builder/plugin` | エンジンを構成するもの。[エンジンのプラグイン](plugins.md#項目)を参照 |
-| `ParquetSetting`、`ContainsSettings`、`InvertedSettings`、`PagefindSetting`、`PagefindSettings`、`JapaneseSettings`、`SstableSetting`、`PmtilesSetting`、`PmtilesOptions` | 検索の関数と同じパス | 検索の関数の返り値（`…Setting`）と、関数に渡す設定 |
+| `ParquetSetting`、`ContainsSettings`、`InvertedSettings`、`PagefindSetting`、`PagefindSettings`、`JapaneseSettings`、`SstableSetting`、`PmtilesSetting`、`PmtilesOptions`、`SqliteSetting`、`SqliteOptions`、`VectorSetting`、`NearestOptions`、`ZarrSetting`、`GridOptions` | 検索の関数と同じパス | 検索の関数の返り値（`…Setting`）と、関数に渡す設定 |
 | `Query`、`Where`、`OrderBy`、`Term`、`TermMatch`、`TermAccess`、`Point` | `static-db-builder/engine/parquet/client` | [`query()`](../guide/tables.md#自由な条件で検索する) の引数とその一部、[`inverted()`](../guide/similar.md) の結果と `access`、[`covers()`](../guide/places.md) の引数 |
 | `SqlValue` | `static-db-builder/engine/parquet/sql` | `db.sql` に埋め込める値 |
 | `PmtilesSource` | `static-db-builder/engine/pmtiles/client` | `pmtiles()` の検索の返り値。`new PMTiles()` に渡す |
+| `Sql`、`SqlOptions` | `static-db-builder/engine/sqlite/client` | `sqlite()` の検索を呼ぶ関数と、その 3 つ目の引数 |
+| `Hit` | `static-db-builder/engine/vector/client` | `nearest()` の検索結果の 1 件 |
+| `Read`、`Window` | `static-db-builder/engine/zarr/client` | `grid()` の検索を呼ぶ関数と、その返り値 |
 
 これらのパスは、`enginePlugin` のように、このサイトで説明していない名前もいくつか export しています。SDB の内部で使うもので、どのリリースでも変わることがあります。

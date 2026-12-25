@@ -1,7 +1,7 @@
 ---
 description: Use covers() to find the areas that contain a latitude and longitude.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 # Search by location
