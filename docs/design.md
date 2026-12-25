@@ -165,6 +165,8 @@ app → src/sdb.generated.ts → manifest.json → the files needed
 - Users write only `sdb.config.ts`. The app imports only the generated file, so the location of the source data and the build dependencies stay out of the app.
 - The generated code holds the column types and the list of searches. How files are split is written in `manifest.json`, so rebuilding the data does not change the generated code as long as the search settings and column types are the same.
 - If the source data does not match the previous types, the build stops. New types are accepted only when the user runs `sdb build --update`.
+- `sdb deploy` stops when the contract differs from the one in the generated code, because deployed apps would stay on earlier data without anyone noticing. After `sdb build` writes the new code, it continues.
+- The next build reads the types, the rules and the contract from one line of JSON in a comment of the generated code. Formatters can change the code itself.
 - An engine can put a version on rules that change answers and record it in the generated code. When that version changes, the build also stops until `--update` is used.
 - Search conditions are passed as values in the call. The searches are fixed at build time, so SDB can split the files to match.
 
@@ -272,7 +274,7 @@ A `host` plugin only reads, writes, lists, and deletes files at the host. The co
 
 - You can also run 2 to 4 as `sdb versions upload` and 5 as `sdb versions deploy`. Going back to an earlier version runs only 5.
 - Step 5 writes only if the file has not changed since it was read before the source data. This keeps a slow deploy from overwriting a later one with newer data.
-- A contract is what an app needs to read an index. Its number is made from the column types, search settings, and engine formats, and is also written in the generated code. Changing a search changes the number, so deployed apps keep reading the previous index. With only one version in use, switching after a change to a search would make deployed apps read an index they cannot read.
+- A contract is what an app needs to read an index. Its number is made from the column types, search settings, and format numbers, and is also written in the generated code. Comments and layout of the generated code do not change it. Changing a search changes the number, so deployed apps keep reading the previous index. With only one version in use, switching after a change to a search would make deployed apps read an index they cannot read.
 - The file that names the version in use holds a list of versions and percentages. For now, one version has 100, and a client reports an error for anything else. Dividing users among several versions needs a new format number, so that apps with an earlier SDB keep a file they can read.
 - Both local folders and cloud storage are chosen with `host`. A folder on a server uses `versioned` of `local()` and switches in the same way as storage. To send files to another server, use a tool such as rsync.
 - The host must support writing only if a file has not changed since it was read. S3, R2, and Azure Blob Storage use `If-Match`, and Google Cloud Storage uses a condition on the generation number. Services that ignore this condition are not supported, because deploys running at the same time would overwrite each other.

@@ -127,6 +127,6 @@ SDB records the version in use separately for each combination of search setting
 | What you changed | Deployed app | What to do |
 |---|---|---|
 | Only data | Reads the new index | `sdb deploy` |
-| Search settings or column types | Keeps reading the previous index | `sdb deploy`, then deploy the app with the new generated code |
+| Search settings or column types | Keeps reading the previous index | `sdb build`, `sdb deploy`, then deploy the app with the new generated code |
 
-`sdb deploy` tells you when the app needs to be deployed. Later runs of `sdb deploy` do not update the data that apps with the previous combination read.
+`sdb deploy` stops before the upload when the number differs from the one in the generated code. This keeps a scheduled run from leaving the deployed app on earlier data. `sdb build` writes the new number, and an update of SDB can change it too. `sdb deploy` then tells you to deploy the app. Later runs of `sdb deploy` do not update the data that apps with the previous combination read.

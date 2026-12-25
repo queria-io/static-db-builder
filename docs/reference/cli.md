@@ -22,7 +22,7 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 
 | Option | Commands | What it does |
 |---|---|---|
-| `--update` | `build`, `deploy`, `versions upload` | Accepts changes in column types or search rules and regenerates the code. See [Column types](config.md#column-types) |
+| `--update` | `build`, `deploy`, `versions upload` | Accepts changes in column types or search rules, and for `deploy` and `versions upload` also an index that the current app cannot read. Regenerates the code. See [Column types](config.md#column-types) |
 | `--save` | `benchmark`, `optimize` | Writes the results to `benchmarks/<name>.result.json` or `workloads/<name>.result.json` |
 | `--open` | `benchmark` | Opens the comparison in a browser |
 

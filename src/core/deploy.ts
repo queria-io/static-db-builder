@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 import type { ProjectConfig as Config } from "./config.js";
-import { readContract } from "./generate.js";
+import { readGenerated } from "./generate.js";
 import { currentKey, revisionRoot, type Storage } from "./host.js";
 import { buildTarget, outputOf } from "./project.js";
 import type { Files } from "./queries.js";
@@ -158,7 +158,7 @@ export async function uploadProject(config: Config, options?: { update?: boolean
   const storage = await connect(config);
   // Read these before the source, so that a slow deploy cannot replace newer data.
   const [before, [latest]] = await Promise.all([readPointers(storage), versionsIn(storage)]);
-  const { result, build, output } = await buildTarget(config, options);
+  const { result, build, output } = await buildTarget(config, { ...options, deploy: true });
   const { publication } = result;
   const { pin } = build.destination;
   if (!publication || !("version" in pin) || !pin.contract) throw Error("missing publication");
@@ -218,7 +218,7 @@ async function versionsIn(storage: Storage, { deleting = false } = {}) {
 /** Uploaded versions, newest first. */
 export async function listVersions(config: Place) {
   const storage = await connect(config);
-  const own = await readContract(outputOf(config));
+  const own = (await readGenerated(outputOf(config)).catch(() => null))?.contract;
   const [versions, used] = await Promise.all([versionsIn(storage), readPointers(storage)]);
   return versions.map((version) => ({
     id: idOf(version),
@@ -240,7 +240,7 @@ export async function deployVersion(config: Place, id: string) {
   if (version.format !== recordFormat)
     throw Error(`${id} was uploaded by an earlier version of static-db-builder. Use that version`);
   if (others.length) throw Error(`Several versions have the name ${id}`);
-  const own = await readContract(outputOf(config));
+  const own = (await readGenerated(outputOf(config)).catch(() => null))?.contract;
   await select(storage, version, await readPointer(storage, version.contract));
   const after = await readRecord(storage, recordKey(version));
   if (!after || after.deleting)
