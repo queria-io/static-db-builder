@@ -1,7 +1,7 @@
 ---
 description: How SDB is put together, and what it does and does not cover.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 # SDB design

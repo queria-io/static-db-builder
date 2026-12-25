@@ -333,4 +333,5 @@ To update the data later, change the CSV file, run `npm run build`, and upload `
 - Use your own table: [Choose an engine](guide/engines.md) shows which search fits your data, and [Configuration](reference/config.md) covers Parquet files and column types.
 - Sort, combine conditions, or use SQL: [Search a table](guide/tables.md).
 - Update the data without deploying the app: [Deploy and switch versions](guide/deploy.md) puts the index in cloud storage.
+- Rebuild and publish every week: [Update the data on a schedule](guide/schedule.md) has a GitHub Actions workflow for this page.
 - Search from a server or Cloudflare Workers: [Client](reference/client.md).

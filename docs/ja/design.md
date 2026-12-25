@@ -1,7 +1,7 @@
 ---
 description: 用語、扱う範囲、本体とプラグインの分担。
 sidebar:
-  order: 5
+  order: 6
 ---
 
 # SDB の設計

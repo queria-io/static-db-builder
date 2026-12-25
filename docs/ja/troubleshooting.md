@@ -1,0 +1,118 @@
+---
+description: SDB のエラーや、検索結果に行が出ないときの原因と直し方。
+sidebar:
+  order: 5
+---
+
+# 困ったとき
+
+エラーの文でこのページの中を検索してください。ビルドに失敗しても、前の索引と `sdb.generated.ts` はそのまま残ります。
+
+## sdb build のエラー
+
+### The source no longer matches sdb.generated.ts
+
+```text
+Error: The source no longer matches src/sdb.generated.ts:
+  items.id: integer() -> text()
+```
+
+列の型が変わりました。よくある原因は、数値の列に `A12` のような値が 1 つ混ざったことです。空の値が入ったときも、型が `text()` から `nullable(text())` に変わります。
+
+- 値が間違っているときは、元データを直してビルドし直します。
+- 正しい変更なら、`npx sdb build --update` を実行し、アプリの型を検査してから、新しい索引と一緒にアプリを公開します。
+
+どんな値が入っても文字列のままにしたい列には、型を指定します。[列の型](reference/config.md#列の型)を参照してください。
+
+### unknown column
+
+```text
+Error: indexes.items.search: unknown column dept. Found: id, title, department
+```
+
+設定に、表に無い列の名前があります。`Found` の後ろにある名前を使います。列の名前は大文字と小文字を区別します。
+
+### file size budget
+
+```text
+Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase buckets or change the host.
+```
+
+索引のファイルの 1 つが、置き場所の上限より大きくなりました。`select` で返す列を減らすか、1 ファイル 1 GiB まで置ける[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。
+
+### invalid byte estimate or no partition budget
+
+索引のファイルの数が、置き場所の `maxFiles` を超えます。アプリで使わない検索を消すか、ファイルの数に上限のない[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。置き場所ごとの上限は[上限](reference/hosts.md#上限)にあります。
+
+### メモリ不足
+
+ビルドで DuckDB が使えるメモリは 2 GiB までです。大きい表では、`limits: { buildMemoryBytes: 8 * 1024 ** 3 }` のように `buildMemoryBytes` を増やします。
+
+## アプリのエラー
+
+### parquet file invalid、Unexpected token '<'
+
+```text
+Error: parquet file invalid (footer != PAR1)
+SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+```
+
+サーバーが、索引のファイルの代わりに HTML のページを返しました。`manifest.json` の URL をブラウザで開くと、サーバーが何を返しているかを確かめられます。
+
+- シングルページアプリのサーバーは、存在しないパスに `index.html` を返します。索引のフォルダでは 404 を返すようにします。Vite の開発サーバーでは、`vite.config.ts` に `appType: "mpa"` を書きます。
+- サイトがサブフォルダにあるときは、`httpFiles("/<リポジトリ名>/")` のように URL に加えます。
+- サーバーにファイルが無いときは、アプリをビルドする前に `sdb build` を実行し、アップロードするファイルに `public/sdb/` が入っているか確かめます。
+
+### missing index version
+
+`manifest.json` に対して `files` が `null` を返しました。その URL に索引がありません。`httpFiles()` に渡した URL を確かめてください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
+
+### 403 sdb/manifest.json
+
+数字は、置き場所が返した HTTP のステータスです。403 の原因の多くは、バケットが公開されていないことです。バケットの一覧を読む権限がないと、存在しないファイルに 403 を返すストレージもあります。
+
+### Failed to fetch
+
+ブラウザがリクエストを止めたか、接続できませんでした。索引が別のドメインにあるときは、ストレージの CORS の設定で `GET` と `Range` ヘッダーを許可します。[クラウドのストレージに置く](guide/deploy.md#クラウドのストレージに置く)を参照してください。
+
+### Missing index file
+
+```text
+Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not complete, or the app uses a version that was deleted.
+```
+
+デプロイの前にクライアントを作ったので、そのクライアントが読むファイルがもうありません。ページを読み込み直すなどして、クライアントを作り直します。クラウドのストレージで `sdb versions prune` を実行するときは、2 つ以上のバージョンを残します。新しいクライアントでも起きるときは、アップロードされていないファイルがあります。
+
+0.14.0 では、このエラーの代わりに空の結果が返ります。
+
+### incompatible index
+
+索引と `sdb.generated.ts` が、別の設定から作られています。`npx sdb build` を実行し、索引とアプリを一緒に公開します。
+
+### contains requires at least 2 characters
+
+`contains()` は 1 文字では検索できません。[チュートリアル](getting-started.md#6-検索ページを作る)のように 2 文字入力されるまで検索しないか、`prefix()` を使います。
+
+## 行が検索結果に出ない
+
+- **大文字と小文字。** `contains("title")` は、`lamp` で「Lamp」を見つけません。`normalize: ["nfkc", "lowercase"]` を加えます。`exact` と `prefix` にはこの設定がないので、小文字にした列を用意し、入力も小文字にして検索します。
+- **`where` の値。** データの値と同じでなければなりません。存在しない値を渡すと、エラーにならず空の結果が返ります。
+- **ページに前のデータが出る。** クライアントは開いたときのバージョンを読み続けるので、ページを読み込み直します。それでも変わらないときは、`manifest.json` が `Cache-Control: no-cache` で配信されているか確かめます。
+- **アプリがクラウドのストレージの前の索引を読んでいる。** 検索や列を変えても、公開済みのアプリは、そのアプリ用に作られた索引を読み続けます。[検索や列を変えたとき](guide/deploy.md#検索や列を変えたとき)を参照してください。
+
+行が出なくなったことに公開の前に気づけるように、その行を [`check.expect`](guide/check.md) に書いておきます。
+
+## 検索が遅い、読む量が多い
+
+`createClient` に `onRead` を渡すと、検索が読んだファイルとその大きさが分かります。
+
+- 表示する列だけを `select` で返します。
+- いつも絞り込む列は `filterBy` に書きます。
+- `query()` は、最初の呼び出しで表全体を読みます。検索する列が決まっているときは、`exact`、`prefix`、`contains` を使います。
+- クライアントは一度作ったら使い回します。読んだファイルを再利用します。
+
+[`sdb optimize`](guide/optimize.md) を使うと、別の設定を自分のデータで試して比べられます。
+
+## 質問する
+
+ここに無いエラーは、エラーの文、SDB のバージョン、`sdb.config.ts` を書いて [Issue](https://github.com/queria-io/static-db-builder/issues) を作ってください。

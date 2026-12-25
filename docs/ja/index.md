@@ -60,7 +60,7 @@ await db.items.byId("001")
 await db.items.search("スピーカー", { where: { category: "音響" } })
 ```
 
-[はじめに](getting-started.md)では、この設定を使って、空のフォルダから公開できる検索ページを作ります。
+[はじめに](getting-started.md)では、同じような設定で、空のフォルダから公開できる検索ページを作ります。
 
 ## 次に読むもの
 
@@ -69,6 +69,8 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 - [表を検索する](guide/tables.md): 絞り込み、自由な条件、SQL
 - [検索結果を確かめる](guide/check.md): ビルドのたびに期待する結果を確かめる
 - [デプロイして切り替える](guide/deploy.md): クラウドのストレージやサーバーに置く
+- [データを定期的に更新する](guide/schedule.md): GitHub Actions で作り直して公開する
+- [困ったとき](troubleshooting.md): エラーや、検索結果に出ない行の原因を調べる
 - [設計](design.md): 用語、扱う範囲、本体とプラグインの分担
 
 ## staticdatabase.org との関係

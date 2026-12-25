@@ -69,6 +69,8 @@ await db.items.search("speaker", { where: { category: "audio" } })
 - [Search a table](guide/tables.md): filter, use any condition, or use SQL
 - [Check search results](guide/check.md): check the expected results on every build
 - [Deploy and switch versions](guide/deploy.md): put the index in cloud storage or on a server
+- [Update the data on a schedule](guide/schedule.md): rebuild and publish with GitHub Actions
+- [Troubleshooting](troubleshooting.md): find the cause of an error or of missing results
 - [Design](design.md): how SDB is put together, and what it does and does not cover
 
 ## About staticdatabase.org
