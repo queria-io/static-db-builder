@@ -164,14 +164,25 @@ TypeScript に対応したエディタでは、検索と列の名前が補完さ
 </html>
 ```
 
-`src/main.ts` を作ります。フォームが変わるたびに検索します。
+`src/search.ts` を作ります。このページの検索のコードは、これで全部です。索引を開き、設定に書いた `search` を呼び出します。必要なファイルを探して読むのは SDB の役割です。
+
+```ts
+// src/search.ts
+import { createClient, httpFiles } from "static-db-builder/client"
+import { search } from "./sdb.generated.ts"
+
+const db = await createClient(search, { files: httpFiles("/") })
+
+export const find = async (text: string, department: string) =>
+  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
+```
+
+`src/main.ts` を作ります。検索のコードはありません。フォームを読み、変わるたびに `find` を呼び出し、結果を表示します。
 
 ```ts
 // src/main.ts
-import { createClient, httpFiles } from "static-db-builder/client"
-import { search, type Rows } from "./sdb.generated.ts"
+import { find } from "./search.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
 const [form] = document.forms
 const results = document.getElementById("results")
 
@@ -180,12 +191,9 @@ const read = () => {
   return { text: String(data.get("text")).trim(), department: String(data.get("department")) }
 }
 
-const find = async (text: string, department: string) =>
-  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
-
-const line = ({ title, artist }: Rows["artworks"]) => {
+const line = (text: string) => {
   const li = document.createElement("li")
-  li.textContent = `${title}, ${artist}`
+  li.textContent = text
   return li
 }
 
@@ -194,7 +202,8 @@ const show = async () => {
   const artworks = await find(text, department)
   const now = read()
   // 検索中にフォームが変わったら、その結果は使わない
-  if (now.text === text && now.department === department) results?.replaceChildren(...artworks.slice(0, 20).map(line))
+  if (now.text !== text || now.department !== department) return
+  results?.replaceChildren(...artworks.slice(0, 20).map(({ title, artist }) => line(`${title}, ${artist}`)))
 }
 
 form.addEventListener("input", show)
@@ -330,6 +339,7 @@ npm run build
 
 ## 次にすること
 
+- このプロジェクトに、補完、SQL、似た作品の検索を加える: [検索の種類を増やす](more-searches.md)は、このページの続きです。
 - 自分の表で試す: データに合う検索は[エンジンを選ぶ](guide/engines.md)、Parquet のファイルや列の型は[設定](reference/config.md)にあります。
 - 並べ替え、条件の組み合わせ、SQL を使う: [表を検索する](guide/tables.md)
 - アプリをデプロイせずにデータを更新する: [デプロイして切り替える](guide/deploy.md)の手順で、索引をクラウドのストレージに置きます。

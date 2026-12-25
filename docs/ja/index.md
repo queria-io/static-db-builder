@@ -65,6 +65,7 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 ## 次に読むもの
 
 - [はじめに](getting-started.md): CSV から検索ページを作る
+- [検索の種類を増やす](more-searches.md): 補完、SQL、似たものの検索を加え、アプリを変えずに保存のしかたを変える
 - [エンジンを選ぶ](guide/engines.md): データに合う検索とファイル形式の選び方
 - [表を検索する](guide/tables.md): 絞り込み、自由な条件、SQL
 - [アプリから検索する](guide/apps.md): React、Cloudflare Workers、Node.js の例

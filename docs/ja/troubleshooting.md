@@ -1,7 +1,7 @@
 ---
 description: SDB のエラーや、検索結果に行が出ないときの原因と直し方。
 sidebar:
-  order: 5
+  order: 6
 ---
 
 # 困ったとき

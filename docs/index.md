@@ -65,6 +65,7 @@ await db.items.search("speaker", { where: { category: "audio" } })
 ## Next steps
 
 - [Getting started](getting-started.md): build a search page from a CSV file
+- [Add more kinds of search](more-searches.md): add autocomplete, SQL, and similar items, and change the storage without changing the app
 - [Choose an engine](guide/engines.md): which search and file format to use for your data
 - [Search a table](guide/tables.md): filter, use any condition, or use SQL
 - [Search from your app](guide/apps.md): React, Cloudflare Workers, and Node.js

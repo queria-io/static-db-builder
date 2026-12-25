@@ -1,7 +1,7 @@
 ---
 description: Find the cause of an SDB error, or of missing results, and how to fix it.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 # Troubleshooting

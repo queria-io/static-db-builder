@@ -56,7 +56,7 @@ jobs:
         uses: actions/deploy-pages@v5
 ```
 
-- サイトのアドレスは `https://<ユーザー名>.github.io/<リポジトリ名>/` なので、`src/main.ts` には `httpFiles(import.meta.env.BASE_URL)` と書きます。Vite が `--base` の値に置き換えます。
+- サイトのアドレスは `https://<ユーザー名>.github.io/<リポジトリ名>/` なので、`src/search.ts` には `httpFiles(import.meta.env.BASE_URL)` と書きます。Vite が `--base` の値に置き換えます。
 - `--fail` を付けると、サーバーがエラーを返したときに `curl` がジョブを止めます。付けないと、エラーのページをデータとして保存します。
 - `workflow_dispatch` があると、Actions のページのボタンからいつでも実行できます。
 

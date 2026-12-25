@@ -164,14 +164,25 @@ Create `index.html` with a search box, a department menu, and a list for the res
 </html>
 ```
 
-Create `src/main.ts`. It runs the search each time the form changes.
+Create `src/search.ts`. This is all the search code of the page. It opens the index and calls `search` from your config. Finding and reading the right files is left to SDB.
+
+```ts
+// src/search.ts
+import { createClient, httpFiles } from "static-db-builder/client"
+import { search } from "./sdb.generated.ts"
+
+const db = await createClient(search, { files: httpFiles("/") })
+
+export const find = async (text: string, department: string) =>
+  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
+```
+
+Create `src/main.ts`. It has no search code: it reads the form, calls `find` each time the form changes, and shows the result.
 
 ```ts
 // src/main.ts
-import { createClient, httpFiles } from "static-db-builder/client"
-import { search, type Rows } from "./sdb.generated.ts"
+import { find } from "./search.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
 const [form] = document.forms
 const results = document.getElementById("results")
 
@@ -180,12 +191,9 @@ const read = () => {
   return { text: String(data.get("text")).trim(), department: String(data.get("department")) }
 }
 
-const find = async (text: string, department: string) =>
-  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
-
-const line = ({ title, artist }: Rows["artworks"]) => {
+const line = (text: string) => {
   const li = document.createElement("li")
-  li.textContent = `${title}, ${artist}`
+  li.textContent = text
   return li
 }
 
@@ -194,7 +202,8 @@ const show = async () => {
   const artworks = await find(text, department)
   const now = read()
   // Drop the result when the form has changed during the search
-  if (now.text === text && now.department === department) results?.replaceChildren(...artworks.slice(0, 20).map(line))
+  if (now.text !== text || now.department !== department) return
+  results?.replaceChildren(...artworks.slice(0, 20).map(({ title, artist }) => line(`${title}, ${artist}`)))
 }
 
 form.addEventListener("input", show)
@@ -330,6 +339,7 @@ To update the data later, change the CSV file, run `npm run build`, and upload `
 
 ## Next steps
 
+- Add autocomplete, SQL, and similar artworks to this project: [Add more kinds of search](more-searches.md) continues from here.
 - Use your own table: [Choose an engine](guide/engines.md) shows which search fits your data, and [Configuration](reference/config.md) covers Parquet files and column types.
 - Sort, combine conditions, or use SQL: [Search a table](guide/tables.md).
 - Update the data without deploying the app: [Deploy and switch versions](guide/deploy.md) puts the index in cloud storage.
