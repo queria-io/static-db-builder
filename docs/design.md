@@ -92,7 +92,8 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 | Reading all rows of a small table to filter or aggregate with conditions or SQL | `all()`, `query()`, and `sql()` of `engine/parquet` |
 | Finding articles by relevance | `engine/pagefind` |
 | Reading tiles of any content by position (experimental) | `engine/pmtiles` |
-| Vector search, and hybrid search that combines it with word search | In scope. Not built yet |
+| Following the links of a graph a few steps (see [Walk a graph](guide/graph.md)) | `exact()` and `many()` of `engine/sstable` or `engine/parquet` |
+| Vector search (experimental) | `engine/vector`. Hybrid search that combines it with word search is in scope and not built yet |
 | SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
 | Drawing maps | Out of scope. Use map tiles and a map rendering library |
 | Finding routes on roads or your own paths | `engine/pmtiles` serves the tiles (experimental). [Routes](https://github.com/queria-io/routes) reads them and computes routes |
@@ -113,12 +114,12 @@ If we divide static databases into eight types by what you use to find the data,
 | Full-text search | Words in text | `pagefind()`. For short text such as names, `contains()` and `inverted()` | Nothing |
 | Table | Column values and conditions | `query()` and `sql()` for small tables | Filtering and aggregating large tables with any condition |
 | Spatial | Position or area | `covers()` for areas that contain a point | Finding features that overlap a given area |
-| Graph | Connections between things | Look up a table of connections with `exact()` to get the neighbors. For routes and reachable areas, Routes searches a network in tiles served by `pmtiles()` | Nothing |
-| Database file | SQL across tables | `sql()` can join small tables | An engine that writes files such as SQLite or DuckDB |
-| Vector | Similar meaning or appearance | None | A vector search engine |
-| Array | Coordinates such as time, latitude, and longitude | None | A source for data that is not a table, and an engine for it |
+| Graph | Connections between things | Look up a table of connections with `exact()` to get the neighbors, and `many()` to follow them several steps. For routes and reachable areas, Routes searches a network in tiles served by `pmtiles()` | Nothing |
+| Database file | SQL that the app writes | `sqlite()` writes a table to a SQLite file and reads the pages that a query needs (experimental). `sql()` can join small tables | SQL across the tables of one file |
+| Vector | Similar meaning or appearance | `nearest()` compares the input with every vector (experimental) | An index that reads part of the vectors, for tables too large to compare in full |
+| Array | Coordinates such as time, latitude, and longitude | `grid()` turns a column into a Zarr array, with one cell for each row, and reads the cells in a range (experimental) | A source for data that is already an array |
 
-- Every type except arrays should fit the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. Arrays also need a change in the core, because a source must return tables with rows and columns.
+- Every type fits the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. An array is built from a table with one row for each cell. Reading data that is already an array needs a change in the core, because a source must return tables with rows and columns.
 - Routes and reachable areas are found by [Routes](https://github.com/queria-io/routes), a library that divides a network into tiles and reads only the ones that a search reaches.
   - Routes handles what the tiles contain, how to make them, and the search. SDB handles placing the tiles, versions, deploys, checks, and benchmarks. The two meet at PMTiles, an existing format, so `engine/pmtiles` has nothing specific to routes and also serves maps or elevation.
   - `metadata` of `pmtiles()` names the format of the tiles. The build stops for archives in another format, and an app does not open tiles that it cannot read.
