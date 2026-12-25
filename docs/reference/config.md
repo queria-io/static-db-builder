@@ -18,6 +18,7 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 | `host` | Where to put the index. See [Hosts](hosts.md) | `local("./public/sdb")` |
 | `output` | TypeScript file generated for your app | `./src/sdb.generated.ts` |
 | `manifest` | Name of the file that describes the index | `"manifest.json"` |
+| `limits` | `maxReadBytes`: the most bytes that one lookup may read. Raise it when single rows are larger, such as rows that hold a document or a geometry | `{ maxReadBytes: 65536 }` |
 | `check` | Checks to run before switching to the new index. See [Check search results](../guide/check.md) | None |
 | `plugins` | Plugins that fill in settings, such as `dataFolder()` | None |
 | `tables` | File layout and compression by table. See [Internals and the low-level API](internals.md) | None |

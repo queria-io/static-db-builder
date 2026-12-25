@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -242,6 +243,32 @@ test("a build never replaces a folder that holds other files", async (t) => {
   await p.write("sdb.config.ts", config(`host: local("./public/search"), manifest: "meta.json",`));
   p.built();
   assert.equal((await (await p.open()).items.byId(1)).length, 1);
+});
+
+test("rows too large for one read stop the build at once, and limits.maxReadBytes lets them through", async (t) => {
+  // 30,000 rows of 160 bytes that do not compress, in 2 files: each file is far above 64 KiB.
+  const rows = Array.from({ length: 30000 }, (_, i) =>
+    [`k${i}`, randomBytes(80).toString("hex")].join(","),
+  );
+  const config = (limits) => `import { csv } from "static-db-builder/source/csv";
+    import { exact } from "static-db-builder/engine/parquet";
+    export default { source: csv("./items.csv"), indexes: { items: { byId: exact("id") } },
+      tables: { items_byId: { layout: { buckets: 2 } } }, ${limits} };`;
+  const small = await project(t, config(""), { "items.csv": "id,note\n" + rows.join("\n") + "\n" });
+  const started = Date.now();
+  const stopped = small.run("build");
+  assert.equal(stopped.ok, false);
+  assert.match(stopped.err, /lookup byte budget: .*Increase buckets \(now 2\) or raise limits\.maxReadBytes in sdb\.config\.ts/);
+  // Measuring each of the 15,000 keys of a file by writing it would take minutes.
+  assert.ok(Date.now() - started < 60_000);
+  const large = await project(t, config("limits: { maxReadBytes: 4_000_000 }"), {
+    "items.csv": "id,note\n" + rows.join("\n") + "\n",
+  });
+  large.built();
+  const db = await large.open();
+  assert.equal((await db.items.byId("k29999"))[0].id, "k29999");
+  const wrong = await project(t, config("limits: { maxReadBytes: 0 }"), { "items.csv": "id,note\nk1,a\n" });
+  assert.match(wrong.run("build").err, /limits\.maxReadBytes must be a positive integer/);
 });
 
 test("config mistakes name the setting and the available columns", async (t) => {
