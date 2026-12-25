@@ -137,4 +137,4 @@ const items: Rows["items"][] = await db.items.search("speaker")
 
 ## About staticdatabase.org
 
-[staticdatabase.org](https://staticdatabase.org) explains static databases in general. The same maintainer runs that site and develops SDB. SDB is one tool for building static databases, not a standard or a reference implementation.
+[staticdatabase.org](https://staticdatabase.org) explains static databases in general, and the [patterns](https://staticdatabase.org/patterns/) they follow. The same maintainer runs that site and develops SDB. SDB is one tool for building static databases, not a standard or a reference implementation.
