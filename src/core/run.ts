@@ -24,6 +24,15 @@ export type { InputConfig };
 
 export type SourceConfig = Pick<InputConfig, "source" | "table" | "schema"> & {
   outDir?: string;
+  /** The most memory that DuckDB may use, in bytes. Default 2 GiB. */
+  memoryBytes?: number;
+};
+const mebibyte = 1024 * 1024;
+export const defaultMemoryBytes = 2048 * mebibyte;
+const memoryLimit = (bytes = defaultMemoryBytes) => {
+  if (!(Number.isSafeInteger(bytes) && bytes >= mebibyte))
+    throw Error("limits.buildMemoryBytes must be an integer of at least 1,048,576");
+  return `${Math.floor(bytes / mebibyte)}MiB`;
 };
 export type Context = {
   db: DuckDBConnection;
@@ -42,7 +51,7 @@ export async function withSource<T>(
   const instance = await DuckDBInstance.create(":memory:", {
     threads: "1",
     preserve_insertion_order: "true",
-    memory_limit: "2048MiB",
+    memory_limit: memoryLimit(config.memoryBytes),
   });
   try {
     const db = await instance.connect();

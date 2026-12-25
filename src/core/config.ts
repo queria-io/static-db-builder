@@ -45,8 +45,9 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   /**
    * maxReadBytes: the most bytes that one lookup may read. Default 65,536. Raise it for tables
    * whose single rows are larger, such as rows that hold a document or a geometry.
+   * buildMemoryBytes: the most memory that DuckDB may use during the build. Default 2 GiB.
    */
-  limits?: { maxReadBytes?: number };
+  limits?: { maxReadBytes?: number; buildMemoryBytes?: number };
   // The client type depends on the generated file, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check?: Check<Q, any, any> | false;
