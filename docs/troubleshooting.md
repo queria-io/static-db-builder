@@ -89,6 +89,10 @@ In version 0.14.0, the search returns no rows instead of this error.
 
 The index and `sdb.generated.ts` come from different settings. Run `npx sdb build`, and release the index and the app together.
 
+### id expects an integer
+
+The app passed a value of another type, such as the string `"123"` from a URL for a column of integers. Convert it first, as in `Number(id)`. The error has the `code` `SDB_INVALID_ARGUMENT`. See [Errors](reference/client.md#errors).
+
 ### contains requires at least 2 characters
 
 `contains()` cannot search for one character. Skip the search until the user has typed two, as in the [tutorial](getting-started.md#6-make-the-search-page), or use `prefix()`.

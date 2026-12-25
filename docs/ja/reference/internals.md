@@ -156,7 +156,7 @@ export const planner: Planner = {
 
 ## ビルドする
 
-ビルドは Node.js 24 で実行します。SDB を Git のコミットから入れる場合は、読めるコミットを指定してください。インストールのときに `prepare` が `dist` を作ります。
+ビルドは Node.js 22.18 以降で実行します。SDB を Git のコミットから入れる場合は、読めるコミットを指定してください。インストールのときに `prepare` が `dist` を作ります。
 
 ビルドの設定は Node.js で読みます。Worker と共有する検索の宣言は、上の例のように別のファイルに置き、ビルドの設定から読み込みます。
 
@@ -178,7 +178,7 @@ export default {
 
 ### sdb build と build()
 
-`sdb.config.ts` があるディレクトリで実行します。Node.js 24 で読める TypeScript を使います。拡張子を省略した import などを使う場合はプロジェクトに `tsx` を入れてください。インストールされていれば自動的に読み込みます。
+`sdb.config.ts` があるディレクトリで実行します。お使いの Node.js で読める TypeScript を使います。拡張子を省略した import などを使う場合はプロジェクトに `tsx` を入れてください。インストールされていれば自動的に読み込みます。
 
 ```sh
 npx sdb build

@@ -1,3 +1,4 @@
+import { SdbError } from "../../../../core/errors.js";
 import { bucketTransform } from "./layout.js";
 import type { Index, Access } from "../access.js";
 import type { Destination } from "../../../../core/host.js";
@@ -84,7 +85,7 @@ export function compareLayout(
     const table = actual.tables[name];
     if (!table && tables[name].optional) return 1;
     if (table?.kind !== "hash" && table?.kind !== "filtered")
-      throw Error("incompatible index " + name);
+      throw new SdbError("SDB_INCOMPATIBLE_INDEX", "incompatible index " + name);
     return table.buckets;
   });
   for (const [name, table] of Object.entries(expected.tables)) {
@@ -95,9 +96,9 @@ export function compareLayout(
       (!expectedColumns[name] ||
         JSON.stringify(expectedColumns[name]) !== JSON.stringify(actual.columns?.[name]))
     )
-      throw Error("incompatible columns " + name);
+      throw new SdbError("SDB_INCOMPATIBLE_INDEX", "incompatible columns " + name);
     if (!found || Object.entries(table).some(([k, v]) => Reflect.get(found, k) !== v))
-      throw Error("incompatible index " + name);
+      throw new SdbError("SDB_INCOMPATIBLE_INDEX", "incompatible index " + name);
   }
   return actual.version;
 }

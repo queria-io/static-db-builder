@@ -1,3 +1,4 @@
+import { SdbError, invalid } from "../../../core/errors.js";
 import { decompress } from "fzstd";
 import { decodeEmpty } from "../../../core/empty.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
@@ -52,15 +53,17 @@ function open(
     empty === undefined ? () => false : decodeEmpty(empty, counts.reduce((a, b) => a * b, 1));
   return async (...ranges) => {
     if (ranges.length !== axes.length)
-      throw TypeError(`Pass ${axes.length} ranges, for ${axes.join(" and ")}`);
-    for (const [i, [start, end]] of ranges.entries())
+      throw invalid(`Pass ${axes.length} ranges, for ${axes.join(" and ")}`);
+    for (const [i, range] of ranges.entries()) {
+      const [start, end] = Array.isArray(range) ? range : [NaN, NaN];
       if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start)
-        throw TypeError(`${axes[i]} expects a range of whole numbers from 0, such as [0, 10]`);
+        throw invalid(`${axes[i]} expects a range of whole numbers from 0, such as [0, 10]`);
+    }
     // Cells past the end of an axis have no rows, like other cells without one.
     const out = ranges.map(([start, end]) => end - start);
     const total = out.reduce((a, b) => a * b, 1);
     if (total > maxCells)
-      throw RangeError(
+      throw invalid(
         `The ranges hold ${total} cells, more than ${maxCells}. Read a smaller part, or raise maxCells`,
       );
     const data = new Float32Array(total).fill(NaN);
@@ -72,11 +75,11 @@ function open(
       if (isEmpty(chunkNumber(chunk, counts))) return;
       const file = await files(`${id}/c/${chunk.join("/")}`);
       if (!file)
-        throw Error(
+        throw new SdbError("SDB_MISSING_FILE", 
           `Missing zarr chunk ${id}/c/${chunk.join("/")}. The index is not complete, or the app uses a version that was deleted.`,
         );
       const bytes = decompress(new Uint8Array(file));
-      if (bytes.length !== cells * 4) throw Error(`Short zarr chunk ${id}/c/${chunk.join("/")}`);
+      if (bytes.length !== cells * 4) throw new SdbError("SDB_READ_FAILED", `Short zarr chunk ${id}/c/${chunk.join("/")}`);
       const values = new Float32Array(bytes.buffer, bytes.byteOffset, cells);
       // The part of the chunk inside the ranges, as positions in the array.
       const part = chunk.map(

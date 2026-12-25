@@ -89,6 +89,10 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 索引と `sdb.generated.ts` が、別の設定から作られています。`npx sdb build` を実行し、索引とアプリを一緒に公開します。
 
+### id expects an integer
+
+アプリが型の違う値を渡しています。たとえば、整数の列に、URL から取り出した文字列 `"123"` を渡した場合です。`Number(id)` のように、先に変換してください。このエラーの `code` は `SDB_INVALID_ARGUMENT` です。[エラー](reference/client.md#エラー)を参照してください。
+
 ### contains requires at least 2 characters
 
 `contains()` は 1 文字では検索できません。[チュートリアル](getting-started.md#6-検索ページを作る)のように 2 文字入力されるまで検索しないか、`prefix()` を使います。

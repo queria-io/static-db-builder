@@ -91,12 +91,12 @@ SDB は、検索のために作り直した索引を配り、条件に合うデ�
 | 位置の検索（点を含む区域） | `engine/parquet` |
 | 小さい表を全行読み、条件や SQL で絞り込む、集計する | `engine/parquet` の `all()`、`query()`、`sql()` |
 | 記事を関連の強い順に探す検索 | `engine/pagefind` |
-| 中身を問わず、位置からタイルを読む（試験中） | `engine/pmtiles` |
+| 中身を問わず、位置からタイルを読む | `engine/pmtiles` |
 | グラフの辺を数ステップたどる（[グラフをたどる](guide/graph.md)を参照） | `engine/sstable` か `engine/parquet` の `exact()` と `many()` |
 | ベクトル検索（試験中） | `engine/vector`。語の検索と組み合わせるハイブリッド検索は SDB の範囲に含めるが、まだ作っていない |
 | 大きな表の SQL での分析 | 今は対象にしない。Parquet や Iceberg の表を DuckDB などで読む。SDB で扱うときは、エンジンとして足す |
 | 地図の描画 | 範囲外。地図用のタイルと描画ライブラリを使う |
-| 道路や独自の通路での経路の探索 | `engine/pmtiles` がタイルを配る（試験中）。[Routes](https://github.com/queria-io/routes) がそれを読んで経路を計算する |
+| 道路や独自の通路での経路の探索 | `engine/pmtiles` がタイルを配る。[Routes](https://github.com/queria-io/routes) がそれを読んで経路を計算する |
 | 検索結果を使う集計 | 範囲外。アプリか専用のライブラリで行う |
 
 - 表をそのまま配って SQL で読む用途は、Iceberg などの表の形式が受け持ちます。SDB が主に作るのは、語の辞書や格子ごとに切り分けた区域のように、元の表にはない索引です。

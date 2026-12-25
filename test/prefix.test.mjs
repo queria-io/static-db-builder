@@ -274,10 +274,10 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   assert.deepEqual(await client.suggest(key(0)), [{ label: key(0), id: 0 }]);
   assert.deepEqual(paths, [own + "/labels/0.parquet"]);
   paths.length = 0;
-  await assert.rejects(client.suggest(key(160)), /missing/);
+  await assert.rejects(client.suggest(key(160)), { code: "SDB_MISSING_FILE" });
   assert.deepEqual(paths, [page(1)]);
   fault = "short";
-  await assert.rejects(client.suggest(key(160)), /short/);
+  await assert.rejects(client.suggest(key(160)), { code: "SDB_READ_FAILED" });
   fault = "version";
   await assert.rejects(client.suggest(key(160)), /version/);
   fault = null;
@@ -304,7 +304,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   const memory = new Map();
   const fresh = async () => (await createClient(config, { ...io, memory })).suggest(key(160));
   fault = "missing";
-  await assert.rejects(fresh(), /directory/);
+  await assert.rejects(fresh(), { code: "SDB_MISSING_FILE" });
   fault = null;
   assert.equal((await fresh())[0].id, 160);
   paths.length = 0;

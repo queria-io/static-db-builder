@@ -167,7 +167,7 @@ test("query rejects requests that would otherwise return wrong rows", () => {
     [{ orderBy: { price: "up" } }, /asc or desc/],
     [{ select: ["cost"] }, /unknown column cost/],
     [{ limit: -1 }, /limit/],
-    [{ take: 1 }, /unknown query option take/],
+    [{ take: 1 }, /unknown search option take/],
   ])
     assert.throws(() => compileQuery(schema, request), message);
 });

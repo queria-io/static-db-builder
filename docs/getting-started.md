@@ -134,6 +134,8 @@ node try.ts
 ]
 ```
 
+Every search returns an array of rows, and an empty one when nothing matches. For a key without repeated values, take the first row: `const [artwork] = await db.artworks.byId(79802)`.
+
 An editor that supports TypeScript completes the names of the searches and columns, and marks a misspelled one.
 
 ## 6. Make the search page

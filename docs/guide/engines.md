@@ -22,7 +22,7 @@ Start with `static-db-builder/engine/parquet`. It covers most table searches and
 | Any condition, on a table too large to download | [`sqlite()`](../reference/search.md#query-a-table-with-sql) | `sqlite` (experimental) | Cloud storage |
 | Similar meaning or similar numbers | [`nearest()`](../reference/search.md#find-the-nearest-vectors) | `vector` (experimental) | Cloud storage |
 | A range of cells on a grid | [`grid()`](../reference/search.md#read-a-range-of-an-array) | `zarr` (experimental) | Any host |
-| The position of a map tile | [`pmtiles()`](../reference/search.md#read-tiles-from-pmtiles-archives) | `pmtiles` (experimental) | Cloud storage |
+| The position of a map tile | [`pmtiles()`](../reference/search.md#read-tiles-from-pmtiles-archives) | `pmtiles` | Cloud storage |
 | Links between things | [`exact()` and `many()`](graph.md) | `parquet` or `sstable` | Depends on the engine |
 
 - "Cloud storage" means a host that serves part of a file, such as `s3()`, `gcs()`, `azureBlob()`, or `r2()`. A folder on a server with `versioned: true` also works. The build stops when the host cannot do this.
@@ -40,7 +40,7 @@ Static databases follow [eight patterns](https://staticdatabase.org/patterns/), 
 | Key-value | `exact()` of the Parquet engine, or of the sstable engine (experimental) | |
 | Full-text search | `pagefind()` for articles, `contains()` and `inverted()` for short text such as names | No search that combines words and vectors |
 | Vector | `nearest()` (experimental) | Compares every vector, so the app downloads all of them |
-| Spatial | `covers()` for areas, `pmtiles()` (experimental) for tiles | No search for features that overlap an area you choose |
+| Spatial | `covers()` for areas, `pmtiles()` for tiles | No search for features that overlap an area you choose |
 | Array | `grid()` (experimental) | Built from a table with one row for each cell |
 | Graph | `exact()` and `many()` | For answers a few steps away. For routes on roads, use [Routes](https://github.com/queria-io/routes) |
 

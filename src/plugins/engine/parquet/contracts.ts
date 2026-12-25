@@ -1,3 +1,4 @@
+import { SdbError } from "../../../core/errors.js";
 import type { LogicalColumn, LogicalSchema } from "../../../core/logical.js";
 import type { Index } from "./access.js";
 import type { Layout } from "./planner/reader.js";
@@ -39,12 +40,12 @@ export function verifyContracts(expected: Record<string, LogicalSchema>, manifes
     if (!Object.hasOwn(manifest.tables, name)) continue; // optional auxiliary, already checked by verifyLayout
     const found = manifest.logical?.[name];
     if (!found || Object.keys(found).length !== Object.keys(columns).length)
-      throw Error(
+      throw new SdbError("SDB_INCOMPATIBLE_INDEX", 
         "incompatible logical schema for " + name + "; rebuild with the current declaration",
       );
     for (const [key, col] of Object.entries(columns)) {
       if (!same(col, found[key]))
-        throw Error(
+        throw new SdbError("SDB_INCOMPATIBLE_INDEX", 
           "incompatible logical column " +
             name +
             "." +

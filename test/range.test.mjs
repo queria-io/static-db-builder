@@ -91,7 +91,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
   assert.deepEqual(await reader.get(whole, "labels", "Z"), []);
   await assert.rejects(
     open(layout, target, async () => new ArrayBuffer(1)).get(whole, "labels", "A"),
-    /incomplete/,
+    { code: "SDB_READ_FAILED" },
   );
   await assert.rejects(client.get(whole, "labels", "A"), /range reader/);
   const workload = join(dir, "queries.jsonl");

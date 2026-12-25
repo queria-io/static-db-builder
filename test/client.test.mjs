@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "static-db-builder";
 import { exact, inverted } from "static-db-builder/engine/parquet/client";
-import { httpRange, loadManifest } from "static-db-builder/client";
+import { httpFiles, httpRange, loadManifest } from "static-db-builder/client";
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import { build, defaultPlanner } from "static-db-builder/engine/parquet/internals";
 
@@ -169,4 +169,25 @@ test("httpRange reads part of a file, also when the server ignores Range", async
   assert.deepEqual(seen[0], ["https://a.test/b/c", "bytes=2-4"]);
   await assert.rejects(read(206, file.slice(2, 4)), /short range of c/);
   await assert.rejects(read(404, ""), /404 c/);
+});
+
+test("errors of the client have codes", async () => {
+  const code = (expected) => (error) => error.name === "SdbError" && error.code === expected;
+  const answer = (status) => async () => new Response("", { status });
+  const range = (status) => httpRange("https://a.test", answer(status))("c", 0, 1);
+  await assert.rejects(range(404), code("SDB_MISSING_FILE"));
+  await assert.rejects(range(503), code("SDB_READ_FAILED"));
+  await assert.rejects(range(206), code("SDB_READ_FAILED"));
+  await assert.rejects(httpFiles("https://a.test", answer(503))("c"), code("SDB_READ_FAILED"));
+
+  const { plan, layoutOf } = await import("static-db-builder/engine/parquet/internals");
+  const only = { byName: indexes.byName };
+  const layout = layoutOf(plan(only), "r1", parquetTarget(destination), () => 1);
+  const manifest = manifestOf({ ...layout, columns: { byName: [] } });
+  const files = async () => null;
+  const open = (m) => createClient({ indexes: only, destination }, { manifest: m, files });
+  await assert.rejects((await open(manifest)).byName("q"), code("SDB_MISSING_FILE"));
+  await assert.rejects(open(undefined), code("SDB_MISSING_FILE"));
+  await assert.rejects(open({ ...manifest, format: 1 }), code("SDB_INCOMPATIBLE_INDEX"));
+  await assert.rejects(open({ ...manifest, engines: {} }), code("SDB_INCOMPATIBLE_INDEX"));
 });

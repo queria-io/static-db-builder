@@ -1,3 +1,4 @@
+import { invalid } from "../../../../core/errors.js";
 import { decodeRows } from "./values.js";
 import { directory, matches, validate, type Directory, type DirectoryFiles, type Remember } from "./directory.js";
 import type { Columns } from "./schema.js";
@@ -170,7 +171,7 @@ export function openWith(
         const index = ranges[part];
         if (!index) throw Error("missing ranges of " + path);
         const fetchRange = read.range ?? range;
-        if (!fetchRange) throw Error("missing range reader for " + name);
+        if (!fetchRange) throw invalid("missing range reader for " + name);
         const { readGroups } = await import("./ranges.js");
         return decodeRows(
           await readGroups<T>(index, group, path, fetchRange, layout.columns?.[name], numeric),

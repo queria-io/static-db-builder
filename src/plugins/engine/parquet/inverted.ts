@@ -1,3 +1,4 @@
+import { checkKey, checkObject, checkOptions, invalid, valid } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import { filteredReader } from "./planner/reader.js";
 import type { PrepareContext } from "./prepare.js";
@@ -103,19 +104,27 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
   checkAccess({ termsPerQuery, unfilteredDf }, filterBy);
   const names = (name: string) => termFiles(name, options);
 
-  function filterValues({ where }: TermWhere<S, F> = {}) {
-    if (!where) return undefined;
+  function filterValues(options?: TermWhere<S, F>) {
+    checkOptions(options, ["where"]);
+    const where = options?.where;
+    if (where === undefined) return undefined;
+    checkObject("where", where);
     const keys = Object.keys(where);
     if (!filterBy || keys.length !== 1 || keys[0] !== filterBy)
-      throw Error(filterBy ? "where accepts only " + filterBy : "where requires filterBy");
+      throw invalid(filterBy ? "where accepts only " + filterBy : "where requires filterBy");
     const value = where[filterBy as F] as unknown;
-    if (value == null) throw Error("missing where value for " + filterBy);
-    return new Set((Array.isArray(value) ? value : [value]).map(String));
+    if (value == null) throw invalid("missing where value for " + filterBy);
+    const values: unknown[] = Array.isArray(value) ? value : [value];
+    const { kind } = logical[filterBy];
+    if (!values.every((item) => valid(kind, item)))
+      throw invalid(`where.${filterBy} must be ${kind}`);
+    return new Set(values.map(String));
   }
 
   return {
     size,
     spell,
+    filterValues,
     logical,
     features: filterBy ? { filtered: filteredReader } : {},
     tables(name: string): Record<string, Access> {
@@ -169,11 +178,12 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
          */
         async terms(input: string, options?: TermWhere<S, F>): Promise<Term[]> {
           type Entry = { g: string; df: number | bigint; idf: number };
+          checkKey(key, "text", input);
+          const values = filterValues(options);
           const tokens = termsOf(spell(input), size);
           const distinct = new Set(tokens);
           // A longer text has terms the search will not use, and their rows would be read for nothing.
           if (readAhead && distinct.size <= termsPerQuery) {
-            const values = filterValues(options);
             for (const token of distinct) {
               const split = db.split(postings, token);
               if (split && !values?.size) continue;
@@ -218,6 +228,7 @@ export function inverted<
     size: _size,
     spell: _spell,
     open: openTerms,
+    filterValues,
     ...index
   } = termIndex<S, F>(column, options, options.access);
   return {
@@ -232,6 +243,11 @@ export function inverted<
           selected: readonly T[],
           options?: TermWhere<S, F>,
         ): Promise<TermMatch<Row<S>, T>[]> {
+          if (!Array.isArray(selected)) throw invalid("matches() expects a list of terms");
+          if (selected.some((term) => typeof term?.text !== "string"))
+            throw invalid("matches() expects terms, such as those of terms()");
+          // Without a term, nothing else would look at the options.
+          filterValues(options);
           const unique = [...new Map(selected.map((term) => [term.text, term])).values()];
           const groups = await Promise.all(unique.map((term) => rows(term.text, options)));
           const hits = new Map<string, TermMatch<Row<S>, T>>();

@@ -149,7 +149,7 @@ test("a read of more cells than maxCells is rejected before it reads", async (t)
   const reads = [];
   const db = await connect(reads);
   const before = reads.length;
-  await assert.rejects(db.cells.h([0, 1e6], [0, 1e6]), RangeError);
+  await assert.rejects(db.cells.h([0, 1e6], [0, 1e6]), { code: "SDB_INVALID_ARGUMENT" });
   await assert.rejects(db.cells.few([0, 2], [0, 3]), /6 cells, more than 4/);
   assert.equal(reads.length, before);
   assert.equal((await db.cells.few([0, 2], [0, 2])).data.length, 4);
@@ -168,4 +168,5 @@ test("the build and the client name what they cannot do", async (t) => {
   const db = await connect();
   await assert.rejects(db.cells.h([0, 1]), /Pass 2 ranges, for y and x/);
   await assert.rejects(db.cells.h([0, 1], [2, 1]), /x expects a range/);
+  await assert.rejects(db.cells.h([0, 1], undefined), /x expects a range/);
 });

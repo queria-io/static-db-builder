@@ -18,7 +18,7 @@ sidebar:
 | `all()` | すべての行 |
 | `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)を参照 |
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行を、1 つのファイルの一部から。試験中。[キー順に並べた 1 つのファイルから探す](#キー順に並べた-1-つのファイルから探す)を参照 |
-| `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。試験中。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
+| `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを探す](#近いベクトルを探す)を参照 |
 | `static-db-builder/engine/sqlite` の `sqlite({ … })` | アプリが書いた SQL の結果の行を、SQLite のファイルから。試験中。[SQL で表を検索する](#sql-で表を検索する)を参照 |
 | `static-db-builder/engine/zarr` の `grid("height", { axes: ["y", "x"] })` | 配列のうち、指定した範囲のセルの値。試験中。[配列の範囲を読む](#配列の範囲を読む)を参照 |
@@ -237,7 +237,7 @@ const { shape, data } = await db.meshes.population([south, north + 1], [west, ea
 
 ## PMTiles のファイルからタイルを読む
 
-このエンジンは試験中です。`static-db-builder/engine/pmtiles` の `pmtiles()` は、[PMTiles](https://docs.protomaps.com/pmtiles/) のファイルを索引に置き、アプリから 1 枚ずつタイルを読めるようにします。タイルの中身は、地図、標高、道路網など何でも構いません。表には、ファイル 1 つにつき 1 行を書きます。
+`static-db-builder/engine/pmtiles` の `pmtiles()` は、[PMTiles](https://docs.protomaps.com/pmtiles/) のファイルを索引に置き、アプリから 1 枚ずつタイルを読めるようにします。タイルの中身は、地図、標高、道路網など何でも構いません。表には、ファイル 1 つにつき 1 行を書きます。
 
 ```ts
 // sdb.config.ts

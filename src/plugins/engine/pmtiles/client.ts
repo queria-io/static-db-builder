@@ -1,3 +1,4 @@
+import { SdbError, invalid } from "../../../core/errors.js";
 import { separate, type SeparateFiles } from "../../../core/engine.js";
 import { schemaKey, type LogicalSchema, type Table } from "../../../core/logical.js";
 
@@ -38,8 +39,8 @@ function open(archives: Record<string, Archive>, range: NonNullable<SeparateFile
     return head;
   };
   return (name: string): PmtilesSource => {
-    if (!Object.hasOwn(archives, name))
-      throw Error(`Unknown archive ${name}. Found: ${Object.keys(archives).join(", ")}`);
+    if (typeof name !== "string" || !Object.hasOwn(archives, name))
+      throw invalid(`Unknown archive ${name}. Found: ${Object.keys(archives).join(", ")}`);
     const archive = archives[name];
     return {
       getKey: () => archive.sha256,
@@ -50,7 +51,7 @@ function open(archives: Record<string, Archive>, range: NonNullable<SeparateFile
         const end = Math.min(offset + length, archive.bytes);
         if (end <= head.byteLength) return { data: head.slice(offset, end) };
         const data = await range(fileOf(archive), offset, end - offset);
-        if (data.byteLength !== end - offset) throw Error("Short range of archive " + name);
+        if (data.byteLength !== end - offset) throw new SdbError("SDB_READ_FAILED", "Short range of archive " + name);
         return { data };
       },
     };
@@ -68,7 +69,7 @@ export function pmtiles<const Id extends string>(
     contract: searches,
     bind({ layout, range }: SeparateFiles) {
       if (!range)
-        throw Error("The pmtiles engine reads parts of a file. Pass range to createClient");
+        throw invalid("The pmtiles engine reads parts of a file. Pass range to createClient");
       return Object.fromEntries(
         Object.keys(searches).map((id) => [id, open((layout as Layout)[id], range)]),
       ) as Record<Id, (name: string) => PmtilesSource>;

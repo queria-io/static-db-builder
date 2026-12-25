@@ -1,3 +1,4 @@
+import { SdbError, checkOptions, invalid } from "../../../core/errors.js";
 import { decompress } from "fzstd";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { decode } from "../../../core/json-row.js";
@@ -74,7 +75,7 @@ function open(
   id: string,
   { files, range, remember, layout }: SeparateFiles,
 ) {
-  if (!range) throw Error("The vector engine reads parts of a file. Pass range to createClient");
+  if (!range) throw invalid("The vector engine reads parts of a file. Pass range to createClient");
   const { rows, dimensions } = ((layout ?? {}) as Layout)[id] ?? {};
   if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(dimensions))
     throw Error("Missing vector layout " + id);
@@ -82,13 +83,13 @@ function open(
 
   const load = (name: string) => async () => {
     const data = await files(`${id}/${name}`);
-    if (!data) throw Error(`Missing vector file ${id}/${name}`);
+    if (!data) throw new SdbError("SDB_MISSING_FILE", `Missing vector file ${id}/${name}`);
     return data;
   };
   const vectors = () =>
     remember(id + "/vectors", async () => {
       const data = new Float32Array(await load("vectors.bin")());
-      if (data.length !== rows * dimensions) throw Error("Short vector file " + id);
+      if (data.length !== rows * dimensions) throw new SdbError("SDB_READ_FAILED", "Short vector file " + id);
       return data;
     });
   const blocks = () =>
@@ -99,14 +100,17 @@ function open(
       return { starts, offsets };
     });
 
-  return async (vector: readonly number[], { limit = 10 }: { limit?: number } = {}) => {
-    if (!Number.isSafeInteger(limit) || limit < 1) throw TypeError("limit must be a positive integer");
+  return async (vector: readonly number[], options: { limit?: number } = {}) => {
+    checkOptions(options, ["limit"]);
+    const { limit = 10 } = options;
+    if (!Array.isArray(vector) && !ArrayBuffer.isView(vector)) throw invalid(`${column} expects a list of numbers`);
+    if (!Number.isSafeInteger(limit) || limit < 1) throw invalid("limit must be a positive integer");
     const query = Float32Array.from(vector);
     // The vectors are 32-bit, so a number that is finite only in 64 bits has no distance.
     if (vector.length !== dimensions || !vector.every(Number.isFinite) || !query.every(Number.isFinite))
-      throw TypeError(`${column} expects ${dimensions} finite numbers that fit in 32 bits`);
+      throw invalid(`${column} expects ${dimensions} finite numbers that fit in 32 bits`);
     if (metric === "cosine" && !query.some(Boolean))
-      throw TypeError(`${column} expects a vector other than zero for cosine`);
+      throw invalid(`${column} expects a vector other than zero for cosine`);
     const [data, { starts, offsets }] = await Promise.all([vectors(), blocks()]);
     const found = nearestRows(data, dimensions, metric, query, limit);
     const blockOf = (row: number) => {
@@ -131,7 +135,7 @@ function open(
       runs.map(async ({ start, end }) => {
         const from = offsets[start];
         const bytes = new Uint8Array(await range(id + "/rows.bin", from, offsets[end] - from));
-        if (bytes.length !== offsets[end] - from) throw Error("Short vector rows " + id);
+        if (bytes.length !== offsets[end] - from) throw new SdbError("SDB_READ_FAILED", "Short vector rows " + id);
         for (let block = start; block < end; block++)
           read.set(
             block,

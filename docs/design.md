@@ -91,12 +91,12 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 | Search by location (areas that contain a point) | `engine/parquet` |
 | Reading all rows of a small table to filter or aggregate with conditions or SQL | `all()`, `query()`, and `sql()` of `engine/parquet` |
 | Finding articles by relevance | `engine/pagefind` |
-| Reading tiles of any content by position (experimental) | `engine/pmtiles` |
+| Reading tiles of any content by position | `engine/pmtiles` |
 | Following the links of a graph a few steps (see [Walk a graph](guide/graph.md)) | `exact()` and `many()` of `engine/sstable` or `engine/parquet` |
 | Vector search (experimental) | `engine/vector`. Hybrid search that combines it with word search is in scope and not built yet |
 | SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
 | Drawing maps | Out of scope. Use map tiles and a map rendering library |
-| Finding routes on roads or your own paths | `engine/pmtiles` serves the tiles (experimental). [Routes](https://github.com/queria-io/routes) reads them and computes routes |
+| Finding routes on roads or your own paths | `engine/pmtiles` serves the tiles. [Routes](https://github.com/queria-io/routes) reads them and computes routes |
 | Aggregation that uses search results | Out of scope. Do this in the app or with another library |
 
 - Serving tables as they are and reading them with SQL is the job of table formats such as Iceberg. SDB mainly creates indexes that the source tables do not have, such as term dictionaries and areas cut into grid cells.

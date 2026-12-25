@@ -1,3 +1,4 @@
+import { SdbError, invalid } from "../../../core/errors.js";
 import { separate, type SeparateFiles } from "../../../core/engine.js";
 import { openInNode, writePagefind, writeSearches } from "#sdb-pagefind-build";
 import {
@@ -98,7 +99,7 @@ export function pagefind<
         if (cached) return cached;
         const path = single ? "rows.json" : "rows-" + start + ".json";
         const pending = ctx.files(path).then((bytes) => {
-          if (!bytes) throw Error("Missing Pagefind rows " + path);
+          if (!bytes) throw new SdbError("SDB_MISSING_FILE", "Missing Pagefind rows " + path);
           const rows = JSON.parse(new TextDecoder().decode(bytes));
           if (!Array.isArray(rows)) throw Error("Invalid Pagefind rows " + path);
           return rows as Record<K, string>[];
@@ -160,6 +161,7 @@ export function pagefind<
         return () => input.removeEventListener("focus", focus);
       }
       async function search(q: string, opts?: Request<F>) {
+        if (typeof q !== "string") throw invalid("The search expects a string");
         const { limit, filters } = request(spec.filterBy, opts);
         if (!limit) return [];
         // Join an in-flight warmup. On failure, try the normal search path.

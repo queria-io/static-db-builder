@@ -22,7 +22,7 @@ sidebar:
 | 自由な条件。表は全体をダウンロードするには大きい | [`sqlite()`](../reference/search.md#sql-で表を検索する) | `sqlite`（試験中） | クラウドのストレージ |
 | 意味や数値の近さ | [`nearest()`](../reference/search.md#近いベクトルを探す) | `vector`（試験中） | クラウドのストレージ |
 | 格子の範囲 | [`grid()`](../reference/search.md#配列の範囲を読む) | `zarr`（試験中） | どこでも |
-| 地図のタイルの位置 | [`pmtiles()`](../reference/search.md#pmtiles-のファイルからタイルを読む) | `pmtiles`（試験中） | クラウドのストレージ |
+| 地図のタイルの位置 | [`pmtiles()`](../reference/search.md#pmtiles-のファイルからタイルを読む) | `pmtiles` | クラウドのストレージ |
 | もの同士のつながり | [`exact()` と `many()`](graph.md) | `parquet` か `sstable` | エンジンによる |
 
 - 「クラウドのストレージ」は、ファイルの一部だけを返せる置き場所です。`s3()`、`gcs()`、`azureBlob()`、`r2()` のほか、`versioned: true` を付けたサーバーのフォルダも使えます。対応していない置き場所では、ビルドが止まります。
@@ -40,7 +40,7 @@ sidebar:
 | キーバリュー型 | Parquet エンジンか sstable エンジン（試験中）の `exact()` | |
 | 全文検索型 | 記事は `pagefind()`、名前などの短い文字列は `contains()` と `inverted()` | 言葉とベクトルを組み合わせる検索はない |
 | ベクトル型 | `nearest()`（試験中） | すべてのベクトルと比べるので、アプリが全部をダウンロードする |
-| 空間型 | 区域は `covers()`、タイルは `pmtiles()`（試験中） | 指定した範囲と重なる地物の検索はない |
+| 空間型 | 区域は `covers()`、タイルは `pmtiles()` | 指定した範囲と重なる地物の検索はない |
 | 配列型 | `grid()`（試験中） | 1 行を 1 つのセルとした表から作る |
 | グラフ型 | `exact()` と `many()` | 数ステップ先までの検索に向く。道路の経路には [Routes](https://github.com/queria-io/routes) を使う |
 

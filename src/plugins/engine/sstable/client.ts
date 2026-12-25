@@ -1,3 +1,4 @@
+import { SdbError, checkKey, invalid, withoutOptions, type KeyKind } from "../../../core/errors.js";
 import { decompress } from "fzstd";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import {
@@ -14,7 +15,6 @@ import { writeTable } from "#sdb-sstable-build";
 
 const engine = separate("sstable");
 
-type KeyKind = "text" | "integer" | "bigint";
 type Key = string | number | bigint;
 type KeyColumn<S extends LogicalSchema> = {
   [K in keyof S & string]: S[K]["kind"] extends KeyKind ? Column<S, K> : never;
@@ -52,11 +52,7 @@ function comparator(kind: KeyKind): (stored: string | number, key: Key) => numbe
   };
 }
 
-const keyTypes = { text: "string", integer: "number", bigint: "bigint" } as const;
-function checkKey(name: string, kind: KeyKind, key: unknown): asserts key is Key {
-  if (typeof key !== keyTypes[kind] || (kind === "integer" && !Number.isSafeInteger(key)))
-    throw TypeError(`${name} expects ${kind === "integer" ? "an integer" : `a ${keyTypes[kind]}`}`);
-}
+const keyKinds: readonly string[] = ["text", "integer", "bigint"] satisfies KeyKind[];
 
 const parse = (data: Uint8Array): unknown =>
   JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decompress(data)));
@@ -68,7 +64,7 @@ function open(
   { files, range, remember }: SeparateFiles,
 ) {
   if (!range)
-    throw Error("The sstable engine reads parts of a file. Pass range to createClient");
+    throw invalid("The sstable engine reads parts of a file. Pass range to createClient");
   const kind = logical[name].kind as KeyKind;
   const columns = Object.entries(logical);
   const position = columns.findIndex(([column]) => column === name);
@@ -76,7 +72,7 @@ function open(
 
   async function load() {
     const data = await files(id + "/index.zst");
-    if (!data) throw Error("Missing sstable index " + id);
+    if (!data) throw new SdbError("SDB_MISSING_FILE", "Missing sstable index " + id);
     const { keys, lengths } = parse(new Uint8Array(data)) as BlockIndex;
     const offsets = [0];
     for (const length of lengths) offsets.push(offsets.at(-1)! + length);
@@ -117,9 +113,10 @@ function open(
   }
 
   async function many(wanted: readonly unknown[]) {
+    if (!Array.isArray(wanted)) throw invalid("many() expects a list of values");
     const keys = [...new Set(wanted)].map((key) => {
       checkKey(name, kind, key);
-      return key;
+      return key as Key;
     });
     if (!keys.length) return [];
     // Blocks hold bigint keys as text.
@@ -129,7 +126,7 @@ function open(
       runsOf(firsts, keys).map(async ({ start, end }) => {
         const from = offsets[start];
         const data = new Uint8Array(await range!(id + "/data.sst", from, offsets[end] - from));
-        if (data.length !== offsets[end] - from) throw Error("Short sstable range " + id);
+        if (data.length !== offsets[end] - from) throw new SdbError("SDB_READ_FAILED", "Short sstable range " + id);
         const rows: Record<string, unknown>[] = [];
         for (let block = start; block < end; block++) {
           const bytes = data.subarray(offsets[block] - from, offsets[block + 1] - from);
@@ -146,7 +143,10 @@ function open(
     );
     return parts.flat();
   }
-  return Object.assign((key: unknown) => many([key]), { many });
+  return Object.assign(
+    withoutOptions((key: unknown) => many([key])),
+    { many: withoutOptions(many) },
+  );
 }
 
 /** Lookups of one table by key. sdb build generates this from exact() in the config. */
@@ -158,7 +158,7 @@ export function sstable<
   const keys = Object.fromEntries(
     Object.entries(searches).map(([id, column]) => {
       const name = columnName(logical, column);
-      if (!Object.hasOwn(keyTypes, logical[name].kind))
+      if (!keyKinds.includes(logical[name].kind))
         throw Error(`${name} is ${logical[name].kind}, expected text, integer or bigint`);
       return [id, name];
     }),

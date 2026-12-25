@@ -1,3 +1,4 @@
+import { SdbError, checkOptions, invalid } from "../../../core/errors.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { schemaKey, type LogicalSchema, type Table } from "../../../core/logical.js";
 import { writeDatabase } from "#sdb-sqlite-build";
@@ -17,6 +18,11 @@ export type Sql = <R = Record<string, SqlValue>>(
   params?: readonly SqlValue[],
   options?: SqlOptions,
 ) => Promise<R[]>;
+
+const isValue = (value: unknown): value is SqlValue =>
+  value === null ||
+  ["string", "number", "bigint"].includes(typeof value) ||
+  value instanceof Uint8Array;
 
 /** Bytes read at a time. SQLite asks for one page of 4 KiB, and its neighbors are often next. */
 const chunkBytes = 16 * 1024;
@@ -42,6 +48,7 @@ type Api = {
   vfs_register(vfs: object, makeDefault: boolean): number;
   open_v2(name: string, flags: number, vfs: string): Promise<number>;
   statements(db: number, sql: string): AsyncIterable<number>;
+  bind_parameter_count(statement: number): number;
   bind_collection(stmt: number, params: readonly SqlValue[]): number;
   column_names(stmt: number): string[];
   column(stmt: number, index: number): SqlValue;
@@ -151,7 +158,7 @@ type State = {
 };
 
 function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
-  if (!range) throw Error("The sqlite engine reads parts of a file. Pass range to createClient");
+  if (!range) throw invalid("The sqlite engine reads parts of a file. Pass range to createClient");
   const { bytes } = (layout ?? {}) as Partial<Layout>;
   if (!Number.isSafeInteger(bytes)) throw Error("Missing sqlite layout " + table);
   const total = Math.ceil(bytes! / chunkBytes);
@@ -168,11 +175,11 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
     const length = Math.min(count * chunkBytes, bytes! - n * chunkBytes);
     state.budget.left -= length;
     if (state.budget.left < 0)
-      throw Error(
+      throw invalid(
         `The query read more than ${state.budget.limit} bytes of ${table}. Add an index for its conditions, or raise maxReadBytes`,
       );
     const data = new Uint8Array(await state.range("data.sqlite", n * chunkBytes, length));
-    if (data.byteLength !== length) throw Error("Short sqlite range " + table);
+    if (data.byteLength !== length) throw new SdbError("SDB_READ_FAILED", "Short sqlite range " + table);
     for (let i = 0; i < count; i++)
       state.chunks.set(n + i, data.subarray(i * chunkBytes, (i + 1) * chunkBytes));
     state.last = n + count - 1;
@@ -220,7 +227,15 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
         row: SQLite.SQLITE_ROW,
       };
     })());
-  return (query, params = [], { maxReadBytes = defaultReadBytes } = {}) => {
+  return async (query, params = [], options = {}) => {
+    if (typeof query !== "string") throw invalid("The search expects SQL as a string");
+    checkOptions(options, ["maxReadBytes"]);
+    const { maxReadBytes = defaultReadBytes } = options;
+    if (!Number.isSafeInteger(maxReadBytes) || maxReadBytes < 1)
+      throw invalid("maxReadBytes must be a positive integer");
+    // SQLite reads a value that was not bound as NULL, and the query then finds nothing.
+    if (!Array.isArray(params) || !params.every(isValue))
+      throw invalid("The values must be an array of string, number, bigint, Uint8Array or null");
     const run = async () => {
       const state = await shared;
       // The functions of the newest client read for it, so a request never waits on another's.
@@ -229,7 +244,8 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
       const cause = (error: unknown) => {
         const { failed } = state.reader;
         state.reader.failed = undefined;
-        return failed ?? Error(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
+        if (failed || error instanceof SdbError) return failed ?? error;
+        return invalid(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
       };
       const { api, db, row } = await connect(state).catch((error: unknown) => {
         // A file that failed to open is opened again by the next query.
@@ -240,6 +256,9 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
       const rows: Record<string, SqlValue>[] = [];
       try {
         for await (const statement of api.statements(db, query)) {
+          const wanted = api.bind_parameter_count(statement);
+          if (wanted > params.length)
+            throw invalid(`The query has ${wanted} parameters, but ${params.length} values`);
           api.bind_collection(statement, params);
           const columns = api.column_names(statement);
           while ((await api.step(statement)) === row)
