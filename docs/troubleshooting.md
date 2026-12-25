@@ -50,6 +50,8 @@ DuckDB may use 2 GiB during the build. For a large table, raise `buildMemoryByte
 
 ## Errors in your app
 
+Most of these errors have a `code`, which stays the same when the message changes. See [Errors](reference/client.md#errors).
+
 ### parquet file invalid, or Unexpected token '<'
 
 ```text
@@ -90,6 +92,14 @@ The index and `sdb.generated.ts` come from different settings. Run `npx sdb buil
 ### id expects an integer
 
 The app passed a value of another type, such as the string `"123"` from a URL for a column of integers. Convert it first, as in `Number(id)`. The error has the `code` `SDB_INVALID_ARGUMENT`. See [Errors](reference/client.md#errors).
+
+### Pass range to createClient
+
+The config has a search that reads parts of a file, such as `sqlite()` or `nearest()`. Pass `range` with the same URL as `files`: `createClient(search, { files: httpFiles(url), range: httpRange(url) })`. See [Client](reference/client.md).
+
+### The query read more than 4194304 bytes
+
+An SQL query stops when it reads more than 4 MiB, usually because no index of `sqlite()` starts with the columns of its conditions. Add such an index to `indexes`. If the query needs to read that much, pass `{ maxReadBytes }` as the third argument.
 
 ### contains requires at least 2 characters
 
