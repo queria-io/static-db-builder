@@ -20,6 +20,7 @@ sidebar:
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行を、1 つのファイルの一部から。試験中。[キー順に並べた 1 つのファイルから探す](#キー順に並べた-1-つのファイルから探す)を参照 |
 | `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。試験中。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを探す](#近いベクトルを探す)を参照 |
+| `static-db-builder/engine/sqlite` の `sqlite({ … })` | アプリが書いた SQL の結果の行を、SQLite のファイルから。試験中。[SQL で表を検索する](#sql-で表を検索する)を参照 |
 | `static-db-builder/engine/pagefind` の `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を検索する](../guide/articles.md)を参照 |
 
 ## 共通の設定
@@ -113,6 +114,39 @@ const hits = await db.areas.similar(features, { limit: 5 })
 - ベクトルの無い行、長さの違うベクトル、NULL・NaN・無限大を含むベクトルがあると、ビルドを止めます。`"cosine"` では、すべて 0 のベクトルでも止めます。
 - 置き場所は、ファイルの一部を返せる必要があります。
 - ファイルの形式は SDB 独自のもので、次のリリースで変わることがあります。形式が変わったときは、索引を作り直します。
+
+## SQL で表を検索する
+
+このエンジンは試験中です。`static-db-builder/engine/sqlite` の `sqlite()` は、表を [SQLite](https://www.sqlite.org/) のファイルに書き出し、アプリがそのファイルに SQL を実行します。SQLite は、ファイルのうちクエリに必要なページだけを読みます。訪問者が条件を自由に組み合わせる絞り込みのように、検索の条件を前もって決められない場合に使います。
+
+```ts
+// sdb.config.ts
+import { sqlite } from "static-db-builder/engine/sqlite"
+
+indexes: {
+  rounds: { sql: sqlite({ indexes: [["prefecture_code", "end_date"], ["subsidy_id"]] }) },
+},
+```
+
+```ts
+const rows = await db.rounds.sql(
+  "select title, end_date from rounds where prefecture_code = ? and end_date >= ? order by end_date limit 10",
+  ["13", "2026-12-25"],
+)
+```
+
+| 設定 | 説明 |
+|---|---|
+| `indexes` | インデックスごとの列。条件がインデックスの列の先頭から始まるクエリは、読む量が少なくなる。それ以外のクエリは表全体を読む |
+
+- アプリに `@journeyapps/wa-sqlite` をインストールします。このエンジンは SQLite を WebAssembly で動かします。
+- 最初のクエリの前に、`static-db-builder/engine/sqlite/client` の `useWasm()` で SQLite の WebAssembly を渡します。Node.js では `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm` のバイト列を渡します。Cloudflare Workers ではそのファイルを import して、モジュールを渡します。Workers での動作はまだ確かめていません。ブラウザーは、バンドラーがそのファイルを配信していれば自分で取得します。
+- SQL で使う表の名前は、設定の表の名前です。表ごとに別のファイルになるので、1 つのクエリが読めるのは 1 つの表です。
+- 4 MiB より多く読んだクエリは、エラーで止まります。条件に合うインデックスを足すか、3 番目の引数に `{ maxReadBytes }` を渡します。
+- 使える列は integer、bigint、text、real、boolean です。boolean は 0 と 1 で保存します。それ以外の列は `select` で外します。
+- ファイルは読み取り専用です。書き換える文は失敗します。
+- クライアントは、読んだ部分を保持します。Worker では、リクエストごとにクライアントを作ってください。
+- 置き場所は、ファイルの一部を返せる必要があります。
 
 ## PMTiles のファイルからタイルを読む
 

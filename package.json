@@ -45,6 +45,13 @@
       "node": "./dist/plugins/engine/vector/build.js",
       "default": "./dist/plugins/engine/vector/no-build.js"
     },
+    "#sdb-sqlite-build": {
+      "types": "./dist/plugins/engine/sqlite/build.d.ts",
+      "workerd": "./dist/plugins/engine/sqlite/no-build.js",
+      "browser": "./dist/plugins/engine/sqlite/no-build.js",
+      "node": "./dist/plugins/engine/sqlite/build.js",
+      "default": "./dist/plugins/engine/sqlite/no-build.js"
+    },
     "#sdb-covers-build": {
       "types": "./dist/plugins/engine/parquet/covers-build.d.ts",
       "workerd": "./dist/plugins/engine/parquet/no-covers-build.js",
@@ -90,6 +97,8 @@
     "./engine/pagefind/japanese": "./dist/plugins/engine/pagefind/japanese.js",
     "./engine/pmtiles": "./dist/plugins/engine/pmtiles/plugin.js",
     "./engine/pmtiles/client": "./dist/plugins/engine/pmtiles/client.js",
+    "./engine/sqlite": "./dist/plugins/engine/sqlite/plugin.js",
+    "./engine/sqlite/client": "./dist/plugins/engine/sqlite/client.js",
     "./engine/sstable": "./dist/plugins/engine/sstable/plugin.js",
     "./engine/sstable/client": "./dist/plugins/engine/sstable/client.js",
     "./engine/vector": "./dist/plugins/engine/vector/plugin.js",
@@ -103,12 +112,16 @@
     "prepublishOnly": "npm test"
   },
   "peerDependencies": {
+    "@journeyapps/wa-sqlite": "^2.0.11",
     "@queria-io/fdl": "^0.32.0",
     "kuromojin": "^3.1.0",
     "pagefind": "^1.6.0",
     "squirreling": "0.17.17"
   },
   "peerDependenciesMeta": {
+    "@journeyapps/wa-sqlite": {
+      "optional": true
+    },
     "@queria-io/fdl": {
       "optional": true
     },
@@ -123,6 +136,7 @@
     }
   },
   "devDependencies": {
+    "@journeyapps/wa-sqlite": "^2.0.11",
     "@queria-io/fdl": "0.32.0",
     "@types/node": "22.20.8",
     "esbuild": "0.27.2",
