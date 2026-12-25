@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 
 /** What Google Cloud Storage and Azure Blob Storage do differently, from their documentation. */
 const services = {
@@ -98,6 +99,13 @@ export async function s3Server(bucket, service = "s3") {
     };
     const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? "");
     if (range) return send(206, found.body.subarray(Number(range[1]), Number(range[2]) + 1), headers);
+    // R2 compresses JSON for clients that accept it, and then sends a weak ETag. If-Match rejects it.
+    if (service === "s3" && /json/.test(found.type) && /gzip/.test(req.headers["accept-encoding"]))
+      return send(200, gzipSync(found.body), {
+        ...headers,
+        etag: "W/" + headers.etag,
+        "content-encoding": "gzip",
+      });
     return send(200, found.body, headers);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
