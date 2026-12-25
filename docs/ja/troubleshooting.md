@@ -50,6 +50,8 @@ Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase 
 
 ## アプリのエラー
 
+これらのエラーの多くには `code` が付きます。文が変わっても `code` は変わりません。[エラー](reference/client.md#エラー)を参照してください。
+
 ### parquet file invalid、Unexpected token '<'
 
 ```text
@@ -90,6 +92,14 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 ### id expects an integer
 
 アプリが型の違う値を渡しています。たとえば、整数の列に、URL から取り出した文字列 `"123"` を渡した場合です。`Number(id)` のように、先に変換してください。このエラーの `code` は `SDB_INVALID_ARGUMENT` です。[エラー](reference/client.md#エラー)を参照してください。
+
+### Pass range to createClient
+
+`sqlite()` や `nearest()` のように、ファイルの一部を読む検索が設定にあります。`files` と同じ URL で `range` を渡します: `createClient(search, { files: httpFiles(url), range: httpRange(url) })`。[アプリから読む](reference/client.md)を参照してください。
+
+### The query read more than 4194304 bytes
+
+SQL は、読む量が 4 MiB を超えると止まります。多くの場合、条件の列から始まるインデックスが `sqlite()` にありません。`indexes` に加えます。それだけ読む必要がある SQL では、3 つ目の引数に `{ maxReadBytes }` を渡します。
 
 ### contains requires at least 2 characters
 

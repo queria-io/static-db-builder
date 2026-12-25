@@ -264,10 +264,8 @@ npx sdb benchmark artist
 
 ```text
                    Correct  ...  First search  ...  Reads
-current                0/1           546.2 KiB         27
-with-department *      1/1           154.2 KiB        5.5
-
-current: 1 cases failed, such as: The query read more than 4194304 bytes of catalog. Add an index for its conditions, or raise maxReadBytes
+current                1/1             1.9 MiB        110
+with-department *      1/1           170.2 KiB        6.5
 
 * with-department has the lowest bytes where failed <= current and regressions <= 0. To use it, edit sdb.config.ts:
 
@@ -276,7 +274,7 @@ indexes.catalog.sql
 + sqlite({ indexes: [["department", "year"], ["artist", "department"]] })
 ```
 
-Some columns are left out here. With the current setting, the query for Pablo Picasso, who has 1,408 works in the data, stops at the limit of 4 MiB for one query. With the department in the index, it gives the expected answer, and the first search reads 154 KB.
+Some columns are left out here. With the department in the index, the first search reads 170 KB instead of 1.9 MB, in 6.5 reads on average instead of 110. Both settings give the expected answer.
 
 Copy the line with `+` into `sdb.config.ts` and run `npx sdb build`. SDB writes the new files. `sql.ts`, `open.ts`, and the page need no change, and `check` runs again on the new files.
 
