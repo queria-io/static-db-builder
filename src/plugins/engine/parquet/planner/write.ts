@@ -25,7 +25,11 @@ function quote(s: string) {
 }
 
 /** Rows that one COPY writes. DuckDB holds them until it writes the files. */
-const batchRows = 500_000;
+const defaultBatchRows = 500_000;
+// DuckDB keeps large values in memory while it sorts, so one sort of a table of large rows runs
+// out of memory. Small rows spill to disk. See the same sizes in the sstable build.
+/** Exported for tests, which lower the sizes to sort a small table the same way. */
+export const sortSizes = { largeRow: 8 * 1024, largeTable: 512 * 1024 * 1024, sortBytes: 128 * 1024 * 1024 };
 
 export type WritePlanner = typeof defaultPlanner;
 
@@ -174,7 +178,7 @@ export function defaultPlanner({
       );
     }
     /** Ranges of partition numbers with about batchRows rows each. */
-    async function batches(from: string, column: string) {
+    async function batches(from: string, column: string, batchRows = defaultBatchRows) {
       const counts = await db.runAndReadAll(
         `select ${column}::bigint, count(*) from ${from} group by 1 order by 1`,
       );
@@ -274,7 +278,24 @@ export function defaultPlanner({
         for (let i = 0; i < stats.currentRowCount; i++)
           written.push({ path: String(stats.value(path, i)), bytes: Number(stats.value(bytes, i)) });
       };
-      if (partition) {
+      // The size of a row as JSON, from a sample. It only chooses how to sort, not what is written.
+      const [[rowCount, rowBytes]] = (
+        await db.runAndReadAll(
+          `select (select count(*) from ${from}), coalesce(avg(strlen(to_json(s)::varchar)), 0) from (select * from ${from} using sample reservoir(100 rows) repeatable (1)) s`,
+        )
+      ).getRows();
+      const wide =
+        Number(rowBytes) >= sortSizes.largeRow &&
+        Number(rowBytes) * Number(rowCount) >= sortSizes.largeTable;
+      if (key && !hot && wide && !stripe) {
+        // Sort some partitions at a time, each straight from the input.
+        const part = `sdb_${udf}(${id(key)},${size(buckets!)})`;
+        const each = Math.max(1, Math.floor(sortSizes.sortBytes / Number(rowBytes)));
+        for (const [first, last] of await batches(`(select ${part} as p from ${from})`, "p", each))
+          await copy(
+            `select ${extra} from ${input} where ${part} between ${first} and ${last} order by ${sort}`,
+          );
+      } else if (partition) {
         // COPY with partition_by keeps another copy of all its rows. Sort them once, then write
         // some partitions at a time, so that only the sort needs space for the whole table.
         await db.run(`create temp table sdb_sorted as ${query}`);

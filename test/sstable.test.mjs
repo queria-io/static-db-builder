@@ -352,3 +352,30 @@ test("a STRUCT column comes back as the same object from both engines", async (t
     for (const rows of [await db.items.byId(i), await db.items.idParquet(i)]) assert.deepEqual(rows, [expected]);
   }
 });
+
+test("the Parquet engine writes the same files when it sorts a table of large rows in parts", async (t) => {
+  const { sortSizes } = await import("../dist/plugins/engine/parquet/planner/write.js");
+  const { build, outDir } = await setup(
+    t,
+    `select (i % 700)::int as id, 'n' || (i % 90) as name, repeat(md5(i::varchar), 20) as body
+     from range(4000) r(i) order by hash(i)`,
+  );
+  const files = async () => {
+    const found = {};
+    for (const name of (await readdir(outDir, { recursive: true })).sort()) {
+      const body = await readFile(join(outDir, name)).catch(() => null);
+      if (body && !name.endsWith("manifest.json")) found[name] = body.toString("base64");
+    }
+    return found;
+  };
+  const searches = { idParquet: parquetExact("id"), nameParquet: parquetExact("name") };
+  await build(searches);
+  const whole = await files();
+  assert.ok(Object.keys(whole).length > 3);
+  const before = { ...sortSizes };
+  t.after(() => Object.assign(sortSizes, before));
+  Object.assign(sortSizes, { largeRow: 100, largeTable: 1000, sortBytes: 50_000 });
+  await rm(outDir, { recursive: true });
+  await build(searches);
+  assert.deepEqual(await files(), whole);
+});
