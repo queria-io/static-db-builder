@@ -6,7 +6,7 @@ sidebar:
 
 # Getting started
 
-This tutorial builds a page that searches a list of products by part of the name and by category. The search runs in the browser and reads static files, so there is no server to run.
+This tutorial builds a page that searches a list of products by part of the name and by category. The search runs in the browser and reads static files, so there is no server to run. Near the end, you switch to 100,000 products and see how little one search reads.
 
 ![The finished page: a search box with SPEAKER, a category menu, and three matching products with prices](getting-started.png)
 
@@ -31,6 +31,7 @@ node_modules/
 dist/
 public/sdb/
 .sdb/
+large.csv
 ```
 
 ## 2. Add the data
@@ -104,7 +105,8 @@ import { readFile } from "node:fs/promises"
 import { createClient } from "static-db-builder/client"
 import { search } from "./src/sdb.generated.ts"
 
-const files = async (path: string) => new Uint8Array(await readFile(`public/${path}`)).buffer
+const files = (path: string) =>
+  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
 const db = await createClient(search, { files })
 
 const all = await db.items.search("speaker")
@@ -191,14 +193,21 @@ const show = async () => {
   const items = await find(text, category)
   const now = read()
   // Drop the result when the form has changed during the search
-  if (now.text === text && now.category === category) results?.replaceChildren(...items.map(line))
+  if (now.text === text && now.category === category) results?.replaceChildren(...items.slice(0, 20).map(line))
 }
 
 form.addEventListener("input", show)
 form.addEventListener("submit", (event) => event.preventDefault())
 ```
 
-`httpFiles("/")` reads the index from the root of the site, where Vite serves the `public` folder. `contains` needs at least two characters, so `find` returns nothing for shorter text.
+Create `vite.config.ts`. With this setting, Vite answers a request for a missing file with 404, as static hosting does. By default it returns `index.html`, which a search cannot read.
+
+```ts
+// vite.config.ts
+export default { appType: "mpa" }
+```
+
+`httpFiles("/")` reads the index from the root of the site, where Vite serves the `public` folder. `contains` needs at least two characters, so `find` returns nothing for shorter text. The page shows the first 20 results.
 
 Start the page.
 
@@ -247,7 +256,73 @@ Error: Desk speaker is missing
 
 Put the line back, add a product of your own, and build again. Reload the page to find the new product.
 
-## 8. Publish
+## 8. Search 100,000 products
+
+Six products do not need an index. A page could download the whole list and filter it. Try a list where that is too much to download. Create `make-data.ts`, which adds 100,000 products to yours.
+
+```ts
+// make-data.ts
+import { readFileSync, writeFileSync } from "node:fs"
+
+const makers = ["Aoba", "Birch", "Cobalt", "Delta", "Ember", "Fjord", "Grove", "Harbor", "Nova", "Onyx"]
+const kinds = ["speaker,audio", "headphones,audio", "coffee grinder,kitchen", "phone case,accessories"]
+
+const row = (_: unknown, i: number) => {
+  const [kind, category] = kinds[i % 4].split(",")
+  return `P${i},${makers[i % 10]} ${kind} ${10_000 + i},${category},${1000 + (i % 9000)}`
+}
+const rows = Array.from({ length: 100_000 }, row)
+
+writeFileSync("large.csv", readFileSync("items.csv", "utf8") + rows.join("\n") + "\n")
+```
+
+Change `source` in `sdb.config.ts` to read the new file as the table `items`.
+
+```ts
+source: csv({ items: "./large.csv" }),
+```
+
+```sh
+node make-data.ts
+npx sdb build
+```
+
+`src/sdb.generated.ts` stays the same, so the page needs no change. Reload it and search for `nova speaker`. To see how much one search reads, create `measure.ts`.
+
+```ts
+// measure.ts
+import { readFile } from "node:fs/promises"
+import { createClient } from "static-db-builder/client"
+import { search } from "./src/sdb.generated.ts"
+
+const files = (path: string) =>
+  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
+const reads: number[] = []
+const db = await createClient(search, { files, onRead: (_path, bytes) => reads.push(bytes) })
+
+const items = await db.items.search("nova speaker")
+console.log({ products: items.length, files: reads.length, bytes: reads.reduce((a, b) => a + b, 0) })
+```
+
+```sh
+node measure.ts
+```
+
+```text
+{ products: 5000, files: 2, bytes: 19108 }
+```
+
+The list is 4.3 MB, or 0.8 MB when compressed. This search finds 5,000 products by reading 19 KB. When the page opens, it also reads `manifest.json`, which is 4 KB.
+
+You did not write the code that makes this work:
+
+- SDB split the index into 346 files, so that a search reads only the ones it needs. The config stayed the same, apart from the file name.
+- The code that finds those files in the app is generated from the same config, so it always matches the index.
+- Your check ran on the new index too.
+
+If the index later goes to cloud storage, or another file format suits the data better, you change `host` or the search in the config. `sdb benchmark` compares the choices on your own data. See [Compare search settings](guide/benchmark.md).
+
+## 9. Publish
 
 ```sh
 npm run build
@@ -255,7 +330,7 @@ npm run build
 
 This builds the index, runs the check, and writes the whole site to `dist/`. Upload that folder to any static hosting, such as GitHub Pages or Cloudflare. If the site is not at the root of its domain, as with `https://<user>.github.io/<repository>/`, change `httpFiles("/")` to `httpFiles("/<repository>/")` and build the page with `vite build --base=/<repository>/`.
 
-To update the data later, change `items.csv`, run `npm run build`, and upload `dist/` again.
+To update the data later, change the CSV file, run `npm run build`, and upload `dist/` again.
 
 ## Next steps
 

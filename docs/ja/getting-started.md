@@ -6,7 +6,7 @@ sidebar:
 
 # はじめに
 
-商品の一覧を、名前の一部と分類で検索できるページを作ります。検索はブラウザで動き、静的なファイルを読むので、サーバーは要りません。
+商品の一覧を、名前の一部と分類で検索できるページを作ります。検索はブラウザで動き、静的なファイルを読むので、サーバーは要りません。最後に商品を 10 万件に増やし、1 回の検索で読む量が少ないことを確かめます。
 
 ![完成したページ。検索欄にスピーカーと入力し、該当する 3 つの商品と価格が表示されている](getting-started.png)
 
@@ -31,6 +31,7 @@ node_modules/
 dist/
 public/sdb/
 .sdb/
+large.csv
 ```
 
 ## 2. データを用意する
@@ -104,7 +105,8 @@ import { readFile } from "node:fs/promises"
 import { createClient } from "static-db-builder/client"
 import { search } from "./src/sdb.generated.ts"
 
-const files = async (path: string) => new Uint8Array(await readFile(`public/${path}`)).buffer
+const files = (path: string) =>
+  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
 const db = await createClient(search, { files })
 
 const all = await db.items.search("スピーカー")
@@ -184,14 +186,21 @@ const show = async () => {
   const items = await find(text, category)
   const now = read()
   // 検索中にフォームが変わったら、その結果は使わない
-  if (now.text === text && now.category === category) results?.replaceChildren(...items.map(line))
+  if (now.text === text && now.category === category) results?.replaceChildren(...items.slice(0, 20).map(line))
 }
 
 form.addEventListener("input", show)
 form.addEventListener("submit", (event) => event.preventDefault())
 ```
 
-`httpFiles("/")` は、サイトの直下から索引を読みます。Vite は `public` フォルダの中身をサイトの直下で配信します。`contains` には 2 文字以上が必要なので、それより短い入力では `find` が空の結果を返します。
+`vite.config.ts` を作ります。こう設定すると、Vite は存在しないファイルへのリクエストに、静的なホスティングと同じように 404 を返します。初期設定では `index.html` を返すので、検索がそれを読んでエラーになります。
+
+```ts
+// vite.config.ts
+export default { appType: "mpa" }
+```
+
+`httpFiles("/")` は、サイトの直下から索引を読みます。Vite は `public` フォルダの中身をサイトの直下で配信します。`contains` には 2 文字以上が必要なので、それより短い入力では `find` が空の結果を返します。表示するのは先頭の 20 件です。
 
 ページを表示します。
 
@@ -240,7 +249,73 @@ Error: 卓上スピーカーが見つかりません
 
 消した行を戻し、好きな商品を 1 行足して、もう一度ビルドします。ページを読み込み直すと、足した商品を検索できます。
 
-## 8. 公開する
+## 8. 10 万件から検索する
+
+商品が 6 件なら、索引は要りません。一覧を全部ダウンロードして絞り込めば済みます。そこで、全部をダウンロードするには多すぎる件数で試します。10 万件の商品を加える `make-data.ts` を作ります。
+
+```ts
+// make-data.ts
+import { readFileSync, writeFileSync } from "node:fs"
+
+const makers = ["青葉", "白樺", "若草", "三日月", "朝霧", "入江", "木立", "みなと", "こだま", "夕凪"]
+const kinds = ["スピーカー,音響", "ヘッドホン,音響", "コーヒーミル,台所", "スマホケース,小物"]
+
+const row = (_: unknown, i: number) => {
+  const [kind, category] = kinds[i % 4].split(",")
+  return `P${i},${makers[i % 10]} ${kind} ${10_000 + i},${category},${1000 + (i % 9000)}`
+}
+const rows = Array.from({ length: 100_000 }, row)
+
+writeFileSync("large.csv", readFileSync("items.csv", "utf8") + rows.join("\n") + "\n")
+```
+
+`sdb.config.ts` の `source` を変えて、新しいファイルを表 `items` として読みます。
+
+```ts
+source: csv({ items: "./large.csv" }),
+```
+
+```sh
+node make-data.ts
+npx sdb build
+```
+
+`src/sdb.generated.ts` は変わらないので、ページを直す必要はありません。読み込み直して「こだま スピーカー」を検索します。1 回の検索で読む量は、`measure.ts` を作って調べます。
+
+```ts
+// measure.ts
+import { readFile } from "node:fs/promises"
+import { createClient } from "static-db-builder/client"
+import { search } from "./src/sdb.generated.ts"
+
+const files = (path: string) =>
+  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
+const reads: number[] = []
+const db = await createClient(search, { files, onRead: (_path, bytes) => reads.push(bytes) })
+
+const items = await db.items.search("こだま スピーカー")
+console.log({ products: items.length, files: reads.length, bytes: reads.reduce((a, b) => a + b, 0) })
+```
+
+```sh
+node measure.ts
+```
+
+```text
+{ products: 5000, files: 2, bytes: 19234 }
+```
+
+一覧は 5.0 MB、圧縮しても 0.8 MB あります。この検索は 19 KB を読むだけで、5,000 件を見つけました。このほかに、ページを開いたときに `manifest.json`（4 KB）を読みます。
+
+この検索のために、自分で書かずに済んだものがあります。
+
+- SDB が索引を 302 個のファイルに分けたので、検索は必要なファイルだけを読みます。設定で変えたのは、ファイル名だけです。
+- 必要なファイルを探すアプリ側のコードも同じ設定から作られるので、索引と食い違いません。
+- 手順 7 で書いた検査は、新しい索引にも実行されました。
+
+索引をクラウドのストレージに移すときや、別のファイル形式がデータに合うときは、設定の `host` や検索の関数を変えます。どれが合うかは、`sdb benchmark` を使って自分のデータで比べられます。[検索の設定を比べて選ぶ](guide/benchmark.md)を参照してください。
+
+## 9. 公開する
 
 ```sh
 npm run build
@@ -248,7 +323,7 @@ npm run build
 
 索引を作り、検索結果を確かめてから、サイト全体を `dist/` に書き出します。このフォルダを、GitHub Pages や Cloudflare などの静的なホスティングに置きます。`https://<ユーザー名>.github.io/<リポジトリ名>/` のようにドメインの直下でない場所に置くときは、`httpFiles("/")` を `httpFiles("/<リポジトリ名>/")` に変え、ページを `vite build --base=/<リポジトリ名>/` でビルドします。
 
-データを更新するときは、`items.csv` を変えて `npm run build` を実行し、`dist/` を置き直します。
+データを更新するときは、CSV のファイルを変えて `npm run build` を実行し、`dist/` を置き直します。
 
 ## 次にすること
 
