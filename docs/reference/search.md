@@ -19,6 +19,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 | `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guide/tables.md#search-with-any-condition) |
 | `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input, read from part of a single file. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
 | `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | A PMTiles archive listed in the table, opened by name. Experimental. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
+| `nearest("embedding")` from `static-db-builder/engine/vector` | Rows whose vector is nearest to the input, nearest first. Experimental. See [Find the nearest vectors](#find-the-nearest-vectors) |
 | `pagefind({ … })` from `static-db-builder/engine/pagefind` | Rows whose text matches the words, most relevant first. See [Search articles](../guide/articles.md) |
 
 ## Common settings
@@ -81,6 +82,36 @@ Pass both `files` and `range` to `createClient` in your app. See [Read over HTTP
 - The column must be text, `integer`, or `bigint`, without empty values. When several rows have the same value, their order is not defined.
 - The build stops on hosts that cannot read byte ranges, such as Workers static assets.
 - Rows may be large, such as a BLOB of several hundred kilobytes. Raise [`limits.maxReadBytes`](config.md) to the size of the largest row.
+- The file format is specific to SDB and may change in the next release. When it changes, rebuild the index.
+
+## Find the nearest vectors
+
+This engine is experimental. `nearest()` from `static-db-builder/engine/vector` returns the rows whose vector is nearest to the vector you pass. The column is a list of real numbers with the same length in every row, such as an embedding of a text or a set of indicators of a place.
+
+```ts
+// sdb.config.ts
+import { nearest } from "static-db-builder/engine/vector"
+
+indexes: {
+  areas: { similar: nearest("features", { metric: "euclidean" }) },
+},
+```
+
+```ts
+const hits = await db.areas.similar(features, { limit: 5 })
+// [{ row: { name: "…", features: [ … ] }, distance: 0.41 }, … ]
+```
+
+| Setting | Description | Default |
+|---|---|---|
+| `metric` | `"cosine"` compares directions and ignores length. `"euclidean"` is the straight-line distance | `"cosine"` |
+
+- The app reads every vector before its first search and compares the input with all of them, so the answer is exact. 220,000 vectors of 16 numbers take 13 MiB and about 20 ms for each search. For more or longer vectors, check the size and the time first.
+- After that, a search reads only the rows it returns. `limit` sets how many, and its default is 10.
+- Vectors are stored as 32-bit floats. The vector in a returned row has that precision.
+- Rows at the same distance come back in the same order on every build.
+- The build stops when a row has no vector, a vector of another length, or NULL, NaN or infinity in a vector. With `"cosine"`, it also stops for a vector of zeros.
+- The host must serve byte ranges.
 - The file format is specific to SDB and may change in the next release. When it changes, rebuild the index.
 
 ## Read tiles from PMTiles archives

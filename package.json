@@ -38,6 +38,13 @@
       "node": "./dist/plugins/engine/sstable/build.js",
       "default": "./dist/plugins/engine/sstable/no-build.js"
     },
+    "#sdb-vector-build": {
+      "types": "./dist/plugins/engine/vector/build.d.ts",
+      "workerd": "./dist/plugins/engine/vector/no-build.js",
+      "browser": "./dist/plugins/engine/vector/no-build.js",
+      "node": "./dist/plugins/engine/vector/build.js",
+      "default": "./dist/plugins/engine/vector/no-build.js"
+    },
     "#sdb-covers-build": {
       "types": "./dist/plugins/engine/parquet/covers-build.d.ts",
       "workerd": "./dist/plugins/engine/parquet/no-covers-build.js",
@@ -84,7 +91,9 @@
     "./engine/pmtiles": "./dist/plugins/engine/pmtiles/plugin.js",
     "./engine/pmtiles/client": "./dist/plugins/engine/pmtiles/client.js",
     "./engine/sstable": "./dist/plugins/engine/sstable/plugin.js",
-    "./engine/sstable/client": "./dist/plugins/engine/sstable/client.js"
+    "./engine/sstable/client": "./dist/plugins/engine/sstable/client.js",
+    "./engine/vector": "./dist/plugins/engine/vector/plugin.js",
+    "./engine/vector/client": "./dist/plugins/engine/vector/client.js"
   },
   "scripts": {
     "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
