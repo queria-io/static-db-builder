@@ -118,7 +118,7 @@ const hits = await db.areas.similar(features, { limit: 5 })
 
 ## Query a table with SQL
 
-This engine is experimental. `sqlite()` from `static-db-builder/engine/sqlite` writes the table to a [SQLite](https://www.sqlite.org/) file, and your app runs SQL on it. SQLite reads only the pages of the file that a query needs. Use it when the conditions of a search are not known in advance, such as filters that a visitor combines freely.
+This engine is experimental. It is not in version 0.13.0 and will be in the next release. `sqlite()` from `static-db-builder/engine/sqlite` writes the table to a [SQLite](https://www.sqlite.org/) file, and your app runs SQL on it. SQLite reads only the pages of the file that a query needs. Use it when the conditions of a search are not known in advance, such as filters that a visitor combines freely.
 
 ```ts
 // sdb.config.ts
@@ -151,7 +151,7 @@ const rows = await db.rounds.sql(
 
 ## Read a range of an array
 
-This engine is experimental. `grid()` from `static-db-builder/engine/zarr` turns a column into an array and reads the cells in a range. Each row of the table gives one cell: the columns in `axes` hold its position as whole numbers from 0, and the first argument names the column with its value. Use it for values on a regular grid, such as elevation, population by mesh, or a series by time and place.
+This engine is experimental. It is not in version 0.13.0 and will be in the next release. `grid()` from `static-db-builder/engine/zarr` turns a column into an array and reads the cells in a range. Each row of the table gives one cell: the columns in `axes` hold its position as whole numbers from 0, and the first argument names the column with its value. Use it for values on a regular grid, such as elevation, population by mesh, or a series by time and place.
 
 ```ts
 // sdb.config.ts

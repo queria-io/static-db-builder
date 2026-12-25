@@ -104,11 +104,11 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 - To share data with other people, with versions and descriptions, use a tool such as FDL. SDB creates files for your own app.
 - We add an engine when the current ones cannot cover a use, or when measurements show that it improves correctness or the amount read for the same use.
 
-### Coverage by type of static database
+### Coverage by static database pattern
 
-If we divide static databases into eight types by what you use to find the data, the current coverage is as follows. The design aims to let every type be added as a plugin, and we build the ones with a specific need first. Where a type has an existing format or library, a plugin uses it instead of rebuilding it.
+If we divide static databases into eight patterns by what you use to find the data, the current coverage is as follows. The design aims to let every pattern be added as a plugin, and we build the ones with a specific need first. Where a pattern has an existing format or library, a plugin uses it instead of rebuilding it.
 
-| Type | Find by | Current coverage | Missing |
+| Pattern | Find by | Current coverage | Missing |
 |---|---|---|---|
 | Key-value | ID or key | `exact()`. An engine that reads one file sorted by key is experimental | Nothing |
 | Full-text search | Words in text | `pagefind()`. For short text such as names, `contains()` and `inverted()` | Nothing |
@@ -119,14 +119,14 @@ If we divide static databases into eight types by what you use to find the data,
 | Vector | Similar meaning or appearance | `nearest()` compares the input with every vector (experimental) | An index that reads part of the vectors, for tables too large to compare in full |
 | Array | Coordinates such as time, latitude, and longitude | `grid()` turns a column into a Zarr array, with one cell for each row, and reads the cells in a range (experimental) | A source for data that is already an array |
 
-- Every type fits the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. An array is built from a table with one row for each cell. Reading data that is already an array needs a change in the core, because a source must return tables with rows and columns.
+- Every pattern fits the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. An array is built from a table with one row for each cell. Reading data that is already an array needs a change in the core, because a source must return tables with rows and columns.
 - Routes and reachable areas are found by [Routes](https://github.com/queria-io/routes), a library that divides a network into tiles and reads only the ones that a search reaches.
   - Routes handles what the tiles contain, how to make them, and the search. SDB handles placing the tiles, versions, deploys, checks, and benchmarks. The two meet at PMTiles, an existing format, so `engine/pmtiles` has nothing specific to routes and also serves maps or elevation.
   - `metadata` of `pmtiles()` names the format of the tiles. The build stops for archives in another format, and an app does not open tiles that it cannot read.
   - Networks that differ from user to user, such as inside buildings, in warehouses, and on game maps, work the same way. Routes makes PMTiles from a table of points and a table of the connections between them, and SDB serves them. The build of Routes already starts from such tables, which it first makes from OpenStreetMap data.
   - Bytes and round trips are counted even when the next tile depends on what was read, because every read goes through the client. Farther points need more round trips. The limit on how far a search goes is a setting of Routes.
   - The comparison with the previous index stops if any query needs even one more round trip. For routes, simply adding a road changes that number. Check routes with `check.expect` instead. An engine can have its own criteria (`compare`), but they are used only when it is the only engine.
-- To combine types, write searches from different engines on one table. Indexes from the same build are switched together, so the data versions never differ between types. Merging the results of several searches into one ranking is done in the app.
+- To combine patterns, write searches from different engines on one table. Indexes from the same build are switched together, so the data versions never differ between patterns. Merging the results of several searches into one ranking is done in the app.
 
 ## How search works
 
