@@ -131,6 +131,19 @@ test("one axis and three axes work the same way", async (t) => {
   assert.deepEqual([...(await (await cube.connect()).cells.v([1, 3], [2, 3], [0, 2])).data], [120, 121, 220, 221]);
 });
 
+test("a read of more cells than maxCells is rejected before it reads", async (t) => {
+  const { build, connect } = await setup(t, cells);
+  await assert.rejects(build({ h: grid("height", { axes: ["y", "x"], maxCells: 0 }) }), /maxCells needs a positive whole number/);
+  await build({ h: grid("height", { axes: ["y", "x"] }), few: grid("height", { axes: ["y", "x"], maxCells: 4 }) });
+  const reads = [];
+  const db = await connect(reads);
+  const before = reads.length;
+  await assert.rejects(db.cells.h([0, 1e6], [0, 1e6]), RangeError);
+  await assert.rejects(db.cells.few([0, 2], [0, 3]), /6 cells, more than 4/);
+  assert.equal(reads.length, before);
+  assert.equal((await db.cells.few([0, 2], [0, 2])).data.length, 4);
+});
+
 test("the build and the client name what they cannot do", async (t) => {
   const { build, connect } = await setup(t, cells);
   await assert.rejects(build({ h: grid("height", { axes: ["y", "z"] }) }), /unknown column z/);

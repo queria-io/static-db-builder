@@ -14,6 +14,8 @@ export type GridOptions<K extends string = string> = {
   axes: readonly NoInfer<K>[];
   /** Cells in one file on each axis. Default 256 on every axis. */
   chunks?: readonly number[];
+  /** Cells that one read may return. Default 4,194,304, which is 16 MiB. */
+  maxCells?: number;
 };
 export type ZarrSetting<K = string> = { grid: client.Grid } & SearchSetting<K>;
 
@@ -27,7 +29,9 @@ const enginePlugin: EnginePlugin = { name: "zarr", validate, compile };
 export const grid = <K extends string>(value: NoInfer<K>, options: GridOptions<K>): ZarrSetting<K> => ({
   plugin: enginePlugin,
   code: callOf("static-db-builder/engine/zarr", "grid", value, options),
-  grid: { value, axes: options.axes, chunks: options.chunks ?? options.axes.map(() => 256) },
+  grid: { value, axes: options.axes, chunks: options.chunks ?? options.axes.map(() => 256),
+    maxCells: options.maxCells ?? 4 * 1024 * 1024,
+  },
 });
 
 function validate({ queries }: PluginSettings) {
@@ -57,6 +61,8 @@ async function compile({ tables, reference, use }: PluginInput): Promise<PluginO
         !grid.chunks.every((n) => Number.isSafeInteger(n) && n >= 1)
       )
         throw Error(`${label}: chunks needs one positive whole number for each axis`);
+      if (!Number.isSafeInteger(grid.maxCells) || grid.maxCells < 1)
+        throw Error(`${label}: maxCells needs a positive whole number`);
     }
     const grids = Object.fromEntries(group.map(([id, { grid }]) => [id, grid]));
     indexes[name] = client.zarr(table(schema), grids);

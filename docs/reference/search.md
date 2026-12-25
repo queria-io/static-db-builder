@@ -172,6 +172,7 @@ const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 |---|---|---|
 | `axes` | Columns with the position on each axis. Required | |
 | `chunks` | Cells in one file on each axis. A read fetches every file that its ranges touch | `256` on every axis |
+| `maxCells` | Cells that one read may return. A read of more cells fails before it fetches a file | `4194304`, which is 16 MiB |
 
 - Values are stored as 32-bit floats. A cell without a row is `NaN`, and so is a cell past the end of an axis.
 - A part of the array without any row has no file, so an array that is mostly empty stays small.

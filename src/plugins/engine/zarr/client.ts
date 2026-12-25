@@ -6,7 +6,13 @@ import { writeArray } from "#sdb-zarr-build";
 const engine = separate("zarr");
 
 /** The column with the values, the columns with the position on each axis, and the chunk size. */
-export type Grid = { value: string; axes: readonly string[]; chunks: readonly number[] };
+export type Grid = {
+  value: string;
+  axes: readonly string[];
+  chunks: readonly number[];
+  /** Cells that one read may return. */
+  maxCells: number;
+};
 /** Cells on each axis. */
 export type Layout = Record<string, { shape: number[] }>;
 export type Window = {
@@ -31,7 +37,7 @@ function* product(ranges: readonly (readonly [number, number])[]): Generator<num
 }
 
 function open(
-  { axes, chunks }: Grid,
+  { axes, chunks, maxCells }: Grid,
   id: string,
   { files, layout }: SeparateFiles,
 ): Read {
@@ -47,34 +53,43 @@ function open(
         throw TypeError(`${axes[i]} expects a range of whole numbers from 0, such as [0, 10]`);
     // Cells past the end of an axis have no rows, like other cells without one.
     const out = ranges.map(([start, end]) => end - start);
-    const data = new Float32Array(out.reduce((a, b) => a * b, 1)).fill(NaN);
+    const total = out.reduce((a, b) => a * b, 1);
+    if (total > maxCells)
+      throw RangeError(
+        `The ranges hold ${total} cells, more than ${maxCells}. Read a smaller part, or raise maxCells`,
+      );
+    const data = new Float32Array(total).fill(NaN);
     const wanted = ranges.map(
       ([start, end], i) =>
         [Math.floor(start / chunks[i]), Math.ceil(Math.min(end, shape[i]) / chunks[i])] as const,
     );
-    await Promise.all(
-      [...product(wanted)].map(async (chunk) => {
-        const file = await files(`${id}/c/${chunk.join("/")}`);
-        if (!file) return;
-        const bytes = decompress(new Uint8Array(file));
-        if (bytes.length !== cells * 4) throw Error(`Short zarr chunk ${id}/c/${chunk.join("/")}`);
-        const values = new Float32Array(bytes.buffer, bytes.byteOffset, cells);
-        // The part of the chunk inside the ranges, as positions in the array.
-        const part = chunk.map(
-          (n, i) =>
-            [Math.max(ranges[i][0], n * chunks[i]), Math.min(ranges[i][1], (n + 1) * chunks[i])] as const,
-        );
-        for (const at of product(part)) {
-          let from = 0;
-          let to = 0;
-          for (const [i, position] of at.entries()) {
-            from = from * chunks[i] + (position - chunk[i] * chunks[i]);
-            to = to * out[i] + (position - ranges[i][0]);
-          }
-          data[to] = values[from];
+    const read = async (chunk: number[]) => {
+      const file = await files(`${id}/c/${chunk.join("/")}`);
+      if (!file) return;
+      const bytes = decompress(new Uint8Array(file));
+      if (bytes.length !== cells * 4) throw Error(`Short zarr chunk ${id}/c/${chunk.join("/")}`);
+      const values = new Float32Array(bytes.buffer, bytes.byteOffset, cells);
+      // The part of the chunk inside the ranges, as positions in the array.
+      const part = chunk.map(
+        (n, i) =>
+          [Math.max(ranges[i][0], n * chunks[i]), Math.min(ranges[i][1], (n + 1) * chunks[i])] as const,
+      );
+      for (const at of product(part)) {
+        let from = 0;
+        let to = 0;
+        for (const [i, position] of at.entries()) {
+          from = from * chunks[i] + (position - chunk[i] * chunks[i]);
+          to = to * out[i] + (position - ranges[i][0]);
         }
-      }),
-    );
+        data[to] = values[from];
+      }
+    };
+    // A few chunks at a time, so a wide read does not open every file at once.
+    const pending = product(wanted);
+    const worker = async () => {
+      for (const chunk of pending) await read(chunk);
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
     return { shape: out, data };
   };
 }

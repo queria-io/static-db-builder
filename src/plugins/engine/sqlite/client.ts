@@ -130,6 +130,8 @@ async function runtime() {
 
 let shared: ReturnType<typeof runtime> | undefined;
 let opened = 0;
+// Every table and client shares one SQLite runtime, which runs one statement at a time.
+let queue: Promise<unknown> = Promise.resolve();
 
 function open(table: string, { range, layout }: SeparateFiles): Sql {
   if (!range) throw Error("The sqlite engine reads parts of a file. Pass range to createClient");
@@ -152,6 +154,8 @@ function open(table: string, { range, layout }: SeparateFiles): Sql {
       return new Uint8Array(data);
     });
     chunks.set(n, loading);
+    // A read that failed is tried again by the next query.
+    loading.catch(() => chunks.delete(n));
     return loading;
   };
   const reader: Reader = {
@@ -181,10 +185,19 @@ function open(table: string, { range, layout }: SeparateFiles): Sql {
         row: SQLite.SQLITE_ROW,
       };
     })());
-  let queue: Promise<unknown> = Promise.resolve();
+  // SQLite reports only a code, so the error of the read that failed is kept on the reader.
+  const cause = (error: unknown) => {
+    const { failed } = reader;
+    reader.failed = undefined;
+    return failed ?? Error(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
+  };
   return (query, params = [], { maxReadBytes = defaultReadBytes } = {}) => {
     const run = async () => {
-      const { api, db, row } = await connect();
+      const { api, db, row } = await connect().catch((error: unknown) => {
+        // A file that failed to open is opened again by the next query.
+        connection = undefined;
+        throw cause(error);
+      });
       budget = { left: maxReadBytes, limit: maxReadBytes };
       const rows: Record<string, SqlValue>[] = [];
       try {
@@ -203,10 +216,7 @@ function open(table: string, { range, layout }: SeparateFiles): Sql {
             );
         }
       } catch (error) {
-        const { failed } = reader;
-        reader.failed = undefined;
-        if (failed) throw failed;
-        throw Error(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
+        throw cause(error);
       }
       return rows as never[];
     };

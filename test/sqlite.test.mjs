@@ -121,6 +121,33 @@ test("queries that run at the same time each get their own rows", async (t) => {
   assert.deepEqual(rows.flat().map((r) => r.id), [1, 2, 3, 4]);
 });
 
+test("queries of two clients run one after another", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const [a, b] = await Promise.all([connect(), connect()]);
+  const count = (search) => search("select count(*) as n from items").then(([row]) => row.n);
+  const counts = await Promise.all([a.items.sql, b.items.sql, a.items.sql, b.items.sql].map(count));
+  assert.equal(new Set(counts).size, 1);
+});
+
+test("a query works again after a read that failed", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  // The harness records each range read with push, so a push that throws is a read that fails.
+  const flaky = { length: 0, fail: false, push() { if (this.fail) { this.fail = false; throw Error("offline"); } } };
+  const db = await connect(flaky);
+  flaky.fail = true;
+  await assert.rejects(db.items.sql("select count(*) as n from items"), /offline/);
+  const [{ n }] = await db.items.sql("select count(*) as n from items");
+  assert.ok(n > 0);
+  // The same for a read in the middle of a query, after the file is open.
+  const later = await connect(flaky);
+  await later.items.sql("select 1");
+  flaky.fail = true;
+  await assert.rejects(later.items.sql("select count(*) as n from items"), /offline/);
+  assert.deepEqual(await later.items.sql("select count(*) as n from items"), [{ n }]);
+});
+
 test("the same rows give the same file whatever their order in the source", async (t) => {
   const bytes = async (order) => {
     const { build, connect } = await setup(t, `select * from (${items}) where id < 500 order by ${order}`);
