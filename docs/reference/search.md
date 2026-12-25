@@ -104,6 +104,15 @@ const hits = await db.areas.similar(features, { limit: 5 })
 // [{ row: { name: "…", features: [ … ] }, distance: 0.41 }, … ]
 ```
 
+`features` is an array of numbers with the same length as the column. For a text or an image, compute it in your app with the model that made the column. To find rows similar to a row of the table, look that row up with another search and pass its vector:
+
+```ts
+// With byCode: exact("code") next to similar in indexes.areas
+const [area] = await db.areas.byCode("13101")
+const hits = await db.areas.similar(area.features, { limit: 6 })
+// The first hit is the area itself, at distance 0.
+```
+
 | Setting | Description | Default |
 |---|---|---|
 | `metric` | `"cosine"` compares directions and ignores length. `"euclidean"` is the straight-line distance | `"cosine"` |
@@ -136,17 +145,44 @@ const rows = await db.rounds.sql(
 )
 ```
 
+Install `@journeyapps/wa-sqlite` in your app. The engine runs SQLite as WebAssembly, and you pass that file with `useWasm()` before the first query.
+
+```sh
+npm install @journeyapps/wa-sqlite
+```
+
+```ts
+// Node.js: pass the bytes of the file.
+import { readFile } from "node:fs/promises"
+import { createRequire } from "node:module"
+import { useWasm } from "static-db-builder/engine/sqlite/client"
+
+const file = createRequire(import.meta.url).resolve("@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm")
+useWasm(await readFile(file))
+```
+
+```ts
+// Cloudflare Workers: import the file, and Wrangler passes it as a module.
+import wasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"
+import { useWasm } from "static-db-builder/engine/sqlite/client"
+
+useWasm(wasm)
+```
+
+In a browser, `useWasm()` is not needed when your bundler serves the file next to the script, because SQLite fetches it by itself. Otherwise fetch the file and pass its bytes: `useWasm(await (await fetch(url)).arrayBuffer())`.
+
 | Setting | Description |
 |---|---|
-| `indexes` | Columns of each index. A query whose conditions start with the columns of an index reads little. Other queries read the whole table |
+| `indexes` | Optional. Columns of each index, as in `[["prefecture_code", "end_date"], ["subsidy_id"]]`. A query whose conditions start with the columns of an index reads little. Without an index for its conditions, a query reads the whole table |
 
-- Install `@journeyapps/wa-sqlite` in your app. The engine runs SQLite as WebAssembly.
-- Pass SQLite's WebAssembly with `useWasm()` from `static-db-builder/engine/sqlite/client` before the first query. In Node.js, pass the bytes of `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm`. In Cloudflare Workers, import that file and pass the module; this has not been verified on Workers yet. Browsers fetch the file by themselves when the bundler serves it.
+- Rows are stored in the order of the first index. Put the index of your most common condition first, so that the rows of one query are next to each other in the file.
 - The table name in SQL is the table name in the config. Each table has its own file, so a query reads one table.
 - A query stops with an error when it reads more than 4 MiB. Add an index for its conditions, or pass `{ maxReadBytes }` as the third argument.
 - Columns can be integer, bigint, text, real and boolean. Booleans are stored as 0 and 1. Leave other columns out with `select`.
 - The file can only be read. Statements that change it fail.
-- A client keeps the parts of the file it has read, so create a client for each request in a Worker.
+- A client keeps up to 32 MiB of the parts it has read, and a query that needs them again reads nothing. In a server, keep one client, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient` so that the clients of each request share the parts and the open file.
+- Queries run one at a time, in the order they were called.
+- The time of a query is mostly the number of reads. On Cloudflare Workers with the file in R2, one read took about 25 ms, the Worker was 828 KiB after gzip, and it started in 13 ms. The CPU time of a request was above the 10 ms of the free plan.
 - The host must serve byte ranges.
 
 ## Read a range of an array
@@ -166,6 +202,25 @@ indexes: {
 // Rows 100 to 199 and columns 40 to 79
 const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 // shape: [100, 40], data: Float32Array of 4,000 values, row by row
+```
+
+Make the position columns with [`views()`](../guide/tables.md#make-tables-with-sql) when the table has coordinates instead. This example puts points into cells of 0.01 degrees, counted from 20 degrees north and 122 degrees east, and the app computes the same numbers for the range it reads.
+
+```ts
+// sdb.config.ts
+source: views(parquet({ points: "points.parquet" }), {
+  meshes: `select floor((latitude - 20) / 0.01)::integer as y, floor((longitude - 122) / 0.01)::integer as x,
+      sum(population)::float as population
+    from points group by all`,
+}),
+```
+
+```ts
+const cell = (latitude: number, longitude: number) =>
+  [Math.floor((latitude - 20) / 0.01), Math.floor((longitude - 122) / 0.01)] as const
+const [south, west] = cell(35.6, 139.7)
+const [north, east] = cell(35.7, 139.8)
+const { shape, data } = await db.meshes.population([south, north + 1], [west, east + 1])
 ```
 
 | Setting | Description | Default |

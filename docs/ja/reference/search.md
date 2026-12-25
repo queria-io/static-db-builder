@@ -104,6 +104,15 @@ const hits = await db.areas.similar(features, { limit: 5 })
 // [{ row: { name: "…", features: [ … ] }, distance: 0.41 }, … ]
 ```
 
+`features` は、列と同じ長さの数値の配列です。文章や画像から探す場合は、列を作ったのと同じモデルで、アプリが計算します。表のある行に似た行を探す場合は、別の検索でその行を引き、そのベクトルを渡します。
+
+```ts
+// indexes.areas に、similar と並べて byCode: exact("code") を書いた場合
+const [area] = await db.areas.byCode("13101")
+const hits = await db.areas.similar(area.features, { limit: 6 })
+// 最初の結果は、距離 0 のその行自身
+```
+
 | 設定 | 説明 | 既定値 |
 |---|---|---|
 | `metric` | `"cosine"` は向きを比べ、長さを無視する。`"euclidean"` は直線距離 | `"cosine"` |
@@ -136,17 +145,44 @@ const rows = await db.rounds.sql(
 )
 ```
 
+アプリに `@journeyapps/wa-sqlite` をインストールします。このエンジンは SQLite を WebAssembly で動かします。最初のクエリの前に、そのファイルを `useWasm()` で渡します。
+
+```sh
+npm install @journeyapps/wa-sqlite
+```
+
+```ts
+// Node.js: ファイルのバイト列を渡す
+import { readFile } from "node:fs/promises"
+import { createRequire } from "node:module"
+import { useWasm } from "static-db-builder/engine/sqlite/client"
+
+const file = createRequire(import.meta.url).resolve("@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm")
+useWasm(await readFile(file))
+```
+
+```ts
+// Cloudflare Workers: ファイルを import すると、Wrangler がモジュールとして渡す
+import wasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"
+import { useWasm } from "static-db-builder/engine/sqlite/client"
+
+useWasm(wasm)
+```
+
+ブラウザーでは、バンドラーがこのファイルをスクリプトと同じ場所で配信していれば、SQLite が自分で取得するので `useWasm()` は要りません。そうでない場合は、ファイルを取得してバイト列を渡します: `useWasm(await (await fetch(url)).arrayBuffer())`。
+
 | 設定 | 説明 |
 |---|---|
-| `indexes` | インデックスごとの列。条件がインデックスの列の先頭から始まるクエリは、読む量が少なくなる。それ以外のクエリは表全体を読む |
+| `indexes` | 省略可。インデックスごとの列。`[["prefecture_code", "end_date"], ["subsidy_id"]]` のように書く。条件がインデックスの列の先頭から始まるクエリは、読む量が少なくなる。条件に合うインデックスが無いクエリは、表全体を読む |
 
-- アプリに `@journeyapps/wa-sqlite` をインストールします。このエンジンは SQLite を WebAssembly で動かします。
-- 最初のクエリの前に、`static-db-builder/engine/sqlite/client` の `useWasm()` で SQLite の WebAssembly を渡します。Node.js では `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm` のバイト列を渡します。Cloudflare Workers ではそのファイルを import して、モジュールを渡します。Workers での動作はまだ確かめていません。ブラウザーは、バンドラーがそのファイルを配信していれば自分で取得します。
+- 行は、最初のインデックスの順に保存します。最もよく使う条件のインデックスを最初に書くと、1 つのクエリが返す行がファイルの中で隣り合います。
 - SQL で使う表の名前は、設定の表の名前です。表ごとに別のファイルになるので、1 つのクエリが読めるのは 1 つの表です。
 - 4 MiB より多く読んだクエリは、エラーで止まります。条件に合うインデックスを足すか、3 番目の引数に `{ maxReadBytes }` を渡します。
 - 使える列は integer、bigint、text、real、boolean です。boolean は 0 と 1 で保存します。それ以外の列は `select` で外します。
 - ファイルは読み取り専用です。書き換える文は失敗します。
-- クライアントは、読んだ部分を保持します。Worker では、リクエストごとにクライアントを作ってください。
+- クライアントは、読んだ部分を 32 MiB まで保持します。同じ部分が要るクエリは、何も読みません。サーバーでは、クライアントを 1 つ作って使い続けるか、`createClient` に [`memory`](client.md#要求の間でバージョンを使い回す) を渡します。`memory` を渡すと、リクエストごとのクライアントが、読んだ部分と開いたファイルを共有します。
+- クエリは、呼び出した順に 1 つずつ実行します。
+- クエリの時間は、ほぼ読み取りの回数で決まります。Cloudflare Workers でファイルを R2 に置いた場合、1 回の読み取りは約 25 ms でした。Worker は gzip 後 828 KiB、起動時間は 13 ms でした。リクエストの CPU 時間は、無料プランの 10 ms を超えました。
 - 置き場所は、ファイルの一部を返せる必要があります。
 
 ## 配列の範囲を読む
@@ -166,6 +202,25 @@ indexes: {
 // 行 100〜199、列 40〜79
 const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 // shape: [100, 40]、data: 4,000 個の値が行ごとに並んだ Float32Array
+```
+
+表に位置の列が無く座標がある場合は、[`views()`](../guide/tables.md#sql-で表を作る) で位置の列を作ります。次の例は、北緯 20 度・東経 122 度から数えた 0.01 度のセルに点を入れます。アプリは、読む範囲について同じ式で番号を計算します。
+
+```ts
+// sdb.config.ts
+source: views(parquet({ points: "points.parquet" }), {
+  meshes: `select floor((latitude - 20) / 0.01)::integer as y, floor((longitude - 122) / 0.01)::integer as x,
+      sum(population)::float as population
+    from points group by all`,
+}),
+```
+
+```ts
+const cell = (latitude: number, longitude: number) =>
+  [Math.floor((latitude - 20) / 0.01), Math.floor((longitude - 122) / 0.01)] as const
+const [south, west] = cell(35.6, 139.7)
+const [north, east] = cell(35.7, 139.8)
+const { shape, data } = await db.meshes.population([south, north + 1], [west, east + 1])
 ```
 
 | 設定 | 説明 | 既定値 |
