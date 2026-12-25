@@ -7,7 +7,7 @@
 | 例 | 入力 | 検索 |
 | --- | --- | --- |
 | [Company Resolver](company-resolver.ts) | `forward.exact_names` の 7 列 | 法人番号・商号の完全一致と、市区町村を指定した部分一致 |
-| [Geocoder](geocoder.ts) | `town.index_town_name` に番号の配列を加えた町名表 | 正規化済みの町名から候補の一覧を取得 |
+| [Geocoder](geocoder.ts) | `town.index_town_name` に番号の配列を追加した町名テーブル | 正規化済みの町名から候補の一覧を取得 |
 | [udus.dev](udus.dev.ts) | 記事の URL、題名、検索用の題名 | 題名の前方一致。未入力なら一覧を返す |
 
 [記事の本文検索](udus-articles.ts) では Pagefind を使います。ブラウザでは、files と同じ配布ルートを末尾に / が付いた絶対 URL として baseURL に渡します。

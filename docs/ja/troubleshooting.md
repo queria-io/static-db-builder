@@ -30,7 +30,7 @@ Error: The source no longer matches src/sdb.generated.ts:
 Error: indexes.items.search: unknown column dept. Found: id, title, department
 ```
 
-設定に、表に無い列の名前があります。`Found` の後ろにある名前を使います。列の名前は大文字と小文字を区別します。
+設定に、テーブルに無い列の名前があります。`Found` の後ろにある名前を使います。列の名前は大文字と小文字を区別します。
 
 ### file size budget
 
@@ -38,15 +38,15 @@ Error: indexes.items.search: unknown column dept. Found: id, title, department
 Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase buckets or change the host.
 ```
 
-索引のファイルの 1 つが、置き場所の上限より大きくなりました。`select` で返す列を減らすか、1 ファイル 1 GiB まで置ける[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。
+索引のファイルの 1 つが、デプロイ先の上限より大きくなりました。`select` で返す列を減らすか、1 ファイル 1 GiB まで置ける[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。
 
 ### invalid byte estimate or no partition budget
 
-索引のファイルの数が、置き場所の `maxFiles` を超えます。アプリで使わない検索を消すか、ファイルの数に上限のない[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。置き場所ごとの上限は[上限](reference/hosts.md#上限)にあります。
+索引のファイルの数が、デプロイ先の `maxFiles` を超えます。アプリで使わない検索を消すか、ファイルの数に上限のない[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)に索引を置きます。デプロイ先ごとの上限は[上限](reference/hosts.md#上限)にあります。
 
 ### メモリ不足
 
-ビルドで DuckDB が使えるメモリは 2 GiB までです。大きい表では、`limits: { buildMemoryBytes: 8 * 1024 ** 3 }` のように `buildMemoryBytes` を増やします。
+ビルドで DuckDB が使えるメモリは 2 GiB までです。大きいテーブルでは、`limits: { buildMemoryBytes: 8 * 1024 ** 3 }` のように `buildMemoryBytes` を増やします。
 
 ## アプリのエラー
 
@@ -59,19 +59,19 @@ Error: parquet file invalid (footer != PAR1)
 SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
 ```
 
-サーバーが、索引のファイルの代わりに HTML のページを返しました。`manifest.json` の URL をブラウザで開くと、サーバーが何を返しているかを確かめられます。
+サーバーが、索引のファイルの代わりに HTML のページを返しました。`manifest.json` の URL をブラウザで開くと、サーバーが何を返しているかを確認できます。
 
 - シングルページアプリのサーバーは、存在しないパスに `index.html` を返します。索引のフォルダでは 404 を返すようにします。Vite の開発サーバーでは、`vite.config.ts` に `appType: "mpa"` を書きます。
-- サイトがサブフォルダにあるときは、`httpFiles("/<リポジトリ名>/")` のように URL に加えます。
-- サーバーにファイルが無いときは、アプリをビルドする前に `sdb build` を実行し、アップロードするファイルに `public/sdb/` が入っているか確かめます。
+- サイトがサブフォルダにあるときは、`httpFiles("/<リポジトリ名>/")` のように URL に追加します。
+- サーバーにファイルが無いときは、アプリをビルドする前に `sdb build` を実行し、アップロードするファイルに `public/sdb/` が入っているか確認します。
 
 ### missing index version
 
-`manifest.json` に対して `files` が `null` を返しました。その URL に索引がありません。`httpFiles()` に渡した URL を確かめてください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
+`manifest.json` に対して `files` が `null` を返しました。その URL に索引がありません。`httpFiles()` に渡した URL を確認してください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
 
 ### 403 sdb/manifest.json
 
-数字は、置き場所が返した HTTP のステータスです。403 の原因の多くは、バケットが公開されていないことです。バケットの一覧を読む権限がないと、存在しないファイルに 403 を返すストレージもあります。
+数字は、デプロイ先が返した HTTP のステータスです。403 の原因の多くは、バケットが公開されていないことです。バケットの一覧を読む権限がないと、存在しないファイルに 403 を返すストレージもあります。
 
 ### Failed to fetch
 
@@ -99,7 +99,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### The query read more than 4194304 bytes
 
-SQL は、読む量が 4 MiB を超えると止まります。多くの場合、条件の列から始まるインデックスが `sqlite()` にありません。`indexes` に加えます。それだけ読む必要がある SQL では、3 つ目の引数に `{ maxReadBytes }` を渡します。
+SQL は、読む量が 4 MiB を超えると止まります。多くの場合、条件の列から始まるインデックスが `sqlite()` にありません。`indexes` に追加します。それだけ読む必要がある SQL では、3 つ目の引数に `{ maxReadBytes }` を渡します。
 
 ### contains requires at least 2 characters
 
@@ -107,23 +107,23 @@ SQL は、読む量が 4 MiB を超えると止まります。多くの場合、
 
 ## 行が検索結果に出ない
 
-- **大文字と小文字。** `contains("title")` は、`lamp` で「Lamp」を見つけません。`normalize: ["nfkc", "lowercase"]` を加えます。`exact` と `prefix` にはこの設定がないので、小文字にした列を用意し、入力も小文字にして検索します。
-- **`where` の値。** データの値と同じでなければなりません。存在しない値を渡すと、エラーにならず空の結果が返ります。
-- **ページに前のデータが出る。** クライアントは開いたときのバージョンを読み続けるので、ページを読み込み直します。それでも変わらないときは、`manifest.json` が `Cache-Control: no-cache` で配信されているか確かめます。
-- **アプリがクラウドのストレージの前の索引を読んでいる。** 検索や列を変えても、公開済みのアプリは、そのアプリ用に作られた索引を読み続けます。[検索や列を変えたとき](guide/deploy.md#検索や列を変えたとき)を参照してください。
+- 検索は大文字と小文字を区別します。`contains("title")` に `lamp` を渡しても「Lamp」は見つかりません。区別しないようにするには、`normalize: ["nfkc", "lowercase"]` を追加します。`exact` と `prefix` にはこの設定がないので、小文字にした列を用意し、入力も小文字にして検索します。
+- `where` には、データにある値と同じ値を渡します。存在しない値を渡すと、エラーにならず空の結果が返ります。
+- ページに前のデータが表示されるときは、ページを読み込み直します。クライアントは、開いたときのバージョンを読み続けます。それでも変わらないときは、`manifest.json` が `Cache-Control: no-cache` で配信されているか確認します。
+- クラウドのストレージを使う場合、検索や列を変えても、公開済みのアプリは、そのアプリ用に作られた前の索引を読み続けます。[検索や列を変えたとき](guide/deploy.md#検索や列を変えたとき)を参照してください。
 
-行が出なくなったことに公開の前に気づけるように、その行を [`check.expect`](guide/check.md) に書いておきます。
+必ず出てほしい行を [`check.expect`](guide/check.md) に書いておくと、行が出なくなったときにビルドが止まります。
 
 ## 検索が遅い、読む量が多い
 
-`createClient` に `onRead` を渡すと、検索が読んだファイルとその大きさが分かります。
+`createClient` に `onRead` を渡すと、検索が読んだファイルとそのサイズが分かります。
 
 - 表示する列だけを `select` で返します。
 - いつも絞り込む列は `filterBy` に書きます。
-- `query()` は、最初の呼び出しで表全体を読みます。検索する列が決まっているときは、`exact`、`prefix`、`contains` を使います。
-- クライアントは一度作ったら使い回します。読んだファイルを再利用します。
+- `query()` は、最初の呼び出しでテーブル全体を読みます。検索する列が決まっているときは、`exact`、`prefix`、`contains` を使います。
+- クライアントは 1 回だけ作り、使い続けます。クライアントは、一度読んだファイルを保持します。
 
-[`sdb optimize`](guide/optimize.md) を使うと、別の設定を自分のデータで試して比べられます。
+[`sdb optimize`](guide/optimize.md) を使うと、別の設定を自分のデータで試して比較できます。
 
 ## 質問する
 

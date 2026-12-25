@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-CSV、Parquet、[FDL](https://www.npmjs.com/package/@queria-io/fdl) の表から検索用の索引を作り、アプリで検索するためのコードを生成するライブラリです。索引は静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
+CSV、Parquet、[FDL](https://www.npmjs.com/package/@queria-io/fdl) のテーブルから検索用の索引を作り、アプリで検索するためのコードを生成するライブラリです。索引は静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
 
 ```sh
 npm install static-db-builder
@@ -51,8 +51,8 @@ type Item = Rows["items"]
 ## ドキュメント
 
 - [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)
-- ガイド: [エンジンを選ぶ](docs/ja/guide/engines.md)、[表を検索する](docs/ja/guide/tables.md)、[似た文字列を探す](docs/ja/guide/similar.md)、[位置で探す](docs/ja/guide/places.md)、[記事を検索する](docs/ja/guide/articles.md)、[検索結果を確かめる](docs/ja/guide/check.md)、[検索の設定を比べて選ぶ](docs/ja/guide/benchmark.md)、[使い方に合う設定を探す](docs/ja/guide/optimize.md)、[デプロイして切り替える](docs/ja/guide/deploy.md)
-- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[置き場所](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[スクリプトからビルドと検査をする](docs/ja/reference/scripts.md)、[import できるパス](docs/ja/reference/entries.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)
+- ガイド: [エンジンを選ぶ](docs/ja/guide/engines.md)、[テーブルを検索する](docs/ja/guide/tables.md)、[似た文字列を検索する](docs/ja/guide/similar.md)、[位置で検索する](docs/ja/guide/places.md)、[記事を検索する](docs/ja/guide/articles.md)、[検索結果を確認する](docs/ja/guide/check.md)、[検索の設定を比較して選ぶ](docs/ja/guide/benchmark.md)、[使い方に合う設定を探す](docs/ja/guide/optimize.md)、[デプロイして切り替える](docs/ja/guide/deploy.md)
+- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[スクリプトからビルドと検査をする](docs/ja/reference/scripts.md)、[import できるパス](docs/ja/reference/entries.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)
 - [設計](docs/ja/design.md)
 
 [3 つのサービスの例](examples/README.ja.md)もあります。

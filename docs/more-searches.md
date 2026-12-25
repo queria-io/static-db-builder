@@ -1,12 +1,12 @@
 ---
-description: Add autocomplete, SQL, and similar items to one index, and change how the data is stored without changing your app.
+description: Add autocomplete, SQL, and similar items to one index, and change an index without changing your app.
 sidebar:
   order: 3
 ---
 
 # Add more kinds of search
 
-The page from [Getting started](getting-started.md) searches titles. In this tutorial, you add three more kinds of search to the same data: autocomplete, SQL, and similar paintings. Each one needs a different file format, but you add them all in `sdb.config.ts` and call them all from the same `db`. Then you change how the files are stored, and the app stays as it is.
+The page from [Getting started](getting-started.md) searches titles. In this tutorial, you add three more kinds of search to the same data: autocomplete, SQL, and similar paintings. Each one uses a different file format, but you add them all in `sdb.config.ts` and call them from the same `db`. At the end, you change the index for SQL without changing the code of the app.
 
 ## 1. Add the searches to the config
 
@@ -74,7 +74,7 @@ export default {
 ```
 
 - The new searches go on a second table, `catalog`, with more columns. The title search stays on `artworks`, so the files that the page reads do not grow.
-- `suggest` finds titles by their start. `prefix` tells uppercase from lowercase, so the SQL adds the column `title_key` in lowercase.
+- `suggest` finds titles by their start. `prefix` is case-sensitive, so the SQL adds the column `title_key` in lowercase.
 - `sql` lets the app write the conditions. The two indexes are for queries by department and year, and by artist.
 - `similar` finds the paintings whose `features` are nearest. Here they are the height, the width, and the year. `ln` makes the difference between 10 and 20 cm count as much as between 1 and 2 m. To search by meaning, use an embedding of the text or the image as the column instead.
 
@@ -182,7 +182,7 @@ node similar.ts
 ]
 ```
 
-The searches use Parquet, SQLite, and a file of vectors. In your code, they are functions of one `db`, with types from the same config. All of them read the same version of the data, because SDB builds and switches their files together. The same calls work in the page, where `db` is created with `httpFiles` and `httpRange`.
+These searches read Parquet, SQLite, and vector files, but in your code they are all typed functions of `db`. SDB builds the files together and switches them at the same time, so every search reads the same version of the data. The same calls work in the page, where `db` is created with `httpFiles` and `httpRange`.
 
 ## 3. Add autocomplete to the page
 
@@ -224,11 +224,11 @@ form.addEventListener("input", async () => {
 })
 ```
 
-Run `npm run dev` and type `starry`. The browser offers the titles that start with it.
+Run `npm run dev` and type `starry`. The browser suggests the titles that start with it.
 
-## 4. Change the storage, not the app
+## 4. Change the index without changing the app
 
-Suppose visitors begin to ask how many works each artist has in each department. The index on `artist` finds the rows, but SQLite then reads each row to get its department. For an artist with many works, that is a lot to read. Would an index that also holds the department read less? Measure it. In a benchmark, you write only what changes.
+Suppose visitors begin to ask how many works each artist has in each department. The index on `artist` finds the rows, but SQLite then reads each row to get its department. For an artist with many works, that is a lot to read. An index that also holds the department should read less. Write a benchmark to check this. It contains the settings you want to change.
 
 ```ts
 // benchmarks/artist.bench.ts
@@ -278,7 +278,7 @@ Some columns are left out here. With the department in the index, the first sear
 
 Copy the line with `+` into `sdb.config.ts` and run `npx sdb build`. SDB writes the new files. `sql.ts`, `open.ts`, and the page need no change, and `check` runs again on the new files.
 
-## What SDB takes care of
+## When something changes
 
 | What changes | What you do | What SDB does |
 |---|---|---|
@@ -287,7 +287,7 @@ Copy the line with `+` into `sdb.config.ts` and run `npx sdb build`. SDB writes 
 | Visitors search in a different way | Compare settings with `sdb benchmark`, or let `sdb optimize` suggest them | Builds each setting, measures the files, bytes, and round trips, and shows the line to change |
 | You move to other storage | Change `host`, and the URL in the app | Fits the files to the limits of the new host, uploads them, and switches versions |
 
-In none of these cases do you choose file names, split files, or write code that finds them.
+SDB chooses the file names, decides how to split the files, and generates the code that finds them.
 
 ## Next steps
 

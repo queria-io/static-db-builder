@@ -1,12 +1,12 @@
 ---
-description: Walk a table of nodes and links with exact() and many().
+description: Follow the links in a table of nodes and links with exact() and many().
 sidebar:
   order: 6
 ---
 
-# Walk a graph
+# Traverse a graph
 
-This guide shows how to follow the links of a graph, such as companies and their shareholders, or pages and their references. SDB has no engine only for graphs. A table with one row for each link and an `exact()` search on the node that the link starts from is enough for graphs where the answer is a few steps away.
+This guide shows how to follow the links of a graph, such as companies and their shareholders, or pages and their references. SDB has no separate engine for graphs. A table with one row for each link and an `exact()` search on the node that the link starts from is enough for graphs where the answer is a few steps away.
 
 Put one row for each link in a table, with the node it starts from and the node it leads to. When a link works in both directions, add a row for each direction.
 
@@ -33,8 +33,8 @@ const neighbors = await db.links.from("a")  // the links that start from one nod
 const near = await within("a", 2)           // every node within two steps
 ```
 
-- Looking up the links of one node is one read. `many()` looks up the links of every node of a step together, so a walk takes one round trip for each step, however many nodes the step has.
-- To find the shortest path between two nodes, walk from both ends in turn until the two sides meet, and keep the node that each node was reached from.
+- Looking up the links of one node is one read. `many()` looks up the links of every node of a step together, so each step takes one round trip, regardless of how many nodes it has.
+- To find the shortest path between two nodes, search from both ends in turn until the two sides meet, and keep the node that each node was reached from.
 - The examples use `exact()` of `engine/sstable`, which is experimental. It keeps all links in one file and has no limit on the number of links of one node. `exact()` of `engine/parquet` works the same way when every node has few links.
 - The number of nodes grows quickly with each step when some nodes have many links. Stop after a fixed number of steps, or leave out such nodes.
 - This does not fit graphs where a path has hundreds of steps, such as a road network, because each step is a round trip. Store such a graph so that nodes near each other are read together. [Routes](https://github.com/queria-io/routes) does this with tiles served by `engine/pmtiles`.

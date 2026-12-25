@@ -111,7 +111,7 @@ import { cloudflare } from "@cloudflare/vite-plugin"
 export default { plugins: [cloudflare()] }
 ```
 
-`.gitignore` に `.cloudflare/` を加え、索引を作って、手元で Worker を動かします。
+`.gitignore` に `.cloudflare/` を追加し、索引を作って、ローカルで Worker を動かします。
 
 ```sh
 npx sdb build
@@ -127,8 +127,8 @@ npx cf dev
 `npx cf deploy` は、ページと Worker をビルドして公開します。索引を最新にするため、その前に `npx sdb build` を実行します。
 
 - 索引は静的アセットに含まれるので、誰でもダウンロードできます。公開したくないときは R2 のバケットに置き、[バインディングで読みます](../reference/client.md#cloudflare-workers-で-r2-から読む)。
-- Cloudflare には、静的アセットの数と大きさに上限があります。`host: workersAssets()` を設定すると、索引が上限に収まらないときにビルドが止まります。有料プランの上限を使うので、無料プランでは `{ ...workersAssets(), maxFiles: 20_000 }` と書きます。[上限](../reference/hosts.md#上限)を参照してください。
-- この Worker は、リクエストのたびに `manifest.json` を読みます。1 回だけ読む方法は[要求の間でバージョンを使い回す](../reference/client.md#要求の間でバージョンを使い回す)にあります。
+- Cloudflare には、静的アセットの数とサイズに上限があります。`host: workersAssets()` を設定すると、索引が上限に収まらないときにビルドが止まります。有料プランの上限を使うので、無料プランでは `{ ...workersAssets(), maxFiles: 20_000 }` と書きます。[上限](../reference/hosts.md#上限)を参照してください。
+- この Worker は、リクエストのたびに `manifest.json` を読みます。1 回だけ読む方法は[リクエストの間でバージョンを再利用する](../reference/client.md#リクエストの間でバージョンを再利用する)にあります。
 
 ## Node.js の検索 API
 

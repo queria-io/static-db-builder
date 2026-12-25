@@ -1,5 +1,5 @@
 ---
-description: スクリプトから索引をビルドし、読み取りを数えて比べ、索引のファイルを検査する。
+description: スクリプトから索引をビルドし、読み取りを数えて比較し、索引のファイルを検査する。
 sidebar:
   order: 7
 ---
@@ -31,16 +31,16 @@ console.log(`${count} files, ${bytes} bytes, ${output}`)
 
 | 項目 | 内容 |
 |---|---|
-| `count`、`bytes` | manifest を含むファイルの数と合計の大きさ |
+| `count`、`bytes` | manifest を含むファイルの数と合計のサイズ |
 | `output` | 生成した TypeScript のファイルのパス |
 | `limits` | 適用した上限 |
 | `fileBudget` | ファイル数の配分。[ファイル枠を確認する](internals.md#ファイル枠を確認する)を参照 |
 | `engines` | 各エンジンがファイルについて報告した情報。エンジンの名前ごとに入る |
-| `passes` | ビルドの計測値。`files`、`maxFile`（最大のファイルの大きさ）、`seconds` など |
+| `passes` | ビルドの計測値。`files`、`maxFile`（最大のファイルのサイズ）、`seconds` など |
 
-## 読み取りを数えて比べる
+## 読み取りを数えて比較する
 
-`static-db-builder/check` には、`check` と `sdb benchmark` が使っている関数が入っています。`waves()` は検索を実行し、読み取りの回数と往復の回数を数えます。`check()` は 2 組の計測値を比べ、後のほうが悪ければ例外を投げます。
+`static-db-builder/check` には、`check` と `sdb benchmark` が使っている関数が入っています。`waves()` は検索を実行し、読み取りの回数と往復の回数を数えます。`check()` は 2 組の計測値を比較し、後のほうが悪ければ例外を投げます。
 
 ```ts
 import { readFile } from "node:fs/promises"
@@ -69,31 +69,31 @@ const after = [await measure("./public", 1), await measure("./public", 2)]
 check(before, after)
 ```
 
-すべての読み取りを、`waves()` に渡す関数の 3 つ目の引数 `fetchFile` に通してください。同時に始まった読み取りは、終わる順番に関係なく 1 段と数えます。そのため `stages` は往復の回数になり、ディスクや通信の速さでは変わりません。この例の回数には、manifest の読み取りも入ります。`waves()` はバイト数を数えません。
+すべての読み取りを、`waves()` に渡す関数の 3 つ目の引数 `fetchFile` に通してください。同時に始まった読み取りは、終わる順番に関係なく 1 段と数えます。そのため `stages` は往復の回数になり、ディスクや通信の速度では変わりません。この例の回数には、manifest の読み取りも入ります。`waves()` はバイト数を数えません。
 
 関数の 1 つ目と 2 つ目の引数は、`waves()` の 2 つ目の引数に渡した関数を使い、パスを指定して行を読みます。クライアントではなく、自分で書いた読み手を計測するときに使います。`read` は同じパスを 1 回だけ読み、`uncached` は毎回読みます。`waves()` の 3 つ目の引数には、どちらからも使える、ファイルの一部を読む関数を渡せます。4 つ目の引数に配列を渡すと、段ごとの読み取りの回数が入ります。
 
-`Sample` は、質問 1 件の計測値です。
+`Sample` は、クエリ 1 件の計測値です。
 
 | 項目 | 内容 |
 |---|---|
 | `answer` | 結果を表す文字列。空にはできない |
 | `stages`、`reads`、`bytes` | 往復の回数、読み取りの回数、読んだバイト数 |
-| `weight` | ほかの質問と比べた頻度。`check()` と `checkReads()` が使う。既定値は 1 |
+| `weight` | ほかのクエリと比較した頻度。`check()` と `checkReads()` が使う。既定値は 1 |
 | `byStage` | 段ごとの読み取りの回数。`checkPrefix()` だけが使う |
 
-次の関数は、前回の索引の計測値と今回の索引の計測値を同じ順番で受け取り、条件を満たさなければ例外を投げます。どの関数も、答えが同じであることを確かめます。
+次の関数は、前回の索引の計測値と今回の索引の計測値を同じ順番で受け取り、条件を満たさなければ例外を投げます。どの関数も、答えが同じであることを確認します。
 
 | 関数 | 通る条件 |
 |---|---|
-| `check(before, after, growth)` | どの質問でも往復が増えず、`weight` を掛けた読み取りの回数とバイト数の合計が、それぞれ `growth` を超えて増えない。既定値は `0.05`（5%） |
-| `checkReads(before, after, sentinels, growth)` | `check()` が、すべての質問をまとめた場合と、`sentinels` に番号を書いた質問 1 件ずつの場合の両方で通る。どの質問でも、読み取りの回数が 2 倍を超えない |
+| `check(before, after, growth)` | どのクエリでも往復が増えず、`weight` を掛けた読み取りの回数とバイト数の合計が、それぞれ `growth` を超えて増えない。既定値は `0.05`（5%） |
+| `checkReads(before, after, sentinels, growth)` | `check()` が、すべてのクエリをまとめた場合と、`sentinels` に番号を書いたクエリ 1 件ずつの場合の両方で通る。どのクエリでも、読み取りの回数が 2 倍を超えない |
 | `checkExact(before, after)` | バイト数、読み取りの回数、往復の回数の合計と 95 パーセンタイルが増えない |
-| `checkPrefix(before, after)` | バイト数と往復の回数の合計と 95 パーセンタイルが増えない。読み取りの回数が増えてよいのは、並行して読み、その質問のバイト数が減る場合だけ |
+| `checkPrefix(before, after)` | バイト数と往復の回数の合計と 95 パーセンタイルが増えない。読み取りの回数が増えてよいのは、並行して読み、そのクエリのバイト数が減る場合だけ |
 
 ## 索引のファイルを検査する
 
-`static-db-builder/audit` は、検索をせずに索引のフォルダを検査します。ビルドも、置き場所の上限を確かめるときに同じ関数を使います。
+`static-db-builder/audit` は、検索をせずに索引のフォルダを検査します。ビルドも、デプロイ先の上限を確認するときに同じ関数を使います。
 
 ```ts
 import { readFileSync } from "node:fs"
@@ -112,10 +112,10 @@ enforce({ files, maxFile }, { maxFiles: 20_000, maxFile: 25 * 1024 ** 2 })
 
 | 関数 | 内容 |
 |---|---|
-| `scan(folder, manifest, inspect, expected)` | フォルダの中の、manifest 以外のすべてのファイルを読む。返り値の `inventory` は、パスから SHA-256 を引く `Map`。`finish(text)` は manifest を加えて、`files`、`bytes`、`maxFile`、`maxSkew`、`parts` を返す |
+| `scan(folder, manifest, inspect, expected)` | フォルダの中の、manifest 以外のすべてのファイルを読む。返り値の `inventory` は、パスをキー、SHA-256 を値とする `Map`。`finish(text)` は manifest を追加して、`files`、`bytes`、`maxFile`、`maxSkew`、`parts` を返す |
 | `enforce({ files, maxFile }, limits)` | ファイルの数か最大のファイルが `limits` を超えていれば、例外を投げる。`limits` の型は `Limits` |
-| `compare(a, b)` | 2 つの `inventory` のファイルと中身が同じでなければ、例外を投げる |
+| `compare(a, b)` | 2 つの `inventory` のファイルと内容が同じでなければ、例外を投げる |
 
-- `inspect(name, data)` は、ファイルごとに呼ばれます。受け付けないファイルでは例外を投げます。グループの名前を返すと、そのグループのファイルの大きさと数が `parts` に入ります。`null` を返したファイルは `parts` に入りません。`maxSkew` は、グループの最大のファイルを平均の大きさで割った値のうち、最も大きいものです。
-- `finish()` は `inventory` にも manifest を加えます。先に `compare()` を呼ぶか、両方で `finish()` を呼んでください。
-- `expected` は省略できます。ファイルのパスごとに、大きさをバイト数で書きます。ここに書いたファイルは `inspect` に渡しません。ファイルがない場合と、大きさが違う場合は、`scan()` が例外を投げます。
+- `inspect(name, data)` は、ファイルごとに呼ばれます。受け付けないファイルでは例外を投げます。グループの名前を返すと、そのグループのファイルのサイズと数が `parts` に入ります。`null` を返したファイルは `parts` に入りません。`maxSkew` は、グループの最大のファイルを平均のサイズで割った値のうち、最も大きいものです。
+- `finish()` は `inventory` にも manifest を追加します。先に `compare()` を呼ぶか、両方で `finish()` を呼んでください。
+- `expected` は省略できます。ファイルのパスごとに、サイズをバイト数で書きます。ここに書いたファイルは `inspect` に渡しません。ファイルがない場合と、サイズが違う場合は、`scan()` が例外を投げます。

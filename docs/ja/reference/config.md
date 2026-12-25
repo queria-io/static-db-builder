@@ -11,26 +11,26 @@ sidebar:
 | 項目 | 内容 | 既定 |
 |---|---|---|
 | `source` | 元データ。[元データ](#元データ)を参照 | なし。`plugins` が決める場合は省略できる |
-| `indexes` | 表の名前ごとの検索。[検索の関数](search.md)を参照 | なし。`plugins` が決める場合は省略できる |
-| `schema` | カタログで表を持つスキーマ | `"main"` |
-| `queries` | 複数の表にまたがる検索。`sql()` など | なし |
-| `select` | 表ごとに公開する列 | すべての列 |
-| `host` | 索引を置く場所。[置き場所](hosts.md)を参照 | `local("./public/sdb")` |
+| `indexes` | テーブルの名前ごとの検索。[検索の関数](search.md)を参照 | なし。`plugins` が決める場合は省略できる |
+| `schema` | カタログでテーブルを持つスキーマ | `"main"` |
+| `queries` | 複数のテーブルにまたがる検索。`sql()` など | なし |
+| `select` | テーブルごとに公開する列 | すべての列 |
+| `host` | 索引を置く場所。[デプロイ先](hosts.md)を参照 | `local("./public/sdb")` |
 | `output` | アプリ用に生成する TypeScript のファイル | `./src/sdb.generated.ts` |
 | `manifest` | 索引を説明するファイルの名前 | `"manifest.json"` |
-| `limits` | `maxReadBytes`: 1 回の検索で読んでよい最大のバイト数。文書や図形を持つ行のように、1 行が大きい表では大きくする。`buildMemoryBytes`: ビルドで DuckDB が使えるメモリの上限。大きい表のビルドがメモリ不足で止まるときに大きくする | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
-| `check` | 切り替える前に実行する検査。[検索結果を確かめる](../guide/check.md)を参照。`false` は省略と同じ | なし |
+| `limits` | `maxReadBytes`: 1 回の検索で読んでよい最大のバイト数。文書や図形を持つ行のように、1 行が大きいテーブルでは大きくする。`buildMemoryBytes`: ビルドで DuckDB が使えるメモリの上限。大きいテーブルのビルドがメモリ不足で止まるときに大きくする | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
+| `check` | 切り替える前に実行する検査。[検索結果を確認する](../guide/check.md)を参照。`false` は省略と同じ | なし |
 | `plugins` | 設定を決めるプラグイン。[`dataFolder()`](../guide/tables.md#フォルダに置いたファイルをすべて検索する) など。自分で作る場合は[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
 
 ## 元データ
 
 | 書き方 | 読み込み元 | 読むもの |
 |---|---|---|
-| `csv("./items.csv")` | `static-db-builder/source/csv` | CSV。`csv({ items: "./items.csv", shops: "./shops.csv" })` で複数の表 |
+| `csv("./items.csv")` | `static-db-builder/source/csv` | CSV。`csv({ items: "./items.csv", shops: "./shops.csv" })` で複数のテーブル |
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
-| `folder("./data")` | `static-db-builder/source/folder` | フォルダの直下の CSV と Parquet。ファイル名を表の名前にするので、半角の英数字と `_` だけを使う |
-| `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットの表。`npm install -D @queria-io/fdl` が要る |
-| `views(source, { … })` | `static-db-builder/source/views` | ほかのデータソースの表から SQL で作った表。[SQL で表を作る](../guide/tables.md#sql-で表を作る) を参照 |
+| `folder("./data")` | `static-db-builder/source/folder` | フォルダの直下の CSV と Parquet。ファイル名をテーブルの名前にするので、半角の英数字と `_` だけを使う |
+| `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットのテーブル。`npm install -D @queria-io/fdl` が必要 |
+| `views(source, { … })` | `static-db-builder/source/views` | ほかのデータソースのテーブルから SQL で作ったテーブル。[SQL でテーブルを作る](../guide/tables.md#sql-でテーブルを作る) を参照 |
 
 2 つ目の引数で、次の項目を指定できます。
 
@@ -40,13 +40,13 @@ sidebar:
 | `snapshotDir` | `csv()`、`parquet()`、`folder()` | ビルドで読む、元データのコピーを置くフォルダ。既定は `.sdb/sources`。索引のフォルダの外にする |
 | `version` | `fdl()` | 読むバージョンの ID かタグ。既定は最新のバージョン |
 
-- `csv()` と `parquet()` には、`csv(["a.csv", "b.csv"])` のように、1 つの表のファイルを複数渡せます。列と列の順番は、すべてのファイルで同じにします。パスは 1 つずつ書きます。`*.csv` のような指定はできません。
+- `csv()` と `parquet()` には、`csv(["a.csv", "b.csv"])` のように、1 つのテーブルのファイルを複数渡せます。列と列の順番は、すべてのファイルで同じにします。パスは 1 つずつ書きます。`*.csv` のような指定はできません。
 - `snapshotDir` のコピーには、公開しないものも含めて、元データのすべての行と列が入ります。Git とデプロイの対象に含めないでください。以前のコピーは自動では削除されません。
 - 別の形式を読む場合は、[元データを読むプラグイン](plugins.md#元データを読むプラグイン)を書きます。
 
 ## 設定ファイルで列名を補完する
 
-最初のビルドが終わったら、設定を `defineConfig<Rows>()` で囲みます。エディタが表と列の名前を補完し、存在しない列名をエラーにします。
+最初のビルドが終わったら、設定を `defineConfig<Rows>()` で囲みます。エディタがテーブルと列の名前を補完し、存在しない列名をエラーにします。
 
 ```ts
 // sdb.config.ts
@@ -74,7 +74,7 @@ export default defineConfig<Rows>({
 source: csv("./items.csv", { types: { code: "INTEGER" } })
 ```
 
-2 回目からは、`sdb.generated.ts` に書いた型のまま読めるかを確かめます。型は `// sdb:` で始まるコメントから読みます。フォーマッターで書き換えても構いませんが、この行は残してください。次の場合はビルドを止め、前回の索引を残します。
+2 回目からは、`sdb.generated.ts` に書いた型のまま読めるかを確認します。型は `// sdb:` で始まるコメントから読みます。フォーマッターで書き換えても構いませんが、この行は残してください。次の場合はビルドを止め、前回の索引を残します。
 
 - 前回の型では読めない値がある
 - 空欄がなかった列に空欄がある
@@ -103,6 +103,6 @@ export default {
 
 - `local()` には、サイトとして公開するフォルダの中に、索引専用のフォルダを指定します。ビルドのたびにフォルダごと置き換えるので、ほかのファイルがあるとエラーで止まります。
 - アプリの `httpFiles()` には、公開するフォルダの URL を渡します。上の例では `httpFiles("/")` です。GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`httpFiles("/<リポジトリ名>/")` にします。
-- ほかの置き場所は[置き場所](hosts.md)にあります。
+- ほかのデプロイ先は[デプロイ先](hosts.md)にあります。
 
 `output` に SDB が作ったものではないファイルがある場合は、上書きせずに止まります。クラウドのストレージに置く場合は、[デプロイして切り替える](../guide/deploy.md)を参照してください。

@@ -6,11 +6,11 @@ sidebar:
 
 # データを定期的に更新する
 
-元データが毎日や毎月変わるときは、ダウンロード、索引のビルド、公開を定期的なジョブに任せます。このガイドでは GitHub Actions を使います。ほかの CI サービスでも、同じコマンドを使えます。
+元データが毎日や毎月変わるときは、ダウンロード、索引のビルド、公開を定期的に実行するジョブを作ります。このガイドでは GitHub Actions を使います。ほかの CI サービスでも、同じコマンドを使えます。
 
-途中で失敗するとジョブが止まり、公開中のデータはそのまま残ります。`sdb build` は、列の型が変わったときや、[`check`](check.md) に書いた検索の結果が期待と違うときに失敗するので、壊れたデータは公開されません。自動で更新する前に、期待する結果を 1 つ以上書いてください。
+途中で失敗するとジョブが止まり、公開中のデータはそのまま残ります。`sdb build` は、列の型が変わったときや、[`check`](check.md) に書いた検索の結果が期待と違うときに失敗します。このとき、新しいデータは公開されません。自動で更新する前に、期待する結果を 1 つ以上書いてください。
 
-`sdb.config.ts`、`src/sdb.generated.ts`、`package-lock.json` をコミットします。ジョブは、新しいデータを `sdb.generated.ts` にある列の型と比べます。
+`sdb.config.ts`、`src/sdb.generated.ts`、`package-lock.json` をコミットします。ジョブは、新しいデータを `sdb.generated.ts` にある列の型と比較します。
 
 ## サイトと一緒に公開する
 
@@ -62,7 +62,7 @@ jobs:
 
 ## 索引だけを更新する
 
-索引を[クラウドのストレージ](deploy.md#クラウドのストレージに置く)に置いているときは、ジョブで `sdb deploy` を実行します。アプリのビルドとデプロイは要りません。次の例は Amazon S3 を使います。`.github/workflows/update-index.yml` に保存します。
+索引を[クラウドのストレージ](deploy.md#クラウドのストレージに置く)に置いているときは、ジョブで `sdb deploy` を実行します。アプリのビルドとデプロイは必要ありません。次の例は Amazon S3 を使います。`.github/workflows/update-index.yml` に保存します。
 
 ```yaml
 name: Update the index
@@ -99,14 +99,14 @@ jobs:
 
 - `configure-aws-credentials` は、`s3()` が読む[環境変数](../reference/hosts.md#クラウドのストレージ)を設定します。`AWS_ROLE` は、[リポジトリを信頼する](https://docs.github.com/ja/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) IAM ロールの ARN です。ほかのサービスでは、認証情報を [secret](https://docs.github.com/ja/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) に入れて `env` で渡します。
 - `concurrency` は、2 つの実行が同時にデプロイしたり、バージョンを削除したりするのを防ぎます。
-- 検索や列を変えたときは、手元で `sdb build` を実行して `sdb.generated.ts` をコミットし、アプリもデプロイします。[検索や列を変えたとき](deploy.md#検索や列を変えたとき)を参照してください。
+- 検索や列を変えたときは、ローカルで `sdb build` を実行して `sdb.generated.ts` をコミットし、アプリもデプロイします。[検索や列を変えたとき](deploy.md#検索や列を変えたとき)を参照してください。
 
 ## 実行が失敗したとき
 
 定期実行が失敗すると、GitHub からメールが届きます。止まったステップのログを読み、エラーを[困ったとき](../troubleshooting.md)で調べます。
 
 - データが間違っているときは、配布元で直るのを待つか、ビルドの前のステップで直します。
-- 列の型が変わり、新しい型が正しいときは、手元で `npx sdb build --update` を実行し、アプリを確かめてから `sdb.generated.ts` をコミットします。
+- 列の型が変わり、新しい型が正しいときは、ローカルで `npx sdb build --update` を実行し、アプリを確認してから `sdb.generated.ts` をコミットします。
 - 間違ったデータをクラウドのストレージに公開したときは、`sdb versions list` と `sdb versions deploy <id>` で前のバージョンに戻します。
 
 ## スケジュールの注意
