@@ -228,7 +228,7 @@ A command separate from the build compares candidates and suggests changes to th
 
 - The unit to compare is not one search but a list of app operations, such as "open by ID" and "find by name", each with a share. One operation may use several searches, and several searches may share one index. A file that every new client reads, such as the file list of a prefix search, is a cost of every operation, and only the shares say whether it pays off.
 - The input also says how often the index is updated and what the host charges. Whether thousands of small files or one large file is better depends on the number of writes in a month and their price, which the build rules cannot know.
-- After confirming that the results are the same, it compares the estimated wait, the bytes read, round trips, total size, number of files, and the requests, writes, and cost in a month.
+- After confirming that the results are the same, it compares the estimated response time (the estimated wait for the host plus the measured time of the search code), the bytes read, round trips, total size, number of files, and the requests, writes, and cost in a month.
 - Candidates are measured, not estimated. Every candidate is built from the same rows and searched with the same queries, in the same way as in `sdb benchmark`. A static index gives the same numbers every time, so a measurement needs no repetition, and an estimate would have to model each file format.
 - Engines propose candidates through `alternatives`, and the core measures them all in the same way. The core does not know what the settings of each file format mean.
 - An engine can stand in for another one. A setting can carry `returns`, a text that names what the search returns, and settings with the same text return the same rows. Today `exact()` of `engine/parquet` and of `engine/sstable` cover the same use.
@@ -242,7 +242,8 @@ Not built yet:
 - A latency that differs between the first read of a file and later ones. On some hosts the first read is slower by two orders of magnitude, so fewer, more often read files are faster than the estimate says. The estimate needs how often each file is read, which depends on the number of searches and the number of files.
 - Numbers for a client that stays open, such as in a browser. Today every number is for the first search of a new client.
 - A way to skip candidates without building them. Engines could say which metrics a candidate can improve, and the core could skip those that cannot help the metric to minimize.
-- Choices in how the client reads, such as reading two files at once before knowing whether the second one is needed.
+- More choices in how the client reads. The first one is `access.readAhead` of `inverted()`, which reads the rows of the terms together with the dictionary. It pays off when most calls of `terms()` are followed by a search, which only the workload can say.
+- Answers made at build time for the queries that come most often. A table with an `exact()` search on the query is this by hand. Making it automatically needs the operation as data that the build can run, and today an operation is app code.
 
 How correctness is confirmed depends on what is being chosen, so that candidates can be compared even when the user has not prepared the correct answers.
 

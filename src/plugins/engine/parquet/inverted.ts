@@ -48,6 +48,13 @@ export type TermAccess = {
    * Default 1: every term too large for one read is split. Requires filterBy.
    */
   unfilteredDf?: number;
+  /**
+   * Read the rows of the terms of a text while its dictionary entries are read, instead of
+   * after them: one round trip less. Only for a text with at most termsPerQuery terms, where the
+   * search uses nearly all of them. Terms split by the filterBy value are read ahead when
+   * terms() is given the filter. Default false.
+   */
+  readAhead?: boolean;
 };
 export type TermWhere<S extends LogicalSchema, F extends keyof S & string> = {
   /** Several values match any of them. An empty list matches nothing. */
@@ -62,13 +69,15 @@ export function checkAccess(access: TermAccess = {}, filterBy?: string) {
     if (value !== undefined && !(Number.isSafeInteger(value) && value >= 1))
       throw Error(`access.${name} must be a positive integer`);
   }
+  if (access.readAhead !== undefined && typeof access.readAhead !== "boolean")
+    throw Error("access.readAhead must be true or false");
 }
 
 /** Term dictionary and postings shared by inverted() and contains(). */
 export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
   options: TermOptions<S, F>,
-  { termsPerQuery = 8, unfilteredDf }: TermAccess = {},
+  { termsPerQuery = 8, unfilteredDf, readAhead = false }: TermAccess = {},
 ) {
   const { logical, name: key } = column;
   if (Object.keys(logical).some((k) => k.toLowerCase() === "g"))
@@ -141,17 +150,46 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
     },
     open(db: ReturnType<typeof open>, name: string, read: Read, stream: Read) {
       const { dictionary, postings } = names(name);
+      type Posting = { g: string } & Row<S>;
+      // Rows read ahead for the latest texts. A search that follows terms() takes them from here.
+      const ahead = new Map<string, Promise<Posting[]>>();
+      const keep = 64;
+      const aheadKey = (term: string, values?: ReadonlySet<string>) =>
+        values ? JSON.stringify([term, ...[...values].sort()]) : term;
       return {
-        async terms(input: string): Promise<Term[]> {
+        /**
+         * The terms of a text that are in the index. With readAhead, where names the filter the
+         * search will use, so that terms split by it are read ahead too.
+         */
+        async terms(input: string, options?: TermWhere<S, F>): Promise<Term[]> {
           type Entry = { g: string; df: number | bigint; idf: number };
-          const entries = await db.getMany<Entry>(read, dictionary, termsOf(spell(input), size));
+          const tokens = termsOf(spell(input), size);
+          const distinct = new Set(tokens);
+          // A longer text has terms the search will not use, and their rows would be read for nothing.
+          if (readAhead && distinct.size <= termsPerQuery) {
+            const values = filterValues(options);
+            for (const token of distinct) {
+              const split = db.split(postings, token);
+              if (split && !values?.size) continue;
+              const key = aheadKey(token, split ? values : undefined);
+              if (ahead.has(key)) continue;
+              const pending = db.get<Posting>(stream, postings, token, split ? values : undefined);
+              // A failed read is tried again by the search that needs it.
+              pending.catch(() => ahead.delete(key));
+              ahead.set(key, pending);
+              if (ahead.size > keep) ahead.delete(ahead.keys().next().value!);
+            }
+          }
+          const entries = await db.getMany<Entry>(read, dictionary, tokens);
           return entries.map(({ g, df, idf }) => ({ text: g, df: Number(df), idf }));
         },
         /** Rows with one term, as many times as the source has them. */
         async rows(term: string, options?: TermWhere<S, F>): Promise<Row<S>[]> {
           const values = filterValues(options);
           if (values && !values.size) return [];
-          const found = await db.get<{ g: string } & Row<S>>(stream, postings, term, values);
+          const key = readAhead && aheadKey(term, db.split(postings, term) ? values : undefined);
+          const early = key ? await ahead.get(key)?.catch(() => undefined) : undefined;
+          const found = early ?? (await db.get<Posting>(stream, postings, term, values));
           return found
             .filter((row) => !values || values.has(row[filterBy!] as string))
             .map(({ g: _, ...row }) => copyRow(row) as unknown as Row<S>);
