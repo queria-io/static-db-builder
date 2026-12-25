@@ -52,7 +52,7 @@ type Item = Rows["items"]
 
 - はじめに: [SDB がすること、インストール、使い方](docs/ja/index.md)
 - ガイド: [表を検索する](docs/ja/guide/tables.md)、[似た文字列を探す](docs/ja/guide/similar.md)、[位置で探す](docs/ja/guide/places.md)、[記事を検索する](docs/ja/guide/articles.md)、[検索結果を確かめる](docs/ja/guide/check.md)、[検索の設定を比べて選ぶ](docs/ja/guide/benchmark.md)、[使い方に合う設定を探す](docs/ja/guide/optimize.md)、[デプロイして切り替える](docs/ja/guide/deploy.md)
-- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[置き場所](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)
+- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[置き場所](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[スクリプトからビルドと検査をする](docs/ja/reference/scripts.md)、[import できるパス](docs/ja/reference/entries.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)
 - [設計](docs/ja/design.md)
 
 [3 つのサービスの例](examples/README.ja.md)もあります。

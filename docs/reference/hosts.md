@@ -25,6 +25,14 @@ sidebar:
 | Cloudflare R2 | `r2({ accountId, bucket })` from `static-db-builder/host/r2` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
 | Services with the S3 API | `s3({ endpoint, region, bucket })`. The service must support writes with `If-Match` and `If-None-Match` | Same as S3 |
 
+These functions also take the options below:
+
+| Option | Functions | Description |
+|---|---|---|
+| `prefix` | All | Folder inside the bucket or container, as in `"items/"`. It must end with `/`. Default: the root |
+| `endpoint` | `s3()`, `gcs()`, `azureBlob()` | URL of the storage API, for compatible services, emulators, and private endpoints. Default: the public endpoint of the service |
+| `jurisdiction` | `r2()` | `"eu"` or `"fedramp"`, for a bucket created in a jurisdiction |
+
 [Deploy and switch versions](../guide/deploy.md) explains how to prepare and use them.
 
 ## Limits
@@ -36,6 +44,7 @@ sidebar:
 | `maxFile` | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
 | `range` | `false` | `false` | `true` |
 
+- `s3()`, `gcs()`, `azureBlob()`, and `r2()` have the same limits as `objectStorage()`, except that `maxFile` is 1 GiB.
 - With `versioned: true`, `local()` has `delivery` `"versioned"`, `maxFiles` `null`, `maxFile` 1 GiB, and `range` `true`.
 - Without it, the limits of `local()` match Cloudflare Workers static assets. If your static hosting has lower limits, override them, as in `{ ...local(), maxFiles: 10_000 }`.
 - `objectStorage()` from `static-db-builder/host/object-storage` only describes object storage. It cannot upload, so `sdb deploy` does not work with it.

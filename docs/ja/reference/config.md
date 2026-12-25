@@ -10,7 +10,7 @@ sidebar:
 
 | 項目 | 内容 | 既定 |
 |---|---|---|
-| `source` | 元データ。`csv()`、`parquet()`、`folder()`、`fdl()` | なし。`plugins` が決める場合は省略できる |
+| `source` | 元データ。[元データ](#元データ)を参照 | なし。`plugins` が決める場合は省略できる |
 | `indexes` | 表の名前ごとの検索。[検索の関数](search.md)を参照 | なし。`plugins` が決める場合は省略できる |
 | `schema` | カタログで表を持つスキーマ | `"main"` |
 | `queries` | 複数の表にまたがる検索。`sql()` など | なし |
@@ -19,10 +19,10 @@ sidebar:
 | `output` | アプリ用に生成する TypeScript のファイル | `./src/sdb.generated.ts` |
 | `manifest` | 索引を説明するファイルの名前 | `"manifest.json"` |
 | `limits` | `maxReadBytes`: 1 回の検索で読んでよい最大のバイト数。文書や図形を持つ行のように、1 行が大きい表では大きくする。`buildMemoryBytes`: ビルドで DuckDB が使えるメモリの上限。大きい表のビルドがメモリ不足で止まるときに大きくする | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
-| `check` | 切り替える前に実行する検査。[検索結果を確かめる](../guide/check.md)を参照 | なし |
-| `plugins` | 設定を決めるプラグイン。`dataFolder()` など | なし |
+| `check` | 切り替える前に実行する検査。[検索結果を確かめる](../guide/check.md)を参照。`false` は省略と同じ | なし |
+| `plugins` | 設定を決めるプラグイン。[`dataFolder()`](../guide/tables.md#フォルダに置いたファイルをすべて検索する) など。自分で作る場合は[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
 
-元データの読み方:
+## 元データ
 
 | 書き方 | 読み込み元 | 読むもの |
 |---|---|---|
@@ -31,6 +31,18 @@ sidebar:
 | `folder("./data")` | `static-db-builder/source/folder` | フォルダの直下の CSV と Parquet。ファイル名を表の名前にするので、半角の英数字と `_` だけを使う |
 | `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットの表。`npm install -D @queria-io/fdl` が要る |
 | `views(source, { … })` | `static-db-builder/source/views` | ほかのデータソースの表から SQL で作った表。[SQL で表を作る](../guide/tables.md#sql-で表を作る) を参照 |
+
+2 つ目の引数で、次の項目を指定できます。
+
+| 項目 | 関数 | 内容 |
+|---|---|---|
+| `types` | `csv()` | 列の DuckDB の型。`{ types: { code: "INTEGER" } }` のように書く。[列の型](#列の型)を参照 |
+| `snapshotDir` | `csv()`、`parquet()`、`folder()` | ビルドで読む、元データのコピーを置くフォルダ。既定は `.sdb/sources`。索引のフォルダの外にする |
+| `version` | `fdl()` | 読むバージョンの ID かタグ。既定は最新のバージョン |
+
+- `csv()` と `parquet()` には、`csv(["a.csv", "b.csv"])` のように、1 つの表のファイルを複数渡せます。列と列の順番は、すべてのファイルで同じにします。パスは 1 つずつ書きます。`*.csv` のような指定はできません。
+- `snapshotDir` のコピーには、公開しないものも含めて、元データのすべての行と列が入ります。Git とデプロイの対象に含めないでください。以前のコピーは自動では削除されません。
+- 別の形式を読む場合は、[元データを読むプラグイン](plugins.md#元データを読むプラグイン)を書きます。
 
 ## 設定ファイルで列名を補完する
 

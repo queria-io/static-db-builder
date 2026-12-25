@@ -1,7 +1,7 @@
 ---
 description: 列をコードで宣言する低水準の API と、ファイルの分け方・manifest・読み方の仕組み。
 sidebar:
-  order: 7
+  order: 9
 ---
 
 # 仕組みと低水準の API
@@ -152,7 +152,7 @@ export const planner: Planner = {
 }
 ```
 
-`planner.open` で読み先の決定、`planner.verify` で manifest との照合も差し替えられます。書き出しを変える場合はビルド側だけで `planner: { ...planner, write }` を設定します。既定の書き出しは `static-db-builder/build` の `defaultPlanner.write` です。現在の差し替え範囲は同じ表・manifest 契約を使う Parquet の配置です。
+`planner.open` で読み先の決定、`planner.verify` で manifest との照合も差し替えられます。書き出しを変える場合はビルド側だけで `planner: { ...planner, write }` を設定します。既定の書き出しは `static-db-builder/engine/parquet/internals` の `defaultPlanner.write` です。現在の差し替え範囲は同じ表・manifest 契約を使う Parquet の配置です。
 
 ## ビルドする
 
@@ -337,7 +337,7 @@ manifest 同梱時の初回検索は、範囲一覧を内蔵していれば 1 �
 
 `engines.parquet.directoryCosts.labels` で manifest 内の `inlineBytes`、外部範囲一覧と参照情報の `externalBytes`、外部範囲一覧単体の `wholeBytes`、分割の見積もり `splitBytes`、上位索引の増分 `indexBytes`、採用理由 `chosen.reason` を確認できます。上書き時は既定の判定 `baseline` も残します。
 
-短い入力で大量の候補がある場合、全行を取得してから上位だけを表示すると読取量が増えます。アプリで順位を前計算できる場合は、補助表を `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` と宣言し、`db.ranked.get(key)` で引けます。全行を使う補助表は `all("code")` で並び順を指定します。どちらもパッケージのルートから import します。
+短い入力で大量の候補がある場合、全行を取得してから上位だけを表示すると読取量が増えます。アプリで順位を前計算できる場合は、補助表を `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` と宣言し、`db.ranked.get(key)` で引けます。全行を使う補助表は `all("code")` で並び順を指定します。どちらも `static-db-builder/engine/parquet/internals` から import します。
 
 ### 表ごとの圧縮
 

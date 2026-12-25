@@ -25,6 +25,14 @@ sidebar:
 | Cloudflare R2 | `static-db-builder/host/r2` の `r2({ accountId, bucket })` | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` |
 | S3 と同じ API を持つサービス | `s3({ endpoint, region, bucket })`。`If-Match` と `If-None-Match` を付けた書き込みに対応している必要がある | S3 と同じ |
 
+これらの関数には、次の項目も指定できます。
+
+| 項目 | 関数 | 内容 |
+|---|---|---|
+| `prefix` | すべて | バケットやコンテナの中のフォルダ。`"items/"` のように `/` で終える。既定は一番上の階層 |
+| `endpoint` | `s3()`、`gcs()`、`azureBlob()` | ストレージの API の URL。同じ API を持つサービス、エミュレーター、プライベートエンドポイントを使うときに指定する。既定は各サービスの公開エンドポイント |
+| `jurisdiction` | `r2()` | 管轄区域を指定して作ったバケットで、`"eu"` か `"fedramp"` を指定する |
+
 準備と使い方は[デプロイして切り替える](../guide/deploy.md)にあります。
 
 ## 上限
@@ -36,6 +44,7 @@ sidebar:
 | `maxFile` | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
 | `range` | `false` | `false` | `true` |
 
+- `s3()`、`gcs()`、`azureBlob()`、`r2()` の上限は `objectStorage()` と同じですが、`maxFile` だけは 1 GiB です。
 - `local()` に `versioned: true` を付けると、`delivery` は `"versioned"`、`maxFiles` は `null`、`maxFile` は 1 GiB、`range` は `true` になります。
 - 付けない場合の `local()` の上限は、Cloudflare Workers の静的アセットに合わせています。ほかの静的ホスティングで上限が低い場合は、`{ ...local(), maxFiles: 10_000 }` のように上書きしてください。
 - `static-db-builder/host/object-storage` の `objectStorage()` は、オブジェクトストレージの上限と性質だけを表します。アップロードはできないので、`sdb deploy` では使えません。
