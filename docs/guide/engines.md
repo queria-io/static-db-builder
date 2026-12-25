@@ -26,7 +26,7 @@ Start with `static-db-builder/engine/parquet`. It covers most table searches and
 | Links between things | [`exact()` and `many()`](graph.md) | `parquet` or `sstable` | Depends on the engine |
 
 - "Cloud storage" means a host that serves part of a file, such as `s3()`, `gcs()`, `azureBlob()`, or `r2()`. A folder on a server with `versioned: true` also works. The build stops when the host cannot do this.
-- Experimental engines can change in any release, including their file format. `grid()` is not in version 0.14.0 and will be in the next release.
+- Experimental engines can change in any release, including their file format.
 - To compare engines on your own data, see [Compare search settings](benchmark.md).
 
 ## Static database patterns

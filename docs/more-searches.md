@@ -228,7 +228,7 @@ Run `npm run dev` and type `starry`. The browser offers the titles that start wi
 
 ## 4. Change the storage, not the app
 
-Suppose visitors begin to ask how many works each artist has in each department. The SQL in `count` below already works. The index on `artist` finds the rows, but SQLite then reads each row to get its department. Would an index that also holds the department read less? Measure it. In a benchmark, you write only what changes.
+Suppose visitors begin to ask how many works each artist has in each department. The index on `artist` finds the rows, but SQLite then reads each row to get its department. For an artist with many works, that is a lot to read. Would an index that also holds the department read less? Measure it. In a benchmark, you write only what changes.
 
 ```ts
 // benchmarks/artist.bench.ts
@@ -264,8 +264,10 @@ npx sdb benchmark artist
 
 ```text
                    Correct  ...  First search  ...  Reads
-current                1/1             1.6 MiB       98.5
-with-department *      1/1           138.2 KiB        6.5
+current                0/1           546.2 KiB         27
+with-department *      1/1           154.2 KiB        5.5
+
+current: 1 cases failed, such as: The query read more than 4194304 bytes of catalog. Add an index for its conditions, or raise maxReadBytes
 
 * with-department has the lowest bytes where failed <= current and regressions <= 0. To use it, edit sdb.config.ts:
 
@@ -274,7 +276,7 @@ indexes.catalog.sql
 + sqlite({ indexes: [["department", "year"], ["artist", "department"]] })
 ```
 
-Some columns are left out here. With the department in the index, the first search reads 138 KB instead of 1.6 MB, in 6.5 reads on average instead of 98.5. Both settings give the expected answer.
+Some columns are left out here. With the current setting, the query for Pablo Picasso, who has 1,408 works in the data, stops at the limit of 4 MiB for one query. With the department in the index, it gives the expected answer, and the first search reads 154 KB.
 
 Copy the line with `+` into `sdb.config.ts` and run `npx sdb build`. SDB writes the new files. `sql.ts`, `open.ts`, and the page need no change, and `check` runs again on the new files.
 

@@ -228,7 +228,7 @@ form.addEventListener("input", async () => {
 
 ## 4. アプリを変えずに保存のしかたを変える
 
-作者ごとに、各部門の作品数を調べる使い方が増えたとします。下の `count` の SQL は、そのままでも動きます。`artist` のインデックスで行は見つかりますが、SQLite は部門を知るために 1 行ずつ読みます。部門も入れたインデックスにすると、読む量は減るでしょうか。ベンチマークで測ります。書くのは、変える所だけです。
+作者ごとに、各部門の作品数を調べる使い方が増えたとします。`artist` のインデックスで行は見つかりますが、SQLite は部門を知るために 1 行ずつ読みます。作品の多い作者では、読む量が増えます。部門も入れたインデックスにすると、読む量は減るでしょうか。ベンチマークで測ります。書くのは、変える所だけです。
 
 ```ts
 // benchmarks/artist.bench.ts
@@ -264,8 +264,10 @@ npx sdb benchmark artist
 
 ```text
                    Correct  ...  First search  ...  Reads
-current                1/1             1.6 MiB       98.5
-with-department *      1/1           138.2 KiB        6.5
+current                0/1           546.2 KiB         27
+with-department *      1/1           154.2 KiB        5.5
+
+current: 1 cases failed, such as: The query read more than 4194304 bytes of catalog. Add an index for its conditions, or raise maxReadBytes
 
 * with-department has the lowest bytes where failed <= current and regressions <= 0. To use it, edit sdb.config.ts:
 
@@ -274,7 +276,7 @@ indexes.catalog.sql
 + sqlite({ indexes: [["department", "year"], ["artist", "department"]] })
 ```
 
-列の一部は省いています。部門をインデックスに入れると、最初の検索で読む量は 1.6 MB から 138 KB に、読み取りは平均 98.5 回から 6.5 回に減ります。どちらの設定も、期待した答えを返します。
+列の一部は省いています。今の設定では、データに 1,408 点の作品がある Pablo Picasso の検索が、1 回の検索で読む量の上限（4 MiB）を超えて止まります。部門をインデックスに入れると期待した答えが返り、最初の検索で読む量は 154 KB です。
 
 `+` の行を `sdb.config.ts` に写し、`npx sdb build` を実行します。SDB が新しいファイルを作ります。`sql.ts`、`open.ts`、ページは変えずに済み、新しいファイルにも `check` がもう一度実行されます。
 
