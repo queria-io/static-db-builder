@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { createClient, httpFiles } from "static-db-builder/client";
 
@@ -26,7 +26,8 @@ async function project(t, config, files = {}) {
   for (const [name, body] of Object.entries(files)) await write(name, body);
   const run = (...args) => {
     // Terminals can color bare numbers in console.log. The messages must read the same there.
-    const env = { ...process.env, FORCE_COLOR: "1" };
+    // CI builds also compare the written rows with the source, so check that on every machine.
+    const env = { ...process.env, FORCE_COLOR: "1", CI: "true", SDB_CI_REPRODUCE: "1" };
     delete env.NO_COLOR;
     const r = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8", env });
     return { ok: r.status === 0, out: r.stdout, err: r.stderr };
@@ -1306,6 +1307,40 @@ test("a column keeps its type when some rows have no value", async (t) => {
   assert.match(out, /items\.e .*no values/);
   const [row] = await (await p.open()).items.byId("b");
   assert.deepEqual([row.n, row.d, row.r, row.b], [null, null, null, null]);
+});
+
+test("columns can have the names that the build uses for itself", async (t) => {
+  const names = ["a", "e", "s", "p", "item", "original", "wanted", "found", "shard", "filename"];
+  const p = await project(t, config(), {
+    "items.csv": ["id,title,category," + names, "x,One,t," + names.map((n) => n + 1), "y,Two,t," + names.map((n) => n + 2)].join("\n"),
+  });
+  p.built();
+  const [row] = await (await p.open()).items.byId("y");
+  assert.deepEqual(names.map((name) => row[name]), names.map((n) => n + 2));
+});
+
+test("a key with many rows gets its own file whatever its column is called", async (t) => {
+  // Text that does not compress. The rows of k0 and k1 are over the size of one read.
+  const body = Array.from({ length: 400 }, () => randomBytes(1500).toString("base64url"));
+  const files = async (name) => {
+    const p = await project(
+      t,
+      `import { csv } from "static-db-builder/source/csv";
+       import { exact } from "static-db-builder/engine/parquet";
+       import { local } from "static-db-builder/host/local";
+       export default { source: csv("./items.csv"), indexes: { items: { byKey: exact("${name}") } }, host: local() };`,
+      { "items.csv": [name + ",n,body", ...body.map((text, i) => `k${i < 300 ? i % 2 : i},${i},${text}`)].join("\n") },
+    );
+    p.built();
+    const { items } = await p.open();
+    assert.equal((await items.byKey("k1")).length, 150);
+    assert.equal((await items.byKey("k399")).length, 1);
+    const paths = await readdir(join(p.cwd, "public"), { recursive: true });
+    return paths.filter((path) => path.endsWith(".parquet")).map((path) => path.split("/").at(-1)).sort();
+  };
+  const expected = await files("code");
+  assert.deepEqual(await files("s"), expected);
+  assert.deepEqual(await files("__bytes"), expected);
 });
 
 test("the generated file holds any field name of a struct", async (t) => {

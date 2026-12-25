@@ -278,7 +278,7 @@ export function defaultPlanner({
       // The size of a row as JSON, from a sample. It only chooses how to sort, not what is written.
       const [[rowCount, rowBytes]] = (
         await db.runAndReadAll(
-          `select (select count(*) from ${from}), coalesce(avg(strlen(to_json(s)::varchar)), 0) from (select * from ${from} using sample reservoir(100 rows) repeatable (1)) s`,
+          `select (select count(*) from ${from}), coalesce(avg(__bytes), 0) from (select strlen(to_json(struct_pack(*columns(*)))::varchar) as __bytes from (select * from ${from} using sample reservoir(100 rows) repeatable (1)))`,
         )
       ).getRows();
       const wide =
@@ -314,12 +314,13 @@ export function defaultPlanner({
             ? `* exclude(${filename}),(${bucket}${stripe || overrides.size ? "" : " % " + buckets})::int as ${id(shard)}`
             : `* exclude(${filename})`;
         const source = `select ${extra} from ${input}`;
+        // A table alias cannot stand for the row: a column with the same name would win.
         // Compare complete rows including the partition and multiplicity in one aggregation.
         const sql = `with expected as (${source}),
               actual as (select ${restored} from read_parquet('${quote(pattern)}', filename='${filename}', hive_partitioning=false)),
               combined as (
-                select e as item, true as original from expected e
-                union all select a as item, false as original from actual a
+                select struct_pack(*columns(*)) as item, true as original from expected
+                union all select struct_pack(*columns(*)) as item, false as original from actual
               ), counts as (
                 select item, countif(original) as wanted, countif(not original) as found
                 from combined group by item
@@ -376,7 +377,7 @@ export function defaultPlanner({
             // one COPY for each key, which never ends for a partition of many small keys.
             const sizes = (
               await db.runAndReadAll(
-                `select ${id(key)}, sum(strlen(cast(to_json(s) as varchar))) * 2 > ${limits.maxReadBytes} from sdb_split s group by 1 order by 1`,
+                `select ${id(key)}, sum(strlen(to_json(struct_pack(*columns(*)))::varchar)) * 2 > ${limits.maxReadBytes} from sdb_split group by 1 order by 1`,
               )
             ).getRows();
             const keys = sizes.map((row) => String(row[0]));
