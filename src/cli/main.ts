@@ -199,7 +199,7 @@ async function main() {
     console.log(`${count} files, ${bytes} bytes\n${output}`);
   } else {
     // Declarations in code use the Parquet tables directly.
-    const { build, check } = await import("../build.js");
+    const { build, check } = await import("../parquet-internals.js");
     if (command === "check") await check(settings);
     else {
       if (update) throw Error("--update applies to configs that name columns by string");

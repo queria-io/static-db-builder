@@ -1,15 +1,16 @@
 import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { build, check } from "static-db-builder/build";
-import { exact, open } from "static-db-builder";
+import { build, check } from "static-db-builder/engine/parquet/internals";
+import { exact } from "static-db-builder/engine/parquet/client";
+import { open } from "static-db-builder/engine/parquet/internals";
 import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { waves } from "static-db-builder/check";
 

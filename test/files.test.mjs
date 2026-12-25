@@ -6,8 +6,9 @@ import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { build } from "static-db-builder/build";
-import { exact, open } from "static-db-builder";
+import { build } from "static-db-builder/engine/parquet/internals";
+import { exact } from "static-db-builder/engine/parquet/client";
+import { open } from "static-db-builder/engine/parquet/internals";
 
 test("exact keeps nested values and the input order of ties across Parquet files", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-files-"));

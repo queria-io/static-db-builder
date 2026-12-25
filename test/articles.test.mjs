@@ -78,7 +78,7 @@ test("Article adapters reject columns from other tables", () => {
   assert.throws(() => pagefind(t, { ...opts, fields: [foreign.title] }), /different table/);
 });
 
-import { build } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { csv } from "static-db-builder/source/csv";
 import { createClient } from "static-db-builder/client";
 import { parquet, exact, prefix } from "static-db-builder/engine/parquet/client";

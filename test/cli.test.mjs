@@ -21,7 +21,7 @@ test("sdb build uses the current project's config and preserves output on failed
     writeFile(
       join(cwd, "sdb.config.ts"),
       `
-    import { exact } from "${import.meta.resolve("static-db-builder")}"
+    import { exact } from "${import.meta.resolve("static-db-builder/engine/parquet/client")}"
     import { workersAssets } from "${import.meta.resolve("static-db-builder/host/workers-assets")}"
     export default {
       source: { catalog: "input.db", version: "local" },

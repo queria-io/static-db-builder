@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { contains, inverted, table, text } from "static-db-builder";
+import { table, text } from "static-db-builder";
+import { contains, inverted } from "static-db-builder/engine/parquet/client";
 import { prepareTerms } from "../dist/plugins/engine/parquet/inverted-build.js";
 import { termsOf } from "../dist/plugins/engine/parquet/terms.js";
 

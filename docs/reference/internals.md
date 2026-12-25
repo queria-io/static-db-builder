@@ -83,10 +83,11 @@ The [examples based on three services](https://github.com/queria-io/static-db-bu
 
 ## Low-level table declarations
 
-Open table declarations that use the functions below with `createTableClient`. For ordinary searches, use the engine declarations above and `createClient`. Index names of the Parquet engine are also used as the names of physical tables, so make them unique across groups.
+The functions below come from `static-db-builder/engine/parquet/internals`. This entry exposes the parts the Parquet engine is built from, and they can change in any release. Open table declarations that use them with `createTableClient`. For ordinary searches, use the engine declarations above and `createClient`. Index names of the Parquet engine are also used as the names of physical tables, so make them unique across groups.
 
 ```ts
-import { exact, type Destination } from "static-db-builder"
+import { exact } from "static-db-builder/engine/parquet/client"
+import { type Destination } from "static-db-builder/engine/parquet/internals"
 import { workersAssets } from "static-db-builder/host/workers-assets"
 
 type Item = { id: string, label: string, category: string }
@@ -107,8 +108,8 @@ export const destination: Destination = {
 ### Prefix search example
 
 ```ts
-import { prefix } from "static-db-builder";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { prefix } from "static-db-builder/engine/parquet/client";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import manifest from "./out/data/v.json" with { type: "json" };
 
 const indexes = { suggest: prefix("labels", "label", { order: ["id"] }) };
@@ -119,10 +120,10 @@ const rows = await db.suggest("Wa");
 
 ### Open an index
 
-Use `static-db-builder/build` only at build time. A Worker shares the search declarations and the host from the config, and creates its client from `static-db-builder/client`.
+Run the build only at build time. A Worker shares the search declarations and the host from the config, and creates its client with `createTableClient`.
 
 ```ts
-import { createTableClient as createClient } from "static-db-builder/client"
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals"
 import { indexes, auxiliary, destination } from "./search-spec.ts"
 
 const db = await createClient({ indexes, auxiliary, destination }, { files })
@@ -139,7 +140,7 @@ The client opens the manifest once and uses that version for its searches. In a 
 By default, the planner handles partitioning by key hash, partitioning by group value, and row groups in key order with byte-range reads. To change this, pass the same `planner` to both the build and the reader.
 
 ```ts
-import { readPlanner, type Planner } from "static-db-builder/client"
+import { readPlanner, type Planner } from "static-db-builder/engine/parquet/internals"
 
 export const planner: Planner = {
   plan(indexes, auxiliary) {
@@ -188,7 +189,7 @@ This passes the default export of the config to `build(config)`. On success, it 
 You can run the same build from a script.
 
 ```ts
-import { build } from "static-db-builder/build"
+import { build } from "static-db-builder/engine/parquet/internals"
 import config from "./sdb.config.ts"
 
 await build(config)

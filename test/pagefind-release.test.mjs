@@ -8,7 +8,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, describeSource } from "static-db-builder/build";
+import { describeSource } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { csv } from "static-db-builder/source/csv";
 import { table, text } from "static-db-builder";
 import { exact, parquet } from "static-db-builder/engine/parquet/client";
@@ -190,8 +191,8 @@ test(
     const entry = await bundle({
       stdin: {
         contents: `
- import {createClient} from "static-db-builder/client";
- import {table,text} from "static-db-builder";
+ import { createClient } from "static-db-builder/client";
+ import { table, text } from "static-db-builder";
  import {pagefind} from "static-db-builder/engine/pagefind/client";
  const indexes=(${declare})(table,text,pagefind);
  export const open=()=>createClient({indexes,destination:{...${JSON.stringify(destination)},pin:{current:true}}},{baseURL:location.href,files:async path=>(await fetch(path)).arrayBuffer()});

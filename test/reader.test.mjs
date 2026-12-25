@@ -2,8 +2,8 @@ const target = { host: objectStorage(), pin: { version: "v1" }, path: "data", ma
 import { objectStorage } from "static-db-builder/host/object-storage";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hash } from "static-db-builder";
-import { open } from "static-db-builder/reader";
+import { hash } from "static-db-builder/engine/parquet/internals";
+import { open } from "static-db-builder/engine/parquet/internals";
 import { waves } from "static-db-builder/check";
 
 const tables = {

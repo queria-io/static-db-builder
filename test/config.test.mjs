@@ -5,8 +5,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { build, httpPublished } from "static-db-builder/build";
-import { exact } from "static-db-builder";
+import { httpPublished } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
+import { exact } from "static-db-builder/engine/parquet/client";
 
 test("config pins the source once and rejects changed answers before replacing the previous version", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "sdb-config-"));

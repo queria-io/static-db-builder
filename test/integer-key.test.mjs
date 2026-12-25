@@ -6,9 +6,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { exact, table, integer, bigint } from "static-db-builder";
-import { build } from "static-db-builder/build";
-import { createTableClient as createClient } from "static-db-builder/client";
+import { table, integer, bigint } from "static-db-builder";
+import { exact } from "static-db-builder/engine/parquet/client";
+import { build } from "static-db-builder/engine/parquet/internals";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import { hash } from "../dist/plugins/engine/parquet/planner/layout.js";
 import { layoutIn } from "./manifest.mjs";
 

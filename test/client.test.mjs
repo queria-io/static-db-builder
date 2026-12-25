@@ -6,9 +6,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { exact, inverted, table, text } from "static-db-builder";
-import { createTableClient as createClient, httpRange, loadManifest } from "static-db-builder/client";
-import { build, defaultPlanner } from "static-db-builder/build";
+import { table, text } from "static-db-builder";
+import { exact, inverted } from "static-db-builder/engine/parquet/client";
+import { httpRange, loadManifest } from "static-db-builder/client";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
+import { build, defaultPlanner } from "static-db-builder/engine/parquet/internals";
 
 const destination = {
   host: objectStorage(),
@@ -120,7 +122,7 @@ test("configuration selects a planner and whole tables with no schema file", asy
 });
 
 test("reject a thenable search name and retry failed reads", async () => {
-  const { plan, layoutOf } = await import("static-db-builder");
+  const { plan, layoutOf } = await import("static-db-builder/engine/parquet/internals");
   const only = { byName: indexes.byName };
   const target = parquetTarget(destination);
   const manifest = manifestOf({

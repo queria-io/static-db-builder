@@ -4,10 +4,11 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { build } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { exact, prefix, table, text } from "static-db-builder";
+import { table, text } from "static-db-builder";
+import { exact, prefix } from "static-db-builder/engine/parquet/client";
 
 test("a hash layout override reports its baseline and remains subject to the build limits", async (t) => {
   const outDir = await mkdtemp(join(tmpdir(), "sdb-buckets-"));

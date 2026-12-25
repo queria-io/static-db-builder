@@ -5,11 +5,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, describeSource } from "static-db-builder/build";
+import { describeSource } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 import { csv } from "static-db-builder/source/csv";
 import { parquet } from "static-db-builder/source/parquet";
-import { createTableClient as createClient } from "static-db-builder/client";
-import { all, bigint, contains, exact, prefix, table, text } from "static-db-builder";
+import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
+import { bigint, table, text } from "static-db-builder";
+import { contains, exact, prefix } from "static-db-builder/engine/parquet/client";
+import { all } from "static-db-builder/engine/parquet/internals";
 
 const items = table({ id: text(), title: text(), category: text() });
 async function setup(t) {

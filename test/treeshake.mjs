@@ -18,9 +18,9 @@ for (const n of [1, 2, 3]) {
   const result = await build({
     stdin: {
       contents: `
-import {table,text} from "static-db-builder";
+import { table, text } from "static-db-builder";
 import {${baseline ? "" : "parquet,"}exact,prefix,contains} from "static-db-builder${baseline ? "" : "/engine/parquet/client"}";
-import {createClient} from "static-db-builder/client";
+import { createClient } from "static-db-builder/client";
 import {workersAssets} from "static-db-builder/host/workers-assets";
 const destination={host:workersAssets(),path:"data",manifest:"manifest.json",pin:{bundled:true}};
 const t=table({number:text(),name:text()${n === 3 ? ",city:text()" : ""}});

@@ -2,17 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { compileQuery } from "../dist/plugins/engine/parquet/query.js";
-import {
-  bigint,
-  boolean,
-  date,
-  integer,
-  list,
-  nullable,
-  real,
-  table,
-  text,
-} from "../dist/search.js";
+import { bigint, boolean, date, integer, list, nullable, real, table, text } from "../dist/search.js";
 import { schemaKey } from "../dist/core/logical.js";
 
 const schema = table({

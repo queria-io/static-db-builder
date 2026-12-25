@@ -58,6 +58,7 @@ test("source folders import only what they may depend on", async () => {
   assert.deepEqual(names.filter((name) => !name.includes(sep)).sort(), [
     "build.ts",
     "client.ts",
+    "parquet-internals.ts",
     "project.ts",
     "search.ts",
   ]);
@@ -73,4 +74,34 @@ test("the check finds imports in the wrong direction", () => {
   assert.equal(find("plugins/source/a/b.ts", 'import "../../engine/parquet/b.js";'), 1);
   assert.equal(find("core/a.ts", 'await import("static-db-builder/engine/parquet");'), 1);
   assert.equal(find("plugins/engine/pagefind/a.ts", 'import { b } from "../../../core/b.js";'), 0);
+});
+
+test("the main entries expose no parts of the Parquet engine", async () => {
+  const names = async (entry) => Object.keys(await import(entry)).sort();
+  assert.deepEqual(await names("static-db-builder"), [
+    "bigint",
+    "boolean",
+    "bytes",
+    "date",
+    "integer",
+    "list",
+    "nullable",
+    "real",
+    "struct",
+    "table",
+    "text",
+    "timestamp",
+  ]);
+  assert.deepEqual(await names("static-db-builder/client"), [
+    "createClient",
+    "httpFiles",
+    "httpRange",
+    "loadManifest",
+  ]);
+  assert.deepEqual(await names("static-db-builder/build"), [
+    "buildProject",
+    "describeSource",
+    "httpPublished",
+  ]);
+  await assert.rejects(import("static-db-builder/reader"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
 });

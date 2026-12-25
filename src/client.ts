@@ -1,4 +1,4 @@
-// Entry of static-db-builder/client: the client, and Parquet tables declared in code.
+// Entry of static-db-builder/client: the client and the ways it reads files.
 export {
   type Client,
   createClient,
@@ -8,9 +8,3 @@ export {
   type Manifest,
   type Transport,
 } from "./core/client.js";
-export { readPlanner, type Planner } from "./plugins/engine/parquet/planner/plan.js";
-export {
-  createTableClient,
-  type TableClient,
-  type TableClientConfig,
-} from "./plugins/engine/parquet/table-client.js";

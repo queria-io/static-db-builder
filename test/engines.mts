@@ -8,7 +8,7 @@ import {
   parquet,
   prefix,
 } from "static-db-builder/engine/parquet/client";
-import { build } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 
 const t = table({ id: integer(), name: text(), city: nullable(text()) });
 const indexes = {

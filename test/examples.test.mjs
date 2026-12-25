@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { createClient } from "static-db-builder/client";
-import { build } from "static-db-builder/build";
+import { build } from "static-db-builder/engine/parquet/internals";
 import * as company from "../examples/company-resolver.ts";
 import * as geo from "../examples/geocoder.ts";
 import * as site from "../examples/udus.dev.ts";
