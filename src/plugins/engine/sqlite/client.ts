@@ -140,9 +140,9 @@ let queue: Promise<unknown> = Promise.resolve();
 type State = {
   /** Parts of the file that were read, oldest first. */
   chunks: Map<number, Uint8Array>;
-  /** The last chunk that was fetched, and how many chunks the next fetch in order takes. */
-  last: number;
-  ahead: number;
+  /** The chunk that SQLite asked for last, and how many chunks in a row it has asked for in order. */
+  asked: number;
+  run: number;
   // One statement runs at a time, so the count of the statement in progress is enough.
   budget: { left: number; limit: number };
   range: NonNullable<SeparateFiles["range"]>;
@@ -157,14 +157,16 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
   const total = Math.ceil(bytes! / chunkBytes);
 
   const chunk = async (state: State, n: number) => {
+    if (n !== state.asked) state.run = n === state.asked + 1 ? state.run + 1 : 1;
+    state.asked = n;
     const found = state.chunks.get(n);
     if (found) return found;
-    // Pages read in order, as in a scan of an index, are fetched several at a time.
-    state.ahead = n === state.last + 1 ? Math.min(state.ahead * 2, maxAhead) : 1;
+    // Pages read in order, as in a scan of an index, are fetched several at a time. Two chunks in
+    // a row are often a coincidence when rows are far apart, so a longer run is what widens a read.
+    const ahead = Math.min(Math.max(1, state.run - 2), maxAhead);
     const fits = Math.max(1, Math.floor(state.budget.left / chunkBytes));
     let count = 1;
-    while (count < Math.min(state.ahead, fits) && n + count < total && !state.chunks.has(n + count))
-      count++;
+    while (count < Math.min(ahead, fits) && n + count < total && !state.chunks.has(n + count)) count++;
     const length = Math.min(count * chunkBytes, bytes! - n * chunkBytes);
     state.budget.left -= length;
     if (state.budget.left < 0)
@@ -175,7 +177,6 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
     if (data.byteLength !== length) throw Error("Short sqlite range " + table);
     for (let i = 0; i < count; i++)
       state.chunks.set(n + i, data.subarray(i * chunkBytes, (i + 1) * chunkBytes));
-    state.last = n + count - 1;
     for (const oldest of state.chunks.keys()) {
       if (state.chunks.size * chunkBytes <= cacheBytes || oldest === n) break;
       state.chunks.delete(oldest);
@@ -187,8 +188,8 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
   const shared = remember("sqlite", async () => {
     const state: State = {
       chunks: new Map(),
-      last: -2,
-      ahead: 1,
+      asked: -2,
+      run: 0,
       budget: { left: 0, limit: 0 },
       range,
       reader: {
