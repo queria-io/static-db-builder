@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="robots" content="noindex" />
+    <title>SDB demo</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <form>
+      <input name="text" type="search" list="titles" autocomplete="off" />
+      <select name="department">
+        <option value=""></option>
+        <option>Architecture &amp; Design</option>
+        <option>Drawings &amp; Prints</option>
+        <option>Film</option>
+        <option>Fluxus Collection</option>
+        <option>Media and Performance</option>
+        <option>Painting &amp; Sculpture</option>
+        <option>Photography</option>
+      </select>
+    </form>
+    <datalist id="titles"></datalist>
+    <p id="status" role="status"></p>
+    <ul></ul>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

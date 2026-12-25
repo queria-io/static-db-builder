@@ -34,6 +34,8 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci --ignore-scripts
+      - run: npm run demo:data
+      - run: npm run demo
       - run: npm run check
       - name: Deploy
         if: github.ref == 'refs/heads/main'

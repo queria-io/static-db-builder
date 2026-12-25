@@ -5,10 +5,14 @@
   "scripts": {
     "dev": "blume dev",
     "build": "blume build --strict",
-    "check": "blume build --strict && blume validate --strict"
+    "check": "blume build --strict && blume validate --strict",
+    "demo:data": "curl -fsSLo demo/moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv",
+    "demo": "cd demo && sdb build && vite build"
   },
   "devDependencies": {
     "blume": "^2.3.2",
-    "cf": "^1.4.0"
+    "cf": "^1.4.0",
+    "static-db-builder": "^0.14.0",
+    "vite": "^8.4.6"
   }
 }

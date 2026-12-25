@@ -8,6 +8,14 @@ sidebar:
 
 SDB（Static Database Builder）は、CSV、Parquet、FDL の表から検索用のファイル（索引）を作り、そのファイルを読む検索の関数をアプリ用に生成するライブラリです。索引は静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて検索できます。
 
+## 試す
+
+[MoMA の所蔵作品のデータ](https://github.com/MuseumofModernArt/collection)（CC0）、16 万件を題名で検索できます。データベースのサーバーは動いていません。索引のファイルは、このページと同じ静的な置き場所にあります。検索ごとに読んだファイルの数と大きさを、検索欄の下に表示します。
+
+<iframe src="/demo/?lang=ja" title="作品を検索する" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
+
+[デモだけを開く](https://sdb.staticdatabase.org/demo/?lang=ja)こともできます。[デモのソースコード](https://github.com/queria-io/static-db-builder/tree/main/site/demo)も公開しています。
+
 ## SDB がすること
 
 - 元データを読み、列の型を決めます。
