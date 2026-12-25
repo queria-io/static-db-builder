@@ -8,7 +8,8 @@
       "#sdb-inverted-build": ["./src/plugins/engine/parquet/inverted-build.ts"],
       "#sdb-pagefind-build": ["./src/plugins/engine/pagefind/build.ts"],
       "#sdb-sstable-build": ["./src/plugins/engine/sstable/build.ts"],
-      "#sdb-covers-build": ["./src/plugins/engine/parquet/covers-build.ts"]
+      "#sdb-covers-build": ["./src/plugins/engine/parquet/covers-build.ts"],
+      "#sdb-table-build": ["./src/plugins/engine/parquet/table-build.ts"]
     }
   }
 }

@@ -44,6 +44,13 @@
       "browser": "./dist/plugins/engine/parquet/no-covers-build.js",
       "node": "./dist/plugins/engine/parquet/covers-build.js",
       "default": "./dist/plugins/engine/parquet/no-covers-build.js"
+    },
+    "#sdb-table-build": {
+      "types": "./dist/plugins/engine/parquet/table-build.d.ts",
+      "workerd": "./dist/plugins/engine/parquet/no-table-build.js",
+      "browser": "./dist/plugins/engine/parquet/no-table-build.js",
+      "node": "./dist/plugins/engine/parquet/table-build.js",
+      "default": "./dist/plugins/engine/parquet/no-table-build.js"
     }
   },
   "exports": {

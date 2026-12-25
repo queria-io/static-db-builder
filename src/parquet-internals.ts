@@ -15,4 +15,4 @@ export {
 } from "./plugins/engine/parquet/planner/reader.js";
 export type { WritePlanner } from "./plugins/engine/parquet/planner/write.js";
 export type { BuildIndex, PrepareContext } from "./plugins/engine/parquet/prepare.js";
-export { build, check, defaultPlanner, type BuildConfig } from "./plugins/engine/parquet/table-build.js";
+export { build, check, defaultPlanner, type BuildConfig } from "#sdb-table-build";
