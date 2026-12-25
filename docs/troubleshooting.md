@@ -30,7 +30,7 @@ To keep a column as text whatever it contains, set its type. See [Column types](
 Error: indexes.items.search: unknown column dept. Found: id, title, department
 ```
 
-The config names a column that is not in the table. Use one of the names after `Found`. Column names tell uppercase from lowercase.
+The config names a column that is not in the table. Use one of the names after `Found`. Column names are case-sensitive.
 
 ### file size budget
 
@@ -107,12 +107,12 @@ An SQL query stops when it reads more than 4 MiB, usually because no index of `s
 
 ## A search does not find a row
 
-- **Uppercase and lowercase.** `contains("title")` does not find "Lamp" with `lamp`. Add `normalize: ["nfkc", "lowercase"]`. `exact` and `prefix` have no such setting, so search a lowercase column with lowercase input.
-- **The value of `where`.** It must equal the value in the data. A value that does not exist returns no rows and no error.
-- **The page still shows earlier data.** Reload the page, because a client keeps the version that it opened. If that does not help, check that `manifest.json` is served with `Cache-Control: no-cache`.
-- **The app reads an earlier index in cloud storage.** After you change searches or columns, the deployed app keeps reading the index that was built for it. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
+- Searches are case-sensitive, so `contains("title")` does not find "Lamp" when you search for `lamp`. To ignore case, add `normalize: ["nfkc", "lowercase"]`. `exact` and `prefix` have no such setting, so search a lowercase column with lowercase input.
+- A value in `where` must be the same as the value in the data. If the value does not exist, you get no rows and no error.
+- If the page still shows earlier data, reload it. A client keeps the version that it opened. If that does not help, check that `manifest.json` is served with `Cache-Control: no-cache`.
+- With cloud storage, the deployed app keeps reading the index that was built for it after you change searches or columns. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
 
-To notice a missing row before your visitors do, add it to [`check.expect`](guide/check.md).
+Add the rows that must always be found to [`check.expect`](guide/check.md). The build then stops when one of them is missing.
 
 ## Searches are slow or read too much
 

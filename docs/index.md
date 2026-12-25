@@ -10,7 +10,7 @@ SDB (Static Database Builder) builds search files, called indexes, from CSV, Par
 
 ## Try it
 
-Search 160,000 artworks in the [MoMA collection data](https://github.com/MuseumofModernArt/collection) (CC0) by title. There is no database server: the files of the index are on the same static host as this page. Below the search box, you can see how many of them each search reads.
+Search 160,000 artworks in the [MoMA collection data](https://github.com/MuseumofModernArt/collection) (CC0) by title. The index is served as static files from the same site as this page, so the demo runs without a database server. The number and size of the files that each search reads are shown below the search box.
 
 <iframe src="/demo/" title="Search artworks" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
 
@@ -19,7 +19,7 @@ Search 160,000 artworks in the [MoMA collection data](https://github.com/Museumo
 ## What SDB does
 
 - Reads your data and decides the type of each column.
-- Splits the files for each search so that your app downloads as little as possible.
+- Splits the index into files for each search, so that one search reads only a small part of it.
 - Checks that the files fit within the file count and file size limits of the host.
 - Runs the searches in your config against the new index, and keeps the previous index if the results are not what you expect.
 - Generates search functions and column types in TypeScript for your app.
@@ -27,7 +27,7 @@ Search 160,000 artworks in the [MoMA collection data](https://github.com/Museumo
 
 ## When to use SDB
 
-SDB fits apps that search data someone else updates, such as a product list, an address table, a company register, or a set of articles. You rebuild the index when the data changes, and visitors only read it.
+SDB fits apps that search data someone else updates, such as a product list, an address table, a company register, or a set of articles. When the data changes, you rebuild the index. Visitors cannot change the data.
 
 | What you need | Use |
 |---|---|
@@ -36,9 +36,9 @@ SDB fits apps that search data someone else updates, such as a product list, an 
 | Different users may see different rows | A database server, or an API of your own in front of the index. Anyone who can download the index can read all of it |
 | Analyze large tables with SQL, or share a dataset with other people | Parquet or Iceberg tables, read with a tool such as DuckDB. [FDL](https://www.npmjs.com/package/@queria-io/fdl) publishes tables with versions and descriptions, and SDB can build an index from them |
 
-## What it looks like
+## Example
 
-You write where the data is and how to search it.
+Set the location of the data and define the searches.
 
 ```ts
 // sdb.config.ts
@@ -73,7 +73,7 @@ await db.items.search("speaker", { where: { category: "audio" } })
 ## Next steps
 
 - [Getting started](getting-started.md): build a search page from a CSV file
-- [Add more kinds of search](more-searches.md): add autocomplete, SQL, and similar items, and change the storage without changing the app
+- [Add more kinds of search](more-searches.md): add autocomplete, SQL, and similar items, and change an index without changing the app
 - [Choose an engine](guide/engines.md): which search and file format to use for your data
 - [Search a table](guide/tables.md): filter, use any condition, or use SQL
 - [Search from your app](guide/apps.md): React, Cloudflare Workers, and Node.js
@@ -81,8 +81,8 @@ await db.items.search("speaker", { where: { category: "audio" } })
 - [Deploy and switch versions](guide/deploy.md): put the index in cloud storage or on a server
 - [Update the data on a schedule](guide/schedule.md): rebuild and publish with GitHub Actions
 - [Troubleshooting](troubleshooting.md): find the cause of an error or of missing results
-- [Design](design.md): how SDB is put together, and what it does and does not cover
+- [Design](design.md): terms, scope, and how the core and the plugins fit together
 
 ## About staticdatabase.org
 
-[staticdatabase.org](https://staticdatabase.org) explains static databases in general, and the [patterns](https://staticdatabase.org/patterns/) they follow. The same maintainer runs that site and develops SDB. SDB is one tool for building static databases, not a standard or a reference implementation.
+[staticdatabase.org](https://staticdatabase.org) explains static databases in general, and the [patterns](https://staticdatabase.org/patterns/) they follow. The same maintainer runs that site and develops SDB. SDB is one of the tools for building static databases.

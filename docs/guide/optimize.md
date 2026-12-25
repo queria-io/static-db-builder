@@ -8,7 +8,7 @@ sidebar:
 
 `sdb optimize` takes a description of what your app does with the index, measures other settings that return the same results, and suggests the ones with the best numbers. It never edits `sdb.config.ts`, the published index, or `sdb.generated.ts`.
 
-`sdb build` splits files by rules that look at the data and the host. The rules do not know how often each search runs, how often you upload a new version, or what the host charges. `sdb optimize` uses these to choose between settings that the rules cannot tell apart.
+`sdb build` splits files by rules that look at the data and the host. The rules do not know how often each search runs, how often you upload a new version, or what the host charges. `sdb optimize` uses these numbers to choose between settings when the rules alone cannot tell which one is better.
 
 [`sdb benchmark`](benchmark.md) compares candidates that you write, and they may return different results. `sdb optimize` creates the candidates itself and accepts only those whose results are the same for every query.
 
@@ -49,7 +49,7 @@ export default defineWorkload({
 
 - One operation may call several searches. Write them all in `run`.
 - Use real queries where you can. The numbers describe these queries, so queries that differ from what users send give suggestions that do not fit.
-- Look up the prices of your host yourself. SDB does not contain price lists.
+- Look up the prices of your host and enter them. SDB does not include price lists.
 
 ## Run it
 
@@ -88,7 +88,7 @@ After you edit `sdb.config.ts`, run `sdb build`. The build runs `check` from the
 
 Each engine offers settings that should keep the results. SDB builds every one from the same rows, runs every query, and drops a candidate if any result differs from the current settings or any query fails.
 
-| Candidate | Offered when | Trade |
+| Candidate | Offered when | Pros and cons |
 |---|---|---|
 | `<file>-<count>` | A file is split by key hash, as for `exact()` | Half the partitions mean fewer files and larger reads. Twice the partitions mean the opposite. The count stays between half and four times the count that the rules chose |
 | `<file>-paged` | The file list of a `prefix()` search is in one file | A new client reads less. A prefix search takes one more round trip |
@@ -99,7 +99,7 @@ Each engine offers settings that should keep the results. SDB builds every one f
 | `combined` | Changes to two or more searches each improve the metric | The best change of each search, built together |
 
 - The best candidate becomes the starting point of the next round, up to three rounds. This finds, for example, a quarter of the partitions after half of them was an improvement.
-- A candidate must improve the metric in `minimize` by at least 2%. Smaller gains are not worth a setting to maintain.
+- A candidate must improve the metric in `minimize` by at least 2%. Smaller improvements are ignored, to avoid adding settings that you have to maintain.
 - Every candidate is a whole build. For large tables, expect the run to take as long as that many builds. SDB prints the name of the candidate it is building, and its numbers when it has measured it.
 - A candidate that does not fit the limits of the host is shown as not built, with the reason.
 

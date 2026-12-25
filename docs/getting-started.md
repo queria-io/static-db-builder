@@ -6,7 +6,7 @@ sidebar:
 
 # Getting started
 
-This tutorial builds a page that searches the artworks of a museum by part of the title and by department. The search runs in the browser and reads static files, so there is no server to run. You start with six artworks. Near the end, you switch to 160,000 and see how little one search reads.
+This tutorial builds a page that searches the artworks of a museum by part of the title and by department. The search runs in the browser and reads static files, so you do not need a database or an API server. You start with six artworks, then switch to the full collection of 160,000 and measure how much data one search reads.
 
 ![The finished page: a search box with LAMP, a department menu, and three matching artworks with their artists](getting-started.png)
 
@@ -48,9 +48,9 @@ id,title,artist,department
 81901,Cat Lamp,Alexander Calder,Painting & Sculpture
 ```
 
-## 3. Say how to search
+## 3. Define the searches
 
-Create `sdb.config.ts`. It says where the data is and which searches your app needs.
+Create `sdb.config.ts` with the location of the data and the searches your app needs.
 
 ```ts
 // sdb.config.ts
@@ -166,7 +166,7 @@ Create `index.html` with a search box, a department menu, and a list for the res
 </html>
 ```
 
-Create `src/search.ts`. This is all the search code of the page. It opens the index and calls `search` from your config. Finding and reading the right files is left to SDB.
+Create `src/search.ts`. It opens the index and calls `search` from your config. SDB works out which files to read from the search text.
 
 ```ts
 // src/search.ts
@@ -179,7 +179,7 @@ export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
 ```
 
-Create `src/main.ts`. It has no search code: it reads the form, calls `find` each time the form changes, and shows the result.
+Create `src/main.ts`. It handles the form and the list of results, and calls `find` each time the form changes.
 
 ```ts
 // src/main.ts
@@ -227,7 +227,7 @@ Start the page.
 npm run dev
 ```
 
-Open the address it prints, which is usually `http://localhost:5173`, and type `LAMP`. Three artworks appear. Choose Painting & Sculpture, and one remains.
+Open the address it prints, which is usually `http://localhost:5173`, and type `LAMP`. Three artworks appear. If you choose Painting & Sculpture, only one of them is left.
 
 ## 7. Check the results on every build
 
@@ -270,7 +270,7 @@ Put the line back, add an artwork of your own, and build again. Reload the page 
 
 ## 8. Search 160,000 artworks
 
-Six artworks do not need an index. A page could download the whole list and filter it. Try a list where that is too much to download: the full MoMA collection. Download it as `moma.csv` (74 MB).
+With six artworks, a page could also download the whole list and filter it in the browser. The full MoMA collection is too large for that, so use it to try the index. Download it as `moma.csv` (74 MB).
 
 ```sh
 curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
@@ -319,15 +319,15 @@ node measure.ts
 { artworks: 280, files: 7, bytes: 180772 }
 ```
 
-As a CSV, the four columns that the page uses are 14 MB, or 2.6 MB when compressed. This search finds 280 artworks by reading 0.18 MB. In return, the index takes more space on the host: 118 MB for all files together.
+As a CSV, the four columns that the page uses are 14 MB, or 2.6 MB when compressed. This search read 0.18 MB and found 280 artworks. The index is larger than the CSV: all of its files together take 118 MB on the host.
 
-You did not write the code that makes this work:
+When you rebuilt the index, SDB did the following:
 
-- SDB split the index into 2,000 files, so that a search reads only the ones it needs. In the config, only `source` changed.
-- The code that finds those files in the app is generated from the same config, so it always matches the index.
-- Your check ran on the new index too.
+- It split the index into 2,000 files, and each search reads only the ones it needs. The only setting you changed is `source`.
+- It generated the code that finds those files from the same config, so the app and the index always match.
+- It ran the check from step 7 on the new index.
 
-If the index later goes to cloud storage, or another file format suits the data better, you change `host` or the search in the config. `sdb benchmark` compares the choices on your own data. See [Compare search settings](guide/benchmark.md).
+To move the index to cloud storage, change `host` in the config. To try another file format, change the search function. `sdb benchmark` compares the settings before and after a change on your own data. See [Compare search settings](guide/benchmark.md).
 
 ## 9. Publish
 
