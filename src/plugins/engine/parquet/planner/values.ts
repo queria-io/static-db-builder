@@ -29,6 +29,9 @@ function decode(column: LogicalColumn, value: unknown, path: string): unknown {
         return d;
       break;
     }
+    case "bytes":
+      if (value instanceof Uint8Array) return value;
+      break;
     case "list":
       if (Array.isArray(value)) return value.map((v) => decode(column.element, v, path + "[]"));
       break;

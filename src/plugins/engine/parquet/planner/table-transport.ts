@@ -18,7 +18,7 @@ export type TableFiles = { layout: Promise<Layout>; files: Files; range?: RangeR
 async function decodeFile<T>(layout: Layout, name: string, file: ArrayBuffer) {
   const metadata = parquetMetadata(file);
   validateColumns(metadata.schema, layout.columns?.[name], name);
-  return (await parquetReadObjects({ file, metadata, compressors })) as T[];
+  return (await parquetReadObjects({ file, metadata, compressors, utf8: false })) as T[];
 }
 
 /** Reads the first directory page of each named table along with the layout. */
