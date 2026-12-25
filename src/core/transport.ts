@@ -9,15 +9,21 @@ import {
 
 /** SDB reads these fields. metadata belongs to the engine that wrote it. */
 export type Manifest = {
-  sdb: number;
-  version: string;
+  /**
+   * Changes only when earlier clients can no longer read the index. Clients ignore fields that they
+   * do not know, so new fields do not change it. Each engine has a format of its own as well.
+   */
+  format: number;
+  /** The version of the data that was read. */
+  sourceVersion: string;
+  sourceCreatedAt?: string | null;
+  /** The version of the index: a digest of its files. */
   revision?: string;
-  created_at?: string | null;
   bytes?: number;
   files?: number;
   engines: Record<string, { format: number; metadata: unknown }>;
 };
-export const manifestFormat = 5;
+export const manifestFormat = 6;
 export type Transport = {
   manifest?: Manifest;
   files: (path: string) => Promise<ArrayBuffer | null>;
@@ -32,13 +38,13 @@ export type Transport = {
 };
 
 export function assertManifest(destination: Destination, manifest: Manifest, revision?: string) {
-  if (manifest.sdb !== manifestFormat || !manifest.engines)
+  if (manifest.format !== manifestFormat || !manifest.engines)
     throw Error(
-      `Unsupported manifest v${manifest.sdb}. Build the index and deploy the client with the same version of static-db-builder.`,
+      `The index has format ${manifest.format}, but this client reads format ${manifestFormat}. Build the index and deploy the app with the same version of static-db-builder.`,
     );
   if (
-    !manifest.version ||
-    ("version" in destination.pin && destination.pin.version !== manifest.version)
+    !manifest.sourceVersion ||
+    ("version" in destination.pin && destination.pin.version !== manifest.sourceVersion)
   )
     throw Error("invalid index version");
   if (revision && manifest.revision !== revision) throw Error("current revision mismatch");
@@ -51,8 +57,8 @@ export async function loadManifest(
 ): Promise<Manifest> {
   const { pin } = destination;
   if ("current" in pin) {
-    const { version, revision } = await readPointer(pin.current, files);
-    const pinned = { ...destination, pin: { version } };
+    const { sourceVersion, revision } = await readPointer(pin.current, files);
+    const pinned = { ...destination, pin: { version: sourceVersion } };
     const root = revisionRoot(revision);
     const manifest = await loadManifest(pinned, (path) => files(root + path));
     assertManifest(pinned, manifest, revision);
@@ -65,19 +71,35 @@ export async function loadManifest(
 
 /** What a pointer selects. */
 export type Selected = {
-  version: string;
+  sourceVersion: string;
   revision: string;
   preload: Record<string, readonly string[]>;
 };
+/**
+ * The format of the pointer. The contract includes it, so apps that read an earlier format keep a
+ * pointer of their own.
+ */
+export const pointerFormat = 1;
 /** versions is a list so that a later release can divide users among several versions. */
-export const encodePointer = ({ version, revision, preload }: Selected) =>
+export const encodePointer = ({ revision, sourceVersion, preload }: Selected) =>
   new TextEncoder().encode(
-    JSON.stringify({ versions: [{ version, revision, preload, percent: 100 }] }),
+    JSON.stringify({
+      format: pointerFormat,
+      versions: [{ revision, sourceVersion, preload, percent: 100 }],
+    }),
   );
 export function decodePointer(data: ArrayBuffer): Selected {
-  const found = JSON.parse(new TextDecoder().decode(data)).versions?.[0];
-  if (typeof found?.version !== "string" || !found.version) throw Error("invalid current.json");
-  return { version: found.version, revision: found.revision, preload: found.preload ?? {} };
+  const { format, versions } = JSON.parse(new TextDecoder().decode(data));
+  if (format !== pointerFormat)
+    throw Error(
+      `The file that names the version in use has format ${format}, but this client reads format ${pointerFormat}. Run sdb deploy with the version of static-db-builder that the app uses.`,
+    );
+  // Reading the first of several versions would send every user to it.
+  if (versions?.length !== 1 || versions[0].percent !== 100)
+    throw Error("This client cannot divide users among versions. Update static-db-builder in the app.");
+  const { sourceVersion, revision, preload = {} } = versions[0];
+  if (typeof sourceVersion !== "string" || !sourceVersion) throw Error("invalid current.json");
+  return { sourceVersion, revision, preload };
 }
 
 export type ClientDestination =
@@ -106,9 +128,9 @@ export async function resolveClient(from: ClientDestination, io: Transport) {
     if (checkHost(from.host).delivery !== "versioned")
       throw Error("current requires versioned files");
     const { manifest } = io;
-    const { version, revision, preload } = manifest
+    const { sourceVersion, revision, preload } = manifest
       ? // The engines read their metadata first, so nothing has to be loaded early.
-        { version: manifest.version, revision: manifest.revision ?? "", preload: undefined }
+        { ...manifest, revision: manifest.revision ?? "", preload: undefined }
       : await readPointer(from.pin.current, io.files, io.onRead);
     const base = revisionRoot(revision);
     const range = io.range;
@@ -121,7 +143,7 @@ export async function resolveClient(from: ClientDestination, io: Transport) {
       memory: io.memory,
     };
     return {
-      destination: { ...from, pin: { version } },
+      destination: { ...from, pin: { version: sourceVersion } },
       io: pinned,
       revision,
       preload,

@@ -1,6 +1,6 @@
 import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
+import { engineIn, layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -51,7 +51,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
     /does not support range/,
   );
   const path = "d/parquet/labels/0.parquet";
-  const { groups } = layout.ranges.labels[path];
+  const { groups } = layout.ranges.labels[0];
   assert.ok(groups.length > 2);
   assert.equal(groups[0].min, "A");
   assert.equal(groups[1].min, "A");
@@ -131,7 +131,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
     },
   });
   const next = layoutIn(JSON.parse(await readFile(manifestFile, "utf8")));
-  assert.ok(next.ranges.labels[path].groups.length > 1);
+  assert.ok(next.ranges.labels[0].groups.length > 1);
   const result = await waves(
     (read) => open(next, { ...target, pin: { version: "two" } }).get(read, "labels", "A"),
     whole,
@@ -154,12 +154,9 @@ test("automatic lookup compares the distribution without capping a query as a si
     pin: { bundled: true },
   };
   const manifest = manifestOf({
-    sdb: 4,
-    format: "parquet",
     version: "v1",
     tables: {
       labels: {
-        path: "data/parquet/labels",
         key: "label",
         kind: "hash",
         hash: "bucket[1]",
@@ -170,11 +167,11 @@ test("automatic lookup compares the distribution without capping a query as a si
     logical: { labels: { label: { kind: "text", nullable: true } } },
   });
   const { mkdir } = await import("node:fs/promises");
-  await mkdir(join(root, "data/parquet/labels"), { recursive: true });
+  await mkdir(join(engineIn(join(root, "data"), manifest), "labels"), { recursive: true });
   await writeFile(join(root, "data/m.json"), JSON.stringify(manifest));
   // Every query reads the same empty bucket. Its size in bytes is the metric.
   const empty = (n) => labelFile([], n);
-  await writeFile(join(root, "data/parquet/labels/0.parquet"), await empty(3));
+  await writeFile(join(engineIn(join(root, "data"), manifest), "labels/0.parquet"), await empty(3));
   const workload = join(root, "q.jsonl");
   await writeFile(workload, '"a"\n"b"\n"c"');
   const sizes = [3, 4, 2];
@@ -198,6 +195,6 @@ test("automatic lookup compares the distribution without capping a query as a si
   };
   // [3, 4, 2] → [3, 3, 3]: the last query grows, the total and p95 do not.
   await check(config);
-  await writeFile(join(root, "data/parquet/labels/0.parquet"), await empty(4));
+  await writeFile(join(engineIn(join(root, "data"), manifest), "labels/0.parquet"), await empty(4));
   await assert.rejects(check(config), /bytes total/);
 });

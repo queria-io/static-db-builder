@@ -98,18 +98,17 @@ test("configuration selects a planner and whole tables with no schema file", asy
   const manifest = await loadManifest(destination, files);
   assert.equal(layoutIn(manifest).tables.byName.buckets, 7);
   // Field order participates in the published revision digest.
-  assert.deepEqual(Object.keys(layoutIn(manifest).tables.byText_hot), [
+  assert.deepEqual(Object.keys(layoutIn(manifest).tables["byText.hot"]), [
     "kind",
     "column",
     "group",
     "nullBucket",
     "blankValues",
     "buckets",
-    "path",
     "hash",
   ]);
   await assert.rejects(
-    createClient(config, { manifest: { ...manifest, version: "r2" }, files }),
+    createClient(config, { manifest: { ...manifest, sourceVersion: "r2" }, files }),
     /invalid index version/,
   );
   await assert.rejects(

@@ -39,7 +39,7 @@ export function parquet<S extends LogicalSchema, I extends Record<string, Declar
   /** Prefix for file names, so that two tables can use the same search name. */
   { namespace }: { namespace?: string } = {},
 ) {
-  const physical = (key: string) => (namespace ? fileName(namespace) + "_" + key : key);
+  const physical = (key: string) => (namespace ? fileName(namespace) + "." + key : key);
   const logical = table[schemaKey];
   const entries = Object.entries(indexes);
   for (const [key, index] of entries) {

@@ -122,8 +122,8 @@ try {
   assert.deepEqual(await client.byId("002"), [{ id: "002", title: "kept" }]);
   const before = await files("data/manifest.json");
   const manifest = JSON.parse(new TextDecoder().decode(before));
-  assert.equal(manifest.version, id);
-  assert.equal(manifest.created_at, "2026-12-21");
+  assert.equal(manifest.sourceVersion, id);
+  assert.equal(manifest.sourceCreatedAt, "2026-12-21");
   await writeFile(join(root, "lake/versions", id, "expired.json"), "{}");
   await assert.rejects(build(config), /past retention or withdrawn/);
   await assert.rejects(build({ ...config, source: fdl(url("lake")) }), /past retention/);

@@ -1,5 +1,5 @@
 import { DuckDBScalarFunction, INTEGER, VARCHAR, type DuckDBConnection } from "@duckdb/node-api";
-import { identifier } from "../../../core/names.js";
+import { quoted } from "../../../core/names.js";
 import { cellId, column, row, scale } from "./covers.js";
 
 type Position = [number, number];
@@ -176,12 +176,12 @@ export async function prepareAreas(
       }),
     );
   }
-  const quote = (value: string) => '"' + identifier(value) + '"';
+  const quote = quoted;
   const table = "__sdb_areas_" + name;
   await db.run(`CREATE OR REPLACE TEMP TABLE ${quote(table)} AS
     SELECT * EXCLUDE (sdb_part), sdb_part.cell AS ${cell}, sdb_part.shape AS ${shape} FROM (
       SELECT * EXCLUDE (${quote(geometry)}),
         unnest(from_json(sdb_cells(${quote(geometry)}, ${level}), '[{"cell":"INTEGER","shape":"VARCHAR"}]')) AS sdb_part
-      FROM "${rows}" WHERE ${quote(geometry)} IS NOT NULL)`);
+      FROM ${quote(rows)} WHERE ${quote(geometry)} IS NOT NULL)`);
   return table;
 }

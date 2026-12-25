@@ -568,11 +568,11 @@ test("prune marks versions that share files together, and keeps one that was jus
   const record = [...server.objects.keys()].find((key) =>
     key.startsWith(`versions/${pointer.slice(8, 24)}/${ids[3].slice(0, 8)}`),
   );
-  const { version, revision, preload } = JSON.parse(server.objects.get(record).body);
+  const { sourceVersion, revision, preload } = JSON.parse(server.objects.get(record).body);
   server.before = async (method, key) => {
     if (method === "PUT" && key === record)
       server.objects.get(pointer).body = Buffer.from(
-        JSON.stringify({ versions: [{ version, revision, preload, percent: 100 }] }),
+        JSON.stringify({ format: 1, versions: [{ revision, sourceVersion, preload, percent: 100 }] }),
       );
   };
   assert.equal(await p.sdb("versions", "prune", "--keep", "1"), "Nothing to delete\n");
@@ -592,4 +592,30 @@ test("prune marks versions that share files together, and keeps one that was jus
     if (method === "PUT" && key === pointer) server.objects.delete(record);
   };
   assert.match((await p.run(["versions", "deploy", ids[3]])).err, /prune deleted/);
+
+  // An earlier SDB wrote the record and the pointer of an app that is still in use.
+  const [own, name] = [JSON.parse(stored.body), "0123456789abcdef"];
+  const earlier = { version: "old", revision: "e".repeat(64), preload: {}, contract: name, count: 1, bytes: 1 };
+  const put = (key, value) =>
+    server.objects.set(key, { ...stored, body: Buffer.from(JSON.stringify(value)) });
+  put(`versions/${name}/${earlier.revision}.json`, { ...earlier, uploadedAt: own.uploadedAt });
+  put(`current/${name}.json`, { versions: [{ ...earlier, percent: 100 }] });
+  server.before = async () => {};
+  await p.sdb("deploy");
+  assert.match(await p.sdb("versions", "list"), /eeeeeeee-0123.*in use/);
+  await p.sdb("versions", "prune", "--keep", "1");
+  assert.ok(server.objects.has(`versions/${name}/${earlier.revision}.json`));
+  assert.match(
+    (await p.run(["versions", "deploy", "eeeeeeee-0123"])).err,
+    /uploaded by an earlier version of static-db-builder/,
+  );
+
+  // A later SDB wrote them. Nothing is deleted when it is unclear what is in use.
+  const before = server.objects.size;
+  put(`versions/${name}/${earlier.revision}.json`, { ...earlier, format: 2 });
+  assert.match((await p.run(["versions", "prune", "--keep", "1"])).err, /written by a later version/);
+  put(`versions/${name}/${earlier.revision}.json`, earlier);
+  put(`current/${name}.json`, { format: 2, split: [] });
+  assert.match((await p.run(["versions", "prune", "--keep", "1"])).err, /Cannot tell which versions/);
+  assert.equal(server.objects.size, before);
 });

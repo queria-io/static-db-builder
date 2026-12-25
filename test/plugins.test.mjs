@@ -74,7 +74,7 @@ test("compile and read a non-numeric filtered index and two exact indexes", asyn
   assert.equal((await matches(found)).length, 2);
   assert.equal((await terms("𠮷"))[0].df, 1);
   assert.equal((await indexes.second.bind(db, "second", read)("ABAB"))[0].id, "1");
-  assert.throws(() => db.bucket("words_hot", null));
+  assert.throws(() => db.bucket("words.hot", null));
   assert.throws(() => open(manifest, { ...target, path: "../bad" }));
   assert.throws(() => open(manifest, { ...target, manifest: "../bad.json" }));
   assert.throws(() => open(manifest, { ...target, pin: { bundled: true } }));
@@ -84,7 +84,7 @@ test("unrestricted hot term fan-out trips the individual budget", async () => {
     const db = open(
       {
         ...layoutOf(plan({ words }), "r1", destination, () => 64),
-        filtered: { words_rare: { AB: 1 } },
+        filtered: { "words.rare": { AB: 1 } },
       },
       destination,
     );
@@ -94,7 +94,7 @@ test("unrestricted hot term fan-out trips the individual budget", async () => {
         await client.matches(await client.terms("AB"), options);
         return "same";
       },
-      async (p) => (p.includes("words_terms") ? [{ g: "AB", idf: 1, df: 2 }] : []),
+      async (p) => (p.includes("words/terms") ? [{ g: "AB", idf: 1, df: 2 }] : []),
     );
     return { ...result, bytes: 1 };
   };
@@ -206,8 +206,8 @@ test("automatic text preserves selection order and filter scope on hash collisio
   });
   const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
   assert.equal(verifyLayout(plan(indexes), manifest, target), "r1");
-  assert.equal(manifest.tables.words_rare.buckets, 1);
-  assert.equal(manifest.tables.words_rare.batchSize, undefined);
+  assert.equal(manifest.tables["words.rare"].buckets, 1);
+  assert.equal(manifest.tables["words.rare"].batchSize, undefined);
 
   const { terms, matches } = words.bind(open(manifest, target), "words", async (path) => {
     return parquetReadObjects({
@@ -252,14 +252,12 @@ test("exact and postings share a large-key map without confusing row count with 
     outDir: root,
   });
   const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
-  assert.equal(manifest.sdb, 4);
   assert.ok(manifest.large.labels.AB >= manifest.tables.labels.buckets);
-  assert.equal(manifest.large.words_terms, undefined);
-  const part = manifest.large.words_rare.AB;
-  assert.equal(part, manifest.tables.words_rare.buckets);
-  assert.throws(() => open({ ...manifest, sdb: 3, large: undefined }, target));
+  assert.equal(manifest.large["words.terms"], undefined);
+  const part = manifest.large["words.rare"].AB;
+  assert.equal(part, manifest.tables["words.rare"].buckets);
   assert.throws(
-    () => open({ ...manifest, large: { words_rare: { AB: 0 } } }, target),
+    () => open({ ...manifest, large: { "words.rare": { AB: 0 } } }, target),
     /invalid dedicated/,
   );
   const paths = [];
@@ -273,7 +271,7 @@ test("exact and postings share a large-key map without confusing row count with 
   };
   const { terms, matches } = words.bind(dbIndex, "words", read);
   assert.equal((await matches(await terms("AB"))).length, 6000);
-  assert.ok(paths[1].endsWith("/words_rare/" + part + ".parquet"));
+  assert.ok(paths[1].endsWith("/words/rare/" + part + ".parquet"));
   assert.equal((await dbIndex.get(read, "labels", "AB")).length, 6000);
   assert.ok(paths[2].endsWith("/labels/" + manifest.large.labels.AB + ".parquet"));
 });
@@ -304,15 +302,15 @@ test("only over-budget terms use filter buckets, independent of document count",
     }
   };
   const manifest = layoutIn(JSON.parse(await readFile(join(root, "objects/r1/meta.json"))));
-  assert.deepEqual(Object.keys(manifest.filtered.words_rare), ["AB"]);
-  assert.equal(manifest.tables.words_hot.hash, "bucket[2]");
+  assert.deepEqual(Object.keys(manifest.filtered["words.rare"]), ["AB"]);
+  assert.equal(manifest.tables["words.hot"].hash, "bucket[2]");
   const dbIndex = open(manifest, target);
   const { decompress } = await import("fzstd");
   const read = async (path) => {
     const file = await files(path);
     return file ? parquetReadObjects({ file, compressors: { ZSTD: (b) => decompress(b) } }) : [];
   };
-  const all = await dbIndex.getMany(read, "words_rare", ["AB", "CD", "AB"]);
+  const all = await dbIndex.getMany(read, "words.rare", ["AB", "CD", "AB"]);
   assert.equal(all.length, 10000);
   assert.equal(all.filter((row) => row.zone === null).length, 3334);
   assert.equal(
@@ -330,7 +328,7 @@ test("only over-budget terms use filter buckets, independent of document count",
     const hits = await client.words.matches(await client.words.terms(term), west);
     assert.equal(hits.length, 1667);
     assert.ok(hits.every((r) => r.row.zone === "west"));
-    assert.ok(paths.at(-1).includes(term === "AB" ? "words_hot/" : "words_rare/"));
+    assert.ok(paths.at(-1).includes(term === "AB" ? "words/hot/" : "words/rare/"));
   }
 });
 

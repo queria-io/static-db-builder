@@ -6,7 +6,7 @@ import { compare, enforce, scan } from "./audit.js";
 import { destinationOf, type Engine, type EngineBuilder, type Limits, type Written } from "./engine.js";
 import { limitsOf } from "./limits.js";
 import { encodePointer, manifestFormat, type Manifest, type Selected } from "./transport.js";
-import { currentKey, prefix, revisionRoot, checkHost, type Destination } from "./host.js";
+import { buildFolder, currentKey, prefix, revisionRoot, checkHost, type Destination } from "./host.js";
 
 /** A checked build, and what is needed to copy it to its destination. */
 export type Publication = Selected & {
@@ -27,7 +27,7 @@ export async function release(
   db: DuckDBConnection,
   root: string,
   version: string,
-  created_at: string | null,
+  createdAt: string | null,
   options: {
     destination: Destination;
     engines: readonly EngineBuild[];
@@ -112,8 +112,8 @@ export async function release(
       expected,
     );
     const manifest: Manifest = {
-      sdb: manifestFormat,
-      version,
+      format: manifestFormat,
+      sourceVersion: version,
       engines: Object.fromEntries(
         writers.map(({ engine: { name, format } }) => [
           name,
@@ -122,17 +122,22 @@ export async function release(
       ),
     };
     // Include the manifest itself, including the decimal digits of the total.
-    const digest = createHash("sha256").update(JSON.stringify({ manifest, created_at }));
+    const digest = createHash("sha256").update(JSON.stringify({ manifest, createdAt }));
     for (const path of [...audit.inventory.keys()].sort())
       digest.update(path + "\0" + audit.inventory.get(path));
     const revision = digest.digest("hex");
     const { bytes, files } = audit.finish("");
     const encode = (total: number) =>
-      JSON.stringify({ ...manifest, revision, created_at, bytes: total, files });
+      JSON.stringify({ ...manifest, sourceCreatedAt: createdAt, revision, bytes: total, files });
     let body = encode(bytes);
     while (body !== encode(bytes + Buffer.byteLength(body)))
       body = encode(bytes + Buffer.byteLength(body));
     await writeFile(out + "/" + file, body);
+    if (checkHost(destination.host).delivery === "bundled") {
+      const folder = join(out, buildFolder(revision));
+      await mkdir(folder);
+      for (const { engine } of writers) await rename(join(out, engine.name), join(folder, engine.name));
+    }
     const metrics = audit.finish(body);
     enforce(metrics, limits);
     if (metrics.files !== usedFiles) throw Error("unexpected output count");
@@ -201,7 +206,7 @@ export async function release(
     const { revision, preload, inventory } = first;
     const base = revisionRoot(revision) + folder + "/";
     const publication: Publication = {
-      version,
+      sourceVersion: version,
       revision,
       preload,
       count: first.count,

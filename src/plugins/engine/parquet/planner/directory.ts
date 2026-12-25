@@ -1,5 +1,4 @@
-import { fileName } from "../../../../core/names.js";
-import { prefix, type Destination } from "../../../../core/host.js";
+import { prefix, tableFolder, type Destination } from "../../../../core/host.js";
 import type { RangeRead } from "../../../../core/read.js";
 export type Bound = { min: string; max: string };
 type Page = { first: number; bytes: number; min?: string; max?: string };
@@ -8,18 +7,11 @@ export type DirectoryFiles = (path: string) => Promise<ArrayBuffer | null>;
 /** Keeps the checked pages, so that clients of the same version read and check each page once. */
 export type Remember = <T>(path: string, load: () => Promise<T>) => Promise<T>;
 
-export function directoryName(destination: Destination, name: string, page: number) {
-  const tag =
-    "version" in destination.pin
-      ? "v" +
-        Array.from(new TextEncoder().encode(destination.pin.version), (b) =>
-          b.toString(16).padStart(2, "0"),
-        ).join("")
-      : "bundled";
-  return destination.manifest + "." + tag + "." + fileName(name) + "." + page + ".json";
-}
+/** A page of the list of files of a sorted table, in the folder of the table. */
+export const directoryName = (name: string, page: number) =>
+  tableFolder(name) + "/list." + page + ".json";
 export function directoryPath(destination: Destination, name: string, page: number) {
-  return prefix(destination) + "/" + directoryName(destination, name, page);
+  return prefix(destination) + "/" + directoryName(name, page);
 }
 
 export function validate(parts: Bound[], size: number) {

@@ -67,7 +67,7 @@ test("CSV, Parquet and pinned CSV rows agree on exact, prefix and filtered text"
     },
   });
   const first = await manifest();
-  assert.equal(first.version, snapshot.version);
+  assert.equal(first.sourceVersion, snapshot.version);
   const saved = snapshot.tables.input.reusableFiles[0];
   assert.equal(snapshot.tables.input.bytes, saved.bytes);
   assert.deepEqual(
@@ -91,7 +91,7 @@ test("CSV, Parquet and pinned CSV rows agree on exact, prefix and filtered text"
   assert.deepEqual(await manifest(), first);
   await check();
   await build({ ...config, source });
-  assert.notEqual((await manifest()).version, first.version);
+  assert.notEqual((await manifest()).sourceVersion, first.sourceVersion);
   assert.deepEqual(await (await client()).byId("001"), []);
   assert.equal((await (await client()).byId("003")).length, 1);
 });
@@ -121,7 +121,7 @@ test("one snapshot supplies ordered parts, a second table and the document count
   assert.deepEqual(await manifest(), first);
   await writeFile(categories, "label\n関東\n");
   await build({ ...config, source });
-  assert.notEqual((await manifest()).version, first.version);
+  assert.notEqual((await manifest()).sourceVersion, first.sourceVersion);
   assert.equal((await (await client()).categories.all()).length, 1);
 });
 

@@ -95,9 +95,9 @@ async function open() {
 
 | Field | Description |
 |---|---|
-| `version` | Version of the source data |
-| `created_at` | When that version of the source was created, as text. `null` when the source does not say, as with CSV and Parquet files |
-| `revision` | SHA-256 that identifies this build of the index |
+| `sourceVersion` | Version of the source data |
+| `sourceCreatedAt` | When that version of the source was created, as text. `null` when the source does not say, as with CSV and Parquet files |
+| `revision` | SHA-256 that identifies this version of the index. `sdb versions list` shows its first 8 characters |
 | `files`, `bytes` | Number of files and their total size |
-| `sdb` | Version of the manifest format. See [Manifest versions](internals.md#manifest-versions) |
+| `format` | Number of the manifest format. See [Format numbers](internals.md#format-numbers) |
 | `engines` | Format number and metadata of each engine. Only the engines read the metadata, and it can change in any release |

@@ -13,6 +13,13 @@ How you publish the index depends on where you put it:
 
 `sdb deploy` builds the index, uploads it, checks it by reading it back from the host, and switches to the new version. [Hosts](../reference/hosts.md) lists how to write each host and its limits.
 
+## Deploy the index with your app
+
+`sdb build` writes `manifest.json` at a fixed path and the other files in a folder named after their content. Each build replaces the whole folder.
+
+- Let browsers and the CDN check `manifest.json` again on each read, for example with `Cache-Control: no-cache`. The other files never change, so they can be cached for a long time.
+- A client that was open before the deploy has the earlier manifest, and its searches fail with an error when the earlier files are gone. Create the client again, for example by reloading the page. Clients created after the deploy read the new files.
+
 ## Use cloud storage
 
 ```ts
