@@ -20,6 +20,7 @@ sidebar:
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行を、1 つのファイルの一部から。試験中。[キー順に並べた 1 つのファイルから探す](#キー順に並べた-1-つのファイルから探す)を参照 |
 | `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。試験中。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを探す](#近いベクトルを探す)を参照 |
+| `static-db-builder/engine/zarr` の `grid("height", { axes: ["y", "x"] })` | 配列のうち、指定した範囲のセルの値。試験中。[配列の範囲を読む](#配列の範囲を読む)を参照 |
 | `static-db-builder/engine/pagefind` の `pagefind({ … })` | 語が一致する行を、関連の強い順に。[記事を検索する](../guide/articles.md)を参照 |
 
 ## 共通の設定
@@ -113,6 +114,36 @@ const hits = await db.areas.similar(features, { limit: 5 })
 - ベクトルの無い行、長さの違うベクトル、NULL・NaN・無限大を含むベクトルがあると、ビルドを止めます。`"cosine"` では、すべて 0 のベクトルでも止めます。
 - 置き場所は、ファイルの一部を返せる必要があります。
 - ファイルの形式は SDB 独自のもので、次のリリースで変わることがあります。形式が変わったときは、索引を作り直します。
+
+## 配列の範囲を読む
+
+このエンジンは試験中です。`static-db-builder/engine/zarr` の `grid()` は、列を配列にして、指定した範囲のセルを読みます。表の 1 行が 1 つのセルになります。`axes` の列にはセルの位置を 0 以上の整数で入れ、最初の引数には値の列を指定します。標高、メッシュごとの人口、時点と場所ごとの系列のように、規則的な格子に並ぶ値に使います。
+
+```ts
+// sdb.config.ts
+import { grid } from "static-db-builder/engine/zarr"
+
+indexes: {
+  meshes: { population: grid("population", { axes: ["y", "x"] }) },
+},
+```
+
+```ts
+// 行 100〜199、列 40〜79
+const { shape, data } = await db.meshes.population([100, 200], [40, 80])
+// shape: [100, 40]、data: 4,000 個の値が行ごとに並んだ Float32Array
+```
+
+| 設定 | 説明 | 既定値 |
+|---|---|---|
+| `axes` | 各軸の位置を入れた列。必須 | |
+| `chunks` | 各軸で、1 つのファイルに入れるセルの数。読み取りは、範囲にかかるファイルをすべて取得する | すべての軸で `256` |
+
+- 値は 32 ビットの浮動小数点数で保存します。行の無いセルは `NaN` で、軸の終わりを超えたセルも `NaN` です。
+- 行が 1 つも無い部分はファイルを作りません。そのため、大半が空の配列は小さいままです。
+- 同じ位置の行が 2 つある場合、位置が負の場合、値か位置が NULL の場合は、ビルドを止めます。
+- ファイルは [Zarr](https://zarr.dev/) v3 の配列で、チャンクは zstd で圧縮します。索引の `zarr/<表>/<検索>/` に置きます。ほかの Zarr のライブラリからも読めます。
+- ファイルの数は、置き場所の上限に数えます。上限でビルドが止まったら、チャンクを大きくしてください。
 
 ## PMTiles のファイルからタイルを読む
 

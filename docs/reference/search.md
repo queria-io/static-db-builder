@@ -20,6 +20,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 | `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input, read from part of a single file. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
 | `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | A PMTiles archive listed in the table, opened by name. Experimental. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
 | `nearest("embedding")` from `static-db-builder/engine/vector` | Rows whose vector is nearest to the input, nearest first. Experimental. See [Find the nearest vectors](#find-the-nearest-vectors) |
+| `grid("height", { axes: ["y", "x"] })` from `static-db-builder/engine/zarr` | The values of a range of cells of an array. Experimental. See [Read a range of an array](#read-a-range-of-an-array) |
 | `pagefind({ … })` from `static-db-builder/engine/pagefind` | Rows whose text matches the words, most relevant first. See [Search articles](../guide/articles.md) |
 
 ## Common settings
@@ -113,6 +114,36 @@ const hits = await db.areas.similar(features, { limit: 5 })
 - The build stops when a row has no vector, a vector of another length, or NULL, NaN or infinity in a vector. With `"cosine"`, it also stops for a vector of zeros.
 - The host must serve byte ranges.
 - The file format is specific to SDB and may change in the next release. When it changes, rebuild the index.
+
+## Read a range of an array
+
+This engine is experimental. `grid()` from `static-db-builder/engine/zarr` turns a column into an array and reads the cells in a range. Each row of the table gives one cell: the columns in `axes` hold its position as whole numbers from 0, and the first argument names the column with its value. Use it for values on a regular grid, such as elevation, population by mesh, or a series by time and place.
+
+```ts
+// sdb.config.ts
+import { grid } from "static-db-builder/engine/zarr"
+
+indexes: {
+  meshes: { population: grid("population", { axes: ["y", "x"] }) },
+},
+```
+
+```ts
+// Rows 100 to 199 and columns 40 to 79
+const { shape, data } = await db.meshes.population([100, 200], [40, 80])
+// shape: [100, 40], data: Float32Array of 4,000 values, row by row
+```
+
+| Setting | Description | Default |
+|---|---|---|
+| `axes` | Columns with the position on each axis. Required | |
+| `chunks` | Cells in one file on each axis. A read fetches every file that its ranges touch | `256` on every axis |
+
+- Values are stored as 32-bit floats. A cell without a row is `NaN`, and so is a cell past the end of an axis.
+- A part of the array without any row has no file, so an array that is mostly empty stays small.
+- The build stops when two rows have the same position, when a position is negative, or when a value or a position is NULL.
+- The files are a [Zarr](https://zarr.dev/) v3 array with zstd-compressed chunks, under `zarr/<table>/<search>/` in the index. Other Zarr libraries read them too.
+- The number of files counts toward the limit of the host. Use larger chunks when the build stops for it.
 
 ## Read tiles from PMTiles archives
 

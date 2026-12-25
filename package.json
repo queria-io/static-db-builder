@@ -45,6 +45,13 @@
       "node": "./dist/plugins/engine/vector/build.js",
       "default": "./dist/plugins/engine/vector/no-build.js"
     },
+    "#sdb-zarr-build": {
+      "types": "./dist/plugins/engine/zarr/build.d.ts",
+      "workerd": "./dist/plugins/engine/zarr/no-build.js",
+      "browser": "./dist/plugins/engine/zarr/no-build.js",
+      "node": "./dist/plugins/engine/zarr/build.js",
+      "default": "./dist/plugins/engine/zarr/no-build.js"
+    },
     "#sdb-covers-build": {
       "types": "./dist/plugins/engine/parquet/covers-build.d.ts",
       "workerd": "./dist/plugins/engine/parquet/no-covers-build.js",
@@ -93,7 +100,9 @@
     "./engine/sstable": "./dist/plugins/engine/sstable/plugin.js",
     "./engine/sstable/client": "./dist/plugins/engine/sstable/client.js",
     "./engine/vector": "./dist/plugins/engine/vector/plugin.js",
-    "./engine/vector/client": "./dist/plugins/engine/vector/client.js"
+    "./engine/vector/client": "./dist/plugins/engine/vector/client.js",
+    "./engine/zarr": "./dist/plugins/engine/zarr/plugin.js",
+    "./engine/zarr/client": "./dist/plugins/engine/zarr/client.js"
   },
   "scripts": {
     "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",

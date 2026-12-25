@@ -9,6 +9,7 @@
       "#sdb-pagefind-build": ["./src/plugins/engine/pagefind/build.ts"],
       "#sdb-sstable-build": ["./src/plugins/engine/sstable/build.ts"],
       "#sdb-vector-build": ["./src/plugins/engine/vector/build.ts"],
+      "#sdb-zarr-build": ["./src/plugins/engine/zarr/build.ts"],
       "#sdb-covers-build": ["./src/plugins/engine/parquet/covers-build.ts"],
       "#sdb-table-build": ["./src/plugins/engine/parquet/table-build.ts"]
     }
