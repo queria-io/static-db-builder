@@ -1,12 +1,12 @@
 ---
 description: How SDB is put together, and what it does and does not cover.
 sidebar:
-  order: 4
+  order: 7
 ---
 
 # SDB design
 
-These are the criteria for adding or changing features and settings of SDB. To learn how to use it, see [Getting started](index.md).
+These are the criteria for adding or changing features and settings of SDB. To learn how to use it, see [Getting started](getting-started.md).
 
 ## Purpose
 

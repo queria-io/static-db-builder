@@ -1,12 +1,12 @@
 ---
 description: Check expected results with check.expect, and compare answers and reads with the previous index.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 # Check search results
 
-After `sdb build` creates a new index, it runs `check` from your config before switching to it. If `check` fails, the build stops and the previous index stays in place. There are two ways to write `check`, and you can use both together:
+After `sdb build` creates a new index, it runs `check` from your config before switching to it. If `check` fails, the build stops and the previous index stays in place. Start with `expect`. Add the comparison when you have a list of real queries and want to notice every answer that changes. You can use both together:
 
 - `expect`: write specific searches and the results you expect
 - `inputs`, `reference`, and `answer`: run a list of queries on the previous index and the new one, and compare the answers and the amount read
@@ -39,6 +39,44 @@ export default defineConfig<Rows>({
 - Only the conditions in the function are checked. SDB does not check that a browser can download or load the files.
 
 `sdb check` runs the same function on the index you already have. It does not read the source data or build an index. It fails if the config has no `check`.
+
+## Full example
+
+This example uses a CSV of articles whose id, title, body, and kind are strings. Change the expected ID and the search input to match your articles.
+
+```ts
+import assert from "node:assert/strict";
+import { defineConfig } from "static-db-builder/config";
+import { csv } from "static-db-builder/source/csv";
+import { exact } from "static-db-builder/engine/parquet";
+import { pagefind } from "static-db-builder/engine/pagefind";
+import type { Database, Rows } from "./src/sdb.generated.ts";
+
+export default defineConfig<Rows>({
+  source: csv("./articles.csv"),
+  indexes: {
+    articles: {
+      byId: exact("id"),
+      search: pagefind({
+        fields: ["title", "body"],
+        select: ["id", "title"],
+        filterBy: ["kind"],
+        language: "en",
+      }),
+    },
+  },
+  check: {
+    async expect(db: Database) {
+      const hits = await db.articles.search("static database", { limit: 1 });
+      assert.deepEqual(hits.map(hit => hit.row.id), ["/blog/static-databases"]);
+      const [article] = await db.articles.byId(hits[0].row.id);
+      assert.equal(article.title, hits[0].row.title);
+    },
+  },
+});
+```
+
+To compare different search settings, see [Compare search settings](benchmark.md).
 
 ## Compare with the previous index
 
@@ -111,41 +149,3 @@ check: {
   },
 }
 ```
-
-## Full example
-
-This example uses a CSV of articles whose id, title, body, and kind are strings. Change the expected ID and the search input to match your articles.
-
-```ts
-import assert from "node:assert/strict";
-import { defineConfig } from "static-db-builder/config";
-import { csv } from "static-db-builder/source/csv";
-import { exact } from "static-db-builder/engine/parquet";
-import { pagefind } from "static-db-builder/engine/pagefind";
-import type { Database, Rows } from "./src/sdb.generated.ts";
-
-export default defineConfig<Rows>({
-  source: csv("./articles.csv"),
-  indexes: {
-    articles: {
-      byId: exact("id"),
-      search: pagefind({
-        fields: ["title", "body"],
-        select: ["id", "title"],
-        filterBy: ["kind"],
-        language: "en",
-      }),
-    },
-  },
-  check: {
-    async expect(db: Database) {
-      const hits = await db.articles.search("static database", { limit: 1 });
-      assert.deepEqual(hits.map(hit => hit.row.id), ["/blog/static-databases"]);
-      const [article] = await db.articles.byId(hits[0].row.id);
-      assert.equal(article.title, hits[0].row.title);
-    },
-  },
-});
-```
-
-To compare different search settings, see [Compare search settings](benchmark.md).
