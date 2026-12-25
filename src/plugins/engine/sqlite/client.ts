@@ -20,6 +20,10 @@ export type Sql = <R = Record<string, SqlValue>>(
 
 /** Bytes read at a time. SQLite asks for one page of 4 KiB, and its neighbors are often next. */
 const chunkBytes = 16 * 1024;
+/** The most chunks fetched in one read when a query reads the file in order. */
+const maxAhead = 8;
+/** The most bytes of the file that stay in memory. The parts read first are dropped first. */
+const cacheBytes = 32 * 1024 * 1024;
 const defaultReadBytes = 4 * 1024 * 1024;
 
 let supplied: WebAssembly.Module | BufferSource | undefined;
@@ -128,77 +132,111 @@ async function runtime() {
   return { api, files, SQLite };
 }
 
-let shared: ReturnType<typeof runtime> | undefined;
+let runtimeOnce: ReturnType<typeof runtime> | undefined;
 let opened = 0;
 // Every table and client shares one SQLite runtime, which runs one statement at a time.
 let queue: Promise<unknown> = Promise.resolve();
 
-function open(table: string, { range, layout }: SeparateFiles): Sql {
+type State = {
+  /** Parts of the file that were read, oldest first. */
+  chunks: Map<number, Uint8Array>;
+  /** The last chunk that was fetched, and how many chunks the next fetch in order takes. */
+  last: number;
+  ahead: number;
+  // One statement runs at a time, so the count of the statement in progress is enough.
+  budget: { left: number; limit: number };
+  range: NonNullable<SeparateFiles["range"]>;
+  reader: Reader;
+  connection?: Promise<{ api: Api; db: number; row: number }>;
+};
+
+function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
   if (!range) throw Error("The sqlite engine reads parts of a file. Pass range to createClient");
   const { bytes } = (layout ?? {}) as Partial<Layout>;
   if (!Number.isSafeInteger(bytes)) throw Error("Missing sqlite layout " + table);
-  const chunks = new Map<number, Promise<Uint8Array>>();
-  // One statement runs at a time, so the count of the statement in progress is enough.
-  let budget = { left: 0, limit: 0 };
-  const chunk = (n: number) => {
-    const found = chunks.get(n);
+  const total = Math.ceil(bytes! / chunkBytes);
+
+  const chunk = async (state: State, n: number) => {
+    const found = state.chunks.get(n);
     if (found) return found;
-    const length = Math.min(chunkBytes, bytes! - n * chunkBytes);
-    budget.left -= length;
-    if (budget.left < 0)
+    // Pages read in order, as in a scan of an index, are fetched several at a time.
+    state.ahead = n === state.last + 1 ? Math.min(state.ahead * 2, maxAhead) : 1;
+    const fits = Math.max(1, Math.floor(state.budget.left / chunkBytes));
+    let count = 1;
+    while (count < Math.min(state.ahead, fits) && n + count < total && !state.chunks.has(n + count))
+      count++;
+    const length = Math.min(count * chunkBytes, bytes! - n * chunkBytes);
+    state.budget.left -= length;
+    if (state.budget.left < 0)
       throw Error(
-        `The query read more than ${budget.limit} bytes of ${table}. Add an index for its conditions, or raise maxReadBytes`,
+        `The query read more than ${state.budget.limit} bytes of ${table}. Add an index for its conditions, or raise maxReadBytes`,
       );
-    const loading = range("data.sqlite", n * chunkBytes, length).then((data) => {
-      if (data.byteLength !== length) throw Error("Short sqlite range " + table);
-      return new Uint8Array(data);
-    });
-    chunks.set(n, loading);
-    // A read that failed is tried again by the next query.
-    loading.catch(() => chunks.delete(n));
-    return loading;
+    const data = new Uint8Array(await state.range("data.sqlite", n * chunkBytes, length));
+    if (data.byteLength !== length) throw Error("Short sqlite range " + table);
+    for (let i = 0; i < count; i++)
+      state.chunks.set(n + i, data.subarray(i * chunkBytes, (i + 1) * chunkBytes));
+    state.last = n + count - 1;
+    for (const oldest of state.chunks.keys()) {
+      if (state.chunks.size * chunkBytes <= cacheBytes || oldest === n) break;
+      state.chunks.delete(oldest);
+    }
+    return data.subarray(0, chunkBytes);
   };
-  const reader: Reader = {
-    bytes: bytes!,
-    async read(offset, length) {
-      const out = new Uint8Array(length);
-      for (let done = 0; done < length; ) {
-        const n = Math.floor((offset + done) / chunkBytes);
-        const data = await chunk(n);
-        const part = data.subarray(offset + done - n * chunkBytes).subarray(0, length - done);
-        out.set(part, done);
-        done += part.length;
-      }
-      return out;
-    },
-  };
-  const name = `sdb-${opened++}-${table}`;
-  let connection: Promise<{ api: Api; db: number; row: number }> | undefined;
-  const connect = () =>
-    (connection ??= (async () => {
-      const { api, files, SQLite } = await (shared ??= runtime());
-      files.set(name, reader);
-      budget = { left: defaultReadBytes, limit: defaultReadBytes };
+
+  // Clients of one version share the file and what was read of it when createClient gets memory.
+  const shared = remember("sqlite", async () => {
+    const state: State = {
+      chunks: new Map(),
+      last: -2,
+      ahead: 1,
+      budget: { left: 0, limit: 0 },
+      range,
+      reader: {
+        bytes: bytes!,
+        async read(offset, length) {
+          const out = new Uint8Array(length);
+          for (let done = 0; done < length; ) {
+            const n = Math.floor((offset + done) / chunkBytes);
+            const data = await chunk(state, n);
+            const part = data.subarray(offset + done - n * chunkBytes).subarray(0, length - done);
+            out.set(part, done);
+            done += part.length;
+          }
+          return out;
+        },
+      },
+    };
+    return state;
+  });
+  const connect = (state: State) =>
+    (state.connection ??= (async () => {
+      const { api, files, SQLite } = await (runtimeOnce ??= runtime());
+      const name = `sdb-${opened++}-${table}`;
+      files.set(name, state.reader);
+      state.budget = { left: defaultReadBytes, limit: defaultReadBytes };
       return {
         api,
         db: await api.open_v2(name, SQLite.SQLITE_OPEN_READONLY, "sdb-range"),
         row: SQLite.SQLITE_ROW,
       };
     })());
-  // SQLite reports only a code, so the error of the read that failed is kept on the reader.
-  const cause = (error: unknown) => {
-    const { failed } = reader;
-    reader.failed = undefined;
-    return failed ?? Error(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
-  };
   return (query, params = [], { maxReadBytes = defaultReadBytes } = {}) => {
     const run = async () => {
-      const { api, db, row } = await connect().catch((error: unknown) => {
+      const state = await shared;
+      // The functions of the newest client read for it, so a request never waits on another's.
+      state.range = range;
+      // SQLite reports only a code, so the error of the read that failed is kept on the reader.
+      const cause = (error: unknown) => {
+        const { failed } = state.reader;
+        state.reader.failed = undefined;
+        return failed ?? Error(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
+      };
+      const { api, db, row } = await connect(state).catch((error: unknown) => {
         // A file that failed to open is opened again by the next query.
-        connection = undefined;
+        state.connection = undefined;
         throw cause(error);
       });
-      budget = { left: maxReadBytes, limit: maxReadBytes };
+      state.budget = { left: maxReadBytes, limit: maxReadBytes };
       const rows: Record<string, SqlValue>[] = [];
       try {
         for await (const statement of api.statements(db, query)) {

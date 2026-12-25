@@ -61,10 +61,12 @@ These numbers are from a table of 5.82 million companies with 8 columns, measure
 |---|---|---|
 | One company by its number | 4 | 64 KiB |
 | First 20 companies of one city and one type | 9 | 144 KiB |
-| Count of the companies of one city and one type (about 78,000 rows) | 89 | 1.4 MiB |
+| Count of the companies of one city and one type (about 78,000 rows) | 15 | 1.4 MiB |
 | 20 newest companies of one city, with no index for the order | Stops at the limit of 4 MiB | |
 
 The first query also opens the file, which adds 3 reads and 48 KiB.
+
+The time of a query is mostly the number of reads. On Cloudflare Workers with the file in R2, one read took about 25 ms. A client keeps what it has read, so a server that keeps one client, or passes [`memory`](../reference/client.md#reuse-a-version-between-requests) to `createClient`, answers a repeated query without reading.
 
 SQLite returns a few rows from a large file with little reading, as long as an index matches the condition. Parquet is smaller and better for totals over the whole table. For that kind of analysis, read Parquet or Iceberg tables with a tool such as DuckDB instead of building an index.
 
