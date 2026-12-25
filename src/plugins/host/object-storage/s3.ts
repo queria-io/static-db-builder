@@ -39,7 +39,8 @@ export function openBucket(
     send: (url, init) => client.fetch(url, init),
     upload: (data) => ({ "X-Amz-Content-Sha256": createHash("sha256").update(data).digest("hex") }),
     condition: matchEtag,
-    etag: (headers) => headers.get("etag"),
+    // A response that R2 compressed has a weak ETag, which never matches in If-Match.
+    etag: (headers) => headers.get("etag")?.replace(/^W\//, "") ?? null,
     list: listV2,
     missing: "NoSuchBucket",
   });
