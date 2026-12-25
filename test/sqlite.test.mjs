@@ -1,0 +1,143 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { buildProject } from "static-db-builder/build";
+import { createClient } from "static-db-builder/client";
+import { sqlite } from "static-db-builder/engine/sqlite";
+import { useWasm } from "static-db-builder/engine/sqlite/client";
+import { objectStorage } from "static-db-builder/host/object-storage";
+import { workersAssets } from "static-db-builder/host/workers-assets";
+import { parquet } from "static-db-builder/source/parquet";
+import { encodePointer } from "../dist/core/transport.js";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+useWasm(await readFile(join(root, "node_modules/@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm")));
+
+async function setup(t, select) {
+  const dir = await mkdtemp(join(tmpdir(), "sdb-sqlite-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "node_modules"));
+  await symlink(root, join(dir, "node_modules/static-db-builder"));
+  await writeFile(join(dir, "package.json"), '{"type":"module"}');
+  const file = join(dir, "rows.parquet");
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  try {
+    await db.run(`copy (${select}) to '${file}' (format parquet)`);
+  } finally {
+    db.closeSync();
+    instance.closeSync();
+  }
+  const outDir = join(dir, "public");
+  const output = join(dir, "sdb.generated.ts");
+  const build = (items, host = objectStorage()) =>
+    buildProject({
+      source: parquet({ items: file }),
+      host: { ...host, directory: join(outDir, "data") },
+      output,
+      indexes: { items },
+      check: false,
+    });
+  async function connect(reads = []) {
+    const { search } = await import(pathToFileURL(output).href + "?" + Math.random());
+    const local = (path) => join(outDir, path.replace(/^builds\/[^/]+\//, ""));
+    return createClient(search, {
+      async files(path) {
+        if (path.startsWith("current/")) {
+          const manifest = JSON.parse(await readFile(join(outDir, "data/manifest.json"), "utf8"));
+          return encodePointer({ ...manifest, preload: {} }).buffer;
+        }
+        const body = await readFile(local(path)).catch(() => null);
+        return body && new Uint8Array(body).buffer;
+      },
+      async range(path, offset, length) {
+        reads.push(length);
+        const handle = await open(local(path));
+        try {
+          const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, offset);
+          return new Uint8Array(buffer.subarray(0, bytesRead)).buffer;
+        } finally {
+          await handle.close();
+        }
+      },
+    });
+  }
+  return { build, connect };
+}
+
+const items = `select i::integer as id, 'item ' || i as label, (i % 7)::integer as kind, (i * 1.5)::double as price,
+  i % 2 = 0 as even, repeat(md5(i::varchar), 8) as body from range(50000) t(i)`;
+
+test("sql returns the rows of a query with parameters", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"], ["kind", "price"]] }) });
+  const db = await connect();
+  assert.deepEqual(await db.items.sql("select id, label, kind, price, even from items where id = ?", [12345]), [
+    { id: 12345, label: "item 12345", kind: 4, price: 18517.5, even: 0 },
+  ]);
+  assert.deepEqual(
+    await db.items.sql("select kind, count(*) as n from items where kind in (?, ?) group by kind order by kind", [1, 2]),
+    [
+      { kind: 1, n: 7143 },
+      { kind: 2, n: 7143 },
+    ],
+  );
+  assert.deepEqual(
+    (await db.items.sql("select id from items where kind = ? and price < ? order by price desc limit 2", [3, 100])).map((r) => r.id),
+    [66, 59],
+  );
+  assert.deepEqual(await db.items.sql("select id from items where id = ?", [-1]), []);
+});
+
+test("a query on indexed columns reads a small part of the file", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const reads = [];
+  const db = await connect(reads);
+  await db.items.sql("select label from items where id = ?", [7]);
+  const first = reads.reduce((a, b) => a + b, 0);
+  assert.ok(first < 256 * 1024, String(first));
+  reads.length = 0;
+  await db.items.sql("select label from items where id = ?", [40000]);
+  assert.ok(reads.reduce((a, b) => a + b, 0) < 128 * 1024);
+  // No index holds body, so the query reads the table, and the limit stops it.
+  await assert.rejects(
+    db.items.sql("select count(*) from items where body like ?", ["%zz%"], { maxReadBytes: 256 * 1024 }),
+    /read more than 262144 bytes of items\. Add an index/,
+  );
+  // The client still answers after a stopped query.
+  assert.deepEqual(await db.items.sql("select id from items where id = ?", [3]), [{ id: 3 }]);
+});
+
+test("queries that run at the same time each get their own rows", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const db = await connect();
+  const rows = await Promise.all([1, 2, 3, 4].map((id) => db.items.sql("select id from items where id = ?", [id])));
+  assert.deepEqual(rows.flat().map((r) => r.id), [1, 2, 3, 4]);
+});
+
+test("the same rows give the same file whatever their order in the source", async (t) => {
+  const bytes = async (order) => {
+    const { build, connect } = await setup(t, `select * from (${items}) where id < 500 order by ${order}`);
+    await build({ sql: sqlite({ indexes: [["kind"]] }) });
+    return (await (await connect()).items.sql("select group_concat(id) as ids from (select id from items limit 20)"))[0].ids;
+  };
+  assert.equal(await bytes("id"), await bytes("id desc"));
+});
+
+test("the build and the client name what they cannot do", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await assert.rejects(build({ sql: sqlite({ indexes: [["missing"]] }) }), /unknown column missing/);
+  await assert.rejects(build({ sql: sqlite() }, workersAssets()), /serves parts of a file/);
+  const lists = await setup(t, `select 1 as id, [1, 2] as tags`);
+  await assert.rejects(lists.build({ sql: sqlite() }), /items\.tags is list, which the sqlite engine cannot store/);
+  await build({ sql: sqlite() });
+  const db = await connect();
+  await assert.rejects(db.items.sql("select nope from items"), /sqlite: .*nope/);
+  await assert.rejects(db.items.sql("delete from items"), /sqlite: /);
+});
