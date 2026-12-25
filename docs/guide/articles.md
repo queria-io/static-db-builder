@@ -1,7 +1,7 @@
 ---
 description: Use Pagefind to find articles by relevance, including Japanese spelling variants.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 # Search articles
@@ -65,7 +65,7 @@ search: pagefind({
 - In `aliases`, write a word in the articles and the other names that should find it. It does not work in reverse: in the example above, an article that only says `クエリア` is not found by `Queria`. Aliases do not match part of another word, so an alias of `京都` does not apply to `東京都`.
 - Choices between kanji and kana, such as `子供` and `子ども`, and inflected forms, such as `読んだ` and `読む`, are not added as variants. Add the ones you need to `aliases`.
 - SDB finds the variants at build time and adds them to the index. The dictionary is not included in your app. The index is larger than with `"ja"`.
-- `sdb.generated.ts` records the version of the rules, as in `// Search rules: japanese 1`. When an SDB update changes this version, search results may change, so `sdb build` stops. To accept the change, run `npx sdb build --update`.
+- `sdb.generated.ts` records the version of the rules, as in `"rules":{"japanese":1}`. When an SDB update changes this version, search results may change, so `sdb build` stops. To accept the change, run `npx sdb build --update`.
 - Characters are normalized differently from `"ja"`. When you switch between them, release the index and the app together.
 
 ## Search from your app

@@ -92,7 +92,8 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 | Reading all rows of a small table to filter or aggregate with conditions or SQL | `all()`, `query()`, and `sql()` of `engine/parquet` |
 | Finding articles by relevance | `engine/pagefind` |
 | Reading tiles of any content by position (experimental) | `engine/pmtiles` |
-| Vector search, and hybrid search that combines it with word search | In scope. Not built yet |
+| Following the links of a graph a few steps (see [Walk a graph](guide/graph.md)) | `exact()` and `many()` of `engine/sstable` or `engine/parquet` |
+| Vector search (experimental) | `engine/vector`. Hybrid search that combines it with word search is in scope and not built yet |
 | SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
 | Drawing maps | Out of scope. Use map tiles and a map rendering library |
 | Finding routes on roads or your own paths | `engine/pmtiles` serves the tiles (experimental). [Routes](https://github.com/queria-io/routes) reads them and computes routes |
@@ -103,29 +104,29 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 - To share data with other people, with versions and descriptions, use a tool such as FDL. SDB creates files for your own app.
 - We add an engine when the current ones cannot cover a use, or when measurements show that it improves correctness or the amount read for the same use.
 
-### Coverage by type of static database
+### Coverage by static database pattern
 
-If we divide static databases into eight types by what you use to find the data, the current coverage is as follows. The design aims to let every type be added as a plugin, and we build the ones with a specific need first. Where a type has an existing format or library, a plugin uses it instead of rebuilding it.
+If we divide static databases into eight patterns by what you use to find the data, the current coverage is as follows. The design aims to let every pattern be added as a plugin, and we build the ones with a specific need first. Where a pattern has an existing format or library, a plugin uses it instead of rebuilding it.
 
-| Type | Find by | Current coverage | Missing |
+| Pattern | Find by | Current coverage | Missing |
 |---|---|---|---|
 | Key-value | ID or key | `exact()`. An engine that reads one file sorted by key is experimental | Nothing |
 | Full-text search | Words in text | `pagefind()`. For short text such as names, `contains()` and `inverted()` | Nothing |
 | Table | Column values and conditions | `query()` and `sql()` for small tables | Filtering and aggregating large tables with any condition |
 | Spatial | Position or area | `covers()` for areas that contain a point | Finding features that overlap a given area |
-| Graph | Connections between things | Look up a table of connections with `exact()` to get the neighbors. For routes and reachable areas, Routes searches a network in tiles served by `pmtiles()` | Nothing |
-| Database file | SQL across tables | `sql()` can join small tables | An engine that writes files such as SQLite or DuckDB |
-| Vector | Similar meaning or appearance | None | A vector search engine |
-| Array | Coordinates such as time, latitude, and longitude | None | A source for data that is not a table, and an engine for it |
+| Graph | Connections between things | Look up a table of connections with `exact()` to get the neighbors, and `many()` to follow them several steps. For routes and reachable areas, Routes searches a network in tiles served by `pmtiles()` | Nothing |
+| Database file | SQL that the app writes | `sqlite()` writes a table to a SQLite file and reads the pages that a query needs (experimental). `sql()` can join small tables | SQL across the tables of one file |
+| Vector | Similar meaning or appearance | `nearest()` compares the input with every vector (experimental) | An index that reads part of the vectors, for tables too large to compare in full |
+| Array | Coordinates such as time, latitude, and longitude | `grid()` turns a column into a Zarr array, with one cell for each row, and reads the cells in a range (experimental) | A source for data that is already an array |
 
-- Every type except arrays should fit the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. Arrays also need a change in the core, because a source must return tables with rows and columns.
+- Every pattern fits the current contract for engines, because an engine can write files in any format. Only hosts that support byte ranges can serve part of a file. For Workers static assets, an engine splits data into files of at most 25 MiB and reads them one by one. An array is built from a table with one row for each cell. Reading data that is already an array needs a change in the core, because a source must return tables with rows and columns.
 - Routes and reachable areas are found by [Routes](https://github.com/queria-io/routes), a library that divides a network into tiles and reads only the ones that a search reaches.
   - Routes handles what the tiles contain, how to make them, and the search. SDB handles placing the tiles, versions, deploys, checks, and benchmarks. The two meet at PMTiles, an existing format, so `engine/pmtiles` has nothing specific to routes and also serves maps or elevation.
   - `metadata` of `pmtiles()` names the format of the tiles. The build stops for archives in another format, and an app does not open tiles that it cannot read.
   - Networks that differ from user to user, such as inside buildings, in warehouses, and on game maps, work the same way. Routes makes PMTiles from a table of points and a table of the connections between them, and SDB serves them. The build of Routes already starts from such tables, which it first makes from OpenStreetMap data.
   - Bytes and round trips are counted even when the next tile depends on what was read, because every read goes through the client. Farther points need more round trips. The limit on how far a search goes is a setting of Routes.
   - The comparison with the previous index stops if any query needs even one more round trip. For routes, simply adding a road changes that number. Check routes with `check.expect` instead. An engine can have its own criteria (`compare`), but they are used only when it is the only engine.
-- To combine types, write searches from different engines on one table. Indexes from the same build are switched together, so the data versions never differ between types. Merging the results of several searches into one ranking is done in the app.
+- To combine patterns, write searches from different engines on one table. Indexes from the same build are switched together, so the data versions never differ between patterns. Merging the results of several searches into one ranking is done in the app.
 
 ## How search works
 
@@ -164,6 +165,8 @@ app → src/sdb.generated.ts → manifest.json → the files needed
 - Users write only `sdb.config.ts`. The app imports only the generated file, so the location of the source data and the build dependencies stay out of the app.
 - The generated code holds the column types and the list of searches. How files are split is written in `manifest.json`, so rebuilding the data does not change the generated code as long as the search settings and column types are the same.
 - If the source data does not match the previous types, the build stops. New types are accepted only when the user runs `sdb build --update`.
+- `sdb deploy` stops when the contract differs from the one in the generated code, because deployed apps would stay on earlier data without anyone noticing. After `sdb build` writes the new code, it continues.
+- The next build reads the types, the rules and the contract from one line of JSON in a comment of the generated code. Formatters can change the code itself.
 - An engine can put a version on rules that change answers and record it in the generated code. When that version changes, the build also stops until `--update` is used.
 - Search conditions are passed as values in the call. The searches are fixed at build time, so SDB can split the files to match.
 
@@ -271,8 +274,8 @@ A `host` plugin only reads, writes, lists, and deletes files at the host. The co
 
 - You can also run 2 to 4 as `sdb versions upload` and 5 as `sdb versions deploy`. Going back to an earlier version runs only 5.
 - Step 5 writes only if the file has not changed since it was read before the source data. This keeps a slow deploy from overwriting a later one with newer data.
-- A contract is what an app needs to read an index. Its number is made from the column types, search settings, and engine formats, and is also written in the generated code. Changing a search changes the number, so deployed apps keep reading the previous index. With only one version in use, switching after a change to a search would make deployed apps read an index they cannot read.
-- The file that names the version in use holds a list of versions and percentages. For now, one version has 100. This allows dividing users among several versions later without changing the format.
+- A contract is what an app needs to read an index. Its number is made from the column types, search settings, and format numbers, and is also written in the generated code. Comments and layout of the generated code do not change it. Changing a search changes the number, so deployed apps keep reading the previous index. With only one version in use, switching after a change to a search would make deployed apps read an index they cannot read.
+- The file that names the version in use holds a list of versions and percentages. For now, one version has 100, and a client reports an error for anything else. Dividing users among several versions needs a new format number, so that apps with an earlier SDB keep a file they can read.
 - Both local folders and cloud storage are chosen with `host`. A folder on a server uses `versioned` of `local()` and switches in the same way as storage. To send files to another server, use a tool such as rsync.
 - The host must support writing only if a file has not changed since it was read. S3, R2, and Azure Blob Storage use `If-Match`, and Google Cloud Storage uses a condition on the generation number. Services that ignore this condition are not supported, because deploys running at the same time would overwrite each other.
 - Creating and configuring a CDN is out of scope. It combines different services in each cloud and depends on how the app is set up. Each version has its own path, and only the file that names the version in use is `no-cache`, so versions can be switched without touching the CDN.

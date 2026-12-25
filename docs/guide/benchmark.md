@@ -1,7 +1,7 @@
 ---
 description: Compare search settings with sdb benchmark.
 sidebar:
-  order: 6
+  order: 8
 ---
 
 # Compare search settings

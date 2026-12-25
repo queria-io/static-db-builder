@@ -1,6 +1,6 @@
 import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { layoutIn, manifestOf } from "./manifest.mjs";
+import { engineIn, layoutIn, manifestOf } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -114,7 +114,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
     },
   };
   const pointer = () => JSON.parse(new TextDecoder().decode(objects.get("current.json"))).versions[0];
-  const point = (selected) => put("current.json", Buffer.from(JSON.stringify({ versions: [selected] })));
+  const point = (selected) => put("current.json", Buffer.from(JSON.stringify({ format: 1, versions: [selected] })));
   const inline = await build({
     ...older,
     destination: { ...older.destination, limits: destination.limits },
@@ -129,7 +129,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   assert.match(warn.mock.calls[0].arguments[0], /preload.*manifest/);
   await point(original);
   await build(older);
-  const previousPage = await files("data/parquet/v.json.ve789882f31.labels.0.json");
+  const previousPage = await files("data/parquet/labels/list.0.json");
   const built = await build(current);
   await assert.rejects(
     built.publish(async (k, v) => {
@@ -142,11 +142,11 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   await built.publish(put);
   const active = pointer();
   assert.deepEqual(active.preload, { parquet: ["labels"] });
-  assert.equal(active.version, "版/2");
+  assert.equal(active.sourceVersion, "版/2");
   // The original client still reads only its pinned build after the switch.
   assert.deepEqual(await extra.suggest("東"), await client.suggest("東"));
   const base = "builds/" + active.revision + "/";
-  const path = "data/parquet/v.json.ve789882f32.labels.0.json";
+  const path = "data/parquet/labels/list.0.json";
   paths.length = 0;
   const standalone = await createClient(published, remote);
   assert.deepEqual(paths, ["current.json", base + "data/v.json", base + path]);
@@ -218,7 +218,8 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   assert.equal(info.files, 280);
   assert.equal(info.pages.length, 3);
   assert.equal(manifest.files, 284);
-  const page = (i) => "data/parquet/v.json.bundled.labels." + i + ".json";
+  const own = engineIn("data", manifest);
+  const page = (i) => own + "/labels/list." + i + ".json";
   const paths = [];
   let fault = "missing";
   const io = {
@@ -271,7 +272,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   assert.deepEqual(paths, [page(0)]);
   paths.length = 0;
   assert.deepEqual(await client.suggest(key(0)), [{ label: key(0), id: 0 }]);
-  assert.deepEqual(paths, ["data/parquet/labels/0.parquet"]);
+  assert.deepEqual(paths, [own + "/labels/0.parquet"]);
   paths.length = 0;
   await assert.rejects(client.suggest(key(160)), /missing/);
   assert.deepEqual(paths, [page(1)]);
@@ -282,7 +283,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   fault = null;
   paths.length = 0;
   assert.deepEqual(await client.suggest(key(160)), [{ label: key(160), id: 160 }]);
-  assert.deepEqual(paths, [page(1), "data/parquet/labels/160.parquet"]);
+  assert.deepEqual(paths, [page(1), own + "/labels/160.parquet"]);
   paths.length = 0;
   const expected = Array.from({ length: 50 }, (_, i) => 220 + i);
   const tied = async (c) => (await c.suggest(key(220))).map((r) => r.id);
@@ -308,7 +309,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   assert.equal((await fresh())[0].id, 160);
   paths.length = 0;
   assert.equal((await fresh())[0].id, 160);
-  assert.deepEqual(paths, ["data/v.json", "data/parquet/labels/160.parquet"]);
+  assert.deepEqual(paths, ["data/v.json", own + "/labels/160.parquet"]);
 
   // 280 partitions plus three pages would exceed the remaining slots.
   config.destination.limits.maxFiles = 282;

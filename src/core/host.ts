@@ -1,4 +1,4 @@
-import { fileName } from "./names.js";
+import { tableName } from "./names.js";
 /** Files at the destination, by path from the root of the index. */
 export type Storage = {
   /** Null when there is no object. */
@@ -56,7 +56,6 @@ export function checkHost(host: HostPlugin): HostPlugin {
 }
 
 export type Destination = {
-  reader?: { versions: readonly number[] };
   host: HostPlugin;
   path: string;
   manifest: string;
@@ -92,15 +91,29 @@ export function prefix(destination: Destination) {
   if ("bundled" in destination.pin && destination.pin.bundled !== true) throw Error("invalid pin");
   return destination.path;
 }
-export function location(destination: Destination, name: string) {
-  return prefix(destination) + "/" + fileName(name);
+/**
+ * Where the files of a build are. An index that ships with the app keeps only its manifest at a
+ * fixed path. The other files are in a folder named after the build, so that a new manifest never
+ * reads a file of an older build. A versioned index has builds/<revision>/ for the same purpose.
+ */
+export function filesRoot(destination: Destination, revision?: string) {
+  const root = prefix(destination);
+  if (destination.host.delivery === "versioned") return root;
+  return root + "/" + buildFolder(revision);
 }
-
-export function assertReadable(destination: Destination, layout: { sdb: number }) {
-  if (!(destination.reader?.versions ?? [1, 3, 4]).includes(layout.sdb))
-    throw Error(
-      "Unsupported manifest v" +
-        layout.sdb +
-        ". Update the deployed reader and destination.reader before publishing.",
-    );
+export function buildFolder(revision?: string) {
+  if (!/^[0-9a-f]{64}$/.test(revision ?? "")) throw Error("The manifest has no valid revision");
+  return revision!.slice(0, 16);
+}
+/** Each part of a table name is a folder: items.search.terms is in items/search/terms. */
+export const tableFolder = (name: string) => tableName(name).replaceAll(".", "/");
+export function location(destination: Destination, name: string) {
+  return prefix(destination) + "/" + tableFolder(name);
+}
+/** The table of a file, from its path in the folder of the engine. File names are numbers. */
+export function tableOfFile(path: string) {
+  const parts = path.split("/");
+  const file = parts.pop()!.split(".")[0];
+  if (!/^[0-9]+$/.test(file)) parts.push(file);
+  return parts.filter((part) => !/^[0-9]+$/.test(part)).join(".");
 }

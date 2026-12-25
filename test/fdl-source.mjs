@@ -146,8 +146,8 @@ try {
   assert.deepEqual(await latest.byId("002"), [{ id: "002", title: "kept" }]);
   const { resources } = JSON.parse(await readFile(join(root, "repo/datapackage.json"), "utf8"));
   const manifest = JSON.parse(new TextDecoder().decode(await files("data/manifest.json")));
-  assert.equal(manifest.version, resources.at(-1)["fdl:commit"]);
-  assert.ok(manifest.created_at);
+  assert.equal(manifest.sourceVersion, resources.at(-1)["fdl:commit"]);
+  assert.ok(manifest.sourceCreatedAt);
 
   const first = await buildFrom({ id: text(), old_name: text() }, { version: "^1" });
   assert.deepEqual(await first.byId("001"), [{ id: "001", old_name: "removed" }]);

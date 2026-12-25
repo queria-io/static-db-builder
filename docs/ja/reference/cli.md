@@ -22,7 +22,7 @@ sidebar:
 
 | オプション | 使えるコマンド | 動作 |
 |---|---|---|
-| `--update` | `build`、`deploy`、`versions upload` | 列の型や検索の規則の変更を受け入れて、生成コードを作り直す。[列の型](config.md#列の型)を参照 |
+| `--update` | `build`、`deploy`、`versions upload` | 列の型や検索の規則の変更を受け入れて、生成コードを作り直す。`deploy` と `versions upload` では、今のアプリが読めない索引になる変更も受け入れる。[列の型](config.md#列の型)を参照 |
 | `--save` | `benchmark`、`optimize` | 結果を `benchmarks/<名前>.result.json` または `workloads/<名前>.result.json` に書く |
 | `--open` | `benchmark` | 比較の画面をブラウザで開く |
 

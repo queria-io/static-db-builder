@@ -1,7 +1,7 @@
 ---
 description: Describe what your app does with the index, and let sdb optimize measure other settings and suggest the best ones.
 sidebar:
-  order: 7
+  order: 9
 ---
 
 # Find better settings for your workload
@@ -64,12 +64,12 @@ app
 
                                Wait   Slowest      Bytes   Heaviest  Round trips  Reads  Files      Size
 current                     75.1 ms   78.5 ms  295.8 KiB  361.1 KiB            2   3.13  4,091  38.7 MiB
-companies_byId-1024         75.5 ms   78.5 ms  302.1 KiB  361.1 KiB            2   3.13  3,067  37.1 MiB
-companies_byId-4096         75.0 ms   78.5 ms  292.3 KiB  361.1 KiB            2   3.13  6,139  41.5 MiB
-companies_suggest-paged *   67.4 ms   95.1 ms   26.5 KiB  100.3 KiB          2.2    3.4  4,149  38.7 MiB
-companies_byId-sstable     100.4 ms  106.2 ms  320.3 KiB  361.1 KiB          2.8   3.93  2,045  37.8 MiB
+companies.byId-1024         75.5 ms   78.5 ms  302.1 KiB  361.1 KiB            2   3.13  3,067  37.1 MiB
+companies.byId-4096         75.0 ms   78.5 ms  292.3 KiB  361.1 KiB            2   3.13  6,139  41.5 MiB
+companies.suggest-paged *   67.4 ms   95.1 ms   26.5 KiB  100.3 KiB          2.2    3.4  4,149  38.7 MiB
+companies.byId-sstable     100.4 ms  106.2 ms  320.3 KiB  361.1 KiB          2.8   3.93  2,045  37.8 MiB
 
-* companies_suggest-paged has the lowest wait, with the same results for every query.
+* companies.suggest-paged has the lowest wait, with the same results for every query.
   open: 74.6 ms -> 60.8 ms, 14.7 KiB, 2 round trips
   suggest: 77.3 ms -> 93.8 ms, 73.7 KiB, 3 round trips
 

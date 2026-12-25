@@ -38,13 +38,13 @@ async function project(t, config, files = {}) {
   };
   const generated = (path = "src/sdb.generated.ts") => readFile(join(cwd, path), "utf8");
   let n = 0;
-  async function open({ path = "src/sdb.generated.ts", outDir = "public", onRead } = {}) {
+  async function open({ path = "src/sdb.generated.ts", outDir = "public", onRead, memory } = {}) {
     const { search } = await import(pathToFileURL(join(cwd, path)).href + "?" + n++);
     const files = async (name) => {
       const body = await readFile(join(cwd, outDir, name)).catch(() => null);
       return body && new Uint8Array(body).buffer;
     };
-    return createClient(search, { files, onRead });
+    return createClient(search, { files, onRead, memory });
   }
   return { cwd, write, run, built, generated, open };
 }
@@ -340,10 +340,6 @@ test("config mistakes name the setting and the available columns", async (t) => 
   assert.match(await attempt(`p.exact("id")`, `select: { other: ["id"] }`), /unknown table other/);
   for (const [indexes, error] of [
     ["{ items: {} }", /Declare a search for items/],
-    [
-      `{ a: { b_c: p.exact("id") }, a_b: { c: p.exact("id") } }`,
-      /indexes\.a\.b_c and indexes\.a_b\.c/,
-    ],
   ]) {
     await p.write(
       "sdb.config.ts",
@@ -415,7 +411,7 @@ test("several catalog tables share search names, term matches and all rows", asy
     ["商事", 2],
     ["東京", 3],
   ]);
-  assert.ok(reads.at(-1).includes("byText_terms"));
+  assert.ok(reads.at(-1).includes("byText/terms"));
   const rare = found.filter((term) => term.df < 3);
   assert.deepEqual(names(await matches(rare)), ["大阪商事", "東京商事"].sort());
   const local = await matches(found, { where: { city: ["a"] } });
@@ -889,6 +885,7 @@ test("one table mixes plugins, and generated names never clash", async (t) => {
   assert.equal((await db.b("小物")).found, true);
   // Each engine reads only its own files, and every read is measured.
   const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
+  const { revision } = JSON.parse(await readFile(join(p.cwd, "public/sdb/manifest.json"), "utf8"));
   const reads = [];
   const load = async (path) => {
     const body = await readFile(join(p.cwd, "public", path)).catch(() => null);
@@ -901,8 +898,8 @@ test("one table mixes plugins, and generated names never clash", async (t) => {
   });
   reads.length = 0;
   assert.equal((await partial.items.a("防水ケース")).start, "防");
-  assert.deepEqual(reads.at(-1), ["sdb/first/items/values.txt", 3]);
-  assert.ok(reads.every(([path]) => path.startsWith("sdb/first/")));
+  assert.deepEqual(reads.at(-1), [`sdb/${revision.slice(0, 16)}/first/items/values.txt`, 3]);
+  assert.ok(reads.every(([path]) => path.startsWith(`sdb/${revision.slice(0, 16)}/first/`)));
 
   const manifest = JSON.parse(await readFile(join(p.cwd, "public/sdb/manifest.json"), "utf8"));
   assert.deepEqual(Object.keys(manifest.engines).sort(), ["first", "parquet", "second"]);
@@ -974,7 +971,8 @@ test("pagefind() and exact() share one table from the config", async (t) => {
   assert.equal((await db.items.byId(2))[0].category, "小物");
   assert.equal(typeof db.items.search, "function");
   assert.equal(typeof db.items.search.attach, "function");
-  const rows = await readFile(join(p.cwd, "public/sdb/pagefind/items/search/rows.json"), "utf8");
+  const { revision } = JSON.parse(await readFile(join(p.cwd, "public/sdb/manifest.json"), "utf8"));
+  const rows = await readFile(join(p.cwd, "public/sdb", revision.slice(0, 16), "pagefind/items/search/rows.json"), "utf8");
   assert.deepEqual(JSON.parse(rows)[1], { title: "防水ケース", category: "小物" });
   await p.write(
     "app.ts",
@@ -1212,4 +1210,121 @@ test("stored tables are read in parallel in their own order, and views in one th
   const client = await app.open();
   assert.deepEqual(await client.viewed.all(), [{ threads: 1 }]);
   assert.deepEqual((await client.items.all()).map((row) => row.n), wanted);
+});
+
+test("the files of one build are never read with the manifest of another", async (t) => {
+  const p = await project(t, config(), { "items.csv": items });
+  p.built();
+  const older = await p.open();
+  const folder = async () =>
+    JSON.parse(await readFile(join(p.cwd, "public/sdb/manifest.json"), "utf8")).revision.slice(0, 16);
+  const before = await folder();
+  await p.write("items.csv", items + "9,傘,小物,300,000049,14,1,1.4,2026-01-05,true,\n");
+  p.built();
+  assert.notEqual(await folder(), before);
+  await assert.rejects(stat(join(p.cwd, "public/sdb", before)), /ENOENT/);
+  assert.equal((await (await p.open()).items.byId(9))[0].title, "傘");
+  // Clients can share what they read once, also across builds.
+  const big = (first) =>
+    "id,title\n" + Array.from({ length: 20000 }, (_, i) => `${i},t${String(first + i).padStart(6, "0")}\n`).join("");
+  await p.write("sdb.config.ts", `import { csv } from "static-db-builder/source/csv";
+    import { prefix } from "static-db-builder/engine/parquet";
+    import { local } from "static-db-builder/host/local";
+    export default { source: csv("./items.csv"), host: local(), indexes: { items: {
+      find: prefix("title", { layout: { buckets: 64, fileList: "paged" } }) } } };`);
+  const memory = new Map();
+  for (const first of [0, 5000]) {
+    await p.write("items.csv", big(first));
+    p.built("--update");
+    const db = await p.open({ memory });
+    const last = "t" + String(first + 19999).padStart(6, "0");
+    assert.deepEqual((await db.items.find(last)).map((row) => row.title), [last]);
+    assert.ok(memory.size);
+  }
+
+  // A client with the earlier manifest finds none of the new files under its paths.
+  await assert.rejects(older.items.byId(1), /Missing index file/);
+});
+
+test("searches can have any names, whatever files other searches write", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/source/csv";
+     import { exact, prefix, contains } from "static-db-builder/engine/parquet";
+     import { local } from "static-db-builder/host/local";
+     export default {
+       source: csv({ a: "./a.csv", a_b: "./b.csv" }),
+       indexes: {
+         a: {
+           b_c: exact("id"),
+           search: contains("title", { filterBy: "kind" }),
+           search_terms: exact("id"),
+           terms: prefix("title"),
+           list: exact("title"),
+           hot: contains("title"),
+         },
+         a_b: { c: exact("id") },
+       },
+       host: local(),
+     };`,
+    { "a.csv": "id,title,kind\n1,apple,a\n2,banana,b\n", "b.csv": "id,title\n1,cherry\n" },
+  );
+  p.built();
+  const { a, a_b } = await p.open();
+  const titles = (rows) => rows.map(({ title }) => title);
+  assert.deepEqual(titles(await a.b_c(1)), ["apple"]);
+  assert.deepEqual(titles(await a_b.c(1)), ["cherry"]);
+  assert.deepEqual(titles(await a.search("ana")), ["banana"]);
+  assert.deepEqual(titles(await a.search_terms(2)), ["banana"]);
+  assert.deepEqual(titles(await a.terms("app")), ["apple"]);
+  assert.deepEqual(titles(await a.list("apple")), ["apple"]);
+  assert.deepEqual(titles(await a.hot("ana")), ["banana"]);
+});
+
+test("names that differ only in case are rejected on every system", async (t) => {
+  const p = await project(
+    t,
+    config().replace("byId: exact", "Search: exact"),
+    { "items.csv": items },
+  );
+  assert.match(p.run("build").err, /Rename search or Search in items\. They differ only in case/);
+});
+
+test("a column keeps its type when some rows have no value", async (t) => {
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/source/csv";
+     import { exact } from "static-db-builder/engine/parquet";
+     import { local } from "static-db-builder/host/local";
+     export default { source: csv("./items.csv"), indexes: { items: { byId: exact("id") } }, host: local() };`,
+    { "items.csv": "id,n,d,r,b,t,e\na,10,2026-01-01,1.5,true,001,\nb,,,,,,\nc,5,2026-01-02,2.5,false,2,\n" },
+  );
+  const out = p.built();
+  for (const line of ["n  nullable(integer())", "d  nullable(date())", "r  nullable(real())", "b  nullable(boolean())"])
+    assert.ok(out.includes(`items.${line}\n`), line + "\n" + out);
+  assert.match(out, /items\.t {2}nullable\(text\(\)\) {2}warning: .*"001"/);
+  assert.match(out, /items\.e .*no values/);
+  const [row] = await (await p.open()).items.byId("b");
+  assert.deepEqual([row.n, row.d, row.r, row.b], [null, null, null, null]);
+});
+
+test("the generated file holds any field name of a struct", async (t) => {
+  const p = await project(
+    t,
+    `import { parquet } from "static-db-builder/source/parquet";
+     import { exact } from "static-db-builder/engine/parquet";
+     import { local } from "static-db-builder/host/local";
+     export default { source: parquet("./items.parquet"), indexes: { items: { byId: exact("id") } }, host: local() };`,
+  );
+  const field = "a\u2028b\u2029*/`";
+  const instance = await DuckDBInstance.create();
+  const db = await instance.connect();
+  await db.run(
+    `copy (select 1 id, {'${field}': 'x'} s) to '${join(p.cwd, "items.parquet")}' (format parquet)`,
+  );
+  db.closeSync();
+  instance.closeSync();
+  p.built();
+  p.built();
+  assert.equal((await (await p.open()).items.byId(1))[0].s[field], "x");
 });

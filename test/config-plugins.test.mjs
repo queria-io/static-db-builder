@@ -9,7 +9,6 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { createClient } from "static-db-builder/client";
 import { exact, query } from "static-db-builder/engine/parquet";
 import { dataFolder } from "static-db-builder/preset/data-folder";
-import { workersAssets } from "static-db-builder/host/workers-assets";
 import { csv } from "static-db-builder/source/csv";
 import { applyPlugins } from "../dist/core/config-plugin.js";
 import { s3Server } from "./s3-server.mjs";
@@ -75,8 +74,9 @@ test("dataFolder() builds every file in the data folder", async (t) => {
     const body = await readFile(join(p.cwd, ".sdb/build", path)).catch(() => null);
     return body && new Uint8Array(body).buffer;
   };
+  const { sourceVersion } = JSON.parse(await readFile(join(p.cwd, ".sdb/build/data/manifest.json"), "utf8"));
   const client = await createClient(
-    { ...search, destination: { ...search.destination, pin: { bundled: true }, host: workersAssets() } },
+    { ...search, destination: { ...search.destination, pin: { version: sourceVersion } } },
     { files: read, range: async (path, at, length) => (await read(path)).slice(at, at + length) },
   );
   assert.deepEqual(await client.items.query({ where: { id: 2 } }), [{ id: 2, title: "Banana" }]);

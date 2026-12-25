@@ -22,17 +22,17 @@ async function writeSearch(
   const [[rows, missing, shortest, longest, invalid, zero]] = (
     await db.runAndReadAll(
       `select count(*), count(*) filter (${vector} is null), min(len(${vector})), max(len(${vector})),
-         count(*) filter (list_bool_or(list_transform(${vector}, lambda x: x is null or isnan(x::double) or isinf(x::double)))),
-         count(*) filter (list_bool_and(list_transform(${vector}, lambda x: x = 0)))
+         count(*) filter (list_bool_or(list_transform(${vector}, lambda x: x is null or isnan(x::double) or abs(x::double) > 3.4028234e38))),
+         count(*) filter (list_bool_and(list_transform(${vector}, lambda x: try_cast(x as float) = 0)))
        from ${relation}`,
     )
   ).getRows();
   if (Number(missing)) throw Error(`null vector in ${column}. Filter out rows without a vector.`);
   if (Number(rows) && Number(shortest) !== Number(longest))
     throw Error(`${column} holds vectors of ${shortest} to ${longest} numbers, expected one length`);
-  if (Number(invalid)) throw Error(`${column} holds a vector with NULL, NaN or infinity`);
+  if (Number(invalid)) throw Error(`${column} holds a vector with NULL, NaN, infinity or a number too large for 32 bits`);
   if (metric === "cosine" && Number(zero))
-    throw Error(`${column} holds a zero vector, which has no cosine distance`);
+    throw Error(`${column} holds a zero vector, which has no cosine distance. Vectors are stored in 32 bits`);
   const dimensions = Number(shortest ?? 0);
   if (Number(rows) && !dimensions) throw Error(`${column} holds empty vectors`);
   if (Number(rows) * dimensions * 4 > limits.maxFile)

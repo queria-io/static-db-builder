@@ -1,5 +1,5 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { manifestOf, parquetTarget } from "./manifest.mjs";
+import { buildIn, engineIn, manifestOf, parquetTarget, testRevision } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -27,7 +27,7 @@ const columns = {
   extra: labelColumns,
 };
 const text = { label: { kind: "text", nullable: true } };
-const typed = { sdb: 4, format: "parquet", columns, logical: { labels: text, extra: text } };
+const typed = { columns, logical: { labels: text, extra: text } };
 const target = parquetTarget(destination);
 const metadata = { ...layoutOf(tables, "v1", target), ...typed };
 /** The Parquet tables alone, as a check of one release sees them. */
@@ -50,13 +50,14 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const reference = join(root, "old");
   const directory = join(root, "new");
-  const file = join(directory, "parquet/labels.parquet");
+  const file = join(directory, buildIn({ revision: testRevision }), "parquet/labels.parquet");
+  const manifest = manifestOf(metadata);
   const inputs = [join(root, "first.jsonl"), join(root, "second.jsonl")];
   for (const dir of [reference, directory]) {
-    await mkdir(join(dir, "parquet"), { recursive: true });
-    await writeFile(join(dir, destination.manifest), JSON.stringify(manifestOf(metadata)));
-    await writeFile(join(dir, "parquet/labels.parquet"), await rows("A"));
-    await writeFile(join(dir, "parquet/extra.parquet"), await rows("X"));
+    await mkdir(engineIn(dir, manifest), { recursive: true });
+    await writeFile(join(dir, destination.manifest), JSON.stringify(manifest));
+    await writeFile(join(engineIn(dir, manifest), "labels.parquet"), await rows("A"));
+    await writeFile(join(engineIn(dir, manifest), "extra.parquet"), await rows("X"));
   }
   await writeFile(inputs[0], "0\n".repeat(100));
   await writeFile(inputs[1], "1\n");
@@ -115,16 +116,16 @@ test("automatic exact checks every answer and the total and nearest-rank p95 of 
 
 test("automatic batch keeps the sentinel guard when total and p95 are unchanged", async (t) => {
   const { file, check, reference } = await fixture(t);
-  const dir = join(file, "../..");
+  const dir = join(file, "../../..");
   const indexes = {
     labels: { kind: "hash", key: "label", buckets: "auto", batchSize: 1, order: [] },
     extra: tables.extra,
   };
-  const manifest = { ...layoutOf(indexes, "v1", target, () => 1), ...typed };
+  const manifest = manifestOf({ ...layoutOf(indexes, "v1", target, () => 1), ...typed });
   for (const root of [dir, reference]) {
-    await writeFile(join(root, destination.manifest), JSON.stringify(manifestOf(manifest)));
-    await mkdir(join(root, "parquet/labels"), { recursive: true });
-    await writeFile(join(root, "parquet/labels/0.parquet"), await rows("A"));
+    await writeFile(join(root, destination.manifest), JSON.stringify(manifest));
+    await mkdir(join(engineIn(root, manifest), "labels"), { recursive: true });
+    await writeFile(join(engineIn(root, manifest), "labels/0.parquet"), await rows("A"));
   }
   check.answer = async (db, q, side) => {
     const more = (q === 1 && side === "candidate") || (q === 2 && side === "reference");

@@ -1,7 +1,6 @@
 import { copyRow } from "../../../core/copy.js";
 import { contracts, verifyContracts } from "./contracts.js";
 import type { Engine, OpenContext } from "../../../core/engine.js";
-import { assertReadable } from "../../../core/host.js";
 import { connect } from "./planner/table-transport.js";
 import { plan, schemas, compareLayout, type Planner } from "./planner/plan.js";
 import type { Tables } from "./planner/plan.js";
@@ -47,7 +46,6 @@ async function openTables(
     ),
   );
   const { layout, read, stream, directoryFiles } = connection;
-  assertReadable(destination, layout);
   planner.verify(tables, layout, destination);
   verifyContracts(planner.schemas(tables, contracts(indexes, auxiliary)), layout);
   if (preload) {
@@ -80,7 +78,7 @@ async function openTables(
 /** Options are for callers that declare Parquet tables themselves. */
 export const parquetEngine = (options: Options = {}): Engine => ({
   name: "parquet",
-  format: 1,
+  format: 3,
   open: (indexes, context, queries) => openTables(indexes, context, queries, options),
 });
 /** The engine of every parquet() declaration. */

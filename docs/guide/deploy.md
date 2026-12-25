@@ -1,7 +1,7 @@
 ---
 description: Upload the index to cloud storage or a server with sdb deploy, and switch to the new version.
 sidebar:
-  order: 8
+  order: 10
 ---
 
 # Deploy and switch versions
@@ -12,6 +12,13 @@ How you publish the index depends on where you put it:
 - In cloud storage or a folder on a server, you use `sdb deploy`. This page covers that case.
 
 `sdb deploy` builds the index, uploads it, checks it by reading it back from the host, and switches to the new version. [Hosts](../reference/hosts.md) lists how to write each host and its limits.
+
+## Deploy the index with your app
+
+`sdb build` writes `manifest.json` at a fixed path and the other files in a folder named after their content. Each build replaces the whole folder.
+
+- Let browsers and the CDN check `manifest.json` again on each read, for example with `Cache-Control: no-cache`. The other files never change, so they can be cached for a long time.
+- A client that was open before the deploy has the earlier manifest, and its searches fail with an error when the earlier files are gone. Create the client again, for example by reloading the page. Clients created after the deploy read the new files.
 
 ## Use cloud storage
 
@@ -109,7 +116,7 @@ location /sdb/current/ {
 - If another deploy switched versions after your build started, SDB stops without overwriting it.
 - `<id>` looks like `327de512-dd37`. Versions with the same last four characters can be read by the same app.
 - `sdb deploy` does not delete earlier versions. To delete them, run `sdb versions prune --keep 3` after a deploy. It keeps 3 versions for each combination of [searches and columns](#when-you-change-searches-or-columns), and the versions in use.
-- An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted.
+- An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted. The searches of `engine/parquet` throw when a file that they need was deleted.
 - "Newest" is by upload time. If you went back to an earlier version, or uploaded several versions before switching, check with `sdb versions list` that `n` includes the version that was in use until now.
 - Do not run `prune` at the same time as `sdb deploy`, `sdb versions upload`, or `sdb versions deploy`. If `prune` stops halfway, run it again to delete the rest. The credentials must also allow deleting files. For an Azure SAS, add `d` to `--permissions`.
 
@@ -120,6 +127,6 @@ SDB records the version in use separately for each combination of search setting
 | What you changed | Deployed app | What to do |
 |---|---|---|
 | Only data | Reads the new index | `sdb deploy` |
-| Search settings or column types | Keeps reading the previous index | `sdb deploy`, then deploy the app with the new generated code |
+| Search settings or column types | Keeps reading the previous index | `sdb build`, `sdb deploy`, then deploy the app with the new generated code |
 
-`sdb deploy` tells you when the app needs to be deployed. Later runs of `sdb deploy` do not update the data that apps with the previous combination read.
+`sdb deploy` stops before the upload when the number differs from the one in the generated code. This keeps a scheduled run from leaving the deployed app on earlier data. `sdb build` writes the new number, and an update of SDB can change it too. `sdb deploy` then tells you to deploy the app. Later runs of `sdb deploy` do not update the data that apps with the previous combination read.

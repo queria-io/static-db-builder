@@ -156,10 +156,10 @@ test("a build stops when the search rules changed until --update accepts them", 
   const { cwd, run, path, write } = await project(t, "japanese()");
   assert.equal(run("build").status, 0);
   const code = await readFile(path, "utf8");
-  assert.match(code, /^\/\/ Search rules: japanese 1$/m);
+  assert.match(code, /^\/\/ sdb: .*"rules":\{"japanese":1\}/m);
   const manifest = join(cwd, "public/sdb/manifest.json");
   const before = await readFile(manifest, "utf8");
-  const old = code.replace("japanese 1", "japanese 0");
+  const old = code.replace('"japanese":1', '"japanese":0');
   await write("src/sdb.generated.ts", old);
   const stopped = run("build");
   assert.notEqual(stopped.status, 0);
@@ -174,7 +174,7 @@ test("the app refuses an index built with another normalization", async (t) => {
   const { run, open, configure, path, write } = await project(t, '"ja"');
   assert.equal(run("build").status, 0);
   const app = await readFile(path, "utf8");
-  assert.doesNotMatch(app, /normalize|Search rules/);
+  assert.doesNotMatch(app, /normalize|japanese/);
   await configure("japanese()");
   assert.equal(run("build").status, 0);
   await write("src/sdb.generated.ts", app);

@@ -42,10 +42,11 @@ async function setup(t, select) {
       indexes: { items },
       check: false,
     });
-  async function connect(reads = []) {
+  async function connect(reads = [], memory = undefined) {
     const { search } = await import(pathToFileURL(output).href + "?" + Math.random());
     const local = (path) => join(outDir, path.replace(/^builds\/[^/]+\//, ""));
     return createClient(search, {
+      memory,
       async files(path) {
         if (path.startsWith("current/")) {
           const manifest = JSON.parse(await readFile(join(outDir, "data/manifest.json"), "utf8"));
@@ -113,12 +114,78 @@ test("a query on indexed columns reads a small part of the file", async (t) => {
   assert.deepEqual(await db.items.sql("select id from items where id = ?", [3]), [{ id: 3 }]);
 });
 
+test("a scan in order fetches several parts of the file in one read", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const reads = [];
+  const db = await connect(reads);
+  assert.deepEqual(await db.items.sql("select count(*) as n from items where id >= 0"), [{ n: 50000 }]);
+  assert.ok(Math.max(...reads) > 16 * 1024, String(Math.max(...reads)));
+});
+
+test("rows are stored in the order of the first index", async (t) => {
+  const bytesOf = async (indexes) => {
+    const { build, connect } = await setup(t, items);
+    await build({ sql: sqlite({ indexes }) });
+    const reads = [];
+    const db = await connect(reads);
+    const [{ n }] = await db.items.sql("select count(body) as n from items where kind = ? and id < ?", [3, 20000], {
+      maxReadBytes: 64 * 1024 * 1024,
+    });
+    assert.equal(n, 2857);
+    return reads.reduce((a, b) => a + b, 0);
+  };
+  const together = await bytesOf([["kind", "id"], ["id"]]);
+  const apart = await bytesOf([["id"], ["kind", "id"]]);
+  assert.ok(together * 2 < apart, `${together} ${apart}`);
+});
+
+test("clients that share memory read a part of the file once", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const memory = new Map();
+  const first = [];
+  const second = [];
+  const query = (db) => db.items.sql("select label from items where id = ?", [123]);
+  assert.deepEqual(await query(await connect(first, memory)), [{ label: "item 123" }]);
+  assert.deepEqual(await query(await connect(second, memory)), [{ label: "item 123" }]);
+  assert.ok(first.length > 0);
+  assert.equal(second.length, 0);
+});
+
 test("queries that run at the same time each get their own rows", async (t) => {
   const { build, connect } = await setup(t, items);
   await build({ sql: sqlite({ indexes: [["id"]] }) });
   const db = await connect();
   const rows = await Promise.all([1, 2, 3, 4].map((id) => db.items.sql("select id from items where id = ?", [id])));
   assert.deepEqual(rows.flat().map((r) => r.id), [1, 2, 3, 4]);
+});
+
+test("queries of two clients run one after another", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const [a, b] = await Promise.all([connect(), connect()]);
+  const count = (search) => search("select count(*) as n from items").then(([row]) => row.n);
+  const counts = await Promise.all([a.items.sql, b.items.sql, a.items.sql, b.items.sql].map(count));
+  assert.equal(new Set(counts).size, 1);
+});
+
+test("a query works again after a read that failed", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  // The harness records each range read with push, so a push that throws is a read that fails.
+  const flaky = { length: 0, fail: false, push() { if (this.fail) { this.fail = false; throw Error("offline"); } } };
+  const db = await connect(flaky);
+  flaky.fail = true;
+  await assert.rejects(db.items.sql("select count(*) as n from items"), /offline/);
+  const [{ n }] = await db.items.sql("select count(*) as n from items");
+  assert.ok(n > 0);
+  // The same for a read in the middle of a query, after the file is open.
+  const later = await connect(flaky);
+  await later.items.sql("select 1");
+  flaky.fail = true;
+  await assert.rejects(later.items.sql("select count(*) as n from items"), /offline/);
+  assert.deepEqual(await later.items.sql("select count(*) as n from items"), [{ n }]);
 });
 
 test("the same rows give the same file whatever their order in the source", async (t) => {

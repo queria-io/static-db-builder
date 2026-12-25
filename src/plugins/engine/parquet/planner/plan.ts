@@ -1,6 +1,6 @@
 import { bucketTransform } from "./layout.js";
 import type { Index, Access } from "../access.js";
-import { location, type Destination } from "../../../../core/host.js";
+import type { Destination } from "../../../../core/host.js";
 import { filteredTable, open, type Layout, type Partition, type Read } from "./reader.js";
 export { hash } from "./layout.js";
 
@@ -33,7 +33,6 @@ export function layoutOf(
   resolveCount?: (name: string) => number,
 ): Layout {
   return {
-    sdb: 1,
     ...(Object.values(tables).some((t) => t.filterBy)
       ? {
           filtered: Object.fromEntries(
@@ -57,11 +56,10 @@ export function layoutOf(
             ...t
           },
         ]) => {
-          const path = location(destination, name);
-          if (t.kind === "plain" || t.kind === "sorted") return [name, { ...t, path }];
+          if (t.kind === "plain" || t.kind === "sorted") return [name, t];
           const buckets = t.buckets === "auto" ? autoCount(name, resolveCount) : t.buckets;
           const hash = bucketTransform(buckets);
-          return [name, { ...t, buckets, path, hash }];
+          return [name, { ...t, buckets, hash }];
         },
       ),
     ),

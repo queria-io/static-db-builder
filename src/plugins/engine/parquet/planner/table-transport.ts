@@ -1,6 +1,6 @@
 import { decompress } from "fzstd";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
-import type { Destination } from "../../../../core/host.js";
+import { tableOfFile, type Destination } from "../../../../core/host.js";
 import { directoryPath } from "./directory.js";
 import type { Layout, RangeRead, Read } from "./reader.js";
 import { validateColumns } from "./schema.js";
@@ -9,7 +9,7 @@ import { decodeRows } from "./values.js";
 const compressors = { ZSTD: (data: Uint8Array) => decompress(data) };
 
 const tableOf = (destination: Destination, path: string) =>
-  path.slice(destination.path.length + 1).split(/[/.]/)[0];
+  tableOfFile(path.slice(destination.path.length + 1));
 
 type Files = (path: string) => Promise<ArrayBuffer | null>;
 export type TableFiles = { layout: Promise<Layout>; files: Files; range?: RangeRead };
@@ -67,7 +67,10 @@ export async function connect(
   const cache = new Map<string, Promise<unknown[]>>();
   const load = async <T>(path: string) => {
     const file = await io.files(path);
-    if (!file) return [];
+    if (!file)
+      throw Error(
+        `Missing index file ${path}. The index is not complete, or the app uses a version that was deleted.`,
+      );
     const name = tableOf(destination, path);
     return decodeRows(await decodeFile<T>(layout, name, file), layout.logical?.[name], name);
   };

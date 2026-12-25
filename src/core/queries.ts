@@ -6,7 +6,7 @@ import { bindClient } from "./client.js";
 import { destinationOf, type Engine } from "./engine.js";
 import { assertManifest, loadManifest, type Manifest, type Transport } from "./transport.js";
 import type { EngineBuild } from "./release.js";
-import { checkHost, type Destination } from "./host.js";
+import { checkHost, filesRoot, type Destination } from "./host.js";
 
 export type Files = Transport["files"] & { range?: Transport["range"] };
 export type Published = { manifest: Manifest; read: Files };
@@ -132,9 +132,9 @@ export async function checkSearch<Q, D, P>(
   };
   verify(candidate);
   if (previous) {
-    if (typeof check.reference === "string" && candidate.version !== previous.manifest.version)
+    if (typeof check.reference === "string" && candidate.sourceVersion !== previous.manifest.sourceVersion)
       throw Error("reference version mismatch");
-    if (previous.manifest.sdb !== candidate.sdb)
+    if (previous.manifest.format !== candidate.format)
       throw Error(
         "The published index has an older format. Set check.reference to null for this build",
       );
@@ -158,7 +158,8 @@ export async function checkSearch<Q, D, P>(
       const { startup } = build.builder;
       const own = destinationOf(destination, build.engine.name);
       const paths = startup?.(metadataOf(manifest, build), own);
-      return paths ? [paths] : [];
+      const root = filesRoot(destination, manifest.revision);
+      return paths ? [paths.map((path) => root + path.slice(destination.path.length))] : [];
     });
     const hasStartup = early.length > 0;
     if (hasStartup) {

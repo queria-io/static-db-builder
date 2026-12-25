@@ -1,25 +1,25 @@
 import { encodeDirectory } from "./directory-build.js";
 import { checkLayout, type Layouts } from "./file-layout.js";
 import { directoryName } from "./directory.js";
+import { encodeEmpty } from "../../../../core/empty.js";
 import { splitFiltered } from "./filter.js";
-import { prefix, type Destination } from "../../../../core/host.js";
-import { open, type Layout } from "./reader.js";
+import { prefix, tableFolder, type Destination } from "../../../../core/host.js";
+import { filesIn, open, type Layout, type Partition } from "./reader.js";
 import { enforce } from "../../../../core/audit.js";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { lookupPlan, batchPlan, filterPlan } from "./optimizer.js";
 import { limitsOf } from "../../../../core/limits.js";
 import { rangeIndex } from "./range-build.js";
 import { parquetFiles } from "./inspect.js";
 import { register } from "./udf.js";
 import { size } from "./layout.js";
-import { identifier } from "../../../../core/names.js";
+import { identifier, quoted } from "../../../../core/names.js";
 import { layoutOf, type Tables } from "./plan.js";
 
-function id(s: string) {
-  return '"' + identifier(s) + '"';
-}
+const id = quoted;
 function quote(s: string) {
   return s.replaceAll("'", "''");
 }
@@ -56,7 +56,7 @@ export function defaultPlanner({
   layouts?: Layouts;
   limits?: ReturnType<typeof limitsOf>;
 }) {
-  const folder = prefix(destination);
+  prefix(destination);
   const compression: NonNullable<Layout["zstd"]> = Object.create(null);
   for (const [name, { layout }] of Object.entries(layouts)) {
     if (!Object.hasOwn(selected, name)) throw Error("unknown layout override " + name);
@@ -137,6 +137,21 @@ export function defaultPlanner({
       filteredStats.set(split.sub, split.stats);
     }
     const large: NonNullable<Layout["large"]> = Object.create(null);
+    const empty: NonNullable<Layout["empty"]> = Object.create(null);
+    /** Records the files that no row belongs to, from what is on disk. */
+    function recordEmpty(name: string, t: Tables[string]) {
+      if ((t.kind !== "hash" && t.kind !== "filtered") || t.buckets === "auto") return;
+      const total = filesIn(t as Partition);
+      const folder = out + "/" + tableFolder(name);
+      const names = existsSync(folder) ? readdirSync(folder) : [];
+      for (const [key, files] of t.kind === "hash"
+        ? [[name, names] as const]
+        : names.map((group) => [name + "/" + group, readdirSync(folder + "/" + group)] as const)) {
+        const exists = new Set(files.map((file) => Number(file.slice(0, -".parquet".length))));
+        if (Array.from({ length: total }, (_, i) => i).some((i) => !exists.has(i)))
+          empty[key] = encodeEmpty(total, exists);
+      }
+    }
     const dedicated = new Map<string, string>();
     const partialTables = new Set<string>();
     const resolved = { ...selected };
@@ -182,7 +197,8 @@ export function defaultPlanner({
       const buckets = t.kind === "hash" && t.buckets !== "auto" ? t.buckets : undefined;
       const from = "sdb_input";
 
-      const dest = out + "/" + table;
+      const dest = out + "/" + tableFolder(table);
+      mkdirSync(dirname(dest), { recursive: true });
       if (hot) {
         const col = id(hot.column);
         const [{ missing, bad }] = (
@@ -371,7 +387,7 @@ export function defaultPlanner({
               const number = Number(ids[0]) + (moved.length + 1) * buckets;
               (large[table] ??= Object.create(null))[value] = number;
               moved.push(value);
-              dedicated.set(table + "/" + number + ".parquet", value);
+              dedicated.set(tableFolder(table) + "/" + number + ".parquet", value);
               renameSync(path, dest + "/" + number + ".parquet");
             };
             for (const value of probed) {
@@ -637,7 +653,7 @@ export function defaultPlanner({
               if (info.files < ideal) constrained[name] = { requested: ideal, planned: info.files };
               for (const [i, page] of data.entries()) {
                 account(page.length);
-                await writeFile(out + "/" + directoryName(destination, name, i), page);
+                await writeFile(out + "/" + directoryName(name, i), page);
               }
               if (data.length) directories[name] = info;
               else inline[name] = bounds[name];
@@ -648,12 +664,13 @@ export function defaultPlanner({
             }
             if (info.files <= 1) throw Error("file count budget");
             count = before;
-            await rm(out + "/" + name, { recursive: true, force: true });
+            await rm(out + "/" + tableFolder(name), { recursive: true, force: true });
             stripe = Math.ceil(rows / Math.max(1, capacity));
           }
         } else {
           await emit(name, table, view);
           allocated[name] = count - before;
+          recordEmpty(name, table);
         }
       } finally {
         overrides.clear();
@@ -666,11 +683,8 @@ export function defaultPlanner({
     manifest.allocation = allocated;
     manifest.zstd = codecs;
     if (Object.keys(filtered).length) manifest.filtered = filtered;
-    if (Object.keys(large).length) {
-      // Older readers must reject this layout instead of silently missing keys.
-      manifest.sdb = 3;
-      manifest.large = large;
-    }
+    if (Object.keys(empty).length) manifest.empty = empty;
+    if (Object.keys(large).length) manifest.large = large;
     function checkFile(name: string, path: string, data: Uint8Array) {
       if (!selected[name]) throw Error("unexpected table " + name);
       if (!automatic(selected[name]) || selected[name].batchSize || selected[name].secondary)
@@ -723,10 +737,8 @@ export function defaultPlanner({
       }
       const ranges = (manifest.ranges ??= {});
       const entries = (ranges[name] ??= {});
-      entries[folder + "/" + path] = index;
+      entries[path.slice(path.lastIndexOf("/") + 1, -".parquet".length)] = index;
     }
-    if (logical && Object.keys(logical).some((name) => Object.hasOwn(selected, name)))
-      manifest.format = "parquet";
     const { columns, inspect } = parquetFiles(checkFile);
     return {
       manifest,

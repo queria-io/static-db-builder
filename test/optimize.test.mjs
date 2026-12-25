@@ -122,13 +122,13 @@ test("frequent updates on a host that charges for writes move an exact search to
   assert.ok(buckets >= 2 && buckets < base.metrics.files);
   assert.deepEqual(
     others.slice(0, 3).map(({ name }) => name),
-    [`items_byId-${buckets / 2}`, `items_byId-${buckets * 2}`, "items_byId-sstable"],
+    [`items.byId-${buckets / 2}`, `items.byId-${buckets * 2}`, "items.byId-sstable"],
   );
   // Every candidate returns what the current settings return.
   for (const candidate of others.filter((c) => !c.error))
     assert.deepEqual([candidate.changed, candidate.failed, candidate.answers], [0, 0, base.answers]);
   const sstable = others[2];
-  assert.equal(report.picked, "items_byId-sstable");
+  assert.equal(report.picked, "items.byId-sstable");
   assert.ok(sstable.metrics.files < base.metrics.files / 4);
   assert.equal(sstable.metrics.writes, sstable.metrics.files * 30);
   assert.deepEqual(sstable.edits, [
@@ -140,12 +140,12 @@ test("frequent updates on a host that charges for writes move an exact search to
     },
   ]);
   const text = printed(report);
-  assert.match(text, /\* items_byId-sstable has the lowest cost, with the same results for every query/);
+  assert.match(text, /\* items.byId-sstable has the lowest cost, with the same results for every query/);
   assert.match(text, /\+ import \{ exact \} from "static-db-builder\/engine\/sstable"/);
 
   // Without a price for writes, the wait decides, and a new client reads one file less with Parquet.
   const waits = await runWorkload(config({ items: { byId: exact("id") } }), { operations: { open } }, "wait", pool);
-  assert.notEqual(waits.picked, "items_byId-sstable");
+  assert.notEqual(waits.picked, "items.byId-sstable");
 });
 
 test("a host without byte ranges gets no alternative that needs them", async (t) => {
@@ -174,7 +174,7 @@ test("the share of each operation decides whether the file list of a prefix sear
     );
   // Slow enough that the bytes of the file list matter.
   const mostlyOpen = await run([50, 1], 200_000);
-  const paged = mostlyOpen.candidates.find(({ name }) => name === "items_suggest-paged");
+  const paged = mostlyOpen.candidates.find(({ name }) => name === "items.suggest-paged");
   assert.ok(paged, mostlyOpen.candidates.map(({ name }) => name).join());
   assert.equal(paged.changed, 0);
   assert.ok(paged.operations.open.bytes < mostlyOpen.candidates[0].operations.open.bytes);
@@ -268,22 +268,22 @@ test("an inverted search is offered with its rows read ahead, with the same resu
   const { report, lines } = await run();
   // The files are the same, so only the settings in sdb.config.ts are built.
   assert.match(lines, /text: building current\n/);
-  assert.match(lines, /text: measuring items_text-ahead\n/);
-  assert.doesNotMatch(lines, /building items_text-ahead/);
+  assert.match(lines, /text: measuring items.text-ahead\n/);
+  assert.doesNotMatch(lines, /building items.text-ahead/);
   // A build of its own gives the same numbers.
   const { enginePlugin } = await import("../dist/plugins/engine/parquet/plugin.js");
   const { alternatives } = enginePlugin;
   enginePlugin.alternatives = (input) => alternatives(input).map(({ sameFiles: _, ...rest }) => rest);
   t.after(() => (enginePlugin.alternatives = alternatives));
   const rebuilt = await run();
-  assert.match(rebuilt.lines, /building items_text-ahead/);
+  assert.match(rebuilt.lines, /building items.text-ahead/);
   const numbers = ({ candidates }) =>
     candidates.map(({ name, metrics: { response: _, compute: __, ...rest }, answers, changed }) => ({ name, rest, answers, changed }));
   assert.deepEqual(numbers(report), numbers(rebuilt.report));
-  const [now, ahead] = ["current", "items_text-ahead"].map((name) => report.candidates.find((c) => c.name === name));
+  const [now, ahead] = ["current", "items.text-ahead"].map((name) => report.candidates.find((c) => c.name === name));
   assert.equal(ahead.changed, 0);
   assert.ok(ahead.metrics.trips < now.metrics.trips, `${ahead.metrics.trips} < ${now.metrics.trips}`);
-  assert.equal(report.picked, "items_text-ahead");
+  assert.equal(report.picked, "items.text-ahead");
   assert.ok(now.metrics.response >= now.metrics.wait);
   assert.match(printed(report), /access: \{[^}]*readAhead: true/);
 });
@@ -294,17 +294,17 @@ test("the file list of a prefix search is offered the other way from what the ru
       .alternatives({
         searches: { items: { suggest: prefix("name") } },
         built: {
-          directoryCosts: { items_suggest: { wholeBytes: 1, splitBytes: 1, candidatePages: 9, chosen: { pages } } },
+          directoryCosts: { "items.suggest": { wholeBytes: 1, splitBytes: 1, candidatePages: 9, chosen: { pages } } },
         },
         host: { range: true, maxFiles: 1e9, maxFile: 1e9 },
       })
       .map(({ name, searches }) => [name, searches.items.suggest.layout.fileList]);
-  assert.deepEqual(offered(1), [["items_suggest-paged", "paged"]]);
-  assert.deepEqual(offered(9), [["items_suggest-whole", "whole"]]);
+  assert.deepEqual(offered(1), [["items.suggest-paged", "paged"]]);
+  assert.deepEqual(offered(9), [["items.suggest-whole", "whole"]]);
 });
 
 test("an alternative changes the search that owns the file, whatever the searches are called", () => {
-  // The dictionary of a is items_a_terms, and the files of b start with the name of b_trigram.
+  // A search can have a name that looks like the files of another one.
   const searches = {
     items: {
       a: inverted("name", { filterBy: "area" }),
@@ -315,7 +315,7 @@ test("an alternative changes the search that owns the file, whatever the searche
   };
   const offered = parquetPlugin.alternatives({
     searches,
-    built: { hashBuckets: { items_a_terms: 4, items_a_rare: 8, items_a_terms_terms: 4, items_b_trigram_rare: 4 } },
+    built: { hashBuckets: { "items.a.terms": 4, "items.a.rare": 8, "items.a_terms.terms": 4, "items.b.trigram.rare": 4 } },
     host: { range: true, maxFiles: 1e9, maxFile: 1e9 },
   });
   const changes = Object.fromEntries(
@@ -326,13 +326,13 @@ test("an alternative changes the search that owns the file, whatever the searche
     }),
   );
   assert.deepEqual(changes, {
-    "items_a_terms-2": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 2 } } })',
-    "items_a_terms-8": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 8 } } })',
-    "items_a_rare-4": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 4 } } })',
-    "items_a_rare-16": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 16 } } })',
-    "items_a_terms_terms-2": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 2 } } })',
-    "items_a_terms_terms-8": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 8 } } })',
-    "items_b_trigram_rare-2": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 2 } } })',
-    "items_b_trigram_rare-8": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 8 } } })',
+    "items.a.terms-2": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 2 } } })',
+    "items.a.terms-8": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 8 } } })',
+    "items.a.rare-4": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 4 } } })',
+    "items.a.rare-16": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 16 } } })',
+    "items.a_terms.terms-2": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 2 } } })',
+    "items.a_terms.terms-8": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 8 } } })',
+    "items.b.trigram.rare-2": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 2 } } })',
+    "items.b.trigram.rare-8": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 8 } } })',
   });
 });

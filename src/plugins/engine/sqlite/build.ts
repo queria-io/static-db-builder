@@ -35,8 +35,11 @@ export async function writeDatabase(
   await db.run(`attach '${file.replaceAll("'", "''")}' as ${alias} (type sqlite)`);
   try {
     // The order of the rows decides the bytes of the file, so it must not depend on the source.
+    // Rows are stored in the order of the first index, so the rows that a query on it returns are
+    // next to each other in the file.
+    const order = [...(indexes[0] ?? []), ...Object.keys(logical)].map(quote).join(", ");
     await db.run(
-      `create table ${alias}.${quote(table)} as select ${columns.join(", ")} from ${rows} order by all`,
+      `create table ${alias}.${quote(table)} as select * from (select ${columns.join(", ")} from ${rows}) order by ${order}`,
     );
     for (const [i, index] of indexes.entries())
       await db.run(

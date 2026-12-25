@@ -1,5 +1,5 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { layoutIn } from "./manifest.mjs";
+import { engineIn, layoutIn } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -93,14 +93,14 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
   assert.equal(built.engines.parquet.directories, 1);
   const dir = join(outDir, "data"),
     reference = join(outDir, "old");
-  await mkdir(join(reference, "parquet"), { recursive: true });
-  await cp(join(dir, "parquet/labels"), join(reference, "parquet/labels"), { recursive: true });
   const file = join(dir, "meta.json");
   const raw = await readFile(file, "utf8");
   const manifest = JSON.parse(raw);
+  await mkdir(engineIn(reference, manifest), { recursive: true });
+  await cp(join(engineIn(dir, manifest), "labels"), join(engineIn(reference, manifest), "labels"), { recursive: true });
   const layout = layoutIn(manifest);
   const [, , pairs] = JSON.parse(
-    await readFile(join(dir, "parquet/meta.json.bundled.labels.0.json"), "utf8"),
+    await readFile(join(engineIn(dir, manifest), "labels/list.0.json"), "utf8"),
   );
   delete layout.directories;
   layout.bounds = { labels: pairs.map(([min, max]) => ({ min, max })) };

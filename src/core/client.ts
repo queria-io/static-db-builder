@@ -1,3 +1,4 @@
+import { filesRoot } from "./host.js";
 import {
   byEngine,
   entriesOf,
@@ -96,6 +97,8 @@ export async function bindClient(
     preload,
   } = await resolveClient(config.destination, io);
   const ready = !!pinned.manifest;
+  // The manifest of an index that ships with the app is always read first.
+  const root = filesRoot(destination, pinned.manifest?.revision);
   const manifest = Promise.resolve(pinned.manifest ?? loadManifest(destination, pinned.files)).then(
     (found) => {
       assertManifest(destination, found, revision);
@@ -103,14 +106,17 @@ export async function bindClient(
     },
   );
   const { onRead, range, baseURL } = pinned;
-  const remember = keep(pinned.memory, revision ?? "");
+  // Without a revision, values of another build could not be told apart.
+  const build = revision || pinned.manifest?.revision;
+  const memory = build ? pinned.memory : undefined;
+  const remember = keep(memory, build ?? "");
 
   const contextOf = (engine: Engine): OpenContext => {
     const own = destinationOf(destination, engine.name);
     const locate = (path: string) => {
       if (!path.split("/").every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== ".."))
         throw Error("invalid engine path " + path);
-      return own.path + "/" + path;
+      return root + "/" + engine.name + "/" + path;
     };
     const metadata = manifest.then(({ engines }) => {
       const found = Object.hasOwn(engines, engine.name) ? engines[engine.name] : undefined;
@@ -142,9 +148,9 @@ export async function bindClient(
           onRead?.(full, data.byteLength);
           return data;
         }),
-      baseURL: baseURL && new URL(own.path + "/", baseURL).href,
+      baseURL: baseURL && new URL(root + "/" + engine.name + "/", baseURL).href,
       remember: (key, load) => remember(own.path + "/" + key, load),
-      shared: !!pinned.memory,
+      shared: !!memory,
     };
   };
 

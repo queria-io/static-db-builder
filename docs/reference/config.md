@@ -68,13 +68,13 @@ export default defineConfig<Rows>({
 
 ## Column types
 
-SDB takes types from the source data. Parquet files and catalogs keep their types. For CSV, a column becomes a number, boolean, or date only if every value can be turned back into its original text. Columns with values such as `000042` or `1.10`, or integers that do not fit in 32 bits, stay text, and SDB shows the reason. To choose a type, write the DuckDB type name.
+SDB takes types from the source data. Parquet files and catalogs keep their types. For CSV, a column becomes a number, boolean, or date only if every value can be turned back into its original text. Empty values become `null` and do not affect the type. Columns with values such as `000042` or `1.10`, or integers that do not fit in 32 bits, stay text, and SDB shows the reason. To choose a type, write the DuckDB type name.
 
 ```ts
 source: csv("./items.csv", { types: { code: "INTEGER" } })
 ```
 
-From the second build on, SDB checks that the data can still be read with the types in `sdb.generated.ts`. The build stops and keeps the previous index when:
+From the second build on, SDB checks that the data can still be read with the types in `sdb.generated.ts`. It reads them from the comment that starts with `// sdb:`, so you can run a formatter on the file, but keep that line. The build stops and keeps the previous index when:
 
 - A value cannot be read with the previous type
 - A column that had no empty values now has one

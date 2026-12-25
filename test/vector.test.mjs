@@ -157,6 +157,19 @@ test("the build names the vectors it cannot index", async (t) => {
   await assert.rejects(build({ similar: nearest("embedding") }, workersAssets()), /serves parts of a file/);
 });
 
+test("numbers that 32 bits cannot hold are rejected", async (t) => {
+  const tiny = await setup(t, `select 1 as id, [1e-46, 0]::double[] as embedding`);
+  await assert.rejects(tiny.build({ similar: nearest("embedding") }), /zero vector/);
+  const huge = await setup(t, `select 1 as id, [1e39, 0]::double[] as embedding`);
+  await assert.rejects(huge.build({ similar: nearest("embedding") }), /too large for 32 bits/);
+  const { build, connect } = await setup(t, points);
+  await build({ cos: nearest("embedding"), euc: nearest("embedding", { metric: "euclidean" }) });
+  const db = await connect();
+  await assert.rejects(db.items.cos([1e39, 0]), /fit in 32 bits/);
+  await assert.rejects(db.items.euc([1e39, 0]), /fit in 32 bits/);
+  await assert.rejects(db.items.cos([1e-46, 0]), /other than zero/);
+});
+
 test("a search rejects a vector of another length", async (t) => {
   const { build, connect } = await setup(t, points);
   await build({ similar: nearest("embedding") });

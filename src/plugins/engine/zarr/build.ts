@@ -3,7 +3,12 @@ import { dirname, join } from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import type { SeparateOutput } from "../../../core/engine.js";
 import { quote } from "../../../core/json-row.js";
+import { encodeEmpty } from "../../../core/empty.js";
+import { chunkNumber, chunksOf } from "./chunks.js";
 import type { Grid, Layout } from "./client.js";
+
+// The manifest has one bit for each chunk. Every client reads it first.
+const maxChunks = 2 ** 23;
 
 async function writeGrid(
   { db, rows, limits }: SeparateOutput,
@@ -28,6 +33,10 @@ async function writeGrid(
     throw Error(`${axes.join(", ")}: ${Number(count) - Number(cells)} rows share a position with another row`);
   const shape = largest.map((max) => (max === null ? 0 : Number(max) + 1));
   const size = chunks.reduce((a, b) => a * b, 1);
+  const counts = chunksOf(shape, chunks);
+  const total = counts.reduce((a, b) => a * b, 1);
+  if (total > maxChunks)
+    throw Error(`${value}: the axes have ${total} chunks, more than ${maxChunks}. Use larger chunks`);
   const keys = names.map((name, i) => `${name} // ${chunks[i]}`);
   const [[files]] = (
     await db.runAndReadAll(`select count(distinct (${keys.join(", ")})) from ${rows}`)
@@ -42,6 +51,7 @@ async function writeGrid(
     `select ${keys.join(", ")}, ${inside.join(", ")}, ${quote(value)}::float
      from ${rows} order by ${keys.map((_, i) => i + 1).join(", ")}`,
   );
+  const written = new Set<number>();
   let key: string | undefined;
   let data = new Float32Array(size).fill(NaN);
   async function flush() {
@@ -62,6 +72,7 @@ async function writeGrid(
       if (next !== key) {
         await flush();
         key = next;
+        written.add(chunkNumber(row.slice(0, axes.length).map(Number), counts));
       }
       let at = 0;
       for (let i = 0; i < axes.length; i++) at = at * chunks[i] + Number(row[axes.length + i]);
@@ -87,7 +98,11 @@ async function writeGrid(
       attributes: {},
     }),
   );
-  return { shape, files: Number(files) + 1 };
+  return {
+    shape,
+    files: Number(files) + 1,
+    ...(written.size < total ? { empty: encodeEmpty(total, written) } : {}),
+  };
 }
 
 /** Writes a Zarr v3 array for each search. Chunks without rows have no file. */
@@ -100,9 +115,9 @@ export async function writeArray(
   for (const [id, grid] of Object.entries(searches)) {
     const out = join(context.out, id);
     await mkdir(out);
-    const { shape, files } = await writeGrid(context, grid, out, used);
+    const { files, ...found } = await writeGrid(context, grid, out, used);
     used += files;
-    layout[id] = { shape };
+    layout[id] = found;
   }
   return layout;
 }

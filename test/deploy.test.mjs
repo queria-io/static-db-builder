@@ -127,6 +127,12 @@ test("deploy uploads, checks and switches, and apps keep a version that they can
   // Another search needs a new app. The deployed one stays on what it can read.
   await p.write("sdb.config.ts", config(server.endpoint, { prefix, title: "find: query()" }));
   await p.write("items.csv", items("durian"));
+  // A scheduled deploy would otherwise leave the app on old data without anyone noticing.
+  const stopped = await p.run(["deploy"]);
+  assert.equal(stopped.ok, false);
+  assert.match(stopped.err, /cannot read the new index.*Run sdb build.*Nothing was uploaded/);
+  assert.equal((await p.sdb("versions", "list")).trim().split("\n").length, 2);
+  await p.sdb("build");
   const third = await p.sdb("deploy");
   assert.match(third, /Deploy the app with/);
   assert.equal(await titleOf(app), "banana");
@@ -151,7 +157,7 @@ test("deploy uploads, checks and switches, and apps keep a version that they can
   // Going back to the first searches also needs an app, although it had a version before.
   await p.write("sdb.config.ts", config(server.endpoint, { prefix }));
   await p.write("items.csv", items("elderberry"));
-  assert.match(await p.sdb("deploy"), /Deploy the app with/);
+  assert.match(await p.sdb("deploy", "--update"), /Deploy the app with/);
   assert.doesNotMatch(await p.sdb("deploy"), /Deploy the app/);
 });
 
@@ -171,7 +177,7 @@ test("apps with other searches can be switched one by one when they share the sa
       .replace("exact, query", "exact, query, sql")
       .replace("host:", "queries: { ask: sql() },\n  host:"),
   );
-  const same = idIn(await p.sdb("deploy"));
+  const same = idIn(await p.sdb("deploy", "--update"));
   assert.equal(same.slice(0, 8), first.slice(0, 8));
   assert.notEqual(same, first);
   assert.equal((await (await app()).items.byId(1))[0].title, "banana");
@@ -179,7 +185,7 @@ test("apps with other searches can be switched one by one when they share the sa
   assert.equal((await (await app()).items.byId(1))[0].title, "apple");
   // Whether the app can read part of a file decides which files it can read.
   await p.write("sdb.config.ts", settings.replace(/host: (s3\(.*\)),/, "host: { ...$1, range: false },"));
-  assert.notEqual(idIn(await p.sdb("deploy")).slice(-4), first.slice(-4));
+  assert.notEqual(idIn(await p.sdb("deploy", "--update")).slice(-4), first.slice(-4));
 });
 
 test("a failed upload or check leaves the version in use, and the next run resumes", async (t) => {
@@ -515,7 +521,7 @@ test("prune keeps files that another contract still needs, and a new upload rest
   const second = idIn(await p.sdb("deploy"));
   await p.write("items.csv", items("apple"));
   await p.write("sdb.config.ts", other);
-  assert.equal(idIn(await p.sdb("deploy")).slice(0, 8), shared.slice(0, 8));
+  assert.equal(idIn(await p.sdb("deploy", "--update")).slice(0, 8), shared.slice(0, 8));
   const app = await p.app();
   assert.equal(await p.sdb("versions", "prune", "--keep", "1"), `deleted ${shared}\n`);
   assert.equal((await (await app()).items.byId(1))[0].title, "apple");
@@ -523,7 +529,7 @@ test("prune keeps files that another contract still needs, and a new upload rest
   // The same content arrives again after a deletion that stopped halfway.
   await p.write("sdb.config.ts", settings);
   await p.write("items.csv", items("cherry"));
-  await p.sdb("deploy");
+  await p.sdb("deploy", "--update");
   server.before = async (method, key) =>
     method === "DELETE" && key.endsWith("manifest.json") ? 403 : undefined;
   assert.equal((await p.run(["versions", "prune", "--keep", "1"])).ok, false);
@@ -549,7 +555,7 @@ test("prune marks versions that share files together, and keeps one that was jus
     for (const text of [settings, other]) {
       await p.write("items.csv", items(title));
       await p.write("sdb.config.ts", text);
-      ids.push(idIn(await p.sdb("deploy")));
+      ids.push(idIn(await p.sdb("deploy", "--update")));
     }
   assert.equal(ids[0].slice(0, 8), ids[1].slice(0, 8));
   server.before = async (method, key) =>
@@ -568,11 +574,11 @@ test("prune marks versions that share files together, and keeps one that was jus
   const record = [...server.objects.keys()].find((key) =>
     key.startsWith(`versions/${pointer.slice(8, 24)}/${ids[3].slice(0, 8)}`),
   );
-  const { version, revision, preload } = JSON.parse(server.objects.get(record).body);
+  const { sourceVersion, revision, preload } = JSON.parse(server.objects.get(record).body);
   server.before = async (method, key) => {
     if (method === "PUT" && key === record)
       server.objects.get(pointer).body = Buffer.from(
-        JSON.stringify({ versions: [{ version, revision, preload, percent: 100 }] }),
+        JSON.stringify({ format: 1, versions: [{ revision, sourceVersion, preload, percent: 100 }] }),
       );
   };
   assert.equal(await p.sdb("versions", "prune", "--keep", "1"), "Nothing to delete\n");
@@ -592,4 +598,49 @@ test("prune marks versions that share files together, and keeps one that was jus
     if (method === "PUT" && key === pointer) server.objects.delete(record);
   };
   assert.match((await p.run(["versions", "deploy", ids[3]])).err, /prune deleted/);
+
+  // An earlier SDB wrote the record and the pointer of an app that is still in use.
+  const [own, name] = [JSON.parse(stored.body), "0123456789abcdef"];
+  const earlier = { version: "old", revision: "e".repeat(64), preload: {}, contract: name, count: 1, bytes: 1 };
+  const put = (key, value) =>
+    server.objects.set(key, { ...stored, body: Buffer.from(JSON.stringify(value)) });
+  put(`versions/${name}/${earlier.revision}.json`, { ...earlier, uploadedAt: own.uploadedAt });
+  put(`current/${name}.json`, { versions: [{ ...earlier, percent: 100 }] });
+  server.before = async () => {};
+  await p.sdb("deploy");
+  assert.match(await p.sdb("versions", "list"), /eeeeeeee-0123.*in use/);
+  await p.sdb("versions", "prune", "--keep", "1");
+  assert.ok(server.objects.has(`versions/${name}/${earlier.revision}.json`));
+  assert.match(
+    (await p.run(["versions", "deploy", "eeeeeeee-0123"])).err,
+    /uploaded by an earlier version of static-db-builder/,
+  );
+
+  // A later SDB wrote them. Nothing is deleted when it is unclear what is in use.
+  const before = server.objects.size;
+  put(`versions/${name}/${earlier.revision}.json`, { ...earlier, format: 2 });
+  assert.match((await p.run(["versions", "prune", "--keep", "1"])).err, /written by a later version/);
+  put(`versions/${name}/${earlier.revision}.json`, earlier);
+  put(`current/${name}.json`, { format: 2, split: [] });
+  assert.match((await p.run(["versions", "prune", "--keep", "1"])).err, /Cannot tell which versions/);
+  assert.equal(server.objects.size, before);
+});
+
+test("the contract depends on what the files depend on, not on the text of the generated file", async (t) => {
+  const p = await project(t, "http://localhost:1");
+  await p.write("sdb.config.ts", config("http://localhost:1", { title: 'find: query({ order: ["title"] })' }));
+  await p.write("items.csv", items("apple"));
+  await p.sdb("build");
+  const path = join(p.cwd, "src/sdb.generated.ts");
+  const code = await readFile(path, "utf8");
+  const contract = /"current":"([0-9a-f]{16})"/.exec(code)[1];
+  // Another number cuts deployed apps off from new data. Change it only together with a format.
+  assert.equal(contract, "86cf82f3144da42d");
+  // A formatter rewrote the file.
+  await writeFile(path, code.replace(/^ +/gm, "$&$&").replace(/"/g, (quote, at) => (at < code.indexOf("import {") ? quote : "'")));
+  await p.sdb("build");
+  assert.equal(await readFile(path, "utf8"), code);
+  // A merge took the line for the next build from one branch, and the code from the other.
+  await writeFile(path, code.replace(`"current":"${contract}"`, '"current":"0123456789abcdef"'));
+  assert.match((await p.run(["build"])).err, /its parts come from different builds/);
 });

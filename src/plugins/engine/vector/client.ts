@@ -101,9 +101,10 @@ function open(
 
   return async (vector: readonly number[], { limit = 10 }: { limit?: number } = {}) => {
     if (!Number.isSafeInteger(limit) || limit < 1) throw TypeError("limit must be a positive integer");
-    if (vector.length !== dimensions || !vector.every(Number.isFinite))
-      throw TypeError(`${column} expects ${dimensions} finite numbers`);
     const query = Float32Array.from(vector);
+    // The vectors are 32-bit, so a number that is finite only in 64 bits has no distance.
+    if (vector.length !== dimensions || !vector.every(Number.isFinite) || !query.every(Number.isFinite))
+      throw TypeError(`${column} expects ${dimensions} finite numbers that fit in 32 bits`);
     if (metric === "cosine" && !query.some(Boolean))
       throw TypeError(`${column} expects a vector other than zero for cosine`);
     const [data, { starts, offsets }] = await Promise.all([vectors(), blocks()]);

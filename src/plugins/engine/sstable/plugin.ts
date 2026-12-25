@@ -38,7 +38,7 @@ function alternatives({ searches, host }: AlternativesInput): Alternative[] {
       return [
         {
           of: `indexes.${table}.${id}`,
-          name: `${table}_${id}-sstable`,
+          name: `${table}.${id}-sstable`,
           about: "one file sorted by key, read by byte range: few files to write on each update",
           searches: { [table]: { [id]: exact(column) } },
         },

@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { rm } from "node:fs/promises";
-import { identifier } from "../../../../core/names.js";
+import { quoted } from "../../../../core/names.js";
 import { filteredTable } from "./reader.js";
 import type { Tables } from "./plan.js";
 
@@ -16,7 +16,7 @@ export async function splitFiltered(
   postingCodec: string,
 ) {
   if (t.kind !== "hash" || !t.filterBy || !t.unfiltered) throw Error("missing filter access");
-  const q = (s: string) => '"' + identifier(s) + '"';
+  const q = quoted;
   const input = q(prepared[name]),
     key = q(t.key),
     scope = t.unfiltered;

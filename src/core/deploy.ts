@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 import type { ProjectConfig as Config } from "./config.js";
-import { readContract } from "./generate.js";
+import { readGenerated } from "./generate.js";
 import { currentKey, revisionRoot, type Storage } from "./host.js";
 import { buildTarget, outputOf } from "./project.js";
 import type { Files } from "./queries.js";
@@ -8,14 +8,16 @@ import type { Publication } from "./release.js";
 import { checkFiles, type Build } from "./run.js";
 import {
   assertManifest,
-  decodePointer,
   encodePointer,
   loadManifest,
   type Selected,
 } from "./transport.js";
 
+const recordFormat = 1;
 /** Written after every file of a version is uploaded and checked. Others are incomplete. */
 type Version = Selected & {
+  /** Records written before this number existed have none. */
+  format?: number;
   contract: string;
   count: number;
   bytes: number;
@@ -24,6 +26,7 @@ type Version = Selected & {
   deleting?: true;
 };
 const directory = "versions/";
+const encodeRecord = (record: Version) => new TextEncoder().encode(JSON.stringify(record));
 const recordKey = ({ contract, revision }: Pick<Version, "contract" | "revision">) =>
   `${directory}${contract}/${revision}.json`;
 /** Names a version in commands. Apps with the same ending read the same versions. */
@@ -113,13 +116,20 @@ async function checkUploaded(build: Build<unknown>, files: Files, revision: stri
   if (check) await checkFiles(build, check.inputs ? { ...check, reference: null } : check, files);
 }
 
-/** The pointer of a contract, with what is needed to replace only this one. */
-async function readPointer(storage: Storage, contract: string) {
+/**
+ * The revisions that a pointer names, with what is needed to replace only this pointer. Apps with
+ * other searches can use an earlier or later format, and their versions have to stay.
+ */
+async function readPointer(storage: Storage, contract: string): Promise<Pointer> {
   const found = await storage.read(currentKey(contract));
-  return { selected: found && decodePointer(found.data), etag: found?.etag ?? null };
+  if (!found) return { revisions: [], etag: null };
+  const { versions } = JSON.parse(new TextDecoder().decode(found.data));
+  if (!Array.isArray(versions) || !versions.every((v) => typeof v?.revision === "string"))
+    throw Error(`Cannot tell which versions ${currentKey(contract)} uses. Update static-db-builder`);
+  return { revisions: versions.map((v) => v.revision), etag: found.etag };
 }
 
-type Pointer = Awaited<ReturnType<typeof readPointer>>;
+type Pointer = { revisions: readonly string[]; etag: string | null };
 
 async function readPointers(storage: Storage) {
   const found = new Map<string, Pointer>();
@@ -136,9 +146,10 @@ async function select(storage: Storage, version: Version, before?: Pointer) {
   if (await storage.write(key, body, { ...changing, expected: before?.etag ?? null })) return;
   // A repeated request can find its own first write.
   const now = await readPointer(storage, version.contract);
-  if (now.selected?.revision !== version.revision)
+  const [revision] = now.revisions;
+  if (revision !== version.revision)
     throw Error(
-      `Another deploy changed the version in use${now.selected ? " to " + idOf({ ...version, ...now.selected }) : ""}. Nothing was switched. Run sdb versions list, then sdb versions deploy ${idOf(version)}`,
+      `Another deploy changed the version in use${revision ? " to " + idOf({ ...version, revision }) : ""}. Nothing was switched. Run sdb versions list, then sdb versions deploy ${idOf(version)}`,
     );
 }
 
@@ -147,18 +158,27 @@ export async function uploadProject(config: Config, options?: { update?: boolean
   const storage = await connect(config);
   // Read these before the source, so that a slow deploy cannot replace newer data.
   const [before, [latest]] = await Promise.all([readPointers(storage), versionsIn(storage)]);
-  const { result, build, output } = await buildTarget(config, options);
+  const { result, build, output } = await buildTarget(config, { ...options, deploy: true });
   const { publication } = result;
   const { pin } = build.destination;
   if (!publication || !("version" in pin) || !pin.contract) throw Error("missing publication");
   const { contract } = pin;
   await uploadFiles(storage, publication);
-  const { version, revision, preload, count, bytes } = publication;
+  const { sourceVersion, revision, preload, count, bytes } = publication;
   await checkUploaded(build, remote(storage, revision), revision);
   const uploadedAt = new Date().toISOString();
-  const record: Version = { version, revision, preload, contract, count, bytes, uploadedAt };
+  const record: Version = {
+    format: recordFormat,
+    sourceVersion,
+    revision,
+    preload,
+    contract,
+    count,
+    bytes,
+    uploadedAt,
+  };
   // Uploading the same content again keeps the first time.
-  const body = new TextEncoder().encode(JSON.stringify(record));
+  const body = encodeRecord(record);
   if (
     !(await storage.write(recordKey(record), body, { ...changing, expected: null })) &&
     (await readRecord(storage, recordKey(record)))?.deleting
@@ -179,6 +199,8 @@ async function readRecord(storage: Storage, path: string): Promise<Version | nul
   const found = await storage.read(path);
   if (!found) return null;
   const version: Version = JSON.parse(new TextDecoder().decode(found.data));
+  if ((version.format ?? 0) > recordFormat)
+    throw Error(`${path} was written by a later version of static-db-builder. Update it here too`);
   revisionRoot(version.revision);
   if (recordKey(version) !== path) throw Error("Invalid record " + path);
   return version;
@@ -196,14 +218,14 @@ async function versionsIn(storage: Storage, { deleting = false } = {}) {
 /** Uploaded versions, newest first. */
 export async function listVersions(config: Place) {
   const storage = await connect(config);
-  const own = await readContract(outputOf(config));
+  const own = (await readGenerated(outputOf(config)).catch(() => null))?.contract;
   const [versions, used] = await Promise.all([versionsIn(storage), readPointers(storage)]);
   return versions.map((version) => ({
     id: idOf(version),
     uploadedAt: version.uploadedAt,
     count: version.count,
     bytes: version.bytes,
-    inUse: used.get(version.contract)?.selected?.revision === version.revision,
+    inUse: !!used.get(version.contract)?.revisions.includes(version.revision),
     /** Whether the app with the current generated file can read it. */
     readable: version.contract === own,
   }));
@@ -214,8 +236,11 @@ export async function deployVersion(config: Place, id: string) {
   const storage = await connect(config);
   const [version, ...others] = (await versionsIn(storage)).filter((v) => idOf(v) === id);
   if (!version) throw Error(`No version ${id}. Run sdb versions list`);
+  // An app reads the pointer in the format of its own SDB.
+  if (version.format !== recordFormat)
+    throw Error(`${id} was uploaded by an earlier version of static-db-builder. Use that version`);
   if (others.length) throw Error(`Several versions have the name ${id}`);
-  const own = await readContract(outputOf(config));
+  const own = (await readGenerated(outputOf(config)).catch(() => null))?.contract;
   await select(storage, version, await readPointer(storage, version.contract));
   const after = await readRecord(storage, recordKey(version));
   if (!after || after.deleting)
@@ -237,7 +262,7 @@ export async function pruneVersions(config: Place, keep: number) {
     readPointers(storage),
   ]);
   const uses = (pointers: Map<string, Pointer>, { contract, revision }: Version) =>
-    pointers.get(contract)?.selected?.revision === revision;
+    !!pointers.get(contract)?.revisions.includes(revision);
   const newest = new Map<string, number>();
   const old = versions.filter((version) => {
     const { contract, deleting } = version;
@@ -246,11 +271,7 @@ export async function pruneVersions(config: Place, keep: number) {
     return !uses(used, version) && (deleting || nth > keep);
   });
   const record = (version: Version) =>
-    storage.write(
-      recordKey(version),
-      new TextEncoder().encode(JSON.stringify(version)),
-      changing,
-    );
+    storage.write(recordKey(version), encodeRecord(version), changing);
   // Versions of different contracts can share their files, so mark all before deleting any.
   await each(old, (version) => record({ ...version, deleting: true }));
   // Someone may have switched to one of them before it was marked.
