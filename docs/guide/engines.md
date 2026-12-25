@@ -70,7 +70,7 @@ SQLite returns a few rows from a large file with little reading, as long as an i
 
 ## Configs of real APIs
 
-These open-source APIs have an `sdb.config.ts` that you can read.
+The source code of these APIs is public, so you can read each `sdb.config.ts`.
 
 | API | What it searches | Engine | Host |
 |---|---|---|---|
