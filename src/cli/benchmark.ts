@@ -121,7 +121,13 @@ type Indexes = Record<string, Record<string, SearchSetting>>;
 // BIGINT columns return bigint, while cases usually hold numbers.
 export const json = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
-    typeof v !== "bigint" ? v : Number.isSafeInteger(Number(v)) ? Number(v) : String(v),
+    v instanceof Uint8Array
+      ? Buffer.from(v).toString("base64")
+      : typeof v !== "bigint"
+        ? v
+        : Number.isSafeInteger(Number(v))
+          ? Number(v)
+          : String(v),
   ) ?? "null";
 /** Settings without code cannot be compared, so they count as different. */
 export const same = (a: SearchSetting, b: SearchSetting) =>

@@ -14,6 +14,7 @@ const kinds = {
   DATE: "date",
   TIMESTAMP: "timestamp",
   "TIMESTAMP WITH TIME ZONE": "timestamp",
+  BLOB: "bytes",
 } as const;
 
 function column(type: string, nullable: boolean): LogicalColumn | undefined {

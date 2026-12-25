@@ -1,7 +1,7 @@
 import { identifier } from "./names.js";
 
 export type LogicalColumn = (
-  | { kind: "integer" | "text" | "bigint" | "date" | "boolean" | "real" | "timestamp" }
+  | { kind: "integer" | "text" | "bigint" | "date" | "boolean" | "real" | "timestamp" | "bytes" }
   | { kind: "list"; element: LogicalColumn }
 ) & { nullable: boolean };
 export type LogicalSchema = Record<string, LogicalColumn>;
@@ -13,6 +13,8 @@ export const boolean = () => ({ kind: "boolean", nullable: false }) as const;
 export const real = () => ({ kind: "real", nullable: false }) as const;
 export const date = () => ({ kind: "date", nullable: false }) as const;
 export const timestamp = () => ({ kind: "timestamp", nullable: false }) as const;
+/** Binary data. Rows hold a Uint8Array. A bytes column cannot be a key or a filter. */
+export const bytes = () => ({ kind: "bytes", nullable: false }) as const;
 export const list = <C extends LogicalColumn>(element: C) =>
   ({ kind: "list", element, nullable: false }) as const;
 export const nullable = <C extends LogicalColumn>(column: C) =>
@@ -26,6 +28,7 @@ type Values = {
   real: number;
   date: Date;
   timestamp: Date;
+  bytes: Uint8Array;
 };
 export type Value<C extends LogicalColumn> =
   | (C extends { kind: "list"; element: infer E extends LogicalColumn }

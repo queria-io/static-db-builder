@@ -119,6 +119,7 @@ function parseType(code: string): LogicalColumn {
     real: kinds.real,
     date: kinds.date,
     timestamp: kinds.timestamp,
+    bytes: kinds.bytes,
   };
   if (inner !== "" || !Object.hasOwn(simple, kind)) throw Error("unknown column type " + code);
   return simple[kind as keyof typeof simple]();

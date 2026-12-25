@@ -67,6 +67,8 @@ function decode(column: LogicalColumn, value: unknown): unknown {
     case "date":
     case "timestamp":
       return new Date(value as number);
+    case "bytes":
+      return Uint8Array.from(atob(value as string), (c) => c.charCodeAt(0));
     case "list":
       return (value as unknown[]).map((item) => decode(column.element, item));
     default:
