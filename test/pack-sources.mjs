@@ -52,6 +52,7 @@ try {
      export * as sstable from "static-db-builder/engine/sstable/client";
      export * as pmtiles from "static-db-builder/engine/pmtiles/client";
      export * as vector from "static-db-builder/engine/vector/client";
+     export * as zarr from "static-db-builder/engine/zarr/client";
      export * as sqlite from "static-db-builder/engine/sqlite/client";
      export * as pagefind from "static-db-builder/engine/pagefind/client";`,
   );
