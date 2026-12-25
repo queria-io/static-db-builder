@@ -297,6 +297,17 @@ test("prefix directory primes page zero, retries a missing page and caches all p
     tied(await createClient(config, source)),
   );
   assert.deepEqual(result, expected);
+  // Clients that share memory read each page of the file list once per version.
+  const memory = new Map();
+  const fresh = async () => (await createClient(config, { ...io, memory })).suggest(key(160));
+  fault = "missing";
+  await assert.rejects(fresh(), /directory/);
+  fault = null;
+  assert.equal((await fresh())[0].id, 160);
+  paths.length = 0;
+  assert.equal((await fresh())[0].id, 160);
+  assert.deepEqual(paths, ["data/v.json", "data/parquet/labels/160.parquet"]);
+
   // 280 partitions plus three pages would exceed the remaining slots.
   config.destination.limits.maxFiles = 282;
   const { fileBudget, engines } = await build(config);

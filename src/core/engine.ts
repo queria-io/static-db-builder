@@ -24,6 +24,8 @@ export type OpenContext = {
    * to createClient. Use it for a file that every search needs.
    */
   remember<T>(key: string, load: () => Promise<T>): Promise<T>;
+  /** Whether the app passed memory. Reading a file early for one search then rarely pays off. */
+  shared?: boolean;
   /** Absolute URL of the engine's directory, for engines that load their own files. */
   baseURL?: string;
 };

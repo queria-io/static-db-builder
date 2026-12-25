@@ -84,6 +84,6 @@ async function open() {
 ```
 
 - The clients read the version that the manifest belongs to. In this example, a server reads a new version within one minute of the switch.
-- `memory` keeps the index files of the sstable engine, so that only the first client of a version reads them. It holds finished reads only, and drops the values of other versions. Use one `Map` for each index.
+- `memory` keeps the index files of the sstable engine and the file lists of prefix searches. Each of them is read only by the first client of a version that needs it. It holds finished reads only, and drops the values of other versions. Use one `Map` for each index.
 - Keep the loaded manifest, not the promise. In Cloudflare Workers, a request cannot wait for a read that another request started.
 - For an index that you deploy with your app, load the manifest once and keep it.

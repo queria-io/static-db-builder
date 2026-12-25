@@ -1,5 +1,5 @@
 import { decodeRows } from "./values.js";
-import { directory, matches, validate, type Directory, type DirectoryFiles } from "./directory.js";
+import { directory, matches, validate, type Directory, type DirectoryFiles, type Remember } from "./directory.js";
 import type { Columns } from "./schema.js";
 import { location, checkHost, type Destination } from "../../../../core/host.js";
 import { bucketTransform, hash, size } from "./layout.js";
@@ -42,8 +42,15 @@ type Part = Layout["tables"][string];
 type Parts = Map<string, Part>;
 type Features = { sorted?: typeof sortedReader; filtered?: typeof filteredReader };
 
-export function open(layout: Layout, destination: Destination, range?: RangeRead, load?: DirectoryFiles) {
-  return openWith({ sorted: sortedReader, filtered: filteredReader }, layout, destination, range, load);
+export function open(
+  layout: Layout,
+  destination: Destination,
+  range?: RangeRead,
+  load?: DirectoryFiles,
+  remember?: Remember,
+) {
+  const features = { sorted: sortedReader, filtered: filteredReader };
+  return openWith(features, layout, destination, range, load, remember);
 }
 export function openWith(
   features: Features,
@@ -51,6 +58,7 @@ export function openWith(
   destination: Destination,
   range?: RangeRead,
   load?: DirectoryFiles,
+  remember?: Remember,
 ) {
   if (
     layout.sdb !== (layout.logical ? 4 : layout.large ? 3 : 1) ||
@@ -110,7 +118,7 @@ export function openWith(
       throw Error("invalid dedicated partition");
   }
   const filtered = features.filtered?.(tables, suffix);
-  const sorted = features.sorted?.(tables, suffix, layout, destination, range, load);
+  const sorted = features.sorted?.(tables, suffix, layout, destination, range, load, remember);
   function unavailable(): never {
     throw Error("undeclared table operation");
   }
@@ -196,6 +204,7 @@ export function sortedReader(
   destination: Destination,
   range?: RangeRead,
   load?: DirectoryFiles,
+  remember?: Remember,
 ) {
   const indexes = new Map<string, ReturnType<typeof directory>>();
   for (const [name, t] of tables)
@@ -205,7 +214,7 @@ export function sortedReader(
       if (info)
         indexes.set(
           name,
-          directory(info, destination, name, layout.allocation?.[name]!, layout.version, load),
+          directory(info, destination, name, layout.allocation?.[name]!, layout.version, load, remember),
         );
       else validate(layout.bounds?.[name]!, layout.allocation?.[name]!);
     }

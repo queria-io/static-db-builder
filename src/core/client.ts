@@ -144,6 +144,7 @@ export async function bindClient(
         }),
       baseURL: baseURL && new URL(own.path + "/", baseURL).href,
       remember: (key, load) => remember(own.path + "/" + key, load),
+      shared: !!pinned.memory,
     };
   };
 

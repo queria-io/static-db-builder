@@ -29,7 +29,7 @@ async function openTables(
     ...Object.values(indexes).map((index) => index.features),
   );
   const own = (path: string) => path.slice(destination.path.length + 1);
-  const { files, range } = context;
+  const { files, range, remember, shared } = context;
   const known = ready ? ((await metadata) as Layout) : undefined;
   const connection = await connect(
     destination,
@@ -41,7 +41,9 @@ async function openTables(
     features.preloadDirectory,
     Object.keys(tables).filter(
       (name) =>
-        tables[name].kind === "sorted" && (known ? known.directories?.[name] : preload?.has(name)),
+        tables[name].kind === "sorted" &&
+        // Clients that share memory read a page only when a search needs it.
+        (known ? !shared && known.directories?.[name] : preload?.has(name)),
     ),
   );
   const { layout, read, stream, directoryFiles } = connection;
@@ -54,9 +56,10 @@ async function openTables(
       console.warn("SDB: preload differs from manifest. Using manifest. Check current.json.");
   }
   const reader = chosen ?? planner.open;
+  const keep = <T>(path: string, load: () => Promise<T>) => remember(own(path), load);
   const db = reader
-    ? reader(layout, destination, connection.range, directoryFiles)
-    : openWith(features, layout, destination, connection.range, directoryFiles);
+    ? reader(layout, destination, connection.range, directoryFiles, keep)
+    : openWith(features, layout, destination, connection.range, directoryFiles, keep);
 
   const members: Record<string, unknown> = Object.create(null);
   for (const [name, index] of Object.entries(indexes))
