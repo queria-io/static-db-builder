@@ -43,6 +43,11 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   host?: HostPlugin;
   /** Name of the file that describes the index. Default "manifest.json". */
   manifest?: string;
+  /**
+   * maxReadBytes: the most bytes that one lookup may read. Default 65,536. Raise it for tables
+   * whose single rows are larger, such as rows that hold a document or a geometry.
+   */
+  limits?: { maxReadBytes?: number };
   tables?: Overrides;
   // The client type depends on the generated file, so check.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

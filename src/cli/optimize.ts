@@ -236,7 +236,13 @@ export async function runWorkload(
   validate(workload, label);
   const pick = workload.pick ?? { minimize: "wait" as const };
   const base = config.indexes as Indexes;
-  const limits = limitsOf({ host: config.host, path: "data", manifest: "manifest.json", pin: { bundled: true } });
+  const limits = limitsOf({
+    host: config.host,
+    path: "data",
+    manifest: "manifest.json",
+    limits: config.limits,
+    pin: { bundled: true },
+  });
   const latencyMs = workload.network?.latencyMs ?? config.host.latencyMs ?? defaults.latencyMs;
   const bytesPerSecond = workload.network?.bytesPerSecond ?? defaults.bytesPerSecond;
   const operations = Object.entries(workload.operations);

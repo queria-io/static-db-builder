@@ -18,6 +18,7 @@ sidebar:
 | `host` | 索引を置く場所。[置き場所](hosts.md)を参照 | `local("./public/sdb")` |
 | `output` | アプリ用に生成する TypeScript のファイル | `./src/sdb.generated.ts` |
 | `manifest` | 索引を説明するファイルの名前 | `"manifest.json"` |
+| `limits` | `maxReadBytes`: 1 回の検索で読んでよい最大のバイト数。文書や図形を持つ行のように、1 行が大きい表では大きくする | `{ maxReadBytes: 65536 }` |
 | `check` | 切り替える前に実行する検査。[検索結果を確かめる](../guide/check.md)を参照 | なし |
 | `plugins` | 設定を決めるプラグイン。`dataFolder()` など | なし |
 | `tables` | 表ごとの分け方と圧縮の指定。[仕組みと低水準の API](internals.md)を参照 | なし |

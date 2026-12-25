@@ -85,6 +85,7 @@ const settings: Record<keyof Config, true> = {
   output: true,
   host: true,
   manifest: true,
+  limits: true,
   tables: true,
   check: true,
 };
@@ -181,7 +182,10 @@ async function compile(
   const { path, manifest } = targetOf(config);
   // The generated file is public, and the folder on this machine means nothing to the app.
   const { directory: _, ...host } = config.host;
-  const place = { host, path, manifest };
+  const { maxReadBytes } = config.limits ?? {};
+  if (maxReadBytes !== undefined && !(Number.isSafeInteger(maxReadBytes) && maxReadBytes >= 1))
+    throw Error("limits.maxReadBytes must be a positive integer");
+  const place = { host, path, manifest, ...(maxReadBytes ? { limits: { maxReadBytes } } : {}) };
   const versioned = checkHost(host).delivery === "versioned";
   const rules: Record<string, number> = Object.assign({}, ...outputs.map((o) => o.rules));
   const generate = (destination: object) =>
