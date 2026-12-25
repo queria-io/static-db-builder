@@ -64,6 +64,15 @@ test("source folders import only what they may depend on", async () => {
   ]);
 });
 
+test("a build inside node_modules resolves every # import to its source", () => {
+  const { paths } = ts.readConfigFile(join(root, "tsconfig.build.json"), ts.sys.readFile).config.compilerOptions;
+  const sources = Object.entries(imports).map(([name, { types }]) => [
+    name,
+    [types.replace("dist", "src").replace(".d.ts", ".ts")],
+  ]);
+  assert.deepEqual(paths, Object.fromEntries(sources));
+});
+
 test("the check finds imports in the wrong direction", () => {
   const find = (file, text) => broken(join(src, file), text).length;
   assert.equal(find("core/a.ts", 'import { b } from "../plugins/engine/parquet/b.js";'), 1);

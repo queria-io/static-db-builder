@@ -42,6 +42,33 @@ try {
     format: "esm",
     write: false,
   });
+  // Entries that a Worker or a browser reads with must not bring in DuckDB.
+  await write(
+    "reader.ts",
+    `export * as root from "static-db-builder";
+     export * as client from "static-db-builder/client";
+     export * as parquet from "static-db-builder/engine/parquet/client";
+     export * as internals from "static-db-builder/engine/parquet/internals";
+     export * as sstable from "static-db-builder/engine/sstable/client";
+     export * as pmtiles from "static-db-builder/engine/pmtiles/client";
+     export * as pagefind from "static-db-builder/engine/pagefind/client";`,
+  );
+  for (const conditions of [["workerd", "worker", "browser"], ["browser"]]) {
+    const { metafile } = await bundle({
+      absWorkingDir: cwd,
+      entryPoints: ["reader.ts"],
+      bundle: true,
+      platform: "neutral",
+      mainFields: ["module", "main"],
+      conditions,
+      format: "esm",
+      write: false,
+      metafile: true,
+    });
+    const built = Object.keys(metafile.inputs).filter((file) => file.includes("@duckdb"));
+    if (built.length) throw Error(`${conditions[0]} bundle includes ${built.join(", ")}`);
+    console.log(conditions[0], "bundle has no DuckDB");
+  }
   run(
     process.execPath,
     "--input-type=module",
