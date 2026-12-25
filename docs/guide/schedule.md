@@ -1,7 +1,7 @@
 ---
 description: Rebuild and publish the index on a schedule with GitHub Actions.
 sidebar:
-  order: 11
+  order: 12
 ---
 
 # Update the data on a schedule

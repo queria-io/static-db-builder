@@ -334,4 +334,4 @@ npm run build
 - 並べ替え、条件の組み合わせ、SQL を使う: [表を検索する](guide/tables.md)
 - アプリをデプロイせずにデータを更新する: [デプロイして切り替える](guide/deploy.md)の手順で、索引をクラウドのストレージに置きます。
 - 毎週作り直して公開する: [データを定期的に更新する](guide/schedule.md)に、このページ用の GitHub Actions のワークフローがあります。
-- サーバーや Cloudflare Workers から検索する: [アプリから読む](reference/client.md)
+- React で使う、Cloudflare Workers や Node.js で検索 API を作る: [アプリから検索する](guide/apps.md)

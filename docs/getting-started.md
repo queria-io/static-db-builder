@@ -334,4 +334,4 @@ To update the data later, change the CSV file, run `npm run build`, and upload `
 - Sort, combine conditions, or use SQL: [Search a table](guide/tables.md).
 - Update the data without deploying the app: [Deploy and switch versions](guide/deploy.md) puts the index in cloud storage.
 - Rebuild and publish every week: [Update the data on a schedule](guide/schedule.md) has a GitHub Actions workflow for this page.
-- Search from a server or Cloudflare Workers: [Client](reference/client.md).
+- Use React, or make a search API on Cloudflare Workers or Node.js: [Search from your app](guide/apps.md).

@@ -67,6 +67,7 @@ await db.items.search("speaker", { where: { category: "audio" } })
 - [Getting started](getting-started.md): build a search page from a CSV file
 - [Choose an engine](guide/engines.md): which search and file format to use for your data
 - [Search a table](guide/tables.md): filter, use any condition, or use SQL
+- [Search from your app](guide/apps.md): React, Cloudflare Workers, and Node.js
 - [Check search results](guide/check.md): check the expected results on every build
 - [Deploy and switch versions](guide/deploy.md): put the index in cloud storage or on a server
 - [Update the data on a schedule](guide/schedule.md): rebuild and publish with GitHub Actions

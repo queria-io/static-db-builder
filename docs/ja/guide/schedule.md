@@ -1,7 +1,7 @@
 ---
 description: GitHub Actions で、索引を定期的に作り直して公開する手順。
 sidebar:
-  order: 11
+  order: 12
 ---
 
 # データを定期的に更新する
