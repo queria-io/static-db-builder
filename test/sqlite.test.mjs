@@ -42,10 +42,11 @@ async function setup(t, select) {
       indexes: { items },
       check: false,
     });
-  async function connect(reads = []) {
+  async function connect(reads = [], memory = undefined) {
     const { search } = await import(pathToFileURL(output).href + "?" + Math.random());
     const local = (path) => join(outDir, path.replace(/^builds\/[^/]+\//, ""));
     return createClient(search, {
+      memory,
       async files(path) {
         if (path.startsWith("current/")) {
           const manifest = JSON.parse(await readFile(join(outDir, "data/manifest.json"), "utf8"));
@@ -111,6 +112,45 @@ test("a query on indexed columns reads a small part of the file", async (t) => {
   );
   // The client still answers after a stopped query.
   assert.deepEqual(await db.items.sql("select id from items where id = ?", [3]), [{ id: 3 }]);
+});
+
+test("a scan in order fetches several parts of the file in one read", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const reads = [];
+  const db = await connect(reads);
+  assert.deepEqual(await db.items.sql("select count(*) as n from items where id >= 0"), [{ n: 50000 }]);
+  assert.ok(Math.max(...reads) > 16 * 1024, String(Math.max(...reads)));
+});
+
+test("rows are stored in the order of the first index", async (t) => {
+  const bytesOf = async (indexes) => {
+    const { build, connect } = await setup(t, items);
+    await build({ sql: sqlite({ indexes }) });
+    const reads = [];
+    const db = await connect(reads);
+    const [{ n }] = await db.items.sql("select count(body) as n from items where kind = ? and id < ?", [3, 20000], {
+      maxReadBytes: 64 * 1024 * 1024,
+    });
+    assert.equal(n, 2857);
+    return reads.reduce((a, b) => a + b, 0);
+  };
+  const together = await bytesOf([["kind", "id"], ["id"]]);
+  const apart = await bytesOf([["id"], ["kind", "id"]]);
+  assert.ok(together * 2 < apart, `${together} ${apart}`);
+});
+
+test("clients that share memory read a part of the file once", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  const memory = new Map();
+  const first = [];
+  const second = [];
+  const query = (db) => db.items.sql("select label from items where id = ?", [123]);
+  assert.deepEqual(await query(await connect(first, memory)), [{ label: "item 123" }]);
+  assert.deepEqual(await query(await connect(second, memory)), [{ label: "item 123" }]);
+  assert.ok(first.length > 0);
+  assert.equal(second.length, 0);
 });
 
 test("queries that run at the same time each get their own rows", async (t) => {

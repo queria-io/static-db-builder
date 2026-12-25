@@ -18,7 +18,7 @@ sidebar:
 | `all()` | すべての行 |
 | `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)を参照 |
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行を、1 つのファイルの一部から。試験中。[キー順に並べた 1 つのファイルから探す](#キー順に並べた-1-つのファイルから探す)を参照 |
-| `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。試験中。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
+| `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 表に載せた PMTiles のファイルを、名前で開く。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを探す](#近いベクトルを探す)を参照 |
 | `static-db-builder/engine/sqlite` の `sqlite({ … })` | アプリが書いた SQL の結果の行を、SQLite のファイルから。試験中。[SQL で表を検索する](#sql-で表を検索する)を参照 |
 | `static-db-builder/engine/zarr` の `grid("height", { axes: ["y", "x"] })` | 配列のうち、指定した範囲のセルの値。試験中。[配列の範囲を読む](#配列の範囲を読む)を参照 |
@@ -104,6 +104,15 @@ const hits = await db.areas.similar(features, { limit: 5 })
 // [{ row: { name: "…", features: [ … ] }, distance: 0.41 }, … ]
 ```
 
+`features` は、列と同じ長さの数値の配列です。文章や画像から探す場合は、列を作ったのと同じモデルで、アプリが計算します。表のある行に似た行を探す場合は、別の検索でその行を引き、そのベクトルを渡します。
+
+```ts
+// indexes.areas に、similar と並べて byCode: exact("code") を書いた場合
+const [area] = await db.areas.byCode("13101")
+const hits = await db.areas.similar(area.features, { limit: 6 })
+// 最初の結果は、距離 0 のその行自身
+```
+
 | 設定 | 説明 | 既定値 |
 |---|---|---|
 | `metric` | `"cosine"` は向きを比べ、長さを無視する。`"euclidean"` は直線距離 | `"cosine"` |
@@ -118,7 +127,7 @@ const hits = await db.areas.similar(features, { limit: 5 })
 
 ## SQL で表を検索する
 
-このエンジンは試験中です。`static-db-builder/engine/sqlite` の `sqlite()` は、表を [SQLite](https://www.sqlite.org/) のファイルに書き出し、アプリがそのファイルに SQL を実行します。SQLite は、ファイルのうちクエリに必要なページだけを読みます。訪問者が条件を自由に組み合わせる絞り込みのように、検索の条件を前もって決められない場合に使います。
+このエンジンは試験中です。バージョン 0.13.0 には入っておらず、次のリリースから使えます。`static-db-builder/engine/sqlite` の `sqlite()` は、表を [SQLite](https://www.sqlite.org/) のファイルに書き出し、アプリがそのファイルに SQL を実行します。SQLite は、ファイルのうちクエリに必要なページだけを読みます。訪問者が条件を自由に組み合わせる絞り込みのように、検索の条件を前もって決められない場合に使います。
 
 ```ts
 // sdb.config.ts
@@ -136,22 +145,49 @@ const rows = await db.rounds.sql(
 )
 ```
 
+アプリに `@journeyapps/wa-sqlite` をインストールします。このエンジンは SQLite を WebAssembly で動かします。最初のクエリの前に、そのファイルを `useWasm()` で渡します。
+
+```sh
+npm install @journeyapps/wa-sqlite
+```
+
+```ts
+// Node.js: ファイルのバイト列を渡す
+import { readFile } from "node:fs/promises"
+import { createRequire } from "node:module"
+import { useWasm } from "static-db-builder/engine/sqlite/client"
+
+const file = createRequire(import.meta.url).resolve("@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm")
+useWasm(await readFile(file))
+```
+
+```ts
+// Cloudflare Workers: ファイルを import すると、Wrangler がモジュールとして渡す
+import wasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"
+import { useWasm } from "static-db-builder/engine/sqlite/client"
+
+useWasm(wasm)
+```
+
+ブラウザーでは、バンドラーがこのファイルをスクリプトと同じ場所で配信していれば、SQLite が自分で取得するので `useWasm()` は要りません。そうでない場合は、ファイルを取得してバイト列を渡します: `useWasm(await (await fetch(url)).arrayBuffer())`。
+
 | 設定 | 説明 |
 |---|---|
-| `indexes` | インデックスごとの列。条件がインデックスの列の先頭から始まるクエリは、読む量が少なくなる。それ以外のクエリは表全体を読む |
+| `indexes` | 省略可。インデックスごとの列。`[["prefecture_code", "end_date"], ["subsidy_id"]]` のように書く。条件がインデックスの列の先頭から始まるクエリは、読む量が少なくなる。条件に合うインデックスが無いクエリは、表全体を読む |
 
-- アプリに `@journeyapps/wa-sqlite` をインストールします。このエンジンは SQLite を WebAssembly で動かします。
-- 最初のクエリの前に、`static-db-builder/engine/sqlite/client` の `useWasm()` で SQLite の WebAssembly を渡します。Node.js では `@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm` のバイト列を渡します。Cloudflare Workers ではそのファイルを import して、モジュールを渡します。Workers での動作はまだ確かめていません。ブラウザーは、バンドラーがそのファイルを配信していれば自分で取得します。
+- 行は、最初のインデックスの順に保存します。最もよく使う条件のインデックスを最初に書くと、1 つのクエリが返す行がファイルの中で隣り合います。
 - SQL で使う表の名前は、設定の表の名前です。表ごとに別のファイルになるので、1 つのクエリが読めるのは 1 つの表です。
 - 4 MiB より多く読んだクエリは、エラーで止まります。条件に合うインデックスを足すか、3 番目の引数に `{ maxReadBytes }` を渡します。
 - 使える列は integer、bigint、text、real、boolean です。boolean は 0 と 1 で保存します。それ以外の列は `select` で外します。
 - ファイルは読み取り専用です。書き換える文は失敗します。
-- クライアントは、読んだ部分を保持します。Worker では、リクエストごとにクライアントを作ってください。
+- クライアントは、読んだ部分を 32 MiB まで保持します。同じ部分が要るクエリは、何も読みません。サーバーでは、クライアントを 1 つ作って使い続けるか、`createClient` に [`memory`](client.md#要求の間でバージョンを使い回す) を渡します。`memory` を渡すと、リクエストごとのクライアントが、読んだ部分と開いたファイルを共有します。
+- クエリは、呼び出した順に 1 つずつ実行します。
+- クエリの時間は、ほぼ読み取りの回数で決まります。Cloudflare Workers でファイルを R2 に置いた場合、1 回の読み取りは約 25 ms でした。Worker は gzip 後 828 KiB、起動時間は 13 ms でした。リクエストの CPU 時間は、無料プランの 10 ms を超えました。
 - 置き場所は、ファイルの一部を返せる必要があります。
 
 ## 配列の範囲を読む
 
-このエンジンは試験中です。`static-db-builder/engine/zarr` の `grid()` は、列を配列にして、指定した範囲のセルを読みます。表の 1 行が 1 つのセルになります。`axes` の列にはセルの位置を 0 以上の整数で入れ、最初の引数には値の列を指定します。標高、メッシュごとの人口、時点と場所ごとの系列のように、規則的な格子に並ぶ値に使います。
+このエンジンは試験中です。バージョン 0.13.0 には入っておらず、次のリリースから使えます。`static-db-builder/engine/zarr` の `grid()` は、列を配列にして、指定した範囲のセルを読みます。表の 1 行が 1 つのセルになります。`axes` の列にはセルの位置を 0 以上の整数で入れ、最初の引数には値の列を指定します。標高、メッシュごとの人口、時点と場所ごとの系列のように、規則的な格子に並ぶ値に使います。
 
 ```ts
 // sdb.config.ts
@@ -168,6 +204,25 @@ const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 // shape: [100, 40]、data: 4,000 個の値が行ごとに並んだ Float32Array
 ```
 
+表に位置の列が無く座標がある場合は、[`views()`](../guide/tables.md#sql-で表を作る) で位置の列を作ります。次の例は、北緯 20 度・東経 122 度から数えた 0.01 度のセルに点を入れます。アプリは、読む範囲について同じ式で番号を計算します。
+
+```ts
+// sdb.config.ts
+source: views(parquet({ points: "points.parquet" }), {
+  meshes: `select floor((latitude - 20) / 0.01)::integer as y, floor((longitude - 122) / 0.01)::integer as x,
+      sum(population)::float as population
+    from points group by all`,
+}),
+```
+
+```ts
+const cell = (latitude: number, longitude: number) =>
+  [Math.floor((latitude - 20) / 0.01), Math.floor((longitude - 122) / 0.01)] as const
+const [south, west] = cell(35.6, 139.7)
+const [north, east] = cell(35.7, 139.8)
+const { shape, data } = await db.meshes.population([south, north + 1], [west, east + 1])
+```
+
 | 設定 | 説明 | 既定値 |
 |---|---|---|
 | `axes` | 各軸の位置を入れた列。必須 | |
@@ -182,7 +237,7 @@ const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 
 ## PMTiles のファイルからタイルを読む
 
-このエンジンは試験中です。`static-db-builder/engine/pmtiles` の `pmtiles()` は、[PMTiles](https://docs.protomaps.com/pmtiles/) のファイルを索引に置き、アプリから 1 枚ずつタイルを読めるようにします。タイルの中身は、地図、標高、道路網など何でも構いません。表には、ファイル 1 つにつき 1 行を書きます。
+`static-db-builder/engine/pmtiles` の `pmtiles()` は、[PMTiles](https://docs.protomaps.com/pmtiles/) のファイルを索引に置き、アプリから 1 枚ずつタイルを読めるようにします。タイルの中身は、地図、標高、道路網など何でも構いません。表には、ファイル 1 つにつき 1 行を書きます。
 
 ```ts
 // sdb.config.ts

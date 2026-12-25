@@ -137,4 +137,4 @@ const items: Rows["items"][] = await db.items.search("スピーカー")
 
 ## staticdatabase.org との関係
 
-[staticdatabase.org](https://staticdatabase.org) は、静的データベース全般を解説するサイトです。運営者は SDB の開発者と同じです。SDB は静的データベースを作る道具の一つで、標準仕様や公式の実装ではありません。
+[staticdatabase.org](https://staticdatabase.org) は、静的データベース全般と、その[パターン](https://staticdatabase.org/ja/patterns/)を解説するサイトです。運営者は SDB の開発者と同じです。SDB は静的データベースを作る道具の一つで、標準仕様や公式の実装ではありません。
