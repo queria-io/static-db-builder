@@ -2,6 +2,7 @@ import { decompress } from "fzstd";
 import { decodeEmpty } from "../../../core/empty.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { schemaKey, type LogicalSchema, type Table } from "../../../core/logical.js";
+import { chunkNumber, chunksOf } from "./chunks.js";
 import { writeArray } from "#sdb-zarr-build";
 
 const engine = separate("zarr", 2);
@@ -16,12 +17,6 @@ export type Grid = {
 };
 /** Cells on each axis, and the chunks without rows, which have no file. */
 export type Layout = Record<string, { shape: number[]; empty?: string }>;
-/** Chunks on each axis. */
-export const chunksOf = (shape: readonly number[], chunks: readonly number[]) =>
-  shape.map((cells, i) => Math.ceil(cells / chunks[i]));
-/** The number of a chunk, with the last axis changing fastest. */
-export const chunkNumber = (chunk: readonly number[], counts: readonly number[]) =>
-  chunk.reduce((n, at, i) => n * counts[i] + at, 0);
 export type Window = {
   /** Cells on each axis of the part that was read. */
   shape: number[];

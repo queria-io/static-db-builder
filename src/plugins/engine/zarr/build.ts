@@ -4,7 +4,8 @@ import { zstdCompressSync } from "node:zlib";
 import type { SeparateOutput } from "../../../core/engine.js";
 import { quote } from "../../../core/json-row.js";
 import { encodeEmpty } from "../../../core/empty.js";
-import { chunkNumber, chunksOf, type Grid, type Layout } from "./client.js";
+import { chunkNumber, chunksOf } from "./chunks.js";
+import type { Grid, Layout } from "./client.js";
 
 // The manifest has one bit for each chunk. Every client reads it first.
 const maxChunks = 2 ** 23;
