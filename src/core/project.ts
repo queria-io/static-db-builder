@@ -340,7 +340,13 @@ export async function buildTarget(config: Config, { update = false } = {}) {
   );
 }
 
-type Variant = { name: string; indexes: Config["indexes"]; tables?: Config["tables"] };
+type Variant = {
+  name: string;
+  indexes: Config["indexes"];
+  tables?: Config["tables"];
+  /** Settings whose index files this one reads as they are. Used while their files are held. */
+  filesOf?: Variant;
+};
 type Written = Awaited<ReturnType<typeof buildOn>>;
 
 /**
@@ -353,7 +359,10 @@ export async function exploreProject<T extends object, R>(
   first: readonly Variant[],
   root: string,
   measure: (build: Build<unknown>, output: Written) => Promise<T>,
-  run: (attempt: (variant: Variant) => Promise<T | { error: string }>) => Promise<R>,
+  run: (
+    attempt: (variant: Variant, hold?: boolean) => Promise<T | { error: string }>,
+    release: (variant: Variant) => Promise<void>,
+  ) => Promise<R>,
 ) {
   const prepare = async ({ name, indexes, tables }: Variant) => {
     const variant: Config = { ...config, indexes, check: false };
@@ -376,23 +385,34 @@ export async function exploreProject<T extends object, R>(
     previous,
     () => {},
     async ({ ctx, schemas, write }) => {
-      const result = await run(async (variant) => {
-        const outDir = join(root, String(count++));
+      // Files kept after measuring, for settings that read the same files.
+      const held = new Map<Variant, { outDir: string; output: Written }>();
+      const release = async (variant: Variant) => {
+        const files = held.get(variant);
+        held.delete(variant);
+        if (files && ![...held.values()].some(({ outDir }) => outDir === files.outDir))
+          await rm(files.outDir, { recursive: true, force: true });
+      };
+      const result = await run(async (variant, hold = false) => {
+        const files = variant.filesOf && held.get(variant.filesOf);
+        const outDir = files?.outDir ?? join(root, String(count++));
         let built;
         try {
           const { config, plugins } = ready.get(variant) ?? (await prepare(variant));
           const { build } = await compile(config, plugins, schemas, ctx.input.version, outDir);
-          built = { build, output: await write(build, () => {}) };
+          built = { build, output: files?.output ?? (await write(build, () => {})) };
         } catch (error) {
           // Not fitting the limits of the host is a result too.
+          if (!files) await rm(outDir, { recursive: true, force: true });
           return { error: (error as Error).message };
         }
+        held.set(variant, { outDir, output: built.output });
         try {
           return await measure(built.build, built.output);
         } finally {
-          await rm(outDir, { recursive: true, force: true });
+          if (!hold) await release(variant);
         }
-      });
+      }, release);
       return { version: ctx.input.version, result };
     },
   );

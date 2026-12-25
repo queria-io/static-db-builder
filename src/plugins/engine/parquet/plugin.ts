@@ -278,6 +278,7 @@ function alternatives({ searches, built, overrides }: AlternativesInput): Altern
         searches: {
           [table]: { [id]: inverted(column, { ...options, access: { ...options.access, readAhead: true } }) },
         },
+        sameFiles: true,
       });
     }
   for (const [table, group] of Object.entries(searches))
