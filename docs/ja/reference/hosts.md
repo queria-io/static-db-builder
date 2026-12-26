@@ -1,14 +1,14 @@
 ---
-description: 索引を置く場所のプラグインと、それぞれの上限。
+description: インデックスを置く場所のプラグインと、それぞれの上限。
 sidebar:
   order: 5
 ---
 
-# 置き場所
+# デプロイ先
 
-`host` には、ファイルを置く場所のプラグインを書きます。SDB は、置き場所の上限に合わせてファイルを分けます。
+`host` には、ファイルを置く場所のプラグインを書きます。SDB は、デプロイ先の上限に合わせてファイルを分けます。
 
-| 置き場所 | プラグイン | 公開のしかた |
+| デプロイ先 | プラグイン | 公開のしかた |
 |---|---|---|
 | アプリの公開フォルダ（GitHub Pages など） | `local("./public/sdb")`（既定） | アプリと一緒にデプロイする |
 | Cloudflare Workers の静的アセット | `workersAssets({ directory: "./public/sdb" })` | アプリと一緒にデプロイする |
@@ -49,8 +49,8 @@ sidebar:
 - 付けない場合の `local()` の上限は、Cloudflare Workers の静的アセットに合わせています。ほかの静的ホスティングで上限が低い場合は、`{ ...local(), maxFiles: 10_000 }` のように上書きしてください。
 - `static-db-builder/host/object-storage` の `objectStorage()` は、オブジェクトストレージの上限と性質だけを表します。アップロードはできないので、`sdb deploy` では使えません。
 - 既定値の根拠は、[Workers の上限](https://developers.cloudflare.com/workers/platform/limits/)、[静的アセットの制約](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)、[R2 の上限](https://developers.cloudflare.com/r2/platform/limits/)です。契約やアップロードの方法によって上限が低い場合は、`{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }` のように上書きしてください。
-- `maxFiles` は 1 つのバージョンの上限です。前のバージョンを含めた合計は、置き場所の側で管理してください。
+- `maxFiles` は 1 つのバージョンの上限です。前のバージョンを含めた合計は、デプロイ先の側で管理してください。
 
 適用した上限は、ビルド結果の `limits` に入ります。
 
-列をコードで宣言する場合は、`destination.host` に同じ値を書きます。ほかの置き場所を使う場合は、[置き場所のプラグイン](plugins.md#置き場所のプラグイン)を参照してください。
+列をコードで宣言する場合は、`destination.host` に同じ値を書きます。ほかのデプロイ先を使う場合は、[デプロイ先のプラグイン](plugins.md#デプロイ先のプラグイン)を参照してください。

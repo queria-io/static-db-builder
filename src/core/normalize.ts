@@ -1,3 +1,5 @@
+import { invalid } from "./errors.js";
+
 const steps = {
   /** Unicode NFKC. Makes character widths and compatibility characters equal. */
   nfkc: (text: string) => text.normalize("NFKC"),
@@ -8,10 +10,10 @@ export type Normalize = readonly (keyof typeof steps)[];
 
 /** The build and the client must share this function. */
 export function normalizer(names: Normalize = []) {
-  if (!Array.isArray(names as unknown)) throw Error("normalize must be an array");
+  if (!Array.isArray(names as unknown)) throw invalid("normalize must be an array");
   const unknown = names.find((name) => !Object.hasOwn(steps, name));
   if (unknown !== undefined)
-    throw Error(`unknown normalize step ${unknown}. Found: ${Object.keys(steps).join(", ")}`);
-  if (new Set(names).size !== names.length) throw Error("normalize repeats a step");
+    throw invalid(`unknown normalize step ${unknown}. Found: ${Object.keys(steps).join(", ")}`);
+  if (new Set(names).size !== names.length) throw invalid("normalize repeats a step");
   return (text: string) => names.reduce((value, name) => steps[name](value), text);
 }

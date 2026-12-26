@@ -1,12 +1,12 @@
 ---
 description: How SDB is put together, and what it does and does not cover.
 sidebar:
-  order: 4
+  order: 7
 ---
 
 # SDB design
 
-These are the criteria for adding or changing features and settings of SDB. To learn how to use it, see [Getting started](index.md).
+These are the criteria for adding or changing features and settings of SDB. To learn how to use it, see [Getting started](getting-started.md).
 
 ## Purpose
 
@@ -91,12 +91,12 @@ SDB covers serving indexes rebuilt for search, and returning the data that match
 | Search by location (areas that contain a point) | `engine/parquet` |
 | Reading all rows of a small table to filter or aggregate with conditions or SQL | `all()`, `query()`, and `sql()` of `engine/parquet` |
 | Finding articles by relevance | `engine/pagefind` |
-| Reading tiles of any content by position (experimental) | `engine/pmtiles` |
-| Following the links of a graph a few steps (see [Walk a graph](guide/graph.md)) | `exact()` and `many()` of `engine/sstable` or `engine/parquet` |
+| Reading tiles of any content by position | `engine/pmtiles` |
+| Following the links of a graph a few steps (see [Traverse a graph](guide/graph.md)) | `exact()` and `many()` of `engine/sstable` or `engine/parquet` |
 | Vector search (experimental) | `engine/vector`. Hybrid search that combines it with word search is in scope and not built yet |
 | SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
 | Drawing maps | Out of scope. Use map tiles and a map rendering library |
-| Finding routes on roads or your own paths | `engine/pmtiles` serves the tiles (experimental). [Routes](https://github.com/queria-io/routes) reads them and computes routes |
+| Finding routes on roads or your own paths | `engine/pmtiles` serves the tiles. [Routes](https://github.com/queria-io/routes) reads them and computes routes |
 | Aggregation that uses search results | Out of scope. Do this in the app or with another library |
 
 - Serving tables as they are and reading them with SQL is the job of table formats such as Iceberg. SDB mainly creates indexes that the source tables do not have, such as term dictionaries and areas cut into grid cells.
@@ -125,7 +125,7 @@ If we divide static databases into eight patterns by what you use to find the da
   - `metadata` of `pmtiles()` names the format of the tiles. The build stops for archives in another format, and an app does not open tiles that it cannot read.
   - Networks that differ from user to user, such as inside buildings, in warehouses, and on game maps, work the same way. Routes makes PMTiles from a table of points and a table of the connections between them, and SDB serves them. The build of Routes already starts from such tables, which it first makes from OpenStreetMap data.
   - Bytes and round trips are counted even when the next tile depends on what was read, because every read goes through the client. Farther points need more round trips. The limit on how far a search goes is a setting of Routes.
-  - The comparison with the previous index stops if any query needs even one more round trip. For routes, simply adding a road changes that number. Check routes with `check.expect` instead. An engine can have its own criteria (`compare`), but they are used only when it is the only engine.
+  - The comparison with the previous index stops if any query needs even one more round trip. For routes, adding a road can change that number. Check routes with `check.expect` instead. An engine can have its own criteria (`compare`), but they are used only when it is the only engine.
 - To combine patterns, write searches from different engines on one table. Indexes from the same build are switched together, so the data versions never differ between patterns. Merging the results of several searches into one ranking is done in the app.
 
 ## How search works
@@ -200,7 +200,7 @@ app → src/sdb.generated.ts → manifest.json → the files needed
   - `engine/sstable` works well for tables on hosts such as R2 that you update often. Use `exact()` of `engine/parquet` for tables that rarely change, tables where the first lookup must be fast, and tables in Workers static assets.
   - It stays experimental because the format is not final.
 - Users import `static-db-builder/<kind>/<name>`, and the source code is in `src/plugins/<kind>/<name>/`. The CSV and Parquet sources copy local files in the same way, so they share `src/plugins/source/files/`. Processing for a specific language goes in the folder of the plugin that uses it.
-- A `preset` combines `source` and `engine` plugins and returns part of the config. In `plugins`, it fills in the settings that `sdb.config.ts` leaves out. This lets users start by just putting data in a folder.
+- A `preset` combines `source` and `engine` plugins and returns part of the config. In `plugins`, it fills in the settings that `sdb.config.ts` leaves out. Users can then start by putting data in a folder.
   - Values written by the user win. `indexes` and similar settings are replaced table by table.
   - If two plugins return the same setting, it is an error. If the order of plugins changed the result, users could not tell which one was used.
   - `dataFolder()` reads every table in a folder and adds `query()`. `query()` reads the whole table, so the build stops for large files and asks for searches to be written. Where to put the index is written in `host`.

@@ -18,7 +18,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 | `all()` | Every row |
 | `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guide/tables.md#search-with-any-condition) |
 | `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input, read from part of a single file. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
-| `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | A PMTiles archive listed in the table, opened by name. Experimental. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
+| `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | A PMTiles archive listed in the table, opened by name. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
 | `nearest("embedding")` from `static-db-builder/engine/vector` | Rows whose vector is nearest to the input, nearest first. Experimental. See [Find the nearest vectors](#find-the-nearest-vectors) |
 | `sqlite({ … })` from `static-db-builder/engine/sqlite` | Rows of a SQL query that the app writes, read from a SQLite file. Experimental. See [Query a table with SQL](#query-a-table-with-sql) |
 | `grid("height", { axes: ["y", "x"] })` from `static-db-builder/engine/zarr` | The values of a range of cells of an array. Experimental. See [Read a range of an array](#read-a-range-of-an-array) |
@@ -127,7 +127,7 @@ const hits = await db.areas.similar(area.features, { limit: 6 })
 
 ## Query a table with SQL
 
-This engine is experimental. It is not in version 0.13.0 and will be in the next release. `sqlite()` from `static-db-builder/engine/sqlite` writes the table to a [SQLite](https://www.sqlite.org/) file, and your app runs SQL on it. SQLite reads only the pages of the file that a query needs. Use it when the conditions of a search are not known in advance, such as filters that a visitor combines freely.
+This engine is experimental. `sqlite()` from `static-db-builder/engine/sqlite` writes the table to a [SQLite](https://www.sqlite.org/) file, and your app runs SQL on it. SQLite reads only the pages of the file that a query needs. Use it when the conditions of a search are not known in advance, such as filters that a visitor combines freely.
 
 ```ts
 // sdb.config.ts
@@ -187,7 +187,7 @@ In a browser, `useWasm()` is not needed when your bundler serves the file next t
 
 ## Read a range of an array
 
-This engine is experimental. It is not in version 0.13.0 and will be in the next release. `grid()` from `static-db-builder/engine/zarr` turns a column into an array and reads the cells in a range. Each row of the table gives one cell: the columns in `axes` hold its position as whole numbers from 0, and the first argument names the column with its value. Use it for values on a regular grid, such as elevation, population by mesh, or a series by time and place.
+This engine is experimental. `grid()` from `static-db-builder/engine/zarr` turns a column into an array and reads the cells in a range. Each row of the table gives one cell: the columns in `axes` hold its position as whole numbers from 0, and the first argument names the column with its value. Use it for values on a regular grid, such as elevation, population by mesh, or a series by time and place.
 
 ```ts
 // sdb.config.ts
@@ -237,7 +237,7 @@ const { shape, data } = await db.meshes.population([south, north + 1], [west, ea
 
 ## Read tiles from PMTiles archives
 
-This engine is experimental. `pmtiles()` from `static-db-builder/engine/pmtiles` places [PMTiles](https://docs.protomaps.com/pmtiles/) archives in the index, so that your app reads single tiles from them. The tiles can hold anything, such as maps, elevation, or a road network. The table has one row for each archive.
+`pmtiles()` from `static-db-builder/engine/pmtiles` places [PMTiles](https://docs.protomaps.com/pmtiles/) archives in the index, so that your app reads single tiles from them. The tiles can hold anything, such as maps, elevation, or a road network. The table has one row for each archive.
 
 ```ts
 // sdb.config.ts

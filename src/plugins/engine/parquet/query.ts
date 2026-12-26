@@ -1,3 +1,4 @@
+import { checkObject, checkOptions, invalid, valid } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import type { Access } from "./access.js";
 import type { open, Read } from "./planner/reader.js";
@@ -98,15 +99,6 @@ function compare(a: unknown, b: unknown) {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-function valid(kind: LogicalColumn["kind"], value: unknown) {
-  if (kind === "text") return typeof value === "string";
-  if (kind === "bytes" || kind === "struct") return false;
-  if (kind === "integer" || kind === "real") return Number.isFinite(value);
-  if (kind === "date" || kind === "timestamp")
-    return value instanceof Date && Number.isFinite(value.getTime());
-  return typeof value === kind;
-}
-
 const comparisons: Record<string, (order: number) => boolean> = {
   lt: (n) => n < 0,
   lte: (n) => n <= 0,
@@ -120,17 +112,17 @@ const keyOf = (value: unknown) => (value instanceof Date ? value.getTime() : val
 function listCondition(element: LogicalColumn, name: string, input: Plain): Test {
   const label = "where." + name;
   if (typeof input !== "object" || Array.isArray(input) || input instanceof Date)
-    throw Error(`${name} is a list. Use { has: … }, { hasSome: […] } or { hasEvery: […] }`);
+    throw invalid(`${name} is a list. Use { has: … }, { hasSome: […] } or { hasEvery: […] }`);
   const entries = Object.entries(input);
-  if (!entries.length) throw Error(label + " has no condition");
+  if (!entries.length) throw invalid(label + " has no condition");
   const tests = entries.map(([op, value]): Test => {
     const path = label + "." + op;
     if (op === "not" && value === null) return (row) => row[name] !== null;
     if (op !== "has" && op !== "hasSome" && op !== "hasEvery")
-      throw Error("unknown condition " + path);
-    if (op !== "has" && !Array.isArray(value)) throw Error(path + " must be an array");
+      throw invalid("unknown condition " + path);
+    if (op !== "has" && !Array.isArray(value)) throw invalid(path + " must be an array");
     const wanted = (op === "has" ? [value] : (value as unknown[])).map((item) => {
-      if (!valid(element.kind, item)) throw Error(`${path} must be ${element.kind}`);
+      if (!valid(element.kind, item)) throw invalid(`${path} must be ${element.kind}`);
       return keyOf(item);
     });
     return (row) => {
@@ -151,7 +143,7 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
   if (typeof input === "object" && Object.hasOwn(input, "orNull")) {
     const { orNull, ...rest } = input as Plain;
     // A false or unset flag would silently drop rows the caller meant to keep.
-    if (orNull !== true) throw Error(`where.${name}.orNull must be true`);
+    if (orNull !== true) throw invalid(`where.${name}.orNull must be true`);
     const test = condition(schema, name, rest);
     return (row) => row[name] === null || test(row);
   }
@@ -159,7 +151,7 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
   const { kind } = column;
   const label = "where." + name;
   const check = (value: unknown, path: string) => {
-    if (!valid(kind, value)) throw Error(`${path} must be ${kind}`);
+    if (!valid(kind, value)) throw invalid(`${path} must be ${kind}`);
     return value;
   };
   if (typeof input !== "object" || input instanceof Date) {
@@ -170,9 +162,9 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
   const loose = kind === "text" && normalize !== undefined;
   const entries = Object.entries(loose ? rest : input);
   if (loose && !("contains" in rest) && !("startsWith" in rest))
-    throw Error(label + ".normalize needs contains or startsWith");
+    throw invalid(label + ".normalize needs contains or startsWith");
   const spell = normalizer(loose ? (normalize as Normalize) : []);
-  if (!entries.length) throw Error(label + " has no condition");
+  if (!entries.length) throw invalid(label + " has no condition");
   const tests = entries.map(([op, value]): Test => {
     const path = label + "." + op;
     if (op === "not") {
@@ -181,7 +173,7 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
       return (row) => row[name] !== null && compare(row[name], value) !== 0;
     }
     if (op === "in") {
-      if (!Array.isArray(value)) throw Error(path + " must be an array");
+      if (!Array.isArray(value)) throw invalid(path + " must be an array");
       const values = new Set(value.map((v) => keyOf(check(v, path))));
       return (row) => values.has(keyOf(row[name]));
     }
@@ -195,40 +187,41 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
       check(value, path);
       return (row) => row[name] !== null && comparisons[op](compare(row[name], value));
     }
-    throw Error("unknown condition " + path);
+    throw invalid("unknown condition " + path);
   });
   return (row) => tests.every((test) => test(row));
 }
 
 function columnOf(schema: LogicalSchema, name: string) {
   if (!Object.hasOwn(schema, name))
-    throw Error(`unknown column ${name}. Found: ${Object.keys(schema).join(", ")}`);
-  if (schema[name].kind === "list") throw Error(name + " is a list and cannot be sorted");
-  if (schema[name].kind === "bytes") throw Error(name + " is bytes and cannot be sorted");
-  if (schema[name].kind === "struct") throw Error(name + " is a struct and cannot be sorted");
+    throw invalid(`unknown column ${name}. Found: ${Object.keys(schema).join(", ")}`);
+  if (schema[name].kind === "list") throw invalid(name + " is a list and cannot be sorted");
+  if (schema[name].kind === "bytes") throw invalid(name + " is bytes and cannot be sorted");
+  if (schema[name].kind === "struct") throw invalid(name + " is a struct and cannot be sorted");
   return schema[name];
 }
 
-function filter(schema: LogicalSchema, where: object): Test {
+function filter(schema: LogicalSchema, where: object, path = "where"): Test {
+  checkObject(path, where);
   const tests = Object.entries(where).map(([name, input]): Test => {
     // Ignoring undefined would return every row when a variable is unset.
-    if (input === undefined) throw Error(`where.${name} is undefined`);
+    if (input === undefined) throw invalid(`where.${name} is undefined`);
     if (name !== "OR") return condition(schema, name, input);
-    if (!Array.isArray(input)) throw Error("where.OR must be an array");
-    const any = input.map((item) => filter(schema, item));
+    if (!Array.isArray(input)) throw invalid("where.OR must be an array");
+    const any = input.map((item) => filter(schema, item, "where.OR"));
     return (row) => any.some((test) => test(row));
   });
   return (row) => tests.every((test) => test(row));
 }
 
 function sorter(schema: LogicalSchema, orderBy: object | readonly object[]) {
-  const keys = (Array.isArray(orderBy) ? orderBy : [orderBy]).flatMap((item) =>
-    Object.entries(item as Plain),
-  );
+  const items: readonly object[] = Array.isArray(orderBy) ? orderBy : [orderBy];
+  for (const item of items) checkObject("orderBy", item);
+  const keys = items.flatMap((item) => Object.entries(item));
   for (const [name, direction] of keys) {
     columnOf(schema, name);
     if (direction !== "asc" && direction !== "desc")
-      throw Error(`orderBy.${name} must be asc or desc`);
+      throw invalid(`orderBy.${name} must be asc or desc`);
   }
   if (!keys.length) return;
   return (a: Plain, b: Plain) => {
@@ -248,23 +241,24 @@ function sorter(schema: LogicalSchema, orderBy: object | readonly object[]) {
 
 function count(value: number | undefined, name: string, fallback: number) {
   if (value === undefined) return fallback;
-  if (!Number.isSafeInteger(value) || value < 0) throw Error(name + " must be 0 or more");
+  if (!Number.isSafeInteger(value) || value < 0) throw invalid(name + " must be 0 or more");
   return value;
 }
 
 /** Validate a request, then return the function that applies it to decoded rows. */
 export function compileQuery<S extends LogicalSchema, K extends keyof S & string>(
   schema: S,
-  { where = {}, orderBy = [], limit, offset, select, ...rest }: Query<S, K>,
+  request: Query<S, K>,
 ) {
-  const [unknown] = Object.keys(rest);
-  if (unknown) throw Error("unknown query option " + unknown);
+  checkOptions(request, ["where", "orderBy", "limit", "offset", "select"]);
+  const { where = {}, orderBy = [], limit, offset, select } = request;
+  if (select !== undefined && !Array.isArray(select)) throw invalid("select must be an array");
   const test = filter(schema, where);
   const order = sorter(schema, orderBy);
   const start = count(offset, "offset", 0);
   const end = start + count(limit, "limit", Infinity);
   for (const name of select ?? [])
-    if (!Object.hasOwn(schema, name)) throw Error("unknown column " + name + " in select");
+    if (!Object.hasOwn(schema, name)) throw invalid("unknown column " + name + " in select");
   return (rows: readonly Row<S>[]) => {
     const hits: Plain[] = [];
     if (end > start)

@@ -1,3 +1,4 @@
+import { checkFile } from "../../../../core/errors.js";
 import { decompress } from "fzstd";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
 import { tableOfFile, type Destination } from "../../../../core/host.js";
@@ -40,8 +41,7 @@ export async function preloadDirectory(destination: Destination, io: TableFiles,
   for (const item of initial) {
     if (!layout.directories?.[item.name]) continue;
     if ("error" in item) throw item.error;
-    if (!item.data || item.data.byteLength !== layout.directories[item.name].pages?.[0]?.bytes)
-      throw Error("missing or short directory " + item.path);
+    checkFile(item.path, item.data, layout.directories[item.name].pages?.[0]?.bytes);
     prefetched.set(item.path, item.data);
   }
   const directoryFiles = async (path: string) => {
@@ -67,10 +67,7 @@ export async function connect(
   const cache = new Map<string, Promise<unknown[]>>();
   const load = async <T>(path: string) => {
     const file = await io.files(path);
-    if (!file)
-      throw Error(
-        `Missing index file ${path}. The index is not complete, or the app uses a version that was deleted.`,
-      );
+    checkFile(path, file);
     const name = tableOf(destination, path);
     return decodeRows(await decodeFile<T>(layout, name, file), layout.logical?.[name], name);
   };

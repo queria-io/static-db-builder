@@ -1,3 +1,4 @@
+import { checkKey, invalid } from "../../../core/errors.js";
 import type { Column, LogicalSchema, Row } from "../../../core/logical.js";
 import { termIndex, type TermOptions, type TermWhere } from "./inverted.js";
 import type { Read, open } from "./planner/reader.js";
@@ -14,6 +15,7 @@ export function contains<
     size,
     spell,
     open: openTerms,
+    filterValues,
     ...index
   } = termIndex<S, F>(column, options, {
     termsPerQuery: 1,
@@ -23,9 +25,12 @@ export function contains<
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
       const { terms, rows } = openTerms(db, name, read, stream);
       async function search(text: string, options?: TermWhere<S, F>): Promise<Row<S>[]> {
+        checkKey(column.name, "text", text);
+        // Checked also when no row can match.
+        filterValues(options);
         const wanted = spell(text);
         if (Array.from(wanted).length < size)
-          throw Error(`contains requires at least ${size} characters`);
+          throw invalid(`contains requires at least ${size} characters`);
         const found = await terms(text);
         // A term missing from the index means that no row contains the text.
         if (found.length < termsOf(wanted, size).length) return [];

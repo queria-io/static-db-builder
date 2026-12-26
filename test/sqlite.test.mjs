@@ -123,6 +123,24 @@ test("a scan in order fetches several parts of the file in one read", async (t) 
   assert.ok(Math.max(...reads) > 16 * 1024, String(Math.max(...reads)));
 });
 
+test("a query whose rows are far apart reads one part of the file at a time", async (t) => {
+  const { build, connect } = await setup(
+    t,
+    `select i::integer as id, case when hash(i) % 301 = 1 then 'rare' else 'tag ' || (i % 500) end as tag,
+      (i % 7)::integer as kind, repeat(md5(i::varchar), 8) as body from range(160000) t(i)`,
+  );
+  await build({ sql: sqlite({ indexes: [["kind", "id"], ["tag"]] }) });
+  const reads = [];
+  const db = await connect(reads);
+  const rows = await db.items.sql("select count(body) as n from items where tag = ?", ["rare"], {
+    maxReadBytes: 64 * 1024 * 1024,
+  });
+  assert.ok(rows[0].n > 400, String(rows[0].n));
+  // Reading ahead after two neighbors that happen to be next to each other would add a fifth or more.
+  const bytes = reads.reduce((a, b) => a + b, 0);
+  assert.ok(bytes < reads.length * 16 * 1024 * 1.05, `${bytes} ${reads.length}`);
+});
+
 test("rows are stored in the order of the first index", async (t) => {
   const bytesOf = async (indexes) => {
     const { build, connect } = await setup(t, items);
@@ -207,4 +225,7 @@ test("the build and the client name what they cannot do", async (t) => {
   const db = await connect();
   await assert.rejects(db.items.sql("select nope from items"), /sqlite: .*nope/);
   await assert.rejects(db.items.sql("delete from items"), /sqlite: /);
+  const one = "select id from items where id = ?";
+  for (const args of [[one], [one, 1], [one, [undefined]], [one, [new Date()]], [one, null], [one, [1], { maxReadBytes: "x" }], [one, [1], { limit: 1 }], [1], ["selec"]])
+    await assert.rejects(db.items.sql(...args), { code: "SDB_INVALID_ARGUMENT" }, JSON.stringify(args));
 });

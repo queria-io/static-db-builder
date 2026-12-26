@@ -46,7 +46,7 @@ await db.items.suggest("Water")
 await db.items.search("speaker", { where: { category: "audio" } })
 ```
 
-Searches tell uppercase from lowercase. To ignore case in `contains`, set [`normalize`](../reference/search.md#common-settings). `exact` and `prefix` have no such setting, so add a lowercase column to the source data and search it with lowercase input.
+Searches are case-sensitive. To ignore case in `contains`, set [`normalize`](../reference/search.md#common-settings). `exact` and `prefix` have no such setting, so add a lowercase column to the source data and search it with lowercase input.
 
 ## Filter
 

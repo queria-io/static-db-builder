@@ -1,3 +1,4 @@
+import { invalid, withoutOptions } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import type { PrepareContext } from "./prepare.js";
 import type { Access } from "./access.js";
@@ -84,12 +85,14 @@ export function covers<S extends LogicalSchema, C extends Column<S> & { kind: "t
       },
     }),
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
-      return async (point: Point): Promise<Result[]> => {
+      return withoutOptions(async (point: Point): Promise<Result[]> => {
+        if (typeof point?.latitude !== "number" || typeof point.longitude !== "number")
+          throw invalid("covers expects { latitude, longitude } as numbers");
         const { latitude } = point;
         // 180 and -180 are the same line. Cells start at -180.
         const longitude = point.longitude === 180 ? -180 : point.longitude;
         if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180))
-          throw Error("covers needs a latitude from -90 to 90 and a longitude from -180 to 180");
+          throw invalid("covers needs a latitude from -90 to 90 and a longitude from -180 to 180");
         const x = Math.floor(column(longitude, level));
         const y = Math.floor(row(latitude, level));
         if (y < 0 || y >= 2 ** level || x >= 2 ** level) return [];
@@ -104,7 +107,7 @@ export function covers<S extends LogicalSchema, C extends Column<S> & { kind: "t
             (r) => r[cellKey] === id && inside(r[shapeKey] as string, { latitude, longitude }),
           )
           .map(({ [cellKey]: _cell, [shapeKey]: _shape, ...r }) => copyRow(r) as Result);
-      };
+      });
     },
   };
 }

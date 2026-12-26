@@ -125,5 +125,7 @@ test("db.sql keeps values out of the SQL text and rejects misleading uses", asyn
   await assert.rejects(run`select id from items where big = 9007199254740993`, /too large/);
   await assert.rejects(run`select id from other`, /unknown table other.*items, shops, none/);
   await assert.rejects(run`delete from items`, /SELECT/);
+  await assert.rejects(run`delete from items`, { code: "SDB_INVALID_ARGUMENT" });
+  await assert.rejects(run`select no_such(id) from items`, { code: "SDB_INVALID_ARGUMENT" });
   await assert.rejects(run("select 1"), /without parentheses/);
 });

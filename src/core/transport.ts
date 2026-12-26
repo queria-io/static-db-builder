@@ -1,3 +1,4 @@
+import { SdbError } from "./errors.js";
 import {
   currentKey,
   revisionRoot,
@@ -39,15 +40,15 @@ export type Transport = {
 
 export function assertManifest(destination: Destination, manifest: Manifest, revision?: string) {
   if (manifest.format !== manifestFormat || !manifest.engines)
-    throw Error(
+    throw new SdbError("SDB_INCOMPATIBLE_INDEX", 
       `The index has format ${manifest.format}, but this client reads format ${manifestFormat}. Build the index and deploy the app with the same version of static-db-builder.`,
     );
   if (
     !manifest.sourceVersion ||
     ("version" in destination.pin && destination.pin.version !== manifest.sourceVersion)
   )
-    throw Error("invalid index version");
-  if (revision && manifest.revision !== revision) throw Error("current revision mismatch");
+    throw new SdbError("SDB_INCOMPATIBLE_INDEX", "invalid index version");
+  if (revision && manifest.revision !== revision) throw new SdbError("SDB_INCOMPATIBLE_INDEX", "current revision mismatch");
 }
 
 /** The manifest of the version in use. Pass it to several clients to read that version again. */
@@ -65,7 +66,7 @@ export async function loadManifest(
     return manifest;
   }
   const data = await files(prefix({ ...destination, pin }) + "/" + destination.manifest);
-  if (!data) throw Error("missing index version");
+  if (!data) throw new SdbError("SDB_MISSING_FILE", "missing index version");
   return JSON.parse(new TextDecoder().decode(data));
 }
 
@@ -91,14 +92,14 @@ export const encodePointer = ({ revision, sourceVersion, preload }: Selected) =>
 export function decodePointer(data: ArrayBuffer): Selected {
   const { format, versions } = JSON.parse(new TextDecoder().decode(data));
   if (format !== pointerFormat)
-    throw Error(
+    throw new SdbError("SDB_INCOMPATIBLE_INDEX", 
       `The file that names the version in use has format ${format}, but this client reads format ${pointerFormat}. Run sdb deploy with the version of static-db-builder that the app uses.`,
     );
   // Reading the first of several versions would send every user to it.
   if (versions?.length !== 1 || versions[0].percent !== 100)
-    throw Error("This client cannot divide users among versions. Update static-db-builder in the app.");
+    throw new SdbError("SDB_INCOMPATIBLE_INDEX", "This client cannot divide users among versions. Update static-db-builder in the app.");
   const { sourceVersion, revision, preload = {} } = versions[0];
-  if (typeof sourceVersion !== "string" || !sourceVersion) throw Error("invalid current.json");
+  if (typeof sourceVersion !== "string" || !sourceVersion) throw new SdbError("SDB_INCOMPATIBLE_INDEX", "invalid current.json");
   return { sourceVersion, revision, preload };
 }
 
@@ -117,7 +118,7 @@ async function readPointer(
   const key = currentKey(contract);
   const data = await files(key);
   if (!data)
-    throw Error(`missing ${key}. Run sdb deploy with the settings that this app was built with`);
+    throw new SdbError("SDB_MISSING_FILE", `missing ${key}. Run sdb deploy with the settings that this app was built with`);
   onRead?.(key, data.byteLength);
   return decodePointer(data);
 }

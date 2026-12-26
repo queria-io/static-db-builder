@@ -123,6 +123,8 @@ test("returns the same rows as the Parquet engine for every key type", async (t)
   await assert.rejects(items.byId("1"), /id expects an integer/);
   await assert.rejects(items.byId(1.5), /id expects an integer/);
   await assert.rejects(items.byBig(1), /big expects a bigint/);
+  await assert.rejects(items.byBig(2n ** 64n), /fits in 64 bits/);
+  await assert.rejects(items.byId(1, { limit: 1 }), /unknown search option limit/);
 });
 
 test("loads the index once, then reads one range within the limit for each key", async (t) => {

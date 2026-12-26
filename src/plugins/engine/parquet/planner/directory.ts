@@ -1,3 +1,4 @@
+import { checkFile } from "../../../../core/errors.js";
 import { prefix, tableFolder, type Destination } from "../../../../core/host.js";
 import type { RangeRead } from "../../../../core/read.js";
 export type Bound = { min: string; max: string };
@@ -59,8 +60,7 @@ export function directory(
     const path = directoryPath(destination, name, i),
       page = pages[i];
     const input = load ? await load(path) : await range?.(path, 0, page.bytes);
-    if (!input || input.byteLength !== page.bytes)
-      throw Error("missing or short directory " + path);
+    checkFile(path, input, page.bytes);
     const [v, start, rows] = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(input));
     if (v !== version || start !== page.first || !Array.isArray(rows))
       throw Error("invalid directory version or page");

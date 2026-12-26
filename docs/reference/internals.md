@@ -6,7 +6,7 @@ sidebar:
 
 # Internals and the low-level API
 
-Read this page when writing searches in `sdb.config.ts`, as in [Getting started](../index.md#try-it), is not enough. It covers:
+Read this page when writing searches in `sdb.config.ts`, as in [Getting started](../getting-started.md), is not enough. It covers:
 
 - Declaring columns and searches in code, and sharing the declarations between the build and the app
 - Low-level table declarations, where you write search conditions as functions
@@ -156,7 +156,7 @@ You can also replace `planner.open`, which decides what to read, and `planner.ve
 
 ## Build
 
-Builds run on Node.js 24. If you install SDB from a Git commit, choose a commit you can access. `prepare` creates `dist` during installation.
+Builds run on Node.js 22.18 or later. If you install SDB from a Git commit, choose a commit you can access. `prepare` creates `dist` during installation.
 
 Node.js reads the build config. Keep the search declarations you share with a Worker in a separate file, as in the example above, and import them from the build config.
 
@@ -178,7 +178,7 @@ export default {
 
 ### sdb build and build()
 
-Run it in the directory that contains `sdb.config.ts`, which must be TypeScript that Node.js 24 can read. If you use imports without extensions, for example, add `tsx` to your project. SDB loads it automatically when it is installed.
+Run it in the directory that contains `sdb.config.ts`, which must be TypeScript that your version of Node.js can read. If you use imports without extensions, for example, add `tsx` to your project. SDB loads it automatically when it is installed.
 
 ```sh
 npx sdb build

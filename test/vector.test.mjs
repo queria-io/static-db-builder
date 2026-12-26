@@ -177,4 +177,7 @@ test("a search rejects a vector of another length", async (t) => {
   await assert.rejects(db.items.similar([1, 0, 0]), /expects 2 finite numbers/);
   await assert.rejects(db.items.similar([0, 0]), /other than zero/);
   await assert.rejects(db.items.similar([1, 0], { limit: 0 }), /positive integer/);
+  await assert.rejects(db.items.similar([1, 0], { top: 1 }), /unknown search option top. Found: limit/);
+  await assert.rejects(db.items.similar("10"), /list of numbers/);
+  assert.deepEqual(await db.items.similar(Float32Array.of(1, 0)), await db.items.similar([1, 0]));
 });

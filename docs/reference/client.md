@@ -39,7 +39,7 @@ const db = await createClient(search, { files: httpFiles(url), range: httpRange(
 ```
 
 - For a site served at `/<repository>/`, such as GitHub Pages, write `httpFiles("/<repository>/")`.
-- To read from Cloudflare Workers static assets, set `files` to `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))`.
+- To read from Cloudflare Workers static assets, set `files` to `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))`. The Vite development server rejects this host name with 403, so with the Cloudflare Vite plugin, use the origin of the request, as in [Search API on Cloudflare Workers](../guide/apps.md#search-api-on-cloudflare-workers).
 
 ## Read from R2 in Cloudflare Workers
 
@@ -88,6 +88,31 @@ async function open() {
 - Load the manifest again when it is old, as the example does. A client never replaces a manifest you passed.
 - Keep the loaded manifest, not the promise. In Cloudflare Workers, a request cannot wait for a read that another request started.
 - For an index that you deploy with your app, load the manifest once and keep it.
+
+## Errors
+
+The client throws an `SdbError`, whose `code` says what kind of error it is. Compare `code`, because messages can change.
+
+| `code` | Meaning | What to do |
+|---|---|---|
+| `SDB_INVALID_ARGUMENT` | A search was called with a value of the wrong type or an unknown option, or `createClient` without `range` that an engine needs | Fix the call. For input from a user, answer with a 400 error |
+| `SDB_MISSING_FILE` | A file of the index is not there | Check the upload. If the version was deleted, create a new client |
+| `SDB_INCOMPATIBLE_INDEX` | The app and the index were built with different settings or versions of SDB | Build again, and deploy the index and the app |
+| `SDB_READ_FAILED` | A server answered with an error, or with fewer bytes than it was asked for | Try again |
+
+```ts
+try {
+  return Response.json(await db.items.byId(id))
+} catch (error) {
+  if ((error as { code?: string }).code === "SDB_INVALID_ARGUMENT")
+    return new Response("bad request", { status: 400 })
+  throw error
+}
+```
+
+- Searches do not convert values. With an integer column, call `byId(1)`, not `byId("1")`. A value from a URL is a string, so convert it first.
+- Errors from your own `files` and `range` functions, and from `fetch`, are thrown as they are.
+- TypeScript users can import `SdbError` and `SdbErrorCode` from `static-db-builder/client`.
 
 ## Manifest
 

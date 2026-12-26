@@ -41,7 +41,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/client` | `createClient`, `httpFiles`, `httpRange`, and `loadManifest`. See [Client](client.md) |
+| `static-db-builder/client` | `createClient`, `httpFiles`, `httpRange`, `loadManifest`, and `SdbError`. See [Client](client.md) |
 
 The generated file imports the paths below. Except for `useWasm()`, you import from them yourself only when you [declare columns in code](internals.md#declare-columns-in-code). None of them loads DuckDB.
 
@@ -93,4 +93,4 @@ You rarely need to import these, because the functions above already type their 
 | `Hit` | `static-db-builder/engine/vector/client` | One result of a `nearest()` search |
 | `Read`, `Window` | `static-db-builder/engine/zarr/client` | The function that a `grid()` search gives you, and its result |
 
-The paths also export a few names that these pages do not mention, such as `enginePlugin`. SDB uses them itself, and they can change in any release.
+The paths also export a few names that these pages do not mention, such as `enginePlugin`. SDB uses them itself, and they can change in any release. [Compatibility](compatibility.md) says what stays the same.
