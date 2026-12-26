@@ -25,6 +25,15 @@ async function documents({ db, rows }: Output, { fields, filterBy, select }: Des
   return data;
 }
 
+async function loadPagefind() {
+  try {
+    return await import("pagefind");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND") throw error;
+    throw Error("pagefind() needs a package. Run: npm install -D pagefind@1.6.0");
+  }
+}
+
 export async function writePagefind(
   ctx: Output,
   spec: Description,
@@ -36,7 +45,7 @@ export async function writePagefind(
   const normalize = normalizer(spec.normalize);
   const language = await prepare?.();
   const analysis = language && { analysis: language.record };
-  const { createIndex } = await import("pagefind");
+  const { createIndex } = await loadPagefind();
   const { index } = checked(await createIndex());
   if (!index) throw Error("Cannot create Pagefind index");
   try {

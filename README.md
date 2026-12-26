@@ -4,11 +4,13 @@ English | [日本語](README.ja.md)
 
 SDB builds search indexes from CSV, Parquet, or [FDL](https://fdl.queria.io) tables, and generates the code your app uses to search them. The indexes are static files, so you can serve them from a static site or cloud storage without running a database server.
 
+To build a search page from an empty folder, follow [Getting started](https://sdb.staticdatabase.org/getting-started/).
+
 ```sh
 npm install static-db-builder
 ```
 
-This also installs DuckDB, which SDB uses at build time. `static-db-builder/client` does not load DuckDB, so it stays out of your app bundle.
+The build needs Node.js 22.18 or later. The package also installs DuckDB, which SDB uses at build time. `static-db-builder/client` does not load DuckDB, so it stays out of your app bundle.
 
 ## Usage
 
@@ -51,9 +53,10 @@ type Item = Rows["items"]
 
 ## Documentation
 
-- [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page
-- Guides: [Choose an engine](docs/guide/engines.md), [Search a table](docs/guide/tables.md), [Find similar strings](docs/guide/similar.md), [Search by location](docs/guide/places.md), [Search articles](docs/guide/articles.md), [Traverse a graph](docs/guide/graph.md), [Check search results](docs/guide/check.md), [Compare search settings](docs/guide/benchmark.md), [Find better settings for your workload](docs/guide/optimize.md), [Deploy and switch versions](docs/guide/deploy.md)
-- Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Writing plugins](docs/reference/plugins.md), [Build and check from scripts](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and the low-level API](docs/reference/internals.md)
+- [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page. [Add more kinds of search](docs/more-searches.md) continues from it
+- Guides: [Choose an engine](docs/guide/engines.md), [Search a table](docs/guide/tables.md), [Find similar strings](docs/guide/similar.md), [Search by location](docs/guide/places.md), [Search articles](docs/guide/articles.md), [Traverse a graph](docs/guide/graph.md), [Search from your app](docs/guide/apps.md), [Check search results](docs/guide/check.md), [Compare search settings](docs/guide/benchmark.md), [Find better settings for your workload](docs/guide/optimize.md), [Deploy and switch versions](docs/guide/deploy.md), [Update the data on a schedule](docs/guide/schedule.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Writing plugins](docs/reference/plugins.md), [Build and check from scripts](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and the low-level API](docs/reference/internals.md), [Compatibility](docs/reference/compatibility.md)
 - [Design](docs/design.md)
 
 There are also [examples based on three services](examples/README.md).

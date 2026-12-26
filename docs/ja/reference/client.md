@@ -70,7 +70,7 @@ R2 のバケットを Worker に `BUCKET` としてつないで `from` に渡す
 
 ```ts
 import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated"
+import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search, { from: env.BUCKET })
 ```
@@ -86,7 +86,7 @@ const db = await createClient(search, { from: env.BUCKET })
 ```ts
 // Cloudflare Workers
 import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated"
+import { search } from "./sdb.generated.ts"
 
 const memory = new Map()
 

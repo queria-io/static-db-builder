@@ -44,6 +44,10 @@ One file of the index is larger than the host accepts. Return fewer columns with
 
 The index needs more files than `maxFiles` of the host allows. Remove searches that your app does not use, or put the index in [cloud storage](guide/deploy.md#use-cloud-storage), which has no limit on the number of files. [Limits](reference/hosts.md#limits) lists the limit of each host.
 
+### needs a package
+
+Some searches use a package that you install yourself, such as `pagefind()` and `sql()`. Run the command in the message.
+
 ### Out of memory
 
 DuckDB may use 2 GiB during the build. For a large table, raise `buildMemoryBytes`, as in `limits: { buildMemoryBytes: 8 * 1024 ** 3 }`.
@@ -52,12 +56,13 @@ DuckDB may use 2 GiB during the build. For a large table, raise `buildMemoryByte
 
 Most of these errors have a `code`, which stays the same when the message changes. See [Errors](reference/client.md#errors).
 
-### parquet file invalid, or Unexpected token '<'
+### The content of … is not a file of the index
 
 ```text
-Error: parquet file invalid (footer != PAR1)
-SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+The content of sdb/manifest.json is not a file of the index: Unexpected token '<', "<!doctype "... is not valid JSON. The server must answer with 404 when a file is not there, not with a page.
 ```
+
+For other files of the index, the middle of the message is `parquet file invalid (footer != PAR1)`.
 
 The server returned an HTML page instead of a file of the index. Open the URL of `manifest.json` in the browser to see what the server returns.
 
@@ -68,6 +73,10 @@ The server returned an HTML page instead of a file of the index. Open the URL of
 ### missing index version
 
 There is no `manifest.json` at the URL in `from`. Check the URL. It is the folder that contains `sdb/`, not `sdb/` itself.
+
+### missing current/….json
+
+The storage has no index for the settings of this app. Check the URL in `from`, including the `prefix` of the host. If the URL is right, the searches or columns changed after the last deploy, so run `sdb deploy`. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
 
 ### 403 sdb/manifest.json
 
