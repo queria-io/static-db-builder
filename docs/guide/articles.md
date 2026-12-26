@@ -8,6 +8,12 @@ sidebar:
 
 This guide shows how to search text such as articles and announcements and get the most relevant results first. `pagefind()` splits text into words and builds the index with [Pagefind](https://pagefind.app/). `contains()` and `query()` return the rows that contain the exact input, and do not rank them.
 
+Install Pagefind, which SDB uses at build time. The files that search are copied into the index, so your app does not import the package.
+
+```sh
+npm install -D pagefind@1.6.0
+```
+
 ```ts
 // sdb.config.ts
 import { exact } from "static-db-builder/engine/parquet"
@@ -94,7 +100,7 @@ After you change the Pagefind version or `language`, the new index cannot be com
 
 ## What is included
 
-- The build uses Pagefind 1.6.0.
+- The build uses the version of Pagefind in your project. SDB is tested with 1.6.0.
 - The host stores the Pagefind JavaScript and WebAssembly, the index, and JSON files with the returned columns.
 - Rebuild indexes made with an earlier version of SDB before using them.
 

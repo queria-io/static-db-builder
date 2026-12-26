@@ -87,10 +87,11 @@ artworks.artist  text()
 artworks.department  text()
 ```
 
-The build created two things:
+The build created three things:
 
 - `public/sdb/` holds the search files, called the index. The browser reads them.
 - `src/sdb.generated.ts` holds the column types and the list of searches. Your app imports it, so commit it to Git.
+- `.sdb/` holds a copy of the source data that the build reads. Keep it out of Git, and do not publish it.
 
 ## 5. Search from Node.js
 

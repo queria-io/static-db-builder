@@ -44,6 +44,10 @@ Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase 
 
 インデックスのファイルの数が、デプロイ先の `maxFiles` を超えます。アプリで使わない検索を消すか、ファイルの数に上限のない[クラウドのストレージ](guide/deploy.md#クラウドのストレージに置く)にインデックスを置きます。デプロイ先ごとの上限は[上限](reference/hosts.md#上限)にあります。
 
+### needs a package
+
+`pagefind()` や `sql()` のように、自分でインストールするパッケージを使う検索があります。エラーの文にあるコマンドを実行してください。
+
 ### メモリ不足
 
 ビルドで DuckDB が使えるメモリは 2 GiB までです。大きいテーブルでは、`limits: { buildMemoryBytes: 8 * 1024 ** 3 }` のように `buildMemoryBytes` を増やします。
@@ -52,12 +56,13 @@ Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase 
 
 これらのエラーの多くには `code` が付きます。文が変わっても `code` は変わりません。[エラー](reference/client.md#エラー)を参照してください。
 
-### parquet file invalid、Unexpected token '<'
+### The content of … is not a file of the index
 
 ```text
-Error: parquet file invalid (footer != PAR1)
-SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+The content of sdb/manifest.json is not a file of the index: Unexpected token '<', "<!doctype "... is not valid JSON. The server must answer with 404 when a file is not there, not with a page.
 ```
+
+インデックスのほかのファイルでは、文の途中が `parquet file invalid (footer != PAR1)` になります。
 
 サーバーが、インデックスのファイルの代わりに HTML のページを返しました。`manifest.json` の URL をブラウザで開くと、サーバーが何を返しているかを確認できます。
 
@@ -68,6 +73,10 @@ SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
 ### missing index version
 
 `from` の URL に `manifest.json` がありません。URL を確認してください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
+
+### missing current/….json
+
+このアプリの設定で作ったインデックスが、ストレージにありません。`from` の URL を、デプロイ先の `prefix` も含めて確認してください。URL が正しいときは、最後のデプロイの後に検索か列が変わっているので、`sdb deploy` を実行します。[検索や列を変えたとき](guide/deploy.md#検索や列を変えたとき)を参照してください。
 
 ### 403 sdb/manifest.json
 

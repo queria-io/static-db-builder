@@ -80,10 +80,10 @@ export default {
 
 `sqlite()` と `nearest()` は試験中で、どのリリースでも変わることがあります。ファイルの一部を返せるデプロイ先が必要です。Cloudflare Workers の静的アセットは対応していないので、[R2 に置きます](guide/deploy.md#クラウドのストレージに置く)。
 
-列が増えて生成される型が変わるので、`--update` を付けて受け入れます。
+もう一度ビルドします。新しいテーブルの検索が `src/sdb.generated.ts` に加わります。
 
 ```sh
-npx sdb build --update
+npx sdb build
 ```
 
 ## 2. アプリから呼び出す

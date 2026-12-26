@@ -57,7 +57,7 @@ Your app reads the files from the same place. Pass the URL of the bucket, or of 
 
 ```ts
 import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated"
+import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search, { from: "https://data.example.com/" })
 ```

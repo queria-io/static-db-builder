@@ -80,10 +80,10 @@ export default {
 
 `sqlite()` and `nearest()` are experimental and can change in any release. They need a host that serves parts of a file. Cloudflare Workers static assets do not, so [use R2](guide/deploy.md#use-cloud-storage) there.
 
-The new columns change the generated types, so accept them with `--update`.
+Build the index again. The searches of the new tables are added to `src/sdb.generated.ts`.
 
 ```sh
-npx sdb build --update
+npx sdb build
 ```
 
 ## 2. Call them from the app
