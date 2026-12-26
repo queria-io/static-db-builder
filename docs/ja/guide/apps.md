@@ -213,4 +213,4 @@ app.http("search", {
 - `s3:ListBucket` がないと、S3 は存在しないファイルにも 403 を返します。SDB は、ファイルがないのか権限がないのかを区別できません。
 - Azure でユーザー割り当てのマネージド ID を使う場合は、`AZURE_CLIENT_ID` にクライアント ID を設定します。
 - 関数とバケットは同じリージョンに置いてください。検索のたびに、1 回以上の読み込みを待つためです。
-- Cloud Run の例は、Google Cloud Storage の非公開のバケットを使って、実際のサービスで動かしました。AWS Lambda と Azure Functions の例は、実際のサービスではまだ動かしていません。テストでは、同じ形で応答するローカルのサーバーを使っています。
+- AWS Lambda と Cloud Run の例は、Amazon S3 と Google Cloud Storage の非公開のバケットを使って、実際のサービスで動かしました。Azure Functions の例は、実際のサービスではまだ動かしていません。テストでは、同じ形で応答するローカルのサーバーを使っています。
