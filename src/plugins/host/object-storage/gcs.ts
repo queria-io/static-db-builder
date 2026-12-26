@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import type { HostPlugin } from "../../../core/host.js";
 import { issue, issued, renewed } from "./credentials.js";
 import { objectStorage } from "./plugin.js";
-import { listV2 } from "./s3.js";
 import { openStorage, secret, uploadLimit } from "./storage.js";
 
 /** The token in the environment, or tokens of the service account that runs the code. */
@@ -59,8 +58,6 @@ export const gcs = ({
       upload: (data) => ({ "Content-MD5": createHash("md5").update(data).digest("base64") }),
       condition: (expected) => ({ "x-goog-if-generation-match": expected ?? "0" }),
       etag: (headers) => headers.get("x-goog-generation"),
-      list: listV2,
-      missing: "NoSuchBucket",
     }, use);
   },
 });

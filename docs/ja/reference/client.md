@@ -43,7 +43,7 @@ const db = await createClient(search, { files: httpFiles(url), range: httpRange(
 
 ## サーバーでクラウドのストレージから読む
 
-`hostFiles(host)` は、`sdb.config.ts` に書いたデプロイ先を読む `files` と `range` を返します。`s3()`、`gcs()`、`azureBlob()`、`r2()`、`local(directory, { versioned: true })` などを渡せます。[デプロイ先の認証情報](hosts.md#認証情報)で読むので、バケットを公開する必要はありません。
+`hostFiles(host)` は、`sdb.config.ts` に書いたデプロイ先を読む `files` と `range` を返します。`s3()`、`gcs()`、`r2()`、`local(directory, { versioned: true })` などを渡せます。[デプロイ先の認証情報](hosts.md#認証情報)で読むので、バケットを公開する必要はありません。
 
 ```ts
 import { createClient, hostFiles } from "static-db-builder/client"
@@ -52,7 +52,7 @@ import { gcs } from "static-db-builder/host/gcs"
 const db = await createClient(search, hostFiles(gcs({ bucket: "my-data" })))
 ```
 
-- [AWS Lambda・Cloud Run・Azure Functions](../guide/apps.md#aws-lambdacloud-runazure-functions-の検索-api) など、サーバーの Node.js で動くコードで使います。ブラウザに認証情報を渡してはいけないので、ブラウザでは使わないでください。
+- [AWS Lambda と Cloud Run](../guide/apps.md#aws-lambda-と-cloud-run-の検索-api) など、サーバーの Node.js で動くコードで使います。ブラウザに認証情報を渡してはいけないので、ブラウザでは使わないでください。
 - ストレージが混雑しているときや応答がないときは、読み込みを 3 回まで試し（1 回につき最長 10 秒）、それでも失敗すると `SDB_READ_FAILED` のエラーになります。
 
 ## Cloudflare Workers で R2 から読む

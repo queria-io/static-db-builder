@@ -13,7 +13,7 @@ sidebar:
 | アプリの公開フォルダ（GitHub Pages など） | `local("./public/sdb")`（既定） | アプリと一緒にデプロイする |
 | Cloudflare Workers の静的アセット | `workersAssets({ directory: "./public/sdb" })` | アプリと一緒にデプロイする |
 | サーバーのフォルダ | `local("/srv/sdb", { versioned: true })` | `sdb deploy` |
-| クラウドのストレージ | `s3()`、`gcs()`、`azureBlob()`、`r2()` | `sdb deploy` |
+| クラウドのストレージ | `s3()`、`gcs()`、`r2()` | `sdb deploy` |
 
 ## クラウドのストレージ
 
@@ -21,7 +21,6 @@ sidebar:
 |---|---|---|
 | Amazon S3 | `static-db-builder/host/s3` の `s3({ region, bucket })` | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN`（一時的な認証情報の場合） |
 | Google Cloud Storage | `static-db-builder/host/gcs` の `gcs({ bucket })` | `GOOGLE_OAUTH_ACCESS_TOKEN` |
-| Azure Blob Storage | `static-db-builder/host/azure-blob` の `azureBlob({ account, container })` | `AZURE_STORAGE_SAS_TOKEN` |
 | Cloudflare R2 | `static-db-builder/host/r2` の `r2({ accountId, bucket })` | `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` |
 | S3 と同じ API を持つサービス | `s3({ endpoint, region, bucket })`。`If-Match` と `If-None-Match` を付けた書き込みに対応している必要がある | S3 と同じ |
 
@@ -30,7 +29,7 @@ sidebar:
 | 項目 | 関数 | 内容 |
 |---|---|---|
 | `prefix` | すべて | バケットやコンテナの中のフォルダ。`"items/"` のように `/` で終える。既定は一番上の階層 |
-| `endpoint` | `s3()`、`gcs()`、`azureBlob()` | ストレージの API の URL。同じ API を持つサービス、エミュレーター、プライベートエンドポイントを使うときに指定する。既定は各サービスの公開エンドポイント |
+| `endpoint` | `s3()`、`gcs()` | ストレージの API の URL。同じ API を持つサービス、エミュレーター、プライベートエンドポイントを使うときに指定する。既定は各サービスの公開エンドポイント |
 | `jurisdiction` | `r2()` | 管轄区域を指定して作ったバケットで、`"eu"` か `"fedramp"` を指定する |
 
 準備と使い方は[デプロイして切り替える](../guide/deploy.md)にあります。
@@ -43,7 +42,6 @@ sidebar:
 |---|---|---|
 | `s3()` | Amazon ECS と、Pod Identity を使う Amazon EKS | タスクや Pod のロール。AWS Lambda では、実行ロールの環境変数が設定されている |
 | `gcs()` | Cloud Run など、メタデータサーバーがある Google Cloud の環境 | サービスアカウント |
-| `azureBlob()` | Azure Functions、App Service、Container Apps | マネージド ID。ユーザー割り当ての ID は `AZURE_CLIENT_ID` で選ぶ |
 
 ## 上限
 
@@ -54,7 +52,7 @@ sidebar:
 | `maxFile` | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
 | `range` | `false` | `false` | `true` |
 
-- `s3()`、`gcs()`、`azureBlob()`、`r2()` の上限は `objectStorage()` と同じですが、`maxFile` だけは 1 GiB です。
+- `s3()`、`gcs()`、`r2()` の上限は `objectStorage()` と同じですが、`maxFile` だけは 1 GiB です。
 - `local()` に `versioned: true` を付けると、`delivery` は `"versioned"`、`maxFiles` は `null`、`maxFile` は 1 GiB、`range` は `true` になります。
 - 付けない場合の `local()` の上限は、Cloudflare Workers の静的アセットに合わせています。ほかの静的ホスティングで上限が低い場合は、`{ ...local(), maxFiles: 10_000 }` のように上書きしてください。
 - `static-db-builder/host/object-storage` の `objectStorage()` は、オブジェクトストレージの上限と性質だけを表します。アップロードはできないので、`sdb deploy` では使えません。

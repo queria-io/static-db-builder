@@ -35,7 +35,7 @@ export default {
 }
 ```
 
-Create the bucket first, and set credentials that can read, write, and list in environment variables. For Amazon S3, these are `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The functions and environment variables for Google Cloud Storage, Azure Blob Storage, Cloudflare R2, and services with the S3 API are in [Cloud storage](../reference/hosts.md#cloud-storage). Do not write credentials in the config file. The generated code contains neither credentials nor the bucket name.
+Create the bucket first, and set credentials that can read, write, and list in environment variables. For Amazon S3, these are `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The functions and environment variables for Google Cloud Storage, Cloudflare R2, and services with the S3 API are in [Cloud storage](../reference/hosts.md#cloud-storage). Do not write credentials in the config file. The generated code contains neither credentials nor the bucket name.
 
 If you are signed in to the CLI of your cloud, you can set temporary credentials like this:
 
@@ -45,9 +45,6 @@ eval "$(aws configure export-credentials --format env)"
 
 # Google Cloud
 export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
-
-# Azure (<expiry> looks like 2026-01-31T12:00Z)
-export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <account> --name <container> --permissions rcwl --expiry <expiry> --auth-mode login --as-user --output tsv)"
 ```
 
 - In places such as Cloud Run jobs and Amazon ECS, you do not have to set credentials. SDB uses the [permissions of the place where it runs](../reference/hosts.md#credentials).
@@ -121,7 +118,7 @@ location /sdb/current/ {
 - `sdb deploy` does not delete earlier versions. To delete them, run `sdb versions prune --keep 3` after a deploy. It keeps 3 versions for each combination of [searches and columns](#when-you-change-searches-or-columns), and the versions in use.
 - An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted. The searches of `engine/parquet` throw when a file that they need was deleted.
 - "Newest" is by upload time. If you went back to an earlier version, or uploaded several versions before switching, check with `sdb versions list` that `n` includes the version that was in use until now.
-- Do not run `prune` at the same time as `sdb deploy`, `sdb versions upload`, or `sdb versions deploy`. If `prune` stops halfway, run it again to delete the rest. The credentials must also allow deleting files. For an Azure SAS, add `d` to `--permissions`.
+- Do not run `prune` at the same time as `sdb deploy`, `sdb versions upload`, or `sdb versions deploy`. If `prune` stops halfway, run it again to delete the rest. The credentials must also allow deleting files.
 
 ## When you change searches or columns
 

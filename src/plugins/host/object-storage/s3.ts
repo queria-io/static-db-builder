@@ -4,17 +4,7 @@ import { AwsClient } from "aws4fetch";
 import type { HostPlugin, Storage } from "../../../core/host.js";
 import { issue, issued, renewed } from "./credentials.js";
 import { objectStorage } from "./plugin.js";
-import { matchEtag, openStorage, secret, uploadLimit, type Service } from "./storage.js";
-
-/** The list of the S3 API, version 2. */
-export const listV2: Service["list"] = {
-  query: { "list-type": "2" },
-  entry: "Contents",
-  key: "Key",
-  size: "Size",
-  next: "NextContinuationToken",
-  after: "continuation-token",
-};
+import { matchEtag, openStorage, secret, uploadLimit } from "./storage.js";
 
 type Keys = { accessKeyId: string; secretAccessKey: string; sessionToken?: string };
 
@@ -39,8 +29,6 @@ export function openBucket(
     condition: matchEtag,
     // A response that R2 compressed has a weak ETag, which never matches in If-Match.
     etag: (headers) => headers.get("etag")?.replace(/^W\//, "") ?? null,
-    list: listV2,
-    missing: "NoSuchBucket",
   }, use);
 }
 
