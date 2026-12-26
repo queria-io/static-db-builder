@@ -820,6 +820,61 @@ test("prune marks versions that share files together, and keeps one that was jus
   assert.equal(server.objects.size, before);
 });
 
+test("a damaged file in current/ stops only deletions, and switching replaces it", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  for (const title of ["apple", "banana"]) {
+    await p.write("items.csv", items(title));
+    await p.sdb("deploy");
+  }
+  const key = [...server.objects.keys()].find((path) => path.startsWith("current/"));
+  const good = String(server.objects.get(key).body);
+  const damage = (text) => {
+    server.objects.get(key).body = Buffer.from(text);
+  };
+  const title = async () => (await (await (await p.app())()).items.byId(1))[0].title;
+  const [banana, apple] = (await p.sdb("versions", "list")).match(/^\S+/gm);
+  for (const text of ["", "<html>", "null", '{"format":1}', '{"format":1,"versions":[]}']) {
+    damage(text);
+    const before = server.objects.size;
+    const listed = await p.run(["versions", "list"]);
+    assert.match(listed.err, /Cannot tell which versions current\/.* The file is damaged/);
+    assert.match(listed.out, new RegExp(`${banana}[^]*${apple}`));
+    const pruned = await p.run(["versions", "prune", "--keep", "1"]);
+    assert.match(pruned.err, /^Error: Cannot tell .* Nothing was deleted/);
+    assert.doesNotMatch(pruned.err, /\n +at /);
+    assert.equal(server.objects.size, before);
+  }
+  assert.match((await p.run(["versions", "deploy", apple])).err, /is damaged. Switching versions replaces it/);
+  assert.equal(await title(), "apple");
+  damage(good.slice(0, 20));
+  await p.sdb("deploy");
+  assert.equal(await title(), "banana");
+
+  // Another app uses the files of apple, and the record of its version is gone.
+  const appleRecord = [...server.objects.keys()].find((path) => path.includes("/" + apple.slice(0, 8)) && path.startsWith("versions/"));
+  const { sourceVersion, revision } = JSON.parse(server.objects.get(appleRecord).body);
+  const files = () => [...server.objects.keys()].filter((path) => path.startsWith(`builds/${revision}/`));
+  const count = files().length;
+  assert.ok(count > 0);
+  server.objects.set("current/fedcba9876543210.json", {
+    ...server.objects.get(key),
+    body: Buffer.from(JSON.stringify({ format: 1, versions: [{ revision, sourceVersion, percent: 100 }] })),
+  });
+  assert.match(await p.sdb("versions", "prune", "--keep", "1"), new RegExp("deleted " + apple));
+  assert.equal(files().length, count);
+
+  // The pointer of another app does not stop this one.
+  server.objects.set("current/0123456789abcdef.json", { ...server.objects.get(key), body: Buffer.from("{") });
+  await p.sdb("deploy");
+
+  const record = [...server.objects.keys()].find((path) => path.startsWith("versions/"));
+  server.objects.get(record).body = Buffer.from("{");
+  assert.match((await p.run(["versions", "list"])).err, /^Error: versions\/.* is damaged. Delete that file/);
+});
+
 test("the contract depends on what the files depend on, not on the text of the generated file", async (t) => {
   const p = await project(t, "http://localhost:1");
   await p.write("sdb.config.ts", config("http://localhost:1", { title: 'find: query({ order: ["title"] })' }));

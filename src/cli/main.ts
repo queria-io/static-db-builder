@@ -251,7 +251,7 @@ function explain(error: unknown): string {
   const frames = stack
     .split("\n")
     .filter((line) => /^ +at /.test(line) && !line.includes(own) && !/\(?node:/.test(line))
-    .filter((line) => !line.includes("<anonymous>") && !line.includes("/node_modules/"));
+    .filter((line) => !/<anonymous>|\/node_modules\/|Promise\.all \(index/.test(line));
   return [
     "Error: " + message,
     ...frames,
