@@ -30,6 +30,8 @@ The second argument of `createClient` holds these options. When the index ships 
 | `onRead(path, bytes)` | Called with the path and the number of bytes after each read. Use it to measure reads |
 | `memory` | A `Map` shared by clients, which keeps the version in use and what searches read once for each version. See [Reuse a version between requests](#reuse-a-version-between-requests) |
 | `maxAge` | Milliseconds after which the version in `memory` is looked up again. Default: `60_000`, one minute |
+| `cache` | A [cache](#keep-files-in-the-cache-of-cloudflare-workers) that keeps the files of a version for one day, such as `caches.default` of Cloudflare Workers |
+| `waitUntil(work)` | Function that continues work after the response. The client then does not make a request wait for writes to `cache`, or for looking up the version in use again |
 | `manifest` | A manifest you have already loaded with `loadManifest`. The client reads that version |
 
 ## Read over HTTP
@@ -64,7 +66,7 @@ const db = await createClient(search, { from: host })
 
 ## Read from R2 in Cloudflare Workers
 
-If you bind an R2 bucket to your Worker as `BUCKET`, pass it as `from`. The bucket does not have to be public.
+If you bind an R2 bucket to your Worker as `BUCKET`, pass it as `from`. The bucket does not have to be public. When a read fails, the client tries it once more.
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -98,9 +100,26 @@ export default {
 ```
 
 - Create one `Map` for each index, outside the function that handles a request.
-- The version in use is looked up again when the last lookup is more than one minute old. Change this with `maxAge`. If the lookup fails, the version in `memory` stays in use, and the next lookup is after the same time.
+- The version in use is looked up again when the last lookup is more than one minute old. Change this with `maxAge`. The request that starts the lookup waits for it. With `waitUntil`, that request uses the version in `memory` instead, and later requests use the new version. If the lookup fails, the version in `memory` stays in use, and the next lookup is after the same time.
 - `memory` also keeps the index files of the sstable engine, the file lists of prefix searches, and the parts of the file that the sqlite engine has read. It drops those of other versions.
 - In Cloudflare Workers, a request cannot wait for a read that another request started. `memory` holds only finished reads. Do not keep the promise of `createClient` between requests either.
+
+### Keep files in the cache of Cloudflare Workers
+
+`memory` is empty when Cloudflare starts your Worker in a new isolate. With `cache`, the client also keeps what it reads in the [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) of the data center, so a new isolate does not read it from R2 again.
+
+```ts
+import { waitUntil } from "cloudflare:workers"
+
+const db = await createClient(search, { from: env.BUCKET, memory, cache: caches.default, waitUntil })
+```
+
+- It keeps only files that never change. The file that names the version in use is always read from the storage, so switching versions works as before.
+- Use it when `from` is a bucket or a host. With a URL, `fetch` has a cache of its own.
+- If the cache fails, the client reads from the storage.
+- The Cache API stores nothing on `*.workers.dev`. Use a custom domain.
+
+### Include the version in a response
 
 To include the version of the data in a response, read the [manifest](#manifest) and pass it to the client as well.
 

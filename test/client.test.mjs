@@ -176,10 +176,11 @@ test("a URL reads part of a file, also when the server ignores Range", async () 
 
 test("from reads the bucket of a Worker", async () => {
   const seen = [];
+  let failures = 0;
   const { files, range } = readFrom({
     async get(key, options) {
       seen.push([key, options]);
-      if (key === "down") throw Error("busy");
+      if (key === "down" || (key === "once" && !failures++)) throw Error("busy");
       const body = new Uint8Array([0, 1, 2, 3]);
       const { offset = 0, length = 4 } = options?.range ?? {};
       // R2 shortens a range that goes past the end.
@@ -196,6 +197,9 @@ test("from reads the bucket of a Worker", async () => {
     assert.equal(error.cause.message, "busy");
     return error.code === "SDB_READ_FAILED" && error.message === "busy";
   });
+  assert.equal(seen.filter(([key]) => key === "down").length, 2);
+  // A read that fails for a moment is tried again.
+  assert.deepEqual([...new Uint8Array(await range("once", 1, 2))], [1, 2]);
   await assert.rejects(files("../a"), { code: "SDB_INVALID_ARGUMENT" });
 });
 
@@ -223,6 +227,118 @@ test("clients that share memory read the manifest once", async () => {
   assert.equal((await loadManifest(search, io)).sourceVersion, "r1");
   assert.equal(reads, 2);
   await assert.rejects(open(search, { ...io, maxAge: -1 }), /maxAge/);
+});
+
+test("cache keeps the files of a version, and waitUntil takes the work after the response", async () => {
+  const engine = {
+    name: "fake",
+    format: 1,
+    open: async (_, { files, range }) => ({
+      indexes: { items: { all: () => files("all"), part: (from) => range("all", from, 2) } },
+    }),
+  };
+  const bytes = (text) => new TextEncoder().encode(text).buffer;
+  const text = (data) => new TextDecoder().decode(data);
+  const versionOf = (letter) => letter.repeat(64);
+  let current = "a";
+  let reads = [];
+  const contentOf = (path) => {
+    if (path.startsWith("current"))
+      return encodePointer({ sourceVersion: current, revision: versionOf(current), preload: {} }).buffer;
+    const letter = path.split("/")[1][0];
+    if (!path.endsWith(".json")) return bytes(letter + "123");
+    const engines = { fake: { format: 1, metadata: {} } };
+    return bytes(JSON.stringify({ ...manifestOf({ version: letter }), revision: versionOf(letter), engines }));
+  };
+  const from = {
+    async get(path, { range: { offset, length } = { offset: 0 } } = {}) {
+      reads.push(path);
+      return new Response(contentOf(path).slice(offset, length && offset + length));
+    },
+  };
+  const search = {
+    indexes: { items: { engine } },
+    destination: { ...destination, host: objectStorage(), pin: { current: true } },
+  };
+  const stored = new Map();
+  const cache = {
+    match: async (url) => stored.get(url)?.clone(),
+    put: async (url, response) => void stored.set(url, response),
+  };
+  const ask = async (options) => {
+    reads = [];
+    const { items } = await open(search, { from, ...options });
+    const found = [await items.all(), await items.part(0), await items.part(2)].map(text);
+    return { found, reads: reads.length };
+  };
+  const answer = { found: ["a123", "a1", "23"], reads: 5 };
+  assert.deepEqual(await ask({ cache }), answer);
+  // Another process reads only which version is in use.
+  assert.deepEqual(await ask({ cache }), { ...answer, reads: 1 });
+  assert.equal(stored.size, 4);
+  for (const [url, response] of stored) {
+    assert.match(url, /^https:\/\/static-db-builder.invalid\/builds\/a{64}\//);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "public, max-age=86400");
+  }
+  current = "b";
+  assert.deepEqual((await ask({ cache })).found, ["b123", "b1", "23"]);
+
+  // A cache that fails does not change the answer.
+  current = "a";
+  const fail = () => {
+    throw Error("no cache");
+  };
+  const failing = { match: fail, put: fail };
+  assert.deepEqual(await ask({ cache: failing }), answer);
+  assert.deepEqual(await ask({ cache: { match: async () => {}, put: async () => fail() } }), answer);
+
+  // A write that never ends delays the answer only without waitUntil.
+  const work = [];
+  const waitUntil = (promise) => work.push(promise);
+  const slow = { match: async () => undefined, put: () => new Promise(() => {}) };
+  assert.deepEqual(await ask({ cache: slow, waitUntil }), answer);
+  assert.equal(work.length, 4);
+
+  // The first request after maxAge gets the version in memory, and later ones the new version.
+  work.length = 0;
+  const kept = { memory: new Map(), maxAge: 0, waitUntil };
+  await ask(kept);
+  assert.equal(work.length, 0);
+  current = "b";
+  assert.deepEqual((await ask(kept)).found, answer.found);
+  await Promise.all(work);
+  assert.deepEqual((await ask(kept)).found, ["b123", "b1", "23"]);
+  await Promise.all(work);
+
+  // A failed lookup keeps the version in memory.
+  work.length = 0;
+  const down = {
+    ...kept,
+    from: { get: async (path, options) => (path.startsWith("current") ? fail() : from.get(path, options)) },
+  };
+  assert.deepEqual((await ask(down)).found, ["b123", "b1", "23"]);
+  await Promise.all(work);
+  assert.deepEqual((await ask(down)).found, ["b123", "b1", "23"]);
+
+  const invalid = { code: "SDB_INVALID_ARGUMENT" };
+  await assert.rejects(ask({ cache: {} }), { ...invalid, message: /cache must be a Cache/ });
+  for (const other of [{ from: "https://a.test/" }, { from: undefined, files: async () => null }])
+    await assert.rejects(ask({ cache, ...other }), { ...invalid, message: /cache needs from to be a bucket/ });
+
+  // The manifest of an index that is not versioned changes under the same path.
+  stored.clear();
+  const site = {
+    indexes: search.indexes,
+    destination: { ...destination, host: workersAssets(), path: "builds", pin: { bundled: true } },
+  };
+  let version = "1";
+  const bucket = { get: async () => new Response(JSON.stringify(manifestOf({ version }))) };
+  await loadManifest(site, { from: bucket, cache });
+  version = "2";
+  assert.equal((await loadManifest(site, { from: bucket, cache })).sourceVersion, "2");
+  assert.equal(stored.size, 0);
+  await assert.rejects(ask({ waitUntil: work }), { ...invalid, message: /waitUntil must be a function/ });
 });
 
 test("onRead hears of the file that names the version in use, with and without memory", async () => {

@@ -30,6 +30,8 @@ await db.items.byId("001")
 | `onRead(path, bytes)` | ファイルを読むたびに、パスと読んだバイト数を受け取る関数。読取量を数えるときに使う |
 | `memory` | クライアントの間で共有する `Map`。使用中のバージョンと、検索がバージョンごとに一度だけ読むものを覚える。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
 | `maxAge` | `memory` が覚えた使用中のバージョンを、何ミリ秒後に確認し直すか。既定は `60_000`（1 分） |
+| `cache` | バージョンごとのファイルを 1 日保存する[キャッシュ](#cloudflare-workers-のキャッシュに保存する)。Cloudflare Workers の `caches.default` など |
+| `waitUntil(work)` | 応答を返したあとも処理を続ける関数。渡すと、`cache` への書き込みと、使用中のバージョンの再確認をリクエストが待たない |
 | `manifest` | `loadManifest` で先に読んでおいた manifest。渡すと、クライアントはそのバージョンを読む |
 
 ## HTTP で読む
@@ -64,7 +66,7 @@ const db = await createClient(search, { from: host })
 
 ## Cloudflare Workers で R2 から読む
 
-R2 のバケットを Worker に `BUCKET` としてつないで `from` に渡すと、バケットを公開せずに読めます。
+R2 のバケットを Worker に `BUCKET` としてつないで `from` に渡すと、バケットを公開せずに読めます。読み取りに失敗したときは、もう一度だけ読み直します。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -98,9 +100,26 @@ export default {
 ```
 
 - `Map` は、リクエストを処理する関数の外で、インデックスごとに 1 つ作ります。
-- 使用中のバージョンは、前に確認してから 1 分を過ぎると確認し直します。間隔は `maxAge` で変えられます。確認に失敗したときは、覚えているバージョンを使い続け、同じ時間が過ぎたあとにもう一度確認します。
+- 使用中のバージョンは、前に確認してから 1 分を過ぎると確認し直します。間隔は `maxAge` で変えられます。確認を始めたリクエストは、確認が終わるのを待ちます。`waitUntil` を渡すと、そのリクエストは覚えているバージョンを使い、あとのリクエストが新しいバージョンを使います。確認に失敗したときは、覚えているバージョンを使い続け、同じ時間が過ぎたあとにもう一度確認します。
 - `memory` は、sstable エンジンのインデックスファイル、前方一致の検索のファイル一覧、sqlite エンジンが読んだファイルの部分も覚えます。ほかのバージョンのものは捨てます。
 - Cloudflare Workers では、別のリクエストが始めた読み込みを待てません。`memory` が覚えるのは読み終えたものだけです。`createClient` が返す Promise も、リクエストの間で使い回さないでください。
+
+### Cloudflare Workers のキャッシュに保存する
+
+Cloudflare が Worker を新しい isolate で起動すると、`memory` は空になります。`cache` を渡すと、クライアントは読んだものをデータセンターの [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) にも保存するので、新しい isolate が R2 から読み直さずに済みます。
+
+```ts
+import { waitUntil } from "cloudflare:workers"
+
+const db = await createClient(search, { from: env.BUCKET, memory, cache: caches.default, waitUntil })
+```
+
+- 保存するのは、内容が変わらないファイルだけです。使用中のバージョンを示すファイルは毎回ストレージから読むので、バージョンの切り替えはこれまでどおり反映されます。
+- `from` がバケットかホストのときに使えます。URL から読むときは、`fetch` のキャッシュが使われます。
+- キャッシュの読み書きに失敗したときは、ストレージから読みます。
+- `*.workers.dev` では、Cache API に何も保存されません。カスタムドメインを使ってください。
+
+### バージョンを応答に含める
 
 データのバージョンを応答に含めるときは、[manifest](#manifest) を読み、クライアントにも渡します。
 

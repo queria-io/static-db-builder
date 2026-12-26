@@ -78,10 +78,12 @@ export function currentKey(contract: string | true = true) {
   if (!/^[0-9a-f]{16}$/.test(contract)) throw Error("invalid contract " + contract);
   return `current/${contract}.json`;
 }
+/** Holds the files of versions. The path of a file under it never gets other content. */
+export const builds = "builds/";
 export function revisionRoot(revision: string) {
   if (typeof revision !== "string" || !/^[0-9a-f]{64}$/.test(revision))
     throw Error("invalid current.json revision");
-  return "builds/" + revision + "/";
+  return builds + revision + "/";
 }
 
 export function prefix(destination: Destination) {

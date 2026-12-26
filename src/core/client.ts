@@ -1,5 +1,5 @@
 import { checkObject, invalid, SdbError, unread } from "./errors.js";
-import { filesRoot, type HostPlugin, type Storage } from "./host.js";
+import { builds, filesRoot, type HostPlugin, type Storage } from "./host.js";
 import {
   byEngine,
   entriesOf,
@@ -199,6 +199,7 @@ type Place =
       from?: string | URL;
       /** Called instead of the global fetch, such as to read the static assets of a Worker. */
       fetch?: Fetch;
+      cache?: undefined;
     }
   | {
       /**
@@ -208,14 +209,24 @@ type Place =
        */
       from: Bucket | HostPlugin;
       fetch?: undefined;
+      /**
+       * Keeps the files of a version for a day, such as caches.default of Cloudflare Workers, so
+       * that a new process does not read them from the storage again.
+       */
+      cache?: FileCache;
     };
 type Own = Pick<Transport, "files" | "range">;
+/** The part of the Cache API that the client calls. */
+type FileCache = {
+  match(url: string): Promise<Response | undefined>;
+  put(url: string, response: Response): Promise<unknown>;
+};
 type Without<T> = { [K in keyof T]?: undefined };
 /** What createClient takes: the place to read from, or functions of your own that read files. */
 export type ClientOptions = Omit<Transport, keyof Own> &
-  ((Place & Without<Own>) | (Own & { from?: undefined; fetch?: undefined }));
+  ((Place & Without<Own>) | (Own & { from?: undefined; fetch?: undefined; cache?: undefined }));
 
-const optionNames: Record<keyof Transport | "from" | "fetch", true> = {
+const optionNames: Record<keyof Transport | "from" | "fetch" | "cache", true> = {
   from: true,
   fetch: true,
   files: true,
@@ -224,6 +235,8 @@ const optionNames: Record<keyof Transport | "from" | "fetch", true> = {
   onRead: true,
   memory: true,
   maxAge: true,
+  cache: true,
+  waitUntil: true,
   manifest: true,
 };
 
@@ -235,11 +248,15 @@ function checkClientOptions(options: ClientOptions) {
       throw invalid(
         `unknown client option ${name}. Use one of: ${Object.keys(optionNames).join(", ")}`,
       );
-  const { memory, maxAge = 0 } = options;
+  const { memory, maxAge = 0, cache, waitUntil } = options;
   // A Map of another realm, as in some test runners, is not an instance of this Map.
   if (memory !== undefined && Object.prototype.toString.call(memory) !== "[object Map]")
     throw invalid("memory must be a Map");
   if (!(maxAge >= 0)) throw invalid("maxAge must be a number of milliseconds, such as 60_000");
+  if (cache !== undefined && (typeof cache?.match !== "function" || typeof cache.put !== "function"))
+    throw invalid("cache must be a Cache, such as caches.default");
+  if (waitUntil !== undefined && typeof waitUntil !== "function")
+    throw invalid("waitUntil must be a function");
 }
 
 /** In a browser, the whole URL that fetch reads the index from. */
@@ -263,12 +280,60 @@ function transportOf(
   checkClientOptions(options);
   // A binding that is not set must not read from the site instead.
   const site = destination.host.delivery === "bundled" && !("from" in options) ? "/" : undefined;
-  const { from = site, fetch, files, range, ...rest } = options;
+  const { from = site, fetch, files, range, cache, ...rest } = options;
+  // A server can answer with a page instead of a file, which would stay in the cache.
+  if (cache && (files || typeof from === "string" || from instanceof URL))
+    throw invalid("cache needs from to be a bucket bound to a Worker, or a host such as s3()");
   if (files) {
     if (options.from !== undefined) throw invalid("pass from, or files and range, but not both");
     return { ...rest, files, range };
   }
-  return { ...rest, baseURL: rest.baseURL ?? pageURL(from), ...readFrom(from, fetch) };
+  const read = readFrom(from, fetch);
+  // Only versioned files have paths that never get other content.
+  const kept = destination.host.delivery === "versioned" ? cache : undefined;
+  return {
+    ...rest,
+    baseURL: rest.baseURL ?? pageURL(from),
+    ...(kept ? throughCache(read, kept, rest.waitUntil) : read),
+  };
+}
+
+const cacheHeaders = { "Cache-Control": "public, max-age=86400" };
+/**
+ * Reads the files of a version through cache. Their paths contain a digest of the content, so they
+ * never change. When the cache fails, the answer comes from the storage.
+ */
+function throughCache(
+  { files, range }: FileReader,
+  cache: FileCache,
+  waitUntil: Transport["waitUntil"],
+): FileReader {
+  const through = async <T extends ArrayBuffer | null>(
+    path: string,
+    part: string,
+    read: () => Promise<T>,
+  ): Promise<T | ArrayBuffer> => {
+    if (!path.startsWith(builds)) return read();
+    // A cache does not store an answer to Range, so each part has a URL of its own.
+    const url = `https://static-db-builder.invalid/${path}${part}`;
+    try {
+      const hit = await cache.match(url);
+      if (hit) return await hit.arrayBuffer();
+    } catch {}
+    const data = await read();
+    if (!data) return data;
+    // The caller owns data and can detach it.
+    const response = new Response(data.slice(0), { headers: cacheHeaders });
+    const written = (async () => cache.put(url, response))().catch(() => {});
+    if (waitUntil) waitUntil(written);
+    else await written;
+    return data;
+  };
+  return {
+    files: (path) => through(path, "", () => files(path)),
+    range: (path, offset, length) =>
+      through(path, `?offset=${offset}&length=${length}`, () => range(path, offset, length)),
+  };
 }
 
 /** Keeps the credentials that a host got, for clients created later. */
@@ -289,17 +354,18 @@ export function readFrom(from: Place["from"] | undefined, fetcher?: Fetch): File
   }
   if (typeof from?.get !== "function")
     throw invalid("from must be a URL, a bucket bound to a Worker, or a host such as s3()");
-  return reader(async (path, range) => {
+  const get: Read = async (path, range) => {
     const found = await (range ? from.get(path, { range }) : from.get(path));
     return found ? found.arrayBuffer() : null;
-  });
+  };
+  // R2 can fail for a moment. The hosts for S3 and others try again by themselves.
+  return reader((path, range) => get(path, range).catch(() => get(path, range)));
 }
 
+type Read = (path: string, range?: { offset: number; length: number }) => Promise<ArrayBuffer | null>;
 /** Reads files and parts of files with one function, which returns null when there is no file. */
-function reader(
-  read: (path: string, range?: { offset: number; length: number }) => Promise<ArrayBuffer | null>,
-): FileReader {
-  const get: typeof read = async (path, range) => {
+function reader(read: Read): FileReader {
+  const get: Read = async (path, range) => {
     // Keeps a value from outside the app from reading other files with its permissions.
     if (!isPath(path)) throw invalid("invalid path " + JSON.stringify(path));
     try {
@@ -364,8 +430,8 @@ function overHttp(base: string | URL, own?: Fetch): FileReader {
 }
 
 /**
- * The manifest of the version in use, such as to show when the data was updated. With memory, it is
- * the one that createClient uses.
+ * The manifest of the version in use, such as to show when the data was updated. Pass it to
+ * createClient as manifest to search the same version.
  */
 export const loadManifest = async (
   config: Pick<ClientConfig<unknown, unknown>, "destination">,
