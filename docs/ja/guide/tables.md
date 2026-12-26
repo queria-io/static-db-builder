@@ -138,7 +138,7 @@ indexes: {
 
 フォルダの CSV と Parquet をまとめて読む場合は、`static-db-builder/source/folder` の `folder("./data")` を使います。`items.csv` がテーブル `items` になります。
 
-FDL のテーブルを使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にします。テーブルが `main` 以外のスキーマにある場合は `schema` も指定します。`indexes` の名前は、カタログのテーブルの名前にします。
+FDL のテーブルを使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にします。テーブルが `main` 以外のスキーマにある場合は、`fdl(url, { schema: "sales" })` のようにスキーマも書きます。`indexes` の名前は、カタログのテーブルの名前にします。
 
 ## SQL でテーブルを作る
 
@@ -164,7 +164,7 @@ export default {
 await db.item_prices.byKey("001/east")
 ```
 
-- 1 つのテーブルを 1 つの `SELECT` で書きます。データソースのどのテーブルも読めます。テーブルの名前だけを書き、カタログの場合は `schema` に指定したスキーマのテーブルを読みます。
+- 1 つのテーブルを 1 つの `SELECT` で書きます。元データのどのテーブルも読めます。テーブルの名前だけを書き、`fdl()` の場合は、`schema` に書いたスキーマのテーブルを読みます。
 - 読むテーブルと同じ名前を付けられます。その場合、`indexes` ではそのテーブルの代わりになります。
 - ここに書かないテーブルも、そのまま `indexes` で使えます。
 - CSV の列は SQL の中では文字列なので、`price::integer` のように変換します。

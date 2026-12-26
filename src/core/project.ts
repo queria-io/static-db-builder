@@ -77,7 +77,6 @@ export function isProject(config: object): config is Config {
 
 const settings: Record<keyof Config, true> = {
   source: true,
-  schema: true,
   indexes: true,
   queries: true,
   select: true,
@@ -89,6 +88,8 @@ const settings: Record<keyof Config, true> = {
 };
 
 async function validate(config: Config) {
+  if ("schema" in config)
+    throw Error('Set the schema in the source, such as fdl(url, { schema: "main" })');
   for (const key of Object.keys(config))
     if (!Object.hasOwn(settings, key))
       throw Error(`Unknown setting ${key}. Use one of: ${Object.keys(settings).join(", ")}`);
@@ -248,7 +249,6 @@ function withTables<T>(
   return withSource(
     {
       source: config.source,
-      schema: config.schema,
       table: names[0],
       outDir: directoryOf(config),
       memoryBytes: config.limits?.buildMemoryBytes,

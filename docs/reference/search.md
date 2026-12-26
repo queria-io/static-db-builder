@@ -77,7 +77,7 @@ indexes: { items: { byId: exact("id") } },
 const rows = await db.items.byId("a1")
 ```
 
-Pass both `files` and `range` to `createClient` in your app. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
+The client reads parts of files, which `httpFiles()`, `hostFiles()`, and `r2Files()` support. If you write `files` yourself, write `range` too. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
 
 - Each search creates a data file, `data.sst`, and an index file, `index.zst`. With `exact()` of the Parquet engine, the number of files grows with the number of rows. With this engine, it stays the same.
 - The first search reads the whole index file, and the client keeps it. After that, each search reads part of `data.sst` once. The index file grows with the total size of the rows. Reuse the client instead of creating one for each search, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.
@@ -267,5 +267,5 @@ const tile = await roads.getZxy(12, 3638, 1612)
 
 - Archives are copied as they are. The header and the root directory also go in the manifest, so opening an archive needs no request. Larger archives have further directories, and the library reads those when a tile needs them.
 - The library keeps the directories it has read. To keep them between requests, pass one cache to every `PMTiles`, as in `new PMTiles(source, cache)`. The key of a source is a digest of its content, so one cache also works across versions.
-- It works on hosts that can read byte ranges, such as `r2()`, `s3()`, and `objectStorage()`. The build stops on other hosts, such as Workers static assets. Pass both `files` and `range` to `createClient`.
+- It works on hosts that can read byte ranges, such as `r2()`, `s3()`, and `objectStorage()`. The build stops on other hosts, such as Workers static assets. If you write `files` yourself, write `range` too.
 - Each version holds a full copy of its archives, even of those that did not change. Delete old versions with `sdb versions prune`.

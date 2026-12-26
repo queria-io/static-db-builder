@@ -153,7 +153,7 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
   assert.equal(warn.mock.callCount(), 1);
   const reused = await createClient(published, {
     ...remote,
-    manifest: await loadManifest(published.destination, remote.files),
+    manifest: await loadManifest(published, remote),
   });
   assert.deepEqual(await reused.suggest("東"), await client.suggest("東"));
   assert.equal(warn.mock.callCount(), 1);
@@ -309,7 +309,7 @@ test("prefix directory primes page zero, retries a missing page and caches all p
   assert.equal((await fresh())[0].id, 160);
   paths.length = 0;
   assert.equal((await fresh())[0].id, 160);
-  assert.deepEqual(paths, ["data/v.json", own + "/labels/160.parquet"]);
+  assert.deepEqual(paths, [own + "/labels/160.parquet"]);
 
   // 280 partitions plus three pages would exceed the remaining slots.
   config.destination.limits.maxFiles = 282;

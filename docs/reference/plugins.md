@@ -45,7 +45,6 @@ Write `source: jsonl("./items.jsonl")` in the config. `snapshot()` is called onc
 |---|---|
 | `db` | The DuckDB connection of the build |
 | `table`, `requested` | The first table in `indexes`, and the others. Return at least these |
-| `schema` | `schema` in the config |
 | `outDir` | Folder of the index. Do not write source data there, because it is published |
 
 It returns:

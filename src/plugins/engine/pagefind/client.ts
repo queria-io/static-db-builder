@@ -42,7 +42,7 @@ function sameScript(published?: Layout, next?: Layout) {
     published.language !== next?.language
   )
     throw Error(
-      "The published index was built with another language, or another version of static-db-builder or Pagefind. Set check.reference to null for this build",
+      "The published index was built with another language, or another version of static-db-builder or Pagefind. Set check.compare.reference to false for this build",
     );
 }
 

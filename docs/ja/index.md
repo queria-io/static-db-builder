@@ -67,7 +67,7 @@ export default {
 import { createClient, httpFiles } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search, httpFiles("/"))
 
 await db.items.byId("001")
 await db.items.search("スピーカー", { where: { category: "音響" } })

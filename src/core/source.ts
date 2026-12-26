@@ -25,7 +25,6 @@ export type SourceSnapshot = Version & {
 export type SourcePlugin = {
   snapshot(context: {
     db: DuckDBConnection;
-    schema: string;
     table?: string;
     requested: readonly string[];
     outDir?: string;
@@ -33,16 +32,20 @@ export type SourcePlugin = {
 };
 type Provider<T> = T | (() => Promise<T>);
 export type SourceConfig =
-  | { source: SourcePlugin; schema?: string; table?: string; documents?: string }
+  | { source: SourcePlugin; schema?: never; table?: string; documents?: string }
   | { source: Provider<Catalog>; schema: string; table: string; documents?: string }
   | { source: Provider<Files>; schema?: never; table?: never; documents?: never };
 export type Source = SourceConfig["source"];
 
 type Context = Parameters<SourcePlugin["snapshot"]>[0];
 
-/** The requested tables of a catalog that is already attached under `catalog`. */
-export async function catalogTables({ db, schema, table, requested }: Context, catalog: string) {
-  if (!table) throw Error("missing table or schema");
+/** The requested tables in a schema of a catalog that is already attached under `catalog`. */
+export async function catalogTables(
+  { db, table, requested }: Context,
+  catalog: string,
+  schema: string,
+) {
+  if (!table) throw Error("missing table");
   const found = await db.runAndReadAll(
     `select table_name, table_type from information_schema.tables where table_catalog='${catalog}' and table_schema='${identifier(schema)}'`,
   );
@@ -60,15 +63,15 @@ export async function catalogTables({ db, schema, table, requested }: Context, c
   return { primary: table, tables };
 }
 
-export function catalogSource(input: Catalog): SourcePlugin {
+export function catalogSource(input: Catalog, schema = "main"): SourcePlugin {
   return {
     async snapshot(context) {
       const { db } = context;
-      if (!context.table) throw Error("missing table or schema");
+      if (!context.table) throw Error("missing table");
       if (/^ducklake:https?:/i.test(input.catalog))
         await db.run("INSTALL ducklake; LOAD ducklake; INSTALL httpfs; LOAD httpfs");
       await db.run(`ATTACH '${input.catalog.replaceAll("'", "''")}' AS c (READ_ONLY)`);
-      const tables = await catalogTables(context, "c");
+      const tables = await catalogTables(context, "c", schema);
       return { version: input.version, createdAt: input.createdAt, ...tables };
     },
   };
@@ -123,10 +126,14 @@ function fileSource(input: Files): SourcePlugin {
 }
 
 // The catalog and explicit-version file APIs predate the plugin contract.
-export async function plugin(source: Source): Promise<SourcePlugin> {
-  if ("snapshot" in source) return source;
+export async function plugin(source: Source, schema?: string): Promise<SourcePlugin> {
+  if ("snapshot" in source) {
+    if (schema !== undefined)
+      throw Error('Set the schema in the source, such as fdl(url, { schema: "main" })');
+    return source;
+  }
   const input = typeof source === "function" ? await source() : source;
   if (!input.version || ("catalog" in input && !input.catalog))
     throw Error("missing catalog or version");
-  return "files" in input ? fileSource(input) : catalogSource(input);
+  return "files" in input ? fileSource(input) : catalogSource(input, schema);
 }

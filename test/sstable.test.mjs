@@ -173,7 +173,7 @@ test("clients that share memory read the index once per version", async (t) => {
   const files = (path) => (fail && path.endsWith("index.zst") ? Promise.reject(Error("down")) : io.files(path));
   const flaky = await createClient(search, { ...io, files, memory: failing });
   await assert.rejects(flaky.items.byId(1), /down/);
-  assert.equal(failing.size, 0);
+  assert.deepEqual([...failing.keys()].filter((key) => key.includes("index")), []);
   fail = false;
   assert.equal((await flaky.items.byId(1)).length, 1);
 });

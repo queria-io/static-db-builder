@@ -29,7 +29,7 @@ test("sdb build uses the current project's config and preserves output on failed
       indexes: { labels: exact("label", { rows: 1, order: [], key: q => q, accept: () => true }) },
       destination: { host: workersAssets(), pin: { bundled: true }, path: "data", manifest: "index.json" },
       columns: { labels: [["label", "${type}", "UTF8", "OPTIONAL"]] },
-      check: ${compare ? `{ reference: null, inputs: ["queries.jsonl"], answer: async () => true }` : "false"},
+      check: ${compare ? `{ compare: { reference: false, inputs: ["queries.jsonl"], answer: async () => true } }` : "false"},
     }`,
     );
   await config("BYTE_ARRAY");

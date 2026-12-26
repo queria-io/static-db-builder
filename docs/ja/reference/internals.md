@@ -133,7 +133,7 @@ const categories = await db.categories.all<{ category: string }>()
 
 `files` はデプロイ先の相対パスを受け、ファイルの ArrayBuffer を返す関数です。ファイルが無ければ null、通信エラーなら例外を返します。行の無い区画のファイルは要求しないので、null が返ると検索は `Missing index file` のエラーになります。全体読みの Zstd 展開はプランナーが担当します。部分読みでは `range(path, offset, length)` を追加します。
 
-クライアントは manifest を一度開き、検索の間はそのバージョンを使います。Worker ではリクエストごとに作ります。manifest を再利用する場合は `loadManifest(destination, files)` の完了値を `manifest` として渡します。テーブルの列情報はビルドで manifest に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回のバージョンと列を比較するには検索比較を設定します。
+クライアントは manifest を一度開き、検索の間はそのバージョンを使います。Worker ではリクエストごとに作ります。manifest を再利用する場合は `loadManifest({ destination }, { files })` の完了値を `manifest` として渡します。テーブルの列情報はビルドで manifest に記録し、ファイルを読むときに照合します。TypeScript の行型と実データの一致は保証しません。前回のバージョンと列を比較するには検索比較を設定します。
 
 ### プランナーを差し替える
 
@@ -167,7 +167,6 @@ import { indexes, destination, auxiliary } from "./search-spec.ts"
 
 export default {
   source: fdl("https://example.org/items/"),
-  schema: "main",
   table: "items",
   indexes,
   destination,

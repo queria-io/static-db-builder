@@ -140,13 +140,13 @@ test("automatic batch keeps the sentinel guard when total and p95 are unchanged"
 test("a check without a reference needs a host that keeps versions", async (t) => {
   const { check, run } = await fixture(t);
   delete check.reference;
-  await assert.rejects(run(), /Set check\.reference to the previous index, or to null/);
+  await assert.rejects(run(), /Set check\.compare\.reference to the previous index, or to false/);
   for (const [extra, message] of [
     [{ maxChanged: 10 }, /maxChanged must be a number from 0 to 1/],
-    [{ maxChanged: 0.1, reference: "old" }, /Remove check\.reference/],
+    [{ maxChanged: 0.1, reference: "old" }, /Remove check\.compare\.reference/],
     [{ maxGrowth: -1 }, /maxGrowth must be a number of at least 0/],
   ])
-    assert.throws(() => assertCheck({ ...check, ...extra }), message);
+    assert.throws(() => assertCheck({ compare: { ...check, ...extra } }), message);
 });
 
 test("two versions are held to each limit on its own", async (t) => {

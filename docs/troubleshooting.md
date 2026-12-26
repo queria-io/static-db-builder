@@ -95,7 +95,7 @@ The app passed a value of another type, such as the string `"123"` from a URL fo
 
 ### Pass range to createClient
 
-The config has a search that reads parts of a file, such as `sqlite()` or `nearest()`. Pass `range` with the same URL as `files`: `createClient(search, { files: httpFiles(url), range: httpRange(url) })`. See [Client](reference/client.md).
+The config has a search that reads parts of a file, such as `sqlite()` or `nearest()`. If you wrote your own `files`, add `range`. `httpFiles(url)` returns both: `createClient(search, httpFiles(url))`. See [Client](reference/client.md).
 
 ### The query read more than 4194304 bytes
 

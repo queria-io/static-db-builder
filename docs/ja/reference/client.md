@@ -12,11 +12,13 @@ sidebar:
 import { createClient, httpFiles } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search, httpFiles("/"))
 await db.items.byId("001")
 ```
 
 ## 渡すもの
+
+`createClient` の 2 つ目の引数には、次の項目を書きます。`httpFiles`、`hostFiles`、`r2Files` は、`files` と `range` をまとめて返します。ほかの項目も渡すときは、`{ ...httpFiles("/"), onRead }` と書きます。
 
 | 項目 | 内容 |
 |---|---|
@@ -24,22 +26,22 @@ await db.items.byId("001")
 | `range(path, offset, length)` | ファイルの一部を返す関数。範囲を指定して読めるデプロイ先で渡すと、ファイル全体ではなく必要な範囲だけを読む |
 | `baseURL` | Pagefind の検索で、Pagefind のコードを読む URL。ブラウザで `pagefind()` の検索を使うときに渡す |
 | `onRead(path, bytes)` | ファイルを読むたびに、パスと読んだバイト数を受け取る関数。読取量を数えるときに使う |
-| `memory` | クライアントの間で共有する `Map`。検索がバージョンごとに一度だけ読むものを覚える。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
-| `manifest` | `loadManifest` で先に読んでおいた manifest。渡すと、インデックスを開くための読み込みが減る。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
+| `memory` | クライアントの間で共有する `Map`。使用中のバージョンと、検索がバージョンごとに一度だけ読むものを覚える。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
+| `maxAge` | `memory` が覚えた使用中のバージョンを、何ミリ秒後に確認し直すか。既定は `60_000`（1 分） |
+| `manifest` | `loadManifest` で先に読んでおいた manifest。渡すと、クライアントはそのバージョンを読む |
 
 ## HTTP で読む
 
-`httpFiles(url)` と `httpRange(url)` は、`url` の後ろにパスをつないで `fetch` で読む関数を返します。2 つ目の引数に `fetch` の代わりの関数を渡せます。
+`httpFiles(url)` は、`url` の後ろに各ファイルのパスをつないで `fetch` で読みます。2 つ目の引数に `fetch` の代わりの関数を渡せます。
 
 ```ts
-import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { createClient, httpFiles } from "static-db-builder/client"
 
-const url = "https://data.example.com/"
-const db = await createClient(search, { files: httpFiles(url), range: httpRange(url) })
+const db = await createClient(search, httpFiles("https://data.example.com/"))
 ```
 
 - GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`httpFiles("/<リポジトリ名>/")` にします。
-- Cloudflare Workers の静的アセットから読む場合は、`files` を `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))` にします。Vite の開発サーバーはこのホスト名に 403 を返すので、Cloudflare の Vite プラグインを使うときは、[Cloudflare Workers の検索 API](../guide/apps.md#cloudflare-workers-の検索-api) のようにリクエストのオリジンを使います。
+- Cloudflare Workers の静的アセットから読む場合は、`httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))` と書きます。Vite の開発サーバーはこのホスト名に 403 を返すので、Cloudflare の Vite プラグインを使うときは、[Cloudflare Workers の検索 API](../guide/apps.md#cloudflare-workers-の検索-api) のようにリクエストのオリジンを使います。
 
 ## サーバーでクラウドのストレージから読む
 
@@ -57,20 +59,13 @@ const db = await createClient(search, hostFiles(gcs({ bucket: "my-data" })))
 
 ## Cloudflare Workers で R2 から読む
 
-R2 のバケットを Worker に `BUCKET` としてつなぐと、バケットを公開せずに読めます。
+R2 のバケットを Worker に `BUCKET` としてつなぐと、`r2Files` で、バケットを公開せずに読めます。
 
 ```ts
-import { createClient } from "static-db-builder/client"
+import { createClient, r2Files } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-const db = await createClient(search, {
-  files: async (path) => (await env.BUCKET.get(path))?.arrayBuffer() ?? null,
-  range: async (path, offset, length) => {
-    const object = await env.BUCKET.get(path, { range: { offset, length } })
-    if (!object) throw Error("missing " + path)
-    return object.arrayBuffer()
-  },
-})
+const db = await createClient(search, r2Files(env.BUCKET))
 ```
 
 ## 読むバージョン
@@ -79,29 +74,36 @@ const db = await createClient(search, {
 
 ## リクエストの間でバージョンを再利用する
 
-`sdb deploy` を使うデプロイ先では、`createClient` は最初に、使用中のバージョンとその manifest を読みます。リクエストごとにクライアントを作るサーバーでは、`loadManifest` で manifest を一度読み、各クライアントに渡せます。
+`sdb deploy` を使うデプロイ先では、`createClient` は最初に、使用中のバージョンとその manifest を読みます。クライアントは同じバージョンを読み続けるので、サーバーではリクエストごとにクライアントを作ります。`memory` に `Map` を渡すと、前のクライアントが読んだものを使うので、リクエストごとに読み直さずに済みます。
 
 ```ts
-import { createClient, loadManifest, type Manifest } from "static-db-builder/client"
+// Cloudflare Workers
+import { createClient, r2Files } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-let loaded: { manifest: Manifest; at: number } | undefined
-const memory = new Map<string, unknown>()
+const memory = new Map()
 
-async function open() {
-  if (!loaded || Date.now() - loaded.at > 60_000) {
-    const manifest = await loadManifest(search.destination, files)
-    loaded = { manifest, at: Date.now() }
-  }
-  return createClient(search, { files, range, manifest: loaded.manifest, memory })
+export default {
+  async fetch(request: Request, env: { BUCKET: R2Bucket }) {
+    const db = await createClient(search, { ...r2Files(env.BUCKET), memory })
+    const id = new URL(request.url).searchParams.get("id") ?? ""
+    return Response.json(await db.items.byId(id))
+  },
 }
 ```
 
-- クライアントは、渡した manifest のバージョンを読みます。この例では、切り替えてから 1 分以内に新しいバージョンを読み始めます。
-- `memory` は sstable エンジンのインデックスファイル、前方一致の検索のファイル一覧、sqlite エンジンが読んだファイルの部分を覚えます。読むのは、バージョンごとに、それを最初に使うクライアントだけになります。読み終えたものだけを覚え、ほかのバージョンのものは捨てます。`Map` はインデックスごとに 1 つ作ってください。
-- 例のように、古くなった manifest は読み直してください。渡した manifest を、クライアントが新しいものに替えることはありません。
-- 再利用するのは、読み終えた manifest にしてください。Cloudflare Workers では、別のリクエストが始めた読み込みを待てません。
-- アプリと一緒にデプロイするインデックスでは、manifest を一度読んで、そのまま使い続けられます。
+- `Map` は、リクエストを処理する関数の外で、インデックスごとに 1 つ作ります。
+- 使用中のバージョンは、前に確認してから 1 分を過ぎると確認し直します。間隔は `maxAge` で変えられます。確認に失敗したときは、覚えているバージョンを使い続け、同じ時間が過ぎたあとにもう一度確認します。
+- `memory` は、sstable エンジンのインデックスファイル、前方一致の検索のファイル一覧、sqlite エンジンが読んだファイルの部分も覚えます。ほかのバージョンのものは捨てます。
+- Cloudflare Workers では、別のリクエストが始めた読み込みを待てません。`memory` が覚えるのは読み終えたものだけです。`createClient` が返す Promise も、リクエストの間で使い回さないでください。
+
+データのバージョンを応答に含めるときは、[manifest](#manifest) を読み、クライアントにも渡します。
+
+```ts
+const files = { ...r2Files(env.BUCKET), memory }
+const manifest = await loadManifest(search, files)
+const db = await createClient(search, { ...files, manifest })
+```
 
 ## エラー
 
@@ -125,12 +127,12 @@ try {
 ```
 
 - 検索は値の型を変換しません。整数の列には `byId("1")` ではなく `byId(1)` と書きます。URL から取った値は文字列なので、先に変換してください。
-- 自分で書いた `files` と `range`、`fetch` のエラーは、そのまま投げます。
+- 自分で書いた `files` と `range`、`httpFiles` が使う `fetch` のエラーは、そのまま投げます。
 - TypeScript では、`SdbError` と `SdbErrorCode` を `static-db-builder/client` から import できます。
 
 ## manifest
 
-`loadManifest()` は、`manifest.json` の内容を返します。次の項目は、データの更新日を表示する場合などにアプリで使えます。
+`loadManifest(search, httpFiles("/"))` は、使用中のバージョンの `manifest.json` の内容を返します。次の項目は、データの更新日を表示する場合などにアプリで使えます。
 
 | 項目 | 内容 |
 |---|---|

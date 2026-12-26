@@ -119,7 +119,7 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
     stdin: {
       contents: `import { createClient, httpFiles } from "static-db-builder/client";
         import { search } from "./src/sdb.generated.ts";
-        export const open = () => createClient(search, { files: httpFiles("/") });`,
+        export const open = () => createClient(search, httpFiles("/"));`,
       resolveDir: cwd,
     },
     absWorkingDir: cwd,

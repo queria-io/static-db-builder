@@ -40,7 +40,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/client` | `createClient`、`hostFiles`、`httpFiles`、`httpRange`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
+| `static-db-builder/client` | `createClient`、`hostFiles`、`httpFiles`、`r2Files`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
 
 次のパスは、生成されたファイルが import します。`useWasm()` を除いて、自分で import するのは、[コードで列を宣言する](internals.md#コードで列を宣言する)場合だけです。どれも DuckDB を読み込みません。
 

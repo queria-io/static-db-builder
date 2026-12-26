@@ -12,11 +12,13 @@ Your app calls `createClient` from `static-db-builder/client` with the `search` 
 import { createClient, httpFiles } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search, httpFiles("/"))
 await db.items.byId("001")
 ```
 
 ## Options
+
+The second argument of `createClient` holds these options. `httpFiles`, `hostFiles`, and `r2Files` return `files` and `range` together. To add another option, write `{ ...httpFiles("/"), onRead }`.
 
 | Option | Description |
 |---|---|
@@ -24,22 +26,22 @@ await db.items.byId("001")
 | `range(path, offset, length)` | Returns part of a file. If you pass it for a host that supports byte ranges, the client reads only the ranges it needs instead of whole files |
 | `baseURL` | URL from which to load the Pagefind code. Pass it when you use `pagefind()` searches in the browser |
 | `onRead(path, bytes)` | Called with the path and the number of bytes after each read. Use it to measure reads |
-| `memory` | A `Map` shared by clients, which keeps what searches read once for each version. See [Reuse a version between requests](#reuse-a-version-between-requests) |
-| `manifest` | A manifest you have already loaded with `loadManifest`. It saves the reads that open the index. See [Reuse a version between requests](#reuse-a-version-between-requests) |
+| `memory` | A `Map` shared by clients, which keeps the version in use and what searches read once for each version. See [Reuse a version between requests](#reuse-a-version-between-requests) |
+| `maxAge` | Milliseconds after which the version in `memory` is looked up again. Default: `60_000`, one minute |
+| `manifest` | A manifest you have already loaded with `loadManifest`. The client reads that version |
 
 ## Read over HTTP
 
-`httpFiles(url)` and `httpRange(url)` return functions that add the path to `url` and read it with `fetch`. You can pass a replacement for `fetch` as the second argument.
+`httpFiles(url)` adds the path of each file to `url` and reads it with `fetch`. You can pass a replacement for `fetch` as the second argument.
 
 ```ts
-import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { createClient, httpFiles } from "static-db-builder/client"
 
-const url = "https://data.example.com/"
-const db = await createClient(search, { files: httpFiles(url), range: httpRange(url) })
+const db = await createClient(search, httpFiles("https://data.example.com/"))
 ```
 
 - For a site served at `/<repository>/`, such as GitHub Pages, write `httpFiles("/<repository>/")`.
-- To read from Cloudflare Workers static assets, set `files` to `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))`. The Vite development server rejects this host name with 403, so with the Cloudflare Vite plugin, use the origin of the request, as in [Search API on Cloudflare Workers](../guide/apps.md#search-api-on-cloudflare-workers).
+- To read from Cloudflare Workers static assets, write `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))`. The Vite development server rejects this host name with 403, so with the Cloudflare Vite plugin, use the origin of the request, as in [Search API on Cloudflare Workers](../guide/apps.md#search-api-on-cloudflare-workers).
 
 ## Read from cloud storage on a server
 
@@ -57,20 +59,13 @@ const db = await createClient(search, hostFiles(gcs({ bucket: "my-data" })))
 
 ## Read from R2 in Cloudflare Workers
 
-If you bind an R2 bucket to your Worker as `BUCKET`, you can read it without making it public.
+If you bind an R2 bucket to your Worker as `BUCKET`, `r2Files` reads it without making it public.
 
 ```ts
-import { createClient } from "static-db-builder/client"
+import { createClient, r2Files } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-const db = await createClient(search, {
-  files: async (path) => (await env.BUCKET.get(path))?.arrayBuffer() ?? null,
-  range: async (path, offset, length) => {
-    const object = await env.BUCKET.get(path, { range: { offset, length } })
-    if (!object) throw Error("missing " + path)
-    return object.arrayBuffer()
-  },
-})
+const db = await createClient(search, r2Files(env.BUCKET))
 ```
 
 ## Which version is read
@@ -79,29 +74,36 @@ A client keeps reading the version that was in use when it was created. To read 
 
 ## Reuse a version between requests
 
-With hosts that use `sdb deploy`, `createClient` first reads the version in use and its manifest. A server that creates a client for each request can load the manifest once with `loadManifest` and pass it to each client.
+With hosts that use `sdb deploy`, `createClient` first reads the version in use and its manifest. A client keeps reading the same version, so a server creates a client for each request. Pass a `Map` as `memory`, and each client uses what earlier clients have read instead of reading it again.
 
 ```ts
-import { createClient, loadManifest, type Manifest } from "static-db-builder/client"
+// Cloudflare Workers
+import { createClient, r2Files } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-let loaded: { manifest: Manifest; at: number } | undefined
-const memory = new Map<string, unknown>()
+const memory = new Map()
 
-async function open() {
-  if (!loaded || Date.now() - loaded.at > 60_000) {
-    const manifest = await loadManifest(search.destination, files)
-    loaded = { manifest, at: Date.now() }
-  }
-  return createClient(search, { files, range, manifest: loaded.manifest, memory })
+export default {
+  async fetch(request: Request, env: { BUCKET: R2Bucket }) {
+    const db = await createClient(search, { ...r2Files(env.BUCKET), memory })
+    const id = new URL(request.url).searchParams.get("id") ?? ""
+    return Response.json(await db.items.byId(id))
+  },
 }
 ```
 
-- The clients read the version that the manifest belongs to. In this example, a server reads a new version within one minute of the switch.
-- `memory` keeps the index files of the sstable engine, the file lists of prefix searches, and the parts of the file that the sqlite engine has read. Each of them is read only by the first client of a version that needs it. It holds finished reads only, and drops the values of other versions. Use one `Map` for each index.
-- Load the manifest again when it is old, as the example does. A client never replaces a manifest you passed.
-- Keep the loaded manifest, not the promise. In Cloudflare Workers, a request cannot wait for a read that another request started.
-- For an index that you deploy with your app, load the manifest once and keep it.
+- Create one `Map` for each index, outside the function that handles a request.
+- The version in use is looked up again when the last lookup is more than one minute old. Change this with `maxAge`. If the lookup fails, the version in `memory` stays in use, and the next lookup is after the same time.
+- `memory` also keeps the index files of the sstable engine, the file lists of prefix searches, and the parts of the file that the sqlite engine has read. It drops those of other versions.
+- In Cloudflare Workers, a request cannot wait for a read that another request started. `memory` holds only finished reads. Do not keep the promise of `createClient` between requests either.
+
+To include the version of the data in a response, read the [manifest](#manifest) and pass it to the client as well.
+
+```ts
+const files = { ...r2Files(env.BUCKET), memory }
+const manifest = await loadManifest(search, files)
+const db = await createClient(search, { ...files, manifest })
+```
 
 ## Errors
 
@@ -125,12 +127,12 @@ try {
 ```
 
 - Searches do not convert values. With an integer column, call `byId(1)`, not `byId("1")`. A value from a URL is a string, so convert it first.
-- Errors from your own `files` and `range` functions, and from `fetch`, are thrown as they are.
+- Errors from your own `files` and `range` functions, and from the `fetch` of `httpFiles`, are thrown as they are.
 - TypeScript users can import `SdbError` and `SdbErrorCode` from `static-db-builder/client`.
 
 ## Manifest
 
-`loadManifest()` returns the content of `manifest.json`. You can show these fields in your app, for example to say when the data was updated:
+`loadManifest(search, httpFiles("/"))` returns the content of `manifest.json` of the version in use. You can show these fields in your app, for example to say when the data was updated:
 
 | Field | Description |
 |---|---|

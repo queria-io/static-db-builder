@@ -133,7 +133,7 @@ const categories = await db.categories.all<{ category: string }>()
 
 `files` takes a path relative to the host and returns the file as an ArrayBuffer. It returns null when there is no such file and throws when the request fails. SDB does not request a partition without rows, so a search throws `Missing index file` when `files` returns null. The planner decompresses files that are read whole. For partial reads, add `range(path, offset, length)`.
 
-The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse a manifest, pass the resolved value of `loadManifest(destination, files)` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-an-index-that-you-choose).
+The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse a manifest, pass the resolved value of `loadManifest({ destination }, { files })` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-an-index-that-you-choose).
 
 ### Replace the planner
 
@@ -167,7 +167,6 @@ import { indexes, destination, auxiliary } from "./search-spec.ts"
 
 export default {
   source: fdl("https://example.org/items/"),
-  schema: "main",
   table: "items",
   indexes,
   destination,

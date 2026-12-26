@@ -138,7 +138,7 @@ indexes: {
 
 To read every CSV and Parquet file in a folder, use `folder("./data")` from `static-db-builder/source/folder`. `items.csv` becomes the table `items`.
 
-To use FDL tables, set `source` to `fdl(url)` from `static-db-builder/source/fdl`, and set `schema` if the tables are not in `main`. The names in `indexes` are the table names in the catalog.
+To use FDL tables, set `source` to `fdl(url)` from `static-db-builder/source/fdl`, and add the schema if the tables are not in `main`, as in `fdl(url, { schema: "sales" })`. The names in `indexes` are the table names in the catalog.
 
 ## Make tables with SQL
 
@@ -164,7 +164,7 @@ export default {
 await db.item_prices.byKey("001/east")
 ```
 
-- Each entry is one `SELECT`. It can read any table of the source. Write only the table name. For a catalog, the schema is the one in `schema`.
+- Each entry is one `SELECT`. It can read any table of the source. Write only the table name. For `fdl()`, the schema is the one in its `schema` option.
 - An entry can have the same name as a table it reads. It then replaces that table in `indexes`.
 - Tables without an entry can be used in `indexes` as they are.
 - Columns of a CSV are text in the SQL, so convert them there, as in `price::integer`.

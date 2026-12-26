@@ -52,7 +52,7 @@ test("config pins the source once and rejects changed answers before replacing t
     prepare: async () => (++opened % 2 === 1 ? "reference" : "candidate"),
     answer: async (_db, _q, side) => side,
   };
-  await assert.rejects(build({ ...config, source, check }), /answer/);
+  await assert.rejects(build({ ...config, source, check: { compare: check } }), /answer/);
   assert.equal(calls, 2);
   const m = JSON.parse(previous);
   assert.equal(m.files, 2);
@@ -60,7 +60,7 @@ test("config pins the source once and rejects changed answers before replacing t
   // Storage growth must not reject a compatible release.
   await build({
     ...config,
-    check: {
+    check: { compare: {
       ...check,
       reference: async () => ({
         manifest: { ...m, version: "older", bytes: 1, files: 1 },
@@ -68,9 +68,9 @@ test("config pins the source once and rejects changed answers before replacing t
       }),
       prepare: undefined,
       answer: async () => true,
-    },
+    } },
   });
-  await build({ ...config, check: { ...check, reference: null } });
+  await build({ ...config, check: { compare: { ...check, reference: false } } });
   assert.deepEqual(await readFile(join(reference, "index.json")), previous);
 });
 

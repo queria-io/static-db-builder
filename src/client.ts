@@ -5,8 +5,8 @@ export {
   createClient,
   hostFiles,
   httpFiles,
-  httpRange,
   loadManifest,
   type Manifest,
+  r2Files,
   type Transport,
 } from "./core/client.js";

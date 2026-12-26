@@ -53,7 +53,7 @@ test("a build searches Pagefind without a browser and compares it with the publi
   await writeFile(input, ['["map","x"]', '["map","z"]', '["none"]'].join("\n"));
   const answers = [];
   const check = {
-    reference: null,
+    reference: false,
     inputs: [input],
     async answer(db, [q, kind]) {
       const hits = await db.articles.search(q, kind ? { where: { kind } } : {});
@@ -61,15 +61,15 @@ test("a build searches Pagefind without a browser and compares it with the publi
       return hits;
     },
   };
-  await build({ ...cfg, check });
+  await build({ ...cfg, check: { compare: check } });
   assert.deepEqual(answers, [["a"], ["c"], []]);
   const old = join(cfg.outDir, "old");
   await cp(join(cfg.outDir, "articles"), old, { recursive: true });
-  const again = { ...cfg, check: { ...check, reference: old } };
+  const again = { ...cfg, check: { compare: { ...check, reference: old } } };
   // Reads through WebAssembly are counted the same way every time.
   for (let i = 0; i < 5; i++) await build(again);
   await assert.rejects(
-    build({ ...again, check: { ...again.check, answer: () => assert.fail("wrong answer") } }),
+    build({ ...cfg, check: { compare: { ...check, reference: old, answer: () => assert.fail("wrong answer") } } }),
     /wrong answer/,
   );
   // The build runs only the script it wrote itself, never one from the published index.
@@ -102,7 +102,7 @@ test("checks open indexes of several languages in one process", async (t) => {
         manifest: "manifest.json",
         pin: { bundled: true },
       },
-      check: {
+      check: { compare: {
         reference,
         inputs: [join(root, "cases.jsonl")],
         async answer(db, q) {
@@ -112,10 +112,10 @@ test("checks open indexes of several languages in one process", async (t) => {
           seen.push(await ids(db.english, "happy"), await ids(db.english, "library"));
           return seen.slice(-3);
         },
-      },
+      } },
     });
   };
-  await run("ja", null);
+  await run("ja", false);
   assert.deepEqual(seen, [["c"], ["a"], ["b"]]);
   const old = join(root, "old");
   await cp(join(root, "public/data"), old, { recursive: true });
@@ -151,12 +151,12 @@ test("read limits also apply to Pagefind searches next to Parquet searches", asy
         limits,
       },
       outDir: path("out"),
-      check: {
+      check: { compare: {
         reference,
         inputs: [path("q.jsonl")],
         maxGrowth,
         answer: (db, q) => db.items.search(q),
-      },
+      } },
     });
   const published = async () => ({
     manifest: JSON.parse(await readFile(path("old/m.json"), "utf8")),
@@ -166,13 +166,13 @@ test("read limits also apply to Pagefind searches next to Parquet searches", asy
     },
   });
   await write(3);
-  await assert.rejects(run(null, { limits: { maxReadBytes: 9000 } }), /query byte budget/);
-  await run(null);
+  await assert.rejects(run(false, { limits: { maxReadBytes: 9000 } }), /query byte budget/);
+  await run(false);
   await cp(path("out/data"), path("old"), { recursive: true });
   await write(32);
   await run(published, { maxGrowth: 5 });
   await assert.rejects(run(published, { maxGrowth: 0 }), /budget/);
-  await assert.rejects(run(null, { limits: { maxFiles: 5 } }), /file count budget: \d+/);
+  await assert.rejects(run(false, { limits: { maxFiles: 5 } }), /file count budget: \d+/);
 });
 
 test(
@@ -306,7 +306,7 @@ test(
       stdin: {
         contents: `import { createClient, httpFiles } from "static-db-builder/client";
           import { search } from "./src/sdb.generated.ts";
-          export const open = () => createClient(search, { files: httpFiles("/"), baseURL: location.href });`,
+          export const open = () => createClient(search, { ...httpFiles("/"), baseURL: location.href });`,
         resolveDir: cwd,
       },
       platform: "browser",

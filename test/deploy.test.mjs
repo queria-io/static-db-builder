@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createClient, hostFiles, httpFiles, httpRange, loadManifest } from "static-db-builder/client";
+import { createClient, hostFiles, httpFiles, loadManifest } from "static-db-builder/client";
 import { r2 } from "static-db-builder/host/r2";
 import { gcs } from "static-db-builder/host/gcs";
 import { local } from "static-db-builder/host/local";
@@ -85,7 +85,7 @@ async function project(t, endpoint) {
     await cp(join(cwd, "src/sdb.generated.ts"), path);
     const { search } = await import(pathToFileURL(path).href);
     const base = `${endpoint}/${bucket}/${prefix}`;
-    return () => createClient(search, { files: httpFiles(base), range: httpRange(base) });
+    return () => createClient(search, httpFiles(base));
   }
   return { cwd, run, sdb, app, browser, write: (name, body) => writeFile(join(cwd, name), body) };
 }
@@ -233,7 +233,7 @@ test("a failed upload or check leaves the version in use, and the next run resum
   await p.write(
     "sdb.config.ts",
     config(server.endpoint, {
-      check: `check: { reference: null, inputs: ["queries.jsonl"], answer: (db, id) => db.items.byId(id) }`,
+      check: `check: { compare: { reference: false, inputs: ["queries.jsonl"], answer: (db, id) => db.items.byId(id) } }`,
     }),
   );
   await p.write("items.csv", items("cherry", "elderberry"));
@@ -494,8 +494,8 @@ test("a manifest of the version in use opens clients without more reads", async 
   const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
   const base = `${server.endpoint}/${bucket}/`;
   const files = httpFiles(base);
-  const manifest = await loadManifest(search.destination, files);
-  const open = (manifest) => createClient(search, { files, range: httpRange(base), manifest });
+  const manifest = await loadManifest(search, files);
+  const open = (manifest) => createClient(search, { ...files, manifest });
   const titleOf = async (manifest) => (await (await open(manifest)).items.byId(1))[0].title;
   server.requests.length = 0;
   await open(manifest);
@@ -506,9 +506,53 @@ test("a manifest of the version in use opens clients without more reads", async 
   await p.write("items.csv", items("banana"));
   await p.sdb("deploy");
   assert.equal(await titleOf(manifest), "apple");
-  assert.equal(await titleOf(await loadManifest(search.destination, files)), "banana");
+  assert.equal(await titleOf(await loadManifest(search, files)), "banana");
   await assert.rejects(open({ ...manifest, revision: undefined }), /revision/);
-  await assert.rejects(loadManifest(search.destination, async () => null), /missing current/);
+  await assert.rejects(loadManifest(search, { files: async () => null }), /missing current/);
+});
+
+test("clients that share memory follow the version in use, and keep it when the host does not answer", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  server.public = true;
+  const p = await project(t, server.endpoint);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  await p.write("items.csv", items("apple"));
+  await p.sdb("deploy");
+  const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const memory = new Map();
+  const io = { ...httpFiles(`${server.endpoint}/${bucket}/`), memory, maxAge: 1000 };
+  const title = async () => (await (await createClient(search, io)).items.byId(1))[0].title;
+  const lookups = () => server.requests.filter((r) => r.startsWith("GET current/")).length;
+  assert.equal(await title(), "apple");
+  const manifest = await loadManifest(search, io);
+  assert.match(manifest.revision, /^[0-9a-f]{64}$/);
+  server.requests.length = 0;
+  await p.write("items.csv", items("banana"));
+  await p.sdb("deploy");
+  server.requests.length = 0;
+  now += 999;
+  assert.equal(await title(), "apple");
+  assert.equal(lookups(), 0);
+
+  // The host is down when the version is old. The next lookup waits for maxAge again.
+  now += 1;
+  server.before = async (method, key) => (key.startsWith("current/") ? 503 : undefined);
+  assert.equal(await title(), "apple");
+  assert.equal(await title(), "apple");
+  assert.equal(lookups(), 1);
+
+  // One request looks the version up. Those that arrive meanwhile do not wait for it.
+  server.before = async () => undefined;
+  server.requests.length = 0;
+  now += 1000;
+  assert.deepEqual(await Promise.all([title(), title()]), ["banana", "apple"]);
+  assert.equal(lookups(), 1);
+  assert.equal(await title(), "banana");
+  assert.notEqual((await loadManifest(search, io)).revision, manifest.revision);
+  assert.equal(lookups(), 1);
 });
 
 test("a folder on a server keeps versions like a bucket", async (t) => {
@@ -802,7 +846,7 @@ test("deploy compares the searches with the version in use, and stops over a lim
     p.write(
       "sdb.config.ts",
       config(server.endpoint, {
-        check: `check: { inputs: ["queries.jsonl"], answer: (db, id) => ${answer}, ${rest} }`,
+        check: `check: { compare: { inputs: ["queries.jsonl"], answer: (db, id) => ${answer}, ${rest} } }`,
       }),
     );
   await p.write("queries.jsonl", "1\n2\n3\n4\n");
@@ -830,7 +874,7 @@ test("deploy compares the searches with the version in use, and stops over a lim
   await p.write("items.csv", items("avocado", "blueberry", "cranberry", "date"));
   const stopped = await p.run(["deploy"]);
   assert.equal(stopped.ok, false);
-  assert.match(stopped.err, /Did not switch.*stays in use:\n  50% of the answers changed. check.maxChanged allows 25%/);
+  assert.match(stopped.err, /Did not switch.*stays in use:\n  50% of the answers changed. check.compare.maxChanged allows 25%/);
   assert.equal(await inUse(), second);
   const third = /versions deploy (\S+)/.exec(stopped.err)[1];
 
@@ -847,19 +891,18 @@ test("deploy compares the searches with the version in use, and stops over a lim
   // Longer rows make the same searches read more.
   await check("maxChanged: 1");
   await p.write("items.csv", items(...["a", "b", "c", "d"].map((c) => Array.from({ length: 300 }, (_, i) => c + i * 7919).join(" "))));
-  assert.match((await p.run(["deploy"])).err, /bytes grew from .*check\.maxGrowth allows 5%/);
+  assert.match((await p.run(["deploy"])).err, /bytes grew from .*check\.compare\.maxGrowth allows 5%/);
   await check("maxChanged: 1, maxGrowth: 100");
   const longer = await p.sdb("deploy");
   // A long answer is cut to the part that differs.
   assert.match(await p.sdb("versions", "compare", idIn(longer), third), /after   \[\{"id":1,"title":"avocado"/);
   assert.ok((await p.sdb("versions", "compare", third, idIn(longer))).split("\n").every((l) => l.length < 320));
 
-  // null keeps the earlier behavior.
-  await check("reference: null");
+  await check("reference: false");
   await p.write("items.csv", items("fig", "banana", "cherry", "date"));
   assert.doesNotMatch(await p.sdb("deploy"), /compared with/);
   await p.write("sdb.config.ts", config(server.endpoint));
-  assert.match((await p.run(["versions", "compare", first])).err, /needs check\.inputs/);
+  assert.match((await p.run(["versions", "compare", first])).err, /needs check\.compare/);
 });
 
 test("the comparison tells a query that fails from a host that does", async (t) => {
@@ -871,11 +914,11 @@ test("the comparison tells a query that fails from a host that does", async (t) 
     p.write(
       "sdb.config.ts",
       config(server.endpoint, {
-        check: `check: { inputs: ["queries.jsonl"], async answer(db, id) {
+        check: `check: { compare: { inputs: ["queries.jsonl"], async answer(db, id) {
           const [row] = await db.items.byId(id);
           if (row.title === "${title}") throw Error("bad title");
           return row.title;
-        } }`,
+        } } }`,
       }),
     );
   await strict("");
@@ -907,7 +950,7 @@ test("versions with other searches are not compared", async (t) => {
   t.after(server.close);
   const p = await project(t, server.endpoint);
   await p.write("queries.jsonl", "1\n");
-  const check = 'check: { inputs: ["queries.jsonl"], answer: (db, id) => db.items.byId(id) }';
+  const check = 'check: { compare: { inputs: ["queries.jsonl"], answer: (db, id) => db.items.byId(id) } }';
   await p.write("sdb.config.ts", config(server.endpoint, { check }));
   await p.write("items.csv", items("apple"));
   const first = idIn(await p.sdb("deploy"));
