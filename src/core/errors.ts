@@ -76,7 +76,7 @@ export function checkOptions(options: unknown, names: readonly string[]) {
   for (const name of Object.keys(options as object))
     if (!names.includes(name))
       throw invalid(
-        `unknown search option ${name}. ${names.length ? "Found: " + names.join(", ") : "This search takes none"}`,
+        `unknown search option ${name}. ${names.length ? "Use one of: " + names.join(", ") : "This search takes none"}`,
       );
 }
 

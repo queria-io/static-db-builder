@@ -23,6 +23,21 @@ const usage = `Usage:
   sdb versions prune --keep <n>     Delete all but the newest n versions and those in use
   sdb --help                        Print this list
   sdb --version                     Print the version of static-db-builder`;
+/** The lines of one command, or every line for a name that is not a command. */
+function usageOf(command: string) {
+  const [title, ...lines] = usage.split("\n");
+  const own = lines.filter((line) => line.startsWith(`  sdb ${command} `) || line === "  sdb " + command);
+  return own.length ? [title, ...own].join("\n") : usage;
+}
+/** Says which word is wrong before the usage, which alone does not show a typo. */
+function wrongUsage(command: string, options: readonly string[]) {
+  const [name, sub] = command.split(" ");
+  if (usageOf(name) === usage) return `Unknown command ${name}\n\n${usage}`;
+  if (usageOf(command) === usage)
+    return `${sub === "undefined" ? "sdb versions needs a command" : "Unknown command " + command}\n\n${usageOf(name)}`;
+  const given = options.length ? `cannot be called with ${options.join(" ")}` : "needs more arguments";
+  return `sdb ${command} ${given}\n\n${usageOf(command)}`;
+}
 const packageVersion = async (): Promise<string> =>
   JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")).version;
 const folder = "benchmarks";
@@ -172,9 +187,18 @@ async function upload(config: ProjectConfig, command: string, update: boolean) {
 async function main() {
   const [first, ...rest] = process.argv.slice(2);
   if (!rest.length && (first === "--help" || first === "-h")) return console.log(usage);
+  if (first === undefined) {
+    console.error(usage);
+    process.exitCode = 1;
+    return;
+  }
   if (!rest.length && first === "--version") return console.log(await packageVersion());
   const [command, options] =
     first === "versions" ? [`versions ${rest[0]}`, rest.slice(1)] : [first, rest];
+  if (["--help", "-h"].includes(options.at(-1) ?? rest.at(-1) ?? "")) {
+    const text = usageOf(rest[0] === "--help" || rest[0] === "-h" ? first : command);
+    if (text !== usage) return console.log(text);
+  }
   const uploads = command === "deploy" || command === "versions upload";
   const update = (command === "build" || uploads) && options[0] === "--update";
   const accepted =
@@ -192,7 +216,7 @@ async function main() {
           ? options.length === 2 && options[0] === "--keep" && /^[1-9]\d{0,5}$/.test(options[1])
           : (uploads || ["build", "check", "versions list"].includes(command)) &&
             options.length === (update ? 1 : 0);
-  if (!accepted) throw Error(usage);
+  if (!accepted) throw Error(wrongUsage(command, options));
   const config = pathToFileURL("sdb.config.ts");
   if (!existsSync(config))
     throw Error(`No sdb.config.ts in ${process.cwd()}. Run sdb in the directory that has it.`);
