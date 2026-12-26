@@ -10,7 +10,7 @@ Each file has the columns, the searches, and the calls. You can check the types 
 | [Geocoder](geocoder.ts) | The town name table `town.index_town_name` with an added array of numbers | List of candidates for a normalized town name |
 | [udus.dev](udus.dev.ts) | URL, title, and search title of articles | Prefix match on the title. Returns the full list when the input is empty |
 
-[Searching the text of articles](udus-articles.ts) uses Pagefind. In the browser, pass the root from which `files` reads as `baseURL`. It must be an absolute URL that ends with `/`.
+[Searching the text of articles](udus-articles.ts) uses Pagefind. In the browser, if you pass your own `files`, also pass the root from which it reads as `baseURL`. It must be an absolute URL that ends with `/`.
 
 Each example contains only the part used for search. Scoring companies, matching full addresses, and fetching the HTML of the site are not included. To build from real data, pass `indexes` and `destination` of the example to the config, and `auxiliary` too for the article example.
 

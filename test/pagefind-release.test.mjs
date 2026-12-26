@@ -306,7 +306,7 @@ test(
       stdin: {
         contents: `import { createClient } from "static-db-builder/client";
           import { search } from "./src/sdb.generated.ts";
-          export const open = () => createClient(search, { from: "/", baseURL: location.href });`,
+          export const open = () => createClient(search);`,
         resolveDir: cwd,
       },
       platform: "browser",

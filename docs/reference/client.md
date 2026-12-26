@@ -26,7 +26,7 @@ The second argument of `createClient` holds these options. When the index ships 
 | `fetch(url, init)` | Function to call instead of the global `fetch`, when `from` is a URL |
 | `files(path)` | Takes a path relative to the host and returns the file as an `ArrayBuffer`. Returns `null` if there is no such file, and throws if the request fails |
 | `range(path, offset, length)` | Returns part of a file. If you pass it for a host that supports byte ranges, the client reads only the ranges it needs instead of whole files |
-| `baseURL` | URL from which to load the Pagefind code. Pass it when you use `pagefind()` searches in the browser |
+| `baseURL` | For `pagefind()` searches in the browser, the URL of the folder that holds the index files. The browser loads the Pagefind code from it. Default: `from`, when it is a URL |
 | `onRead(path, bytes)` | Called with the path and the number of bytes after each read. Use it to measure reads |
 | `memory` | A `Map` shared by clients, which keeps the version in use and what searches read once for each version. See [Reuse a version between requests](#reuse-a-version-between-requests) |
 | `maxAge` | Milliseconds after which the version in `memory` is looked up again. Default: `60_000`, one minute |
@@ -43,6 +43,7 @@ const db = await createClient(search, { from: "https://data.example.com/" })
 ```
 
 - For a site served at `/<repository>/`, such as GitHub Pages, write `from: "/<repository>/"`.
+- Outside a browser there is no site to start from, so pass a whole URL such as `https://data.example.com/`, not `"/"`. This also applies to an index that ships with the site.
 - To read from Cloudflare Workers static assets, write `{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }`. The Vite development server rejects this host name with 403, so with the Cloudflare Vite plugin, use the origin of the request, as in [Search API on Cloudflare Workers](../guide/apps.md#search-api-on-cloudflare-workers).
 
 ## Read from cloud storage on a server
@@ -115,10 +116,10 @@ The client throws an `SdbError`, whose `code` says what kind of error it is. Com
 
 | `code` | Meaning | What to do |
 |---|---|---|
-| `SDB_INVALID_ARGUMENT` | A search was called with a value of the wrong type or an unknown option, or `createClient` without `range` that an engine needs | Fix the call. For input from a user, answer with a 400 error |
+| `SDB_INVALID_ARGUMENT` | A search or `createClient` was called with a value of the wrong type or an unknown option, or without something that it needs, such as `range` | Fix the call. For input from a user, answer with a 400 error |
 | `SDB_MISSING_FILE` | A file of the index is not there | Check the upload. If the version was deleted, create a new client |
 | `SDB_INCOMPATIBLE_INDEX` | The app and the index were built with different settings or versions of SDB | Build again, and deploy the index and the app |
-| `SDB_READ_FAILED` | A server answered with an error, or with other content than the file of the index | Try again. If it continues, check that the server returns the files of the index, and 404 for a file that is not there |
+| `SDB_READ_FAILED` | The server could not be reached, or it answered with an error or with other content than the file of the index | Try again. If it continues, check that the server returns the files of the index, and 404 for a file that is not there |
 
 ```ts
 try {
@@ -131,7 +132,8 @@ try {
 ```
 
 - Searches do not convert values. With an integer column, call `byId(1)`, not `byId("1")`. A value from a URL is a string, so convert it first.
-- Errors from your own `files` and `range` functions, and from `fetch`, are thrown as they are.
+- When a request fails without an answer, `cause` of the `SDB_READ_FAILED` error holds the original error.
+- Errors from your own `files` and `range` functions are thrown as they are.
 - TypeScript users can import `SdbError` and `SdbErrorCode` from `static-db-builder/client`.
 
 ## Manifest

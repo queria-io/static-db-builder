@@ -26,7 +26,7 @@ await db.items.byId("001")
 | `fetch(url, init)` | `from` が URL のときに、標準の `fetch` の代わりに呼び出す関数 |
 | `files(path)` | デプロイ先の相対パスを受け取り、ファイルの内容を `ArrayBuffer` で返す関数。ファイルがなければ `null` を返し、通信に失敗したら例外を投げる |
 | `range(path, offset, length)` | ファイルの一部を返す関数。範囲を指定して読めるデプロイ先で渡すと、ファイル全体ではなく必要な範囲だけを読む |
-| `baseURL` | Pagefind の検索で、Pagefind のコードを読む URL。ブラウザで `pagefind()` の検索を使うときに渡す |
+| `baseURL` | ブラウザで `pagefind()` の検索を使うときの、インデックスのファイルを置いたフォルダの URL。ブラウザはここから Pagefind のコードを読む。`from` が URL なら、省略すると `from` を使う |
 | `onRead(path, bytes)` | ファイルを読むたびに、パスと読んだバイト数を受け取る関数。読取量を数えるときに使う |
 | `memory` | クライアントの間で共有する `Map`。使用中のバージョンと、検索がバージョンごとに一度だけ読むものを覚える。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
 | `maxAge` | `memory` が覚えた使用中のバージョンを、何ミリ秒後に確認し直すか。既定は `60_000`（1 分） |
@@ -43,6 +43,7 @@ const db = await createClient(search, { from: "https://data.example.com/" })
 ```
 
 - GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`from: "/<リポジトリ名>/"` にします。
+- ブラウザの外には基準になるサイトがないので、`"/"` ではなく `https://data.example.com/` のような完全な URL を渡します。サイトと一緒に配布するインデックスを読むときも同じです。
 - Cloudflare Workers の静的アセットから読む場合は、`{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }` と書きます。Vite の開発サーバーはこのホスト名に 403 を返すので、Cloudflare の Vite プラグインを使うときは、[Cloudflare Workers の検索 API](../guide/apps.md#cloudflare-workers-の検索-api) のようにリクエストのオリジンを使います。
 
 ## サーバーでクラウドのストレージから読む
@@ -115,10 +116,10 @@ const db = await createClient(search, { ...options, manifest })
 
 | `code` | 意味 | 対処 |
 |---|---|---|
-| `SDB_INVALID_ARGUMENT` | 検索に渡した値の型が違う、知らないオプションがある、または、エンジンに必要な `range` を `createClient` に渡していない | 呼び出しを直す。利用者の入力なら 400 エラーを返す |
+| `SDB_INVALID_ARGUMENT` | 検索か `createClient` に渡した値の型が違う、知らないオプションがある、または、`range` など必要なものを渡していない | 呼び出しを直す。利用者の入力なら 400 エラーを返す |
 | `SDB_MISSING_FILE` | インデックスのファイルが無い | アップロードを確認する。バージョンが消されていたら、クライアントを作り直す |
 | `SDB_INCOMPATIBLE_INDEX` | アプリとインデックスを、違う設定や違うバージョンの SDB で作った | ビルドし直し、インデックスとアプリをデプロイする |
-| `SDB_READ_FAILED` | サーバーがエラーを返した、または、インデックスのファイルと違う内容を返した | もう一度実行する。続くときは、サーバーがインデックスのファイルを返し、ないファイルに 404 を返すかを確認する |
+| `SDB_READ_FAILED` | サーバーに接続できない、または、サーバーがエラーかインデックスのファイルと違う内容を返した | もう一度実行する。続くときは、サーバーがインデックスのファイルを返し、ないファイルに 404 を返すかを確認する |
 
 ```ts
 try {
@@ -131,7 +132,8 @@ try {
 ```
 
 - 検索は値の型を変換しません。整数の列には `byId("1")` ではなく `byId(1)` と書きます。URL から取った値は文字列なので、先に変換してください。
-- 自分で書いた `files` と `range`、`fetch` のエラーは、そのまま投げます。
+- 応答がないままリクエストが失敗したときは、`SDB_READ_FAILED` のエラーの `cause` に元のエラーが入ります。
+- 自分で書いた `files` と `range` のエラーは、そのまま投げます。
 - TypeScript では、`SdbError` と `SdbErrorCode` を `static-db-builder/client` から import できます。
 
 ## manifest

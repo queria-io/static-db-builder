@@ -1,4 +1,4 @@
-import { invalid, SdbError } from "./errors.js";
+import { checkObject, invalid, SdbError, unread } from "./errors.js";
 import { filesRoot, type HostPlugin, type Storage } from "./host.js";
 import {
   byEngine,
@@ -215,10 +215,52 @@ type Without<T> = { [K in keyof T]?: undefined };
 export type ClientOptions = Omit<Transport, keyof Own> &
   ((Place & Without<Own>) | (Own & { from?: undefined; fetch?: undefined }));
 
+const optionNames: Record<keyof Transport | "from" | "fetch", true> = {
+  from: true,
+  fetch: true,
+  files: true,
+  range: true,
+  baseURL: true,
+  onRead: true,
+  memory: true,
+  maxAge: true,
+  manifest: true,
+};
+
+/** A misspelled option would be ignored without notice. */
+function checkClientOptions(options: ClientOptions) {
+  checkObject("The options of a client", options);
+  for (const name of Object.keys(options))
+    if (!Object.hasOwn(optionNames, name))
+      throw invalid(
+        `unknown client option ${name}. Use one of: ${Object.keys(optionNames).join(", ")}`,
+      );
+  const { memory, maxAge = 0 } = options;
+  // A Map of another realm, as in some test runners, is not an instance of this Map.
+  if (memory !== undefined && Object.prototype.toString.call(memory) !== "[object Map]")
+    throw invalid("memory must be a Map");
+  if (!(maxAge >= 0)) throw invalid("maxAge must be a number of milliseconds, such as 60_000");
+}
+
+/** In a browser, the whole URL that fetch reads the index from. */
+function pageURL(from: unknown) {
+  if (typeof from !== "string" && !(from instanceof URL)) return;
+  // Tests in Node.js can imitate a page, but cannot import code from a URL.
+  if (globalThis.process?.versions?.node) return;
+  const page = globalThis.document?.baseURI ?? globalThis.location?.href;
+  try {
+    return page && new URL(rootOf(from), page).href;
+  } catch {
+    // Some pages, such as a worker made from a blob, have no address to start from.
+    return;
+  }
+}
+
 function transportOf(
   { destination }: Pick<ClientConfig<unknown, unknown>, "destination">,
   options: ClientOptions = {},
 ): Transport {
+  checkClientOptions(options);
   // A binding that is not set must not read from the site instead.
   const site = destination.host.delivery === "bundled" && !("from" in options) ? "/" : undefined;
   const { from = site, fetch, files, range, ...rest } = options;
@@ -226,7 +268,7 @@ function transportOf(
     if (options.from !== undefined) throw invalid("pass from, or files and range, but not both");
     return { ...rest, files, range };
   }
-  return { ...rest, ...readFrom(from, fetch) };
+  return { ...rest, baseURL: rest.baseURL ?? pageURL(from), ...readFrom(from, fetch) };
 }
 
 /** Keeps the credentials that a host got, for clients created later. */
@@ -263,8 +305,7 @@ function reader(
     try {
       return await read(path, range);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new SdbError("SDB_READ_FAILED", message);
+      throw unread(error);
     }
   };
   return {
@@ -279,29 +320,42 @@ function reader(
   };
 }
 
-function overHttp(
-  base: string | URL,
-  fetcher: Fetch = (url, init) => fetch(url, init),
-): FileReader {
-  const root = String(base).replace(/\/?$/, "/");
+const rootOf = (base: string | URL) => String(base).replace(/\/?$/, "/");
+
+function overHttp(base: string | URL, own?: Fetch): FileReader {
+  const root = rootOf(base);
+  const fetcher: Fetch = own ?? ((url, init) => fetch(url, init));
+  const failed = (path: string) => (error: unknown) => {
+    // Only a page has an address that a relative URL can start from. fetch of the app may add one.
+    if (!own && !globalThis.location && !/^[a-z][a-z\d+.-]*:/i.test(root))
+      throw invalid(
+        `Cannot read ${root + path} outside a browser. Pass from with the whole URL of the index, such as "https://example.com/"`,
+        { cause: error },
+      );
+    throw unread(error, path);
+  };
+  const body = (path: string, response: Response) => response.arrayBuffer().catch(failed(path));
+  // An async function, so that an error thrown before the request is caught as well.
+  const request = async (path: string, init?: RequestInit) =>
+    init ? fetcher(root + path, init) : fetcher(root + path);
   return {
     async files(path) {
-      const response = await fetcher(root + path);
+      const response = await request(path).catch(failed(path));
       if (response.status === 404) return null;
       if (!response.ok) throw new SdbError("SDB_READ_FAILED", response.status + " " + path);
-      return response.arrayBuffer();
+      return body(path, response);
     },
     async range(path, offset, length) {
       const headers = { Range: `bytes=${offset}-${offset + length - 1}` };
-      const response = await fetcher(root + path, { headers });
+      const response = await request(path, { headers }).catch(failed(path));
       if (!response.ok)
         throw new SdbError(
           response.status === 404 ? "SDB_MISSING_FILE" : "SDB_READ_FAILED",
           response.status + " " + path,
         );
-      const body = await response.arrayBuffer();
+      const found = await body(path, response);
       // Some caches ignore Range and send the whole file with 200.
-      const data = response.status === 206 ? body : body.slice(offset, offset + length);
+      const data = response.status === 206 ? found : found.slice(offset, offset + length);
       if (data.byteLength !== length)
         throw new SdbError("SDB_READ_FAILED", "short range of " + path);
       return data;
