@@ -177,6 +177,7 @@ In a browser, `useWasm()` is not needed when your bundler serves the file next t
 
 - Rows are stored in the order of the first index. Put the index of your most common condition first, so that the rows of one query are next to each other in the file.
 - The table name in SQL is the table name in the config. Each table has its own file, so a query reads one table.
+- Write the SQL in your app, and pass input of users only as the values of `?`. SQL from a user can read other tables that the app has open.
 - A query stops with an error when it reads more than 4 MiB. Add an index for its conditions, or pass `{ maxReadBytes }` as the third argument.
 - Columns can be integer, bigint, text, real and boolean. Booleans are stored as 0 and 1. Leave other columns out with `select`.
 - The file can only be read. Statements that change it fail.

@@ -5,6 +5,8 @@ function unavailable(): never {
 }
 /** Browsers load Pagefind from the published files. */
 export function openInNode(): never {
-  throw invalid("Pagefind needs baseURL, the URL that the index files are served from, when from is not a URL");
+  throw invalid(
+    "Pagefind runs code from the folder of the index. Pass its URL as baseURL when from is on another origin, or is not a URL",
+  );
 }
 export { unavailable as writePagefind, unavailable as writeSearches };

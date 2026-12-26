@@ -306,7 +306,7 @@ test(
       stdin: {
         contents: `import { createClient } from "static-db-builder/client";
           import { search } from "./src/sdb.generated.ts";
-          export const open = () => createClient(search);`,
+          export const open = (options) => createClient(search, options);`,
         resolveDir: cwd,
       },
       platform: "browser",
@@ -329,7 +329,8 @@ test(
       const contentType = path.endsWith(".js")
         ? "application/javascript"
         : "application/octet-stream";
-      return route.fulfill({ body, contentType });
+      const headers = { "access-control-allow-origin": "*" };
+      return route.fulfill({ body, contentType, headers });
     });
     await tab.goto("http://localhost:8080/");
     const result = await tab.evaluate(async () => {
@@ -355,5 +356,19 @@ test(
       });
       assert.deepEqual(found, [1, 0], html);
     }
+    // Code of another site runs only when baseURL names it.
+    const other = await tab.evaluate(async () => {
+      const { open } = await import("./entry.js");
+      const search = async (options) => {
+        try {
+          return (await (await open(options)).posts.search("地図")).length;
+        } catch (error) {
+          return error.code;
+        }
+      };
+      const from = "//other.test/";
+      return [await search({ from }), await search({ from, baseURL: "http://other.test/" })];
+    });
+    assert.deepEqual(other, ["SDB_INVALID_ARGUMENT", 1]);
   },
 );

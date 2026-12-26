@@ -26,7 +26,7 @@ The second argument of `createClient` holds these options. When the index ships 
 | `fetch(url, init)` | Function to call instead of the global `fetch`, when `from` is a URL |
 | `files(path)` | Takes a path relative to the host and returns the file as an `ArrayBuffer`. Returns `null` if there is no such file, and throws if the request fails |
 | `range(path, offset, length)` | Returns part of a file. If you pass it for a host that supports byte ranges, the client reads only the ranges it needs instead of whole files |
-| `baseURL` | For `pagefind()` searches in the browser, the URL of the folder that holds the index files. The browser loads the Pagefind code from it. Default: `from`, when it is a URL |
+| `baseURL` | For `pagefind()` searches in the browser, the URL of the folder that holds the index files. The browser runs the Pagefind code from it, so do not build it from input of a user. Default: `from`, when it is a URL with the same origin (scheme, host, and port) as the page |
 | `onRead(path, bytes)` | Called with the path and the number of bytes after each read. Use it to measure reads |
 | `memory` | A `Map` shared by clients, which keeps the version in use and what searches read once for each version. See [Reuse a version between requests](#reuse-a-version-between-requests) |
 | `maxAge` | Milliseconds after which the version in `memory` is looked up again. Default: `60_000`, one minute |
@@ -100,6 +100,8 @@ export default {
 ```
 
 - Create one `Map` for each index, outside the function that handles a request.
+- `memory` works only when `from` is the same bucket or host object in each request. Create a host such as `s3()` once, outside the function.
+- The client cannot tell two places apart by your own `files` or `fetch` function. If each customer has a separate index, use a separate `Map` for each one. With a shared `Map`, a search can return rows of another customer.
 - The version in use is looked up again when the last lookup is more than one minute old. Change this with `maxAge`. The request that starts the lookup waits for it. With `waitUntil`, that request uses the version in `memory` instead, and later requests use the new version. If the lookup fails, the version in `memory` stays in use, and the next lookup is after the same time.
 - `memory` also keeps the index files of the sstable engine, the file lists of prefix searches, and the parts of the file that the sqlite engine has read. It drops those of other versions.
 - In Cloudflare Workers, a request cannot wait for a read that another request started. `memory` holds only finished reads. Do not keep the promise of `createClient` between requests either.
@@ -152,6 +154,7 @@ try {
 ```
 
 - Searches do not convert values. With an integer column, call `byId(1)`, not `byId("1")`. A value from a URL is a string, so convert it first.
+- Do not return `message` to users as it is. It can hold the name of the bucket and the paths of files.
 - When a request fails without an answer, `cause` of the `SDB_READ_FAILED` error holds the original error.
 - Errors from your own `files` and `range` functions are thrown as they are.
 - TypeScript users can import `SdbError` and `SdbErrorCode` from `static-db-builder/client`.
