@@ -313,6 +313,8 @@ test("config mistakes name the setting and the available columns", async (t) => 
     [`p.all({ layout: { zstdLevel: 23 } })`, /layout\.zstdLevel must be an integer from 1 to 22/],
     [`p.contains("title", { select: ["title"] })`, /items\.x: select cannot have title, the column to search/],
     [`p.contains("title", { select: ["id", "id"] })`, /items\.x: select has the same column twice/],
+    [`p.contains("title", { position: "at" })`, /items\.x: position requires select/],
+    [`p.contains("title", { select: ["id"], position: "id" })`, /position must be a name that select does not have: id/],
     [`p.contains("title", { select: [] })`, /items\.x: select needs at least one column/],
     [`p.contains("title", { select: ["idd"] })`, /items\.x: unknown column idd/],
     [`p.contains("title", { select: ["id"], filterBy: "title" })`, /items\.x: filterBy cannot be used with select/],
@@ -865,6 +867,8 @@ test("contains with select finds the same rows as a plain substring, without the
      export default { source: json, indexes: { items: {
        plain: contains("title", { normalize: [], select }),
        named: contains("title", { select: ["id", "sdb_text"] }),
+       placed: contains("title", { normalize: [], select, position: "at" }),
+       longest: contains("title", { normalize: [], select, order: ["length(title) desc", "id"] }),
        folded: contains("title", { select: ["id", "price"], order: ["id desc"] }),
        three: contains("title", { normalize: [], select, tokenize: "trigram" }),
        whole: contains("title", { order: ["id desc"] }),
@@ -887,6 +891,8 @@ test("contains with select finds the same rows as a plain substring, without the
   for (const text of texts) {
     const expected = all.flatMap((title, id) => (title.includes(text) ? [id] : []));
     assert.deepEqual(sorted(await items.plain(text)), expected, text);
+    const places = expected.map((id) => [id, Array.from(all[id].split(text)[0]).length]);
+    assert.deepEqual((await items.placed(text)).map(({ id, at }) => [id, at]), places, text);
     if (Array.from(text).length > 2) assert.deepEqual(sorted(await items.three(text)), expected, text);
   }
   for (const text of ["ＡＢＡ", "(株)", "東京", "COMMON 1"])
@@ -894,8 +900,31 @@ test("contains with select finds the same rows as a plain substring, without the
   // Only the selected columns come back, in the order of the config.
   assert.deepEqual(await items.folded("ABAB", { limit: 2 }), [{ id: 3, price: 0 }, { id: 2, price: 2 }]);
   assert.deepEqual(await items.named("x\u{20BB7}"), [{ id: 7, sdb_text: 7 }, { id: 9, sdb_text: 7 }]);
+  // The order can use columns that are not returned.
+  assert.deepEqual(ids(await items.longest("ab", { limit: 3 })), [2, 10, 1]);
   await assert.rejects(items.plain("a"), /at least 2 characters/);
   await assert.rejects(items.plain("ab", { where: { id: 1 } }), /where/);
+});
+
+test("contains with select gives a term in many rows its own file", async (t) => {
+  const titles = Array.from({ length: 3000 }, (_, i) => `ab${i % 3 ? "" : " ab"} ${(i * 7919) % 3000}`);
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/source/csv";
+     import { contains } from "static-db-builder/engine/parquet";
+     export default { source: csv("./items.csv"), limits: { maxReadBytes: 4096 }, indexes: { items: {
+       search: contains("title", { select: ["id"], position: "at" }) } } };`,
+    { "items.csv": "id,title\n" + titles.map((title, id) => `${id},${title}\n`).join("") },
+  );
+  p.built();
+  const manifest = JSON.parse(await readFile(join(p.cwd, "public/sdb/manifest.json"), "utf8"));
+  const [large] = Object.values(manifest.engines.parquet.metadata.large);
+  assert.ok("ab" in large);
+  const { items } = await p.open();
+  for (const text of ["ab", "ab ab", "b 12", "2999"]) {
+    const expected = titles.flatMap((title, id) => (title.includes(text) ? [[id, title.indexOf(text)]] : []));
+    assert.deepEqual((await items.search(text)).map(({ id, at }) => [Number(id), at]), expected, text);
+  }
 });
 
 test("changing a result never changes a later search, and normalize ignores source column names", async (t) => {

@@ -17,6 +17,8 @@ export type Tables = Record<
     optional?: boolean;
     /** Related keys read together. Size this derived table independently of the source. */
     batchSize?: number;
+    /** See list in Access. */
+    list?: string;
     secondary?: boolean;
     unfiltered?: { table: string; column: string; max: number };
     blankValues?: true;
@@ -52,6 +54,7 @@ export function layoutOf(
             order: _order,
             optional: _optional,
             batchSize: _batch,
+            list: _list,
             secondary: _secondary,
             unfiltered: _unfiltered,
             ...t
@@ -111,6 +114,7 @@ export function physical(a: Access): Tables[string] {
   const batchSize = filterBy ? 1 : a.keysPerQuery;
   const hints = {
     ...(batchSize ? { batchSize } : {}),
+    ...(a.list ? { list: a.list } : {}),
     ...(filterBy ? { filterBy, unfiltered, ...(blankValues ? { blankValues } : {}) } : {}),
   };
   const order = a.stable ? [...a.order, "row_number() over ()"] : a.order;

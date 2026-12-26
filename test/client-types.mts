@@ -117,6 +117,12 @@ const chosen: { id: number } = (await ids.ids("ab", { limit: 1 }))[0];
 void chosen;
 // @ts-expect-error the text is not in the index
 void (await ids.ids("ab"))[0].title;
+const places = await createClient(
+  { destination, indexes: { ids: containsSelect(articles.title, [articles.id], { position: "at" }) } },
+  { files: async () => null },
+);
+const placed: { id: number; at: number } = (await places.ids("ab"))[0];
+void placed;
 const several: { id: number; title: string }[] = await byId.byId.many([1, 2]);
 // @ts-expect-error the values have the type of the column
 byId.byId.many(["1"]);

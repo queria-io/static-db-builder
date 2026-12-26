@@ -52,6 +52,11 @@ export type ContainsSettings<C = string> = TermSettings<C> & {
    * is much smaller.
    */
   select?: readonly C[];
+  /**
+   * With select, the name of a number to add to each result: how many characters come before the
+   * first match, after normalize. 0 means that the text starts with the input.
+   */
+  position?: string;
 };
 export type InvertedSettings<C = string> = TermSettings<C> & {
   /** The largest usual search. It sizes the files and never limits a search. */
@@ -77,7 +82,7 @@ const known = {
   exact: ["order", "layout"],
   prefix: ["order", "layout", "normalize"],
   covers: ["level", "layout"],
-  contains: [...termSettings, "select"],
+  contains: [...termSettings, "select", "position"],
   inverted: [...termSettings, "access"],
   all: ["order", "layout"],
   query: ["order", "layout"],
@@ -248,7 +253,7 @@ function termOptions(setting: TermSearch) {
   const values = {
     ...spelling(setting),
     tokenize: setting.tokenize,
-    ...(setting.type === "inverted" ? { access: setting.access } : {}),
+    ...(setting.type === "inverted" ? { access: setting.access } : { position: setting.position }),
   };
   return { columns, values };
 }
@@ -294,7 +299,7 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
       if (select) {
         const chosen = select.map((name) => column(name, [schema[name]?.kind]));
         try {
-          return ordered(client.containsSelect(text, chosen, termOptions(setting).values), order);
+          return client.containsSelect(text, chosen, { ...termOptions(setting).values, order });
         } catch (error) {
           throw Error(`${label}: ${(error as Error).message}`);
         }
@@ -435,6 +440,8 @@ async function validate({ tables, queries }: PluginSettings) {
             "layout.dictionary": setting.layout?.dictionary,
           }))
             if (value !== undefined) throw Error(`${name} cannot be used with select`);
+        if (setting.type === "contains" && setting.position !== undefined && !setting.select)
+          throw Error("position requires select");
         if (setting.type === "inverted") checkAccess(setting.access, setting.filterBy);
       } catch (error) {
         throw Error(`${label}: ${(error as Error).message}`);

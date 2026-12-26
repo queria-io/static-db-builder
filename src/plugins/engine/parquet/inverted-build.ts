@@ -107,32 +107,47 @@ export async function prepareTerms(
   return Object.fromEntries([names.dictionary, names.postings].map((name) => [name, name]));
 }
 
-/** One row for each place of each term, in the order of the source rows. */
+/**
+ * One row for each term, with lists of the rows that have it, in the order of the source: their
+ * numbers, how many times each has the term, all the places, and the selected columns.
+ */
 export async function preparePlaces(
   db: DuckDBConnection,
   source: string,
   options: {
     key: string;
     projection: readonly string[];
+    order: readonly string[];
     normalize?: Normalize;
     size: number;
-    rowKey: string;
-    placeKey: string;
+    names: { row: string; count: string; place: string };
   },
   name: string,
 ) {
   const { key, projection, size } = options;
-  const [row, place] = [options.rowKey, options.placeKey].map(quoted);
-  const fields = projection.map(quoted).join(", ");
+  const row = quoted(options.names.row);
+  const count = quoted(options.names.count);
+  const place = quoted(options.names.place);
+  const fields = projection.map(quoted);
   const normalize = options.normalize?.length && registerNormalizer(db, options.normalize);
   const text = normalize ? `${normalize}(${quoted(key)})` : quoted(key);
   const staged = quoted("__sdb_texts_" + name);
-  // Number the rows once. A view would number them again on every scan.
+  // Number the rows once, in the order of the results. Rows that are equal in it keep their order.
   // The text is called g until the terms are, because no selected column can have that name.
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
-    SELECT ${text} AS g, (row_number() OVER () - 1)::INTEGER AS ${row}, ${fields} FROM ${quoted(source)}`);
-  await db.run(`CREATE OR REPLACE TEMP VIEW ${quoted(name)} AS
-    SELECT substr(g, ${place} + 1, ${size}) AS g, * EXCLUDE (g)
-    FROM (SELECT *, unnest(range(length(g) - ${size - 1}))::INTEGER AS ${place} FROM ${staged})`);
+    SELECT ${text} AS g, (row_number() OVER (ORDER BY ${[...options.order, row].join(", ")}) - 1)::INTEGER
+      AS ${row}, ${fields.join(", ")}
+    FROM (SELECT *, row_number() OVER () AS ${row} FROM ${quoted(source)})`);
+  const lists = fields.map((field) => `list(t.${field} ORDER BY p.${row}) AS ${field}`);
+  await db.run(`CREATE OR REPLACE TEMP TABLE ${quoted(name)} AS
+    SELECT p.g, list(p.${row} ORDER BY p.${row}) AS ${row},
+      list(len(p.${place})::INTEGER ORDER BY p.${row}) AS ${count},
+      flatten(list(p.${place} ORDER BY p.${row})) AS ${place}, ${lists.join(", ")}
+    FROM (
+      SELECT substr(g, ${place} + 1, ${size}) AS g, ${row}, list(${place} ORDER BY ${place}) AS ${place}
+      FROM (SELECT g, ${row}, unnest(range(length(g) - ${size - 1}))::INTEGER AS ${place} FROM ${staged})
+      GROUP BY ALL
+    ) p JOIN ${staged} t ON t.${row} = p.${row}
+    GROUP BY p.g`);
   return name;
 }

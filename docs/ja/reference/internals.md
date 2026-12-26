@@ -234,7 +234,7 @@ await db.items.suggest("東京")
 await db.items.search("地図", { where: { category: "案内" } })
 ```
 
-- 設定ファイルの `contains` の [`select`](search.md#共通の設定) は、ここでは別の関数です。`contains` と同じパスから `containsSelect` をインポートし、`containsSelect(items.title, [items.id])` と書きます。2 つ目の引数に返す列を、3 つ目の引数に `normalize` と `tokenize` を指定します。
+- 設定ファイルの `contains` の [`select`](search.md#共通の設定) は、ここでは別の関数です。`contains` と同じパスから `containsSelect` をインポートし、`containsSelect(items.title, [items.id])` と書きます。2 つ目の引数に返す列を、3 つ目の引数に `normalize`、`tokenize`、`position`、`order` を指定します。
 - `csv("./items.csv", { types: { price: "BIGINT" } })` とすると、DuckDB が price だけを整数に変換します。検索の宣言には `price: bigint()` を使います。未指定の列は文字列のままです。指定は入力の全ファイルに適用されます。テーブルに名前を付けたときは、テーブルごとに指定します。列が見つからない場合や変換できない値がある場合は処理を止めます。
 - 複数ファイルは `csv(["a.csv", "b.csv"])` の順に読みます。列名・順番・型が違えば止まります。複数のテーブルは `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` と `table: "items"` を指定し、ほかのテーブルを `auxiliary` や `documents` で使えます。
 - ローカルファイルは取り込み中に変更しないでください。取り込んだ Parquet とファイル順を含む一覧を `.sdb/sources/` に保存し、一覧の SHA-256 を入力のバージョンにします。CSV は変換後の内容を使います。同じ内容は再利用しますが、インデックスは毎回生成します。
@@ -285,6 +285,7 @@ await build({ source, indexes, destination, outDir: "./dist" })
 - 各テーブルの先頭最大 65,536 行を Zstd 圧縮して全体の容量を推計します。読取量の目安を B（既定 64 KiB）とすると、語辞書は平均 B / (2 × termsPerQuery)、転置テーブルは平均 B / 8 が目安です。`contains` と、termsPerQuery が 1 の場合は両方とも B / 8 を使います。辞書は入力から作った語をすべて検索するので、読むキー数は termsPerQuery を超えることがあります。
 - 転置テーブルでは、キーごとの実際の行数に平均行幅を掛けた値が B / 4 を超えると、ファイル枠の範囲で行数の多い順に単独のファイルに分けます。該当するキーとファイル番号を manifest の `large` に記録します。
 - 複数語はファイル単位で読み、枠が足りなければ分割数を枠内の 2 のべき乗に抑えます。B は配置の目安です。デプロイ先のファイル数・単体サイズの上限は厳守します。前回のバージョンと比較するときは全応答、合計、p95 に加え、クエリ群の先頭の読取予算も検査します。
+- `select` を指定した `contains` は、1 つの語を、リストで構成する 1 行にまとめます。Parquet V2 のエンコードを使い、単独のファイルに分ける語は、行数の代わりに出現位置の数で選びます。
 - 1 語の転置テーブルを単独の Zstd Parquet にしたサイズが B を超える語を大きな語として扱います。小さな語を除くため、試し書きの候補は行の JSON バイト数と列数から見積もります。この見積もりは厳密な上界ではありません。
 - 大きな語のうち、文書数が `unfilteredDf` 以下のものは、絞り込みなしで読むことがあるので単独ファイルにまとめます。`unfilteredDf` を超えるものは、`filterBy` の値を `bucket[N]` で分けます。`contains` は `unfilteredDf` が 1 の場合と同じです。NULL は別区画です。取得後に列値も照合するので、ハッシュが衝突しても絞り込みの対象外の行を返しません。
 - 分割数は、対象の語を個別に試し書きした平均バイト数と読取予算から求めます。最大の語がファイル上限に収まるために必要な数も考慮します。列の値の種類と、NULL 用の枠を引いた後の語あたりのファイル枠を上限に、2 のべき乗で決めます。配置後に実際のファイル数とサイズも検査します。
