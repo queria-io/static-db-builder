@@ -132,12 +132,18 @@ export async function preparePlaces(
   const normalize = options.normalize?.length && registerNormalizer(db, options.normalize);
   const text = normalize ? `${normalize}(${quoted(key)})` : quoted(key);
   const staged = quoted("__sdb_texts_" + name);
+  // The order can use any column, so the first number needs a name that no column has.
+  const taken = (await db.runAndReadAll(`SELECT * FROM ${quoted(source)} LIMIT 0`))
+    .columnNames()
+    .map((column) => column.toLowerCase());
+  let given = "sdb_given";
+  while (taken.includes(given)) given += "_";
   // Number the rows once, in the order of the results. Rows that are equal in it keep their order.
   // The text is called g until the terms are, because no selected column can have that name.
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
-    SELECT ${text} AS g, (row_number() OVER (ORDER BY ${[...options.order, row].join(", ")}) - 1)::INTEGER
+    SELECT ${text} AS g, (row_number() OVER (ORDER BY ${[...options.order, given].join(", ")}) - 1)::INTEGER
       AS ${row}, ${fields.join(", ")}
-    FROM (SELECT *, row_number() OVER () AS ${row} FROM ${quoted(source)})`);
+    FROM (SELECT *, row_number() OVER () AS ${given} FROM ${quoted(source)})`);
   const lists = fields.map((field) => `list(t.${field} ORDER BY p.${row}) AS ${field}`);
   await db.run(`CREATE OR REPLACE TEMP TABLE ${quoted(name)} AS
     SELECT p.g, list(p.${row} ORDER BY p.${row}) AS ${row},

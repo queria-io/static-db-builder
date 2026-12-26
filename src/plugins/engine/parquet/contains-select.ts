@@ -53,7 +53,12 @@ function agree(starts: Starts, { sdb_id, sdb_count, sdb_at }: Postings, offset: 
     while (i < sdb_id.length && sdb_id[i] < start.row) next += sdb_count[i++];
     if (sdb_id[i] !== start.row) return [];
     const places = sdb_at.slice(next, next + sdb_count[i]);
-    const at = start.at.filter((place) => places.includes(place + offset));
+    // Both are in ascending order, so one pass is enough also when a term repeats many times.
+    let p = 0;
+    const at = start.at.filter((place) => {
+      while (places[p] < place + offset) p++;
+      return places[p] === place + offset;
+    });
     return at.length ? [{ ...start, at }] : [];
   });
 }

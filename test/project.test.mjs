@@ -878,7 +878,7 @@ test("contains with select finds the same rows as a plain substring, without the
       "json.mjs": `import { views } from "static-db-builder/source/views";
         import { csv } from "static-db-builder/source/csv";
         export const json = views(csv({ none: "./none.csv" }), {
-          items: "select id::integer as id, title, price::integer as price, 7 as sdb_text from read_json('items.jsonl')",
+          items: "select id::integer as id, title, price::integer as price, 7 as sdb_text, 100 - id::integer as sdb_id from read_json('items.jsonl')",
         });`,
       "none.csv": "a\n1\n",
     },

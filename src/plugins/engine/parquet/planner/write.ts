@@ -78,8 +78,9 @@ export function defaultPlanner({
     compression[name] = { defaultLevel, level };
   }
   // Lists of numbers in ascending order are several times smaller with the delta encoding of V2.
+  // Rows of lists differ in size, so limit a row group by bytes to bound the memory it takes.
   const codec = (name: string) =>
-    `zstd, compression_level ${compression[name].level}${selected[name].list ? ", parquet_version v2" : ""}`;
+    `zstd, compression_level ${compression[name].level}${selected[name].list ? ", parquet_version v2, row_group_size_bytes '16MB'" : ""}`;
 
   // Validate paths and the version before writing. Automatic counts are resolved below.
   const preview = layoutOf(selected, version, destination, () => 1);
