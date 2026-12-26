@@ -28,7 +28,7 @@ sidebar:
 | `csv("./items.csv")` | `static-db-builder/source/csv` | CSV。`csv({ items: "./items.csv", shops: "./shops.csv" })` で複数のテーブル |
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
 | `folder("./data")` | `static-db-builder/source/folder` | フォルダの直下の CSV と Parquet。ファイル名をテーブルの名前にするので、半角の英数字と `_` だけを使う |
-| `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットのテーブル。`npm install -D @queria-io/fdl@0.32` が必要 |
+| `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットのテーブル。`npm install -D @queria-io/fdl` が必要 |
 | `views(source, { … })` | `static-db-builder/source/views` | ほかのデータソースのテーブルから SQL で作ったテーブル。[SQL でテーブルを作る](../guide/tables.md#sql-でテーブルを作る) を参照 |
 
 2 つ目の引数で、次の項目を指定できます。
@@ -37,7 +37,7 @@ sidebar:
 |---|---|---|
 | `types` | `csv()` | 列の DuckDB の型。`{ types: { code: "INTEGER" } }` のように書く。`csv({ items: … })` のようにテーブルに名前を付けたときは、`{ types: { items: { code: "INTEGER" } } }` のようにテーブルごとに書く。[列の型](#列の型)を参照 |
 | `snapshotDir` | `csv()`、`parquet()`、`folder()` | ビルドで読む、元データのコピーを置くフォルダ。既定は `.sdb/sources`。インデックスのフォルダの外にする |
-| `version` | `fdl()` | 読むバージョンの ID かタグ。既定は最新のバージョン |
+| `version` | `fdl()` | 読むバージョン。番号（`2.0.1`）、互換の範囲（`^2`）、commit の ID のどれか。既定は最新のバージョン |
 | `schema` | `fdl()` | テーブルがあるスキーマ。既定は `main` |
 
 - `csv()` と `parquet()` には、`csv(["a.csv", "b.csv"])` のように、1 つのテーブルのファイルを複数渡せます。列と列の順番は、すべてのファイルで同じにします。パスは 1 つずつ書きます。`*.csv` のような指定はできません。

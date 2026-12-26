@@ -19,7 +19,17 @@ jobs:
           # Runs the browser tests. The runner image includes Chrome.
           CHROME: /usr/bin/google-chrome
       - run: node test/pack-sources.mjs
-      - run: node test/ducklake-source.mjs
+      - name: Install the fdl command
+        run: |
+          curl -fsSL "$FDL_URL" -o /tmp/fdl.tar.gz
+          echo "$FDL_SHA256  /tmp/fdl.tar.gz" | sha256sum --check
+          tar -xzf /tmp/fdl.tar.gz -C /tmp
+        env:
+          FDL_URL: https://github.com/queria-io/fdl/releases/download/cli-v2.0.0-alpha.1/fdl-x86_64-unknown-linux-gnu.tar.gz
+          FDL_SHA256: a2724f7d9b350d185778d7fd3d34f84f92715d8ef9ba98935108193418efe6cd
+      - run: node test/fdl-source.mjs
+        env:
+          FDL: /tmp/fdl
       # The earliest version that package.json names.
       - uses: actions/setup-node@v4
         with:
