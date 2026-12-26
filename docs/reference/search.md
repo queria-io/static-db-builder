@@ -182,7 +182,8 @@ In a browser, `useWasm()` is not needed when your bundler serves the file next t
 - The file can only be read. Statements that change it fail.
 - A client keeps up to 32 MiB of the parts it has read, and a query that needs them again reads nothing. In a server, keep one client, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient` so that the clients of each request share the parts and the open file.
 - Queries run one at a time, in the order they were called.
-- The time of a query is mostly the number of reads. On Cloudflare Workers with the file in R2, one read took about 25 ms, the Worker was 828 KiB after gzip, and it started in 13 ms. The CPU time of a request was above the 10 ms of the free plan.
+- The time of a query is mostly the number of reads. We measured version 0.17.0 on Cloudflare Workers in Tokyo, with a 13 MB file in R2. One read took about 25 ms. A query that made 8 reads took about 0.3 seconds when each request created a client, and no reads were needed to repeat it with `memory`. The Worker was 829 KiB after gzip and started in 19 ms.
+- On the free plan of Workers, a request can use 10 ms of CPU time. In the same test, half of the requests that created a client used 9 ms or more, and one used 118 ms while 40 requests ran at once. With `memory`, half used 2 ms or less, and the highest was 17 ms. Use the paid plan.
 - The host must serve byte ranges.
 
 ## Read a range of an array
