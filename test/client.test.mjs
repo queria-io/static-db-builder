@@ -293,12 +293,32 @@ test("cache keeps the files of a version, and waitUntil takes the work after the
   assert.deepEqual(await ask({ cache: failing }), answer);
   assert.deepEqual(await ask({ cache: { match: async () => {}, put: async () => fail() } }), answer);
 
+  // A write that stopped halfway is read from the storage and written again.
+  for (const length of [0, 1]) {
+    for (const [url, response] of stored) {
+      const part = (await response.clone().arrayBuffer()).slice(0, length);
+      stored.set(url, new Response(part, response));
+    }
+    assert.deepEqual(await ask({ cache }), answer);
+    assert.deepEqual(await ask({ cache }), { ...answer, reads: 1 });
+  }
+
   // A write that never ends delays the answer only without waitUntil.
   const work = [];
   const waitUntil = (promise) => work.push(promise);
   const slow = { match: async () => undefined, put: () => new Promise(() => {}) };
   assert.deepEqual(await ask({ cache: slow, waitUntil }), answer);
   assert.equal(work.length, 4);
+
+  const unbound = {
+    waitUntil() {
+      throw TypeError("Illegal invocation");
+    },
+  };
+  await assert.rejects(ask({ cache: slow, ...unbound }), {
+    code: "SDB_INVALID_ARGUMENT",
+    message: /Pass waitUntil as \(work\) => ctx.waitUntil\(work\).*Illegal invocation/,
+  });
 
   // The first request after maxAge gets the version in memory, and later ones the new version.
   work.length = 0;
