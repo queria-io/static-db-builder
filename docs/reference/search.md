@@ -77,7 +77,7 @@ indexes: { items: { byId: exact("id") } },
 const rows = await db.items.byId("a1")
 ```
 
-Pass both `files` and `range` to `createClient` in your app. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
+The client reads parts of files, which every place you can pass as `from` supports. If you write `files` yourself, write `range` too. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
 
 - Each search creates a data file, `data.sst`, and an index file, `index.zst`. With `exact()` of the Parquet engine, the number of files grows with the number of rows. With this engine, it stays the same.
 - The first search reads the whole index file, and the client keeps it. After that, each search reads part of `data.sst` once. The index file grows with the total size of the rows. Reuse the client instead of creating one for each search, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.
@@ -182,7 +182,8 @@ In a browser, `useWasm()` is not needed when your bundler serves the file next t
 - The file can only be read. Statements that change it fail.
 - A client keeps up to 32 MiB of the parts it has read, and a query that needs them again reads nothing. In a server, keep one client, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient` so that the clients of each request share the parts and the open file.
 - Queries run one at a time, in the order they were called.
-- The time of a query is mostly the number of reads. On Cloudflare Workers with the file in R2, one read took about 25 ms, the Worker was 828 KiB after gzip, and it started in 13 ms. The CPU time of a request was above the 10 ms of the free plan.
+- The time of a query is mostly the number of reads. We measured version 0.17.0 on Cloudflare Workers in Tokyo, with a 13 MB file in R2. One read took about 25 ms. A query that made 8 reads took about 0.3 seconds when each request created a client, and no reads were needed to repeat it with `memory`. The Worker was 829 KiB after gzip and started in 19 ms.
+- On the free plan of Workers, a request can use 10 ms of CPU time. In the same test, half of the requests that created a client used 9 ms or more, and one used 118 ms while 40 requests ran at once. With `memory`, half used 2 ms or less, and the highest was 17 ms. Use the paid plan.
 - The host must serve byte ranges.
 
 ## Read a range of an array
@@ -266,5 +267,5 @@ const tile = await roads.getZxy(12, 3638, 1612)
 
 - Archives are copied as they are. The header and the root directory also go in the manifest, so opening an archive needs no request. Larger archives have further directories, and the library reads those when a tile needs them.
 - The library keeps the directories it has read. To keep them between requests, pass one cache to every `PMTiles`, as in `new PMTiles(source, cache)`. The key of a source is a digest of its content, so one cache also works across versions.
-- It works on hosts that can read byte ranges, such as `r2()`, `s3()`, and `objectStorage()`. The build stops on other hosts, such as Workers static assets. Pass both `files` and `range` to `createClient`.
+- It works on hosts that can read byte ranges, such as `r2()`, `s3()`, and `objectStorage()`. The build stops on other hosts, such as Workers static assets. If you write `files` yourself, write `range` too.
 - Each version holds a full copy of its archives, even of those that did not change. Delete old versions with `sdb versions prune`.

@@ -1,7 +1,7 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { contains, exact, parquet } from "static-db-builder/engine/parquet/client";
 import { integer, nullable, table, text } from "static-db-builder";
-import { createClient, type Transport } from "static-db-builder/client";
+import { createClient, type ClientOptions } from "static-db-builder/client";
 
 // forward.exact_names. Former names are kept too, so a legal entity number can appear more than once.
 const companies = table({
@@ -32,7 +32,7 @@ export const destination = {
   pin: { bundled: true },
 } as const;
 
-export async function candidates(io: Transport, query: string, city: string) {
+export async function candidates(io: ClientOptions, query: string, city: string) {
   const db = await createClient({ indexes, destination }, io);
   if (!query) return [];
   const matches = (await db.companies.byName(query)).filter(

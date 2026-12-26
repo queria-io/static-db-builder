@@ -31,6 +31,8 @@ const maxAhead = 8;
 /** The most bytes of the file that stay in memory. The parts read first are dropped first. */
 const cacheBytes = 32 * 1024 * 1024;
 const defaultReadBytes = 4 * 1024 * 1024;
+/** SQLITE_CORRUPT and SQLITE_NOTADB. The bytes are not the file that sdb build wrote. */
+const broken = [11, 26];
 
 let supplied: WebAssembly.Module | BufferSource | undefined;
 /**
@@ -53,6 +55,7 @@ type Api = {
   column_names(stmt: number): string[];
   column(stmt: number, index: number): SqlValue;
   step(stmt: number): Promise<number>;
+  close(db: number): Promise<number>;
 };
 
 type Reader = {
@@ -67,20 +70,21 @@ async function runtime() {
     import("@journeyapps/wa-sqlite"),
     import("@journeyapps/wa-sqlite/src/FacadeVFS.js"),
   ]);
-  const wasm = supplied;
-  const module = await factory(
-    wasm instanceof WebAssembly.Module
-      ? {
-          instantiateWasm(
-            imports: WebAssembly.Imports,
-            done: (instance: WebAssembly.Instance) => void,
-          ) {
-            void WebAssembly.instantiate(wasm, imports).then(done);
-            return {};
-          },
-        }
-      : wasm && { wasmBinary: wasm },
-  );
+  // Compiled here, because the package leaves an unhandled rejection when it cannot load the file,
+  // and that stops Node.js.
+  if (!supplied && typeof window === "undefined" && globalThis.process?.versions?.node)
+    throw Error("Node.js cannot fetch the file");
+  const wasm = supplied && !(supplied instanceof WebAssembly.Module) ? await WebAssembly.compile(supplied) : supplied;
+  const module = await new Promise<object>((resolve, reject) => {
+    const instantiateWasm = (
+      imports: WebAssembly.Imports,
+      done: (instance: WebAssembly.Instance) => void,
+    ) => {
+      WebAssembly.instantiate(wasm!, imports).then(done).catch(reject);
+      return {};
+    };
+    factory(wasm && { instantiateWasm }).then(resolve, reject);
+  });
   const api = SQLite.Factory(module) as unknown as Api;
   const files = new Map<string, Reader>();
   const ok = SQLite.SQLITE_OK;
@@ -140,6 +144,16 @@ async function runtime() {
 }
 
 let runtimeOnce: ReturnType<typeof runtime> | undefined;
+/** Fails with an error of the setup, not of the query. The next query tries again. */
+const start = () =>
+  runtime().catch((error: unknown) => {
+    runtimeOnce = undefined;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new SdbError(
+      "SDB_READ_FAILED",
+      `Could not load SQLite's WebAssembly: ${reason}. Pass it to useWasm() of static-db-builder/engine/sqlite/client before the first query.`,
+    );
+  });
 let opened = 0;
 // Every table and client shares one SQLite runtime, which runs one statement at a time.
 let queue: Promise<unknown> = Promise.resolve();
@@ -154,7 +168,7 @@ type State = {
   budget: { left: number; limit: number };
   range: NonNullable<SeparateFiles["range"]>;
   reader: Reader;
-  connection?: Promise<{ api: Api; db: number; row: number }>;
+  connection?: Promise<{ api: Api; db: number; row: number; close(): Promise<void> }>;
 };
 
 function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
@@ -218,15 +232,16 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
   });
   const connect = (state: State) =>
     (state.connection ??= (async () => {
-      const { api, files, SQLite } = await (runtimeOnce ??= runtime());
+      const { api, files, SQLite } = await (runtimeOnce ??= start());
       const name = `sdb-${opened++}-${table}`;
       files.set(name, state.reader);
       state.budget = { left: defaultReadBytes, limit: defaultReadBytes };
-      return {
-        api,
-        db: await api.open_v2(name, SQLite.SQLITE_OPEN_READONLY, "sdb-range"),
-        row: SQLite.SQLITE_ROW,
+      const db = await api.open_v2(name, SQLite.SQLITE_OPEN_READONLY, "sdb-range");
+      const close = async () => {
+        await api.close(db).catch(() => undefined);
+        files.delete(name);
       };
+      return { api, db, row: SQLite.SQLITE_ROW, close };
     })());
   return async (query, params = [], options = {}) => {
     if (typeof query !== "string") throw invalid("The search expects SQL as a string");
@@ -242,16 +257,27 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
       // The functions of the newest client read for it, so a request never waits on another's.
       state.range = range;
       // SQLite reports only a code, so the error of the read that failed is kept on the reader.
-      const cause = (error: unknown) => {
+      const cause = async (error: unknown) => {
         const { failed } = state.reader;
         state.reader.failed = undefined;
         if (failed || error instanceof SdbError) return failed ?? error;
+        if (broken.includes((error as { code?: number }).code!)) {
+          // Read again by the next query, from the server instead of from memory.
+          const connection = await state.connection;
+          state.connection = undefined;
+          state.chunks.clear();
+          await connection?.close();
+          return new SdbError(
+            "SDB_READ_FAILED",
+            `The content of data.sqlite of ${table} is not a file of the index: ${(error as Error).message}`,
+          );
+        }
         return invalid(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
       };
-      const { api, db, row } = await connect(state).catch((error: unknown) => {
+      const { api, db, row } = await connect(state).catch(async (error: unknown) => {
         // A file that failed to open is opened again by the next query.
         state.connection = undefined;
-        throw cause(error);
+        throw await cause(error);
       });
       state.budget = { left: maxReadBytes, limit: maxReadBytes };
       const rows: Record<string, SqlValue>[] = [];
@@ -274,7 +300,7 @@ function open(table: string, { range, layout, remember }: SeparateFiles): Sql {
             );
         }
       } catch (error) {
-        throw cause(error);
+        throw await cause(error);
       }
       return rows as never[];
     };

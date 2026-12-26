@@ -1,4 +1,4 @@
-import { checkFile } from "../../../../core/errors.js";
+import { checkFile, parseFile } from "../../../../core/errors.js";
 import { prefix, tableFolder, type Destination } from "../../../../core/host.js";
 import type { RangeRead } from "../../../../core/read.js";
 export type Bound = { min: string; max: string };
@@ -61,7 +61,9 @@ export function directory(
       page = pages[i];
     const input = load ? await load(path) : await range?.(path, 0, page.bytes);
     checkFile(path, input, page.bytes);
-    const [v, start, rows] = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(input));
+    const [v, start, rows] = await parseFile(path, () =>
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(input)),
+    );
     if (v !== version || start !== page.first || !Array.isArray(rows))
       throw Error("invalid directory version or page");
     const bounds: Bound[] = rows.map(([min, max]: string[]) => ({ min, max }));

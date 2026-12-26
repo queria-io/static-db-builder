@@ -64,10 +64,10 @@ export default {
 After `npx sdb build`, your app calls the searches by the names in the config.
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search)
 
 await db.items.byId("001")
 await db.items.search("speaker", { where: { category: "audio" } })

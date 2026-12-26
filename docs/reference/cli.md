@@ -17,9 +17,11 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 | `sdb deploy` | Builds, uploads, checks, and switches to the new version |
 | `sdb versions upload` | Builds, uploads, and checks. The version in use does not change |
 | `sdb versions deploy <id>` | Switches to an uploaded version. Also used to go back to an earlier version |
-| `sdb versions compare <id> [<id>]` | Runs the queries in `check.inputs` on the version in use and another version, or on two versions, and shows the answers that changed and the amount read |
+| `sdb versions compare <id> [<id>]` | Runs the queries in `check.compare` on the version in use and another version, or on two versions, and shows the answers that changed and the amount read |
 | `sdb versions list` | Lists the uploaded versions, newest first |
 | `sdb versions prune --keep <n>` | Deletes earlier versions, except the newest `n` and the versions in use |
+| `sdb --help` | Prints the list of commands |
+| `sdb --version` | Prints the version of static-db-builder |
 
 | Option | Commands | What it does |
 |---|---|---|

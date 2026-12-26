@@ -1,8 +1,8 @@
+import { checkSettings } from "../../../core/settings.js";
 import { createHash } from "node:crypto";
 import type { HostPlugin } from "../../../core/host.js";
 import { issue, issued, renewed } from "./credentials.js";
 import { objectStorage } from "./plugin.js";
-import { listV2 } from "./s3.js";
 import { openStorage, secret, uploadLimit } from "./storage.js";
 
 /** The token in the environment, or tokens of the service account that runs the code. */
@@ -30,37 +30,35 @@ function accessToken(): () => Promise<string> {
  * Google Cloud Storage. Uses GOOGLE_OAUTH_ACCESS_TOKEN. Without it, uses the service account of the
  * code in Cloud Run and other places in Google Cloud.
  */
-export const gcs = ({
-  bucket,
-  prefix,
-  endpoint = "https://storage.googleapis.com",
-}: {
+export const gcs = (options: {
   bucket: string;
   /** Directory inside the bucket, such as "items/". */
   prefix?: string;
   endpoint?: string;
-}): HostPlugin => ({
-  ...objectStorage(),
-  maxFile: uploadLimit,
-  storage: (use) => {
-    if (!/^[\w.-]+$/.test(bucket)) throw Error("Invalid bucket " + JSON.stringify(bucket));
-    const token = accessToken();
-    const root = `${endpoint.replace(/\/$/, "")}/${bucket}`;
-    // The XML API is close to S3, but conditions on uploads use the generation of the object.
-    return openStorage({
-      bucket: "bucket " + bucket,
-      endpoint,
-      prefix,
-      url: (path, query) => (query ? `${root}?${query}` : `${root}/${path}`),
-      authorize: async () => {
-        const Authorization = "Bearer " + (await token());
-        return (url, init) => fetch(url, { ...init, headers: { ...init.headers, Authorization } });
-      },
-      upload: (data) => ({ "Content-MD5": createHash("md5").update(data).digest("base64") }),
-      condition: (expected) => ({ "x-goog-if-generation-match": expected ?? "0" }),
-      etag: (headers) => headers.get("x-goog-generation"),
-      list: listV2,
-      missing: "NoSuchBucket",
-    }, use);
-  },
-});
+}): HostPlugin => {
+  checkSettings("gcs()", options, ["bucket", "prefix", "endpoint"]);
+  const { bucket, prefix, endpoint = "https://storage.googleapis.com" } = options;
+  return {
+    ...objectStorage(),
+    maxFile: uploadLimit,
+    storage: (use) => {
+      if (!/^[\w.-]+$/.test(bucket)) throw Error("Invalid bucket " + JSON.stringify(bucket));
+      const token = accessToken();
+      const root = `${endpoint.replace(/\/$/, "")}/${bucket}`;
+      // The XML API is close to S3, but conditions on uploads use the generation of the object.
+      return openStorage({
+        bucket: "bucket " + bucket,
+        endpoint,
+        prefix,
+        url: (path, query) => (query ? `${root}?${query}` : `${root}/${path}`),
+        authorize: async () => {
+          const Authorization = "Bearer " + (await token());
+          return (url, init) => fetch(url, { ...init, headers: { ...init.headers, Authorization } });
+        },
+        upload: (data) => ({ "Content-MD5": createHash("md5").update(data).digest("base64") }),
+        condition: (expected) => ({ "x-goog-if-generation-match": expected ?? "0" }),
+        etag: (headers) => headers.get("x-goog-generation"),
+      }, use);
+    },
+  };
+};

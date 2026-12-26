@@ -107,7 +107,7 @@ export type EngineBuilder = {
   startup?(metadata: unknown, destination: Destination): string[] | null;
   /**
    * Limits on growth from the published index, used when this is the only engine. Return false
-   * for the default: every query within limits.maxReadBytes and check.maxGrowth.
+   * for the default: every query within limits.maxReadBytes and check.compare.maxGrowth.
    */
   compare?(base: Sample[] | null, trial: Sample[], sentinels: number[], growth?: number): boolean;
 };

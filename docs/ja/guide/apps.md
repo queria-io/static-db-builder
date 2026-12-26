@@ -14,10 +14,10 @@ sidebar:
 
 ```ts
 // src/db.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-export const db = await createClient(search, { files: httpFiles("/") })
+export const db = await createClient(search)
 ```
 
 次のコンポーネントは、入力に合わせて先頭の 20 件を表示します。
@@ -68,7 +68,7 @@ npm install -D cf @cloudflare/vite-plugin@2
 
 ```ts
 // worker/index.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "../src/sdb.generated.ts"
 
 type Env = { ASSETS: { fetch(url: string): Promise<Response> } }
@@ -82,8 +82,7 @@ export default {
     const department = searchParams.get("department")
     if (text.length < 2) return Response.json({ error: "text needs at least 2 characters" }, { status: 400 })
 
-    const files = httpFiles(`${origin}/`, (url) => env.ASSETS.fetch(String(url)))
-    const db = await createClient(search, { files })
+    const db = await createClient(search, { from: origin, fetch: (url) => env.ASSETS.fetch(url) })
     const artworks = await db.artworks.search(text, department ? { where: { department } } : {})
     return Response.json(artworks.slice(0, 20))
   },
@@ -134,30 +133,24 @@ npx cf dev
 
 サーバーでは、[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でディスクのインデックスを読めます。サーバーの起動時にクライアントを 1 回作り、リクエストの処理の中で検索を呼び出します。インデックスを入れ替えたら、サーバーを再起動します。
 
-## AWS Lambda・Cloud Run・Azure Functions の検索 API
+## AWS Lambda と Cloud Run の検索 API
 
 [`sdb deploy`](deploy.md) でインデックスをクラウドのストレージに置き、関数から検索します。関数は自分の権限でバケットを読むので、バケットを公開する必要も、認証情報を保存する必要もありません。
 
-`hostFiles` には、`sdb.config.ts` と同じデプロイ先を渡します。次のファイルはインデックスを開きます。バージョンを切り替えると、1 分以内に新しいバージョンを読み始めます。
+`from` には、`sdb.config.ts` と同じデプロイ先を渡します。次のファイルはインデックスを開きます。バージョンを切り替えると、1 分以内に新しいバージョンを読み始めます。
 
 ```ts
 // db.ts
-import { createClient, hostFiles, loadManifest, type Manifest } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { s3 } from "static-db-builder/host/s3"
 import { search } from "./sdb.generated.ts"
 
-const reader = hostFiles(s3({ region: "ap-northeast-1", bucket: "my-data" }))
-const memory = new Map<string, unknown>()
-let loaded: { manifest: Manifest; at: number } | undefined
-
-export async function open() {
-  if (!loaded || Date.now() - loaded.at > 60_000)
-    loaded = { manifest: await loadManifest(search.destination, reader.files), at: Date.now() }
-  return createClient(search, { ...reader, manifest: loaded.manifest, memory })
-}
+const host = s3({ region: "ap-northeast-1", bucket: "my-data" })
+const memory = new Map()
+export const open = () => createClient(search, { from: host, memory })
 ```
 
-Google Cloud Storage では `s3()` の代わりに `gcs()` を、Azure Blob Storage では `azureBlob()` を使います。続いて、関数の中で検索を呼び出します。
+Google Cloud Storage では `s3()` の代わりに `gcs()` を使います。続いて、関数の中で検索を呼び出します。
 
 ```ts
 // AWS Lambda（関数 URL）
@@ -187,30 +180,14 @@ createServer(async (request, response) => {
 }).listen(Number(process.env.PORT ?? 8080))
 ```
 
-```ts
-// Azure Functions
-import { app } from "@azure/functions"
-import { open } from "./db.ts"
-
-app.http("search", {
-  methods: ["GET"],
-  handler: async (request) => {
-    const db = await open()
-    return { jsonBody: await db.items.byId(request.query.get("id") ?? "") }
-  },
-})
-```
-
 関数に、バケットを読む権限を付けます。
 
 | 関数 | 権限 |
 |---|---|
 | AWS Lambda | 実行ロールに、ファイルの `s3:GetObject` とバケットの `s3:ListBucket` |
 | Cloud Run | サービスアカウントに、バケットの Storage オブジェクト閲覧者（`roles/storage.objectViewer`） |
-| Azure Functions | マネージド ID を有効にし、コンテナーのストレージ BLOB データ閲覧者を付ける |
 
 - esbuild でコードを 1 つのファイルにまとめる場合は、`esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs` のように DuckDB を外します。DuckDB はビルドだけで使うので、関数には必要ありません。`pagefind()` を使う場合は、`--external:pagefind` も付けます。
 - `s3:ListBucket` がないと、S3 は存在しないファイルにも 403 を返します。SDB は、ファイルがないのか権限がないのかを区別できません。
-- Azure でユーザー割り当てのマネージド ID を使う場合は、`AZURE_CLIENT_ID` にクライアント ID を設定します。
 - 関数とバケットは同じリージョンに置いてください。検索のたびに、1 回以上の読み込みを待つためです。
-- Cloud Run の例は、Google Cloud Storage の非公開のバケットを使って、実際のサービスで動かしました。AWS Lambda と Azure Functions の例は、実際のサービスではまだ動かしていません。テストでは、同じ形で応答するローカルのサーバーを使っています。
+- AWS Lambda と Cloud Run の例は、Amazon S3 と Google Cloud Storage の非公開のバケットを使って、実際のサービスで動かしました。

@@ -15,12 +15,16 @@ import { fdl } from "static-db-builder/source/fdl";
 
 const root = await mkdtemp(join(tmpdir(), "sdb-fdl-"));
 
-/** The Iceberg REST responses for the one table. fdl writes them only to object storage, not to a folder. */
+const schemas = ["main", "sales"];
+
+/** The Iceberg REST responses for the items table of each schema. fdl writes them only to object storage, not to a folder. */
 async function rest(path) {
   const [, commit, route] = /^\/rest\/([^/]+)\/v1\/(.+)$/.exec(path) ?? [];
   if (!commit) return undefined;
   const catalog = "/namespaces/{namespace}";
-  const key = `catalog/${commit}/main.items/metadata/v1.metadata.json`;
+  const [, schema] = /^namespaces\/([^/]+)/.exec(route) ?? [];
+  if (schema && !schemas.includes(schema)) return undefined;
+  const key = `catalog/${commit}/${schema}.items/metadata/v1.metadata.json`;
   const responses = {
     config: async () => ({
       defaults: {},
@@ -29,12 +33,12 @@ async function rest(path) {
         (endpoint) => `GET /v1/{prefix}${endpoint}`,
       ),
     }),
-    namespaces: async () => ({ namespaces: [["main"]] }),
-    "namespaces/main": async () => ({ namespace: ["main"], properties: {} }),
-    "namespaces/main/tables": async () => ({
-      identifiers: [{ namespace: ["main"], name: "items" }],
+    namespaces: async () => ({ namespaces: schemas.map((name) => [name]) }),
+    [`namespaces/${schema}`]: async () => ({ namespace: [schema], properties: {} }),
+    [`namespaces/${schema}/tables`]: async () => ({
+      identifiers: [{ namespace: [schema], name: "items" }],
     }),
-    "namespaces/main/tables/items": async () => ({
+    [`namespaces/${schema}/tables/items`]: async () => ({
       "metadata-location": url + key,
       metadata: JSON.parse(await readFile(join(root, "repo", key), "utf8")),
       config: {},
@@ -114,6 +118,8 @@ try {
   await release(
     "CREATE TABLE lake.items (id VARCHAR, old_name VARCHAR)",
     "INSERT INTO lake.items VALUES ('001','removed'), ('002','kept')",
+    "CREATE SCHEMA lake.sales",
+    "CREATE TABLE lake.sales.items AS SELECT '004' AS id, 'sales' AS title",
   );
   await release(
     "DELETE FROM lake.items WHERE id='001'",
@@ -127,7 +133,6 @@ try {
     const config = {
       source: fdl(url, options),
       table: "items",
-      schema: "main",
       indexes: { byId: exact(items.id) },
       outDir,
       destination: {
@@ -151,7 +156,11 @@ try {
 
   const first = await buildFrom({ id: text(), old_name: text() }, { version: "^1" });
   assert.deepEqual(await first.byId("001"), [{ id: "001", old_name: "removed" }]);
-  console.log("PASS: deletes, renamed column, latest version, version range");
+
+  const sales = await buildFrom({ id: text(), title: text() }, { schema: "sales" });
+  assert.deepEqual(await sales.byId("004"), [{ id: "004", title: "sales" }]);
+  assert.deepEqual(await sales.byId("002"), []);
+  console.log("PASS: deletes, renamed column, latest version, version range, schema");
 } finally {
   server.close();
   await rm(root, { recursive: true, force: true });

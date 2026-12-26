@@ -40,7 +40,7 @@ export type BuildConfig<Q> = {
   outDir: string;
   /** Combined searches for the client. Used by check. */
   queries?: Record<string, SearchQuery | { client(...args: never[]): unknown }>;
-  // The client type depends on the declarations, so check.answer annotates its db.
+  // The client type depends on the declarations, so check.compare.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check?: Check<Q, any, any> | false;
   auxiliary?: Tables;
@@ -71,7 +71,7 @@ function compile<Q>(
         planner,
         overrides,
         columns,
-        schema: context?.schema,
+        schema: config.schema,
         ...(context && {
           available: () => {
             const { input } = context;

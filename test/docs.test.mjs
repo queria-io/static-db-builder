@@ -7,7 +7,7 @@ import ts from "typescript";
 // Used by SDB itself. docs/reference/entries.md says that names it does not mention can change.
 const internal = {
   "./source/folder": ["tablesIn"],
-  "./host/s3": ["openBucket", "listV2"],
+  "./host/s3": ["openBucket"],
   "./engine/parquet": ["enginePlugin"],
   "./engine/sstable": ["enginePlugin"],
   "./engine/pagefind/client": ["pagefindSearches"],

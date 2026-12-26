@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import type { Language } from "./language.js";
 import { table, type LogicalSchema } from "../../../core/logical.js";
 import type {
@@ -36,11 +37,20 @@ const plugin: EnginePlugin = { name: "pagefind", validate, compile };
 /** Word search in the browser with Pagefind. Needs the pagefind package to build. */
 export const pagefind = <K extends string>(
   settings: PagefindSettings<NoInfer<K>>,
-): PagefindSetting<K> => ({
-  ...settings,
-  plugin,
-  code: callOf("static-db-builder/engine/pagefind", "pagefind", settings),
-});
+): PagefindSetting<K> => {
+  checkSettings("pagefind()", settings, ["fields", "select", "filterBy", "language", "ranking"]);
+  checkSettings("pagefind() ranking", settings.ranking, [
+    "termFrequency",
+    "termSimilarity",
+    "pageLength",
+    "termSaturation",
+  ]);
+  return {
+    ...settings,
+    plugin,
+    code: callOf("static-db-builder/engine/pagefind", "pagefind", settings),
+  };
+};
 
 function validate({ tables, queries }: PluginSettings) {
   for (const [name, group] of Object.entries(tables))

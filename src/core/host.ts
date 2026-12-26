@@ -30,8 +30,8 @@ export type HostPlugin = Readonly<{
    */
   directory?: string;
   /**
-   * Opens the destination for sdb deploy. Without it, sdb only builds the files. hostFiles() opens
-   * it for "search", where a person waits for the answer, so reads give up sooner.
+   * Opens the destination for sdb deploy. Without it, sdb only builds the files. createClient
+   * opens it for "search", where a person waits for the answer, so reads give up sooner.
    */
   storage?: (use?: "deploy" | "search") => Storage;
 }>;
@@ -78,10 +78,12 @@ export function currentKey(contract: string | true = true) {
   if (!/^[0-9a-f]{16}$/.test(contract)) throw Error("invalid contract " + contract);
   return `current/${contract}.json`;
 }
+/** Holds the files of versions. The path of a file under it never gets other content. */
+export const builds = "builds/";
 export function revisionRoot(revision: string) {
   if (typeof revision !== "string" || !/^[0-9a-f]{64}$/.test(revision))
     throw Error("invalid current.json revision");
-  return "builds/" + revision + "/";
+  return builds + revision + "/";
 }
 
 export function prefix(destination: Destination) {

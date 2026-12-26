@@ -15,7 +15,8 @@ import { parquet } from "static-db-builder/source/parquet";
 import { encodePointer } from "../dist/core/transport.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-useWasm(await readFile(join(root, "node_modules/@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm")));
+const wasm = await readFile(join(root, "node_modules/@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"));
+useWasm(wasm);
 
 async function setup(t, select) {
   const dir = await mkdtemp(join(tmpdir(), "sdb-sqlite-"));
@@ -42,7 +43,7 @@ async function setup(t, select) {
       indexes: { items },
       check: false,
     });
-  async function connect(reads = [], memory = undefined) {
+  async function connect(reads = [], memory = undefined, change = (data) => data) {
     const { search } = await import(pathToFileURL(output).href + "?" + Math.random());
     const local = (path) => join(outDir, path.replace(/^builds\/[^/]+\//, ""));
     return createClient(search, {
@@ -60,7 +61,7 @@ async function setup(t, select) {
         const handle = await open(local(path));
         try {
           const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, offset);
-          return new Uint8Array(buffer.subarray(0, bytesRead)).buffer;
+          return change(new Uint8Array(buffer.subarray(0, bytesRead)).buffer, offset);
         } finally {
           await handle.close();
         }
@@ -72,6 +73,40 @@ async function setup(t, select) {
 
 const items = `select i::integer as id, 'item ' || i as label, (i % 7)::integer as kind, (i * 1.5)::double as price,
   i % 2 = 0 as even, repeat(md5(i::varchar), 8) as body from range(50000) t(i)`;
+
+test("WebAssembly that does not load is an error of the setup, and the next query tries again", async (t) => {
+  const { build, connect } = await setup(t, "select 1::integer as id");
+  await build({ sql: sqlite() });
+  const db = await connect();
+  const query = () => db.items.sql("select id from items");
+  try {
+    for (const wrong of [undefined, new Uint8Array(8), new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])]) {
+      useWasm(wrong);
+      await assert.rejects(query(), { code: "SDB_READ_FAILED", message: /useWasm\(\)/ });
+    }
+  } finally {
+    useWasm(wasm);
+  }
+  assert.deepEqual(await query(), [{ id: 1 }]);
+});
+
+test("a file that is not from sdb build is a failed read, and the next query reads it again", async (t) => {
+  const { build, connect } = await setup(t, items);
+  await build({ sql: sqlite({ indexes: [["id"]] }) });
+  // A page instead of the whole file, or only instead of its later parts.
+  for (const from of [0, 1]) {
+    let down = true;
+    const change = (data, offset) =>
+      down && offset >= from ? new TextEncoder().encode("<!doctype html>".padEnd(data.byteLength)).buffer : data;
+    const db = await connect([], new Map(), change);
+    const query = () => db.items.sql("select id from items where id = ?", [40000]);
+    for (let i = 0; i < 2; i++)
+      await assert.rejects(query(), { code: "SDB_READ_FAILED", message: /data\.sqlite/ });
+    down = false;
+    assert.deepEqual(await query(), [{ id: 40000 }]);
+    await assert.rejects(db.items.sql("selec 1"), { code: "SDB_INVALID_ARGUMENT" });
+  }
+});
 
 test("sql returns the rows of a query with parameters", async (t) => {
   const { build, connect } = await setup(t, items);

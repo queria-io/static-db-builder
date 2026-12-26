@@ -182,18 +182,18 @@ node similar.ts
 ]
 ```
 
-検索ごとに、Parquet、SQLite、ベクトルのファイルを読みます。コードからは、どの検索も `db` の型付きの関数として呼び出せます。SDB はこれらのファイルをまとめて作り、同時に切り替えるので、どの検索も同じバージョンのデータを読みます。`httpFiles` と `httpRange` を渡して `db` を作れば、ページの中でも同じように呼び出せます。
+検索ごとに、Parquet、SQLite、ベクトルのファイルを読みます。コードからは、どの検索も `db` の型付きの関数として呼び出せます。SDB はこれらのファイルをまとめて作り、同時に切り替えるので、どの検索も同じバージョンのデータを読みます。サイトの URL を渡して `db` を作れば、ページの中でも同じように呼び出せます。
 
 ## 3. ページに補完を追加する
 
-`src/search.ts` を次の内容に置き換えます。`suggest` を追加し、ファイルの一部を読む検索が設定に入ったので `range` を渡します。
+`src/search.ts` を次の内容に置き換えます。`suggest` を追加します。
 
 ```ts
 // src/search.ts
-import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/"), range: httpRange("/") })
+const db = await createClient(search)
 
 export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})

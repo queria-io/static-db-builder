@@ -6,13 +6,12 @@ sidebar:
 
 # Configuration
 
-These are the settings in the default export of `sdb.config.ts`. Only `source` and `indexes` are required.
+These are the settings in the default export of `sdb.config.ts`. Only `source` and `indexes` are required. `sdb build` stops at a setting that does not exist, also in `source`, `host` and the search functions.
 
 | Setting | Description | Default |
 |---|---|---|
 | `source` | Source data. See [Source data](#source-data) | None. Optional if a plugin sets it |
 | `indexes` | Searches for each table. See [Search functions](search.md) | None. Optional if a plugin sets it |
-| `schema` | Schema that holds the tables in a catalog | `"main"` |
 | `queries` | Searches that span tables, such as `sql()` | None |
 | `select` | Columns to publish, by table | Every column |
 | `host` | Where to put the index. See [Hosts](hosts.md) | `local("./public/sdb")` |
@@ -36,9 +35,10 @@ Options go in the second argument:
 
 | Option | Functions | Description |
 |---|---|---|
-| `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. See [Column types](#column-types) |
+| `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. When the input names its tables, as in `csv({ items: … })`, write them by table: `{ types: { items: { code: "INTEGER" } } }`. See [Column types](#column-types) |
 | `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for the copy of the source that the build reads. Default: `.sdb/sources`. It must be outside the folder of the index |
 | `version` | `fdl()` | Version to read: a number (`2.0.1`), a compatible range (`^2`), or a commit ID. Default: the latest version |
+| `schema` | `fdl()` | Schema that holds the tables. Default: `main` |
 
 - `csv()` and `parquet()` also take a list of files for one table, as in `csv(["a.csv", "b.csv"])`. The files must have the same columns in the same order. Write each path. Patterns such as `*.csv` are not supported.
 - The copy in `snapshotDir` contains every row and column of the source, including those you do not publish. Keep it out of Git and out of what you deploy. Earlier copies are not deleted automatically.
@@ -72,6 +72,8 @@ SDB takes types from the source data. Parquet files and catalogs keep their type
 
 ```ts
 source: csv("./items.csv", { types: { code: "INTEGER" } })
+// When the tables have names
+source: csv({ items: "./items.csv", shops: "./shops.csv" }, { types: { items: { code: "INTEGER" } } })
 ```
 
 From the second build on, SDB checks that the data can still be read with the types in `sdb.generated.ts`. It reads them from the comment that starts with `// sdb:`, so you can run a formatter on the file, but keep that line. The build stops and keeps the previous index when:
@@ -102,7 +104,7 @@ export default {
 `host` says where the index goes. Import `local()` from `static-db-builder/host/local`.
 
 - Give `local()` a folder used only for the index, inside the folder that is served as your site. Each build replaces the whole folder, so SDB stops with an error if it contains other files.
-- In your app, pass the URL of the served folder to `httpFiles()`. For the example above, that is `httpFiles("/")`. For a site served at `/<repository>/`, such as GitHub Pages, write `httpFiles("/<repository>/")`.
+- The app reads the index from the root of the site. For a site served at `/<repository>/`, such as GitHub Pages, write `from: "/<repository>/"`.
 - Other places are listed in [Hosts](hosts.md).
 
 If `output` points to a file that SDB did not generate, SDB stops without overwriting it. For cloud storage, see [Deploy and switch versions](../guide/deploy.md).

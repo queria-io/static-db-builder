@@ -14,10 +14,10 @@ Create the client once, in a module of its own, so that every component shares i
 
 ```ts
 // src/db.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-export const db = await createClient(search, { files: httpFiles("/") })
+export const db = await createClient(search)
 ```
 
 The component below shows the first 20 results while the user types.
@@ -68,7 +68,7 @@ npm install -D cf @cloudflare/vite-plugin@2
 
 ```ts
 // worker/index.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "../src/sdb.generated.ts"
 
 type Env = { ASSETS: { fetch(url: string): Promise<Response> } }
@@ -82,8 +82,7 @@ export default {
     const department = searchParams.get("department")
     if (text.length < 2) return Response.json({ error: "text needs at least 2 characters" }, { status: 400 })
 
-    const files = httpFiles(`${origin}/`, (url) => env.ASSETS.fetch(String(url)))
-    const db = await createClient(search, { files })
+    const db = await createClient(search, { from: origin, fetch: (url) => env.ASSETS.fetch(url) })
     const artworks = await db.artworks.search(text, department ? { where: { department } } : {})
     return Response.json(artworks.slice(0, 20))
   },
@@ -134,30 +133,24 @@ Open `/api/search?text=lamp` at the address it prints.
 
 On a server, `files` can read the index from the disk, as `try.ts` in [Getting started](../getting-started.md#5-search-from-nodejs) does. Create the client once when the server starts, and call the searches in your request handlers. Restart the server after you replace the index.
 
-## Search API on AWS Lambda, Cloud Run, and Azure Functions
+## Search API on AWS Lambda and Cloud Run
 
 Put the index in cloud storage with [`sdb deploy`](deploy.md), and search it from a function. The bucket can stay private, because the function reads it with its own permissions. You do not have to store credentials.
 
-`hostFiles` takes the same host as `sdb.config.ts`. This file opens the index, and starts to read a new version within one minute of the switch:
+`from` takes the same host as `sdb.config.ts`. This file opens the index, and starts to read a new version within one minute of the switch:
 
 ```ts
 // db.ts
-import { createClient, hostFiles, loadManifest, type Manifest } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { s3 } from "static-db-builder/host/s3"
 import { search } from "./sdb.generated.ts"
 
-const reader = hostFiles(s3({ region: "ap-northeast-1", bucket: "my-data" }))
-const memory = new Map<string, unknown>()
-let loaded: { manifest: Manifest; at: number } | undefined
-
-export async function open() {
-  if (!loaded || Date.now() - loaded.at > 60_000)
-    loaded = { manifest: await loadManifest(search.destination, reader.files), at: Date.now() }
-  return createClient(search, { ...reader, manifest: loaded.manifest, memory })
-}
+const host = s3({ region: "ap-northeast-1", bucket: "my-data" })
+const memory = new Map()
+export const open = () => createClient(search, { from: host, memory })
 ```
 
-For Google Cloud Storage, use `gcs()` instead of `s3()`. For Azure Blob Storage, use `azureBlob()`. Then call the searches in the function:
+For Google Cloud Storage, use `gcs()` instead of `s3()`. Then call the searches in the function:
 
 ```ts
 // AWS Lambda, with a function URL
@@ -187,30 +180,14 @@ createServer(async (request, response) => {
 }).listen(Number(process.env.PORT ?? 8080))
 ```
 
-```ts
-// Azure Functions
-import { app } from "@azure/functions"
-import { open } from "./db.ts"
-
-app.http("search", {
-  methods: ["GET"],
-  handler: async (request) => {
-    const db = await open()
-    return { jsonBody: await db.items.byId(request.query.get("id") ?? "") }
-  },
-})
-```
-
 Give the function permission to read the bucket:
 
 | Function | Permission |
 |---|---|
 | AWS Lambda | `s3:GetObject` on the files and `s3:ListBucket` on the bucket, for the execution role |
 | Cloud Run | Storage Object Viewer (`roles/storage.objectViewer`) on the bucket, for the service account |
-| Azure Functions | Turn on the managed identity, and give it Storage Blob Data Reader on the container |
 
 - To put the code in one file with esbuild, leave DuckDB out: `esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs`. Only the build uses DuckDB, so the function runs without it. If you use `pagefind()`, add `--external:pagefind` as well.
 - Without `s3:ListBucket`, S3 answers 403 for a file that does not exist, so SDB cannot tell it from a missing permission.
-- To use an identity that you assigned in Azure, set `AZURE_CLIENT_ID` to its client ID.
 - Place the function and the bucket in the same region. A search waits for one or more reads.
-- We ran the Cloud Run example on the real service with a private bucket in Google Cloud Storage. We have not run the examples for AWS Lambda and Azure Functions on the real services yet. Their tests use local servers that answer in the same way.
+- We ran the examples for AWS Lambda and Cloud Run on the real services, with private buckets in Amazon S3 and Google Cloud Storage.

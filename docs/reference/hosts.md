@@ -13,7 +13,7 @@ sidebar:
 | Your app's public folder, such as on GitHub Pages | `local("./public/sdb")` (default) | Deploy with your app |
 | Cloudflare Workers static assets | `workersAssets({ directory: "./public/sdb" })` | Deploy with your app |
 | A folder on a server | `local("/srv/sdb", { versioned: true })` | `sdb deploy` |
-| Cloud storage | `s3()`, `gcs()`, `azureBlob()`, `r2()` | `sdb deploy` |
+| Cloud storage | `s3()`, `gcs()`, `r2()` | `sdb deploy` |
 
 ## Cloud storage
 
@@ -21,7 +21,6 @@ sidebar:
 |---|---|---|
 | Amazon S3 | `s3({ region, bucket })` from `static-db-builder/host/s3` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` for temporary credentials |
 | Google Cloud Storage | `gcs({ bucket })` from `static-db-builder/host/gcs` | `GOOGLE_OAUTH_ACCESS_TOKEN` |
-| Azure Blob Storage | `azureBlob({ account, container })` from `static-db-builder/host/azure-blob` | `AZURE_STORAGE_SAS_TOKEN` |
 | Cloudflare R2 | `r2({ accountId, bucket })` from `static-db-builder/host/r2` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
 | Services with the S3 API | `s3({ endpoint, region, bucket })`. The service must support writes with `If-Match` and `If-None-Match` | Same as S3 |
 
@@ -30,20 +29,19 @@ These functions also take the options below:
 | Option | Functions | Description |
 |---|---|---|
 | `prefix` | All | Folder inside the bucket or container, as in `"items/"`. It must end with `/`. Default: the root |
-| `endpoint` | `s3()`, `gcs()`, `azureBlob()` | URL of the storage API, for compatible services, emulators, and private endpoints. Default: the public endpoint of the service |
+| `endpoint` | `s3()`, `gcs()` | URL of the storage API, for compatible services, emulators, and private endpoints. Default: the public endpoint of the service |
 | `jurisdiction` | `r2()` | `"eu"` or `"fedramp"`, for a bucket created in a jurisdiction |
 
 [Deploy and switch versions](../guide/deploy.md) explains how to prepare and use them.
 
 ### Credentials
 
-`sdb deploy`, `sdb versions`, and [`hostFiles`](client.md#read-from-cloud-storage-on-a-server) use the environment variables in the table above. When they are not set, SDB uses the permissions of the place where it runs, and renews them before they expire:
+`sdb deploy`, `sdb versions`, and [apps that read from the host](client.md#read-from-cloud-storage-on-a-server) use the environment variables in the table above. When they are not set, SDB uses the permissions of the place where it runs, and renews them before they expire:
 
 | Function | Where | Permissions |
 |---|---|---|
 | `s3()` | Amazon ECS, and Amazon EKS with Pod Identity | The role of the task or the pod. AWS Lambda sets the environment variables for its execution role |
 | `gcs()` | Cloud Run and other places in Google Cloud with a metadata server | The service account |
-| `azureBlob()` | Azure Functions, App Service, and Container Apps | The managed identity. `AZURE_CLIENT_ID` selects an identity that you assigned |
 
 ## Limits
 
@@ -54,7 +52,7 @@ These functions also take the options below:
 | `maxFile` | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
 | `range` | `false` | `false` | `true` |
 
-- `s3()`, `gcs()`, `azureBlob()`, and `r2()` have the same limits as `objectStorage()`, except that `maxFile` is 1 GiB.
+- `s3()`, `gcs()`, and `r2()` have the same limits as `objectStorage()`, except that `maxFile` is 1 GiB.
 - With `versioned: true`, `local()` has `delivery` `"versioned"`, `maxFiles` `null`, `maxFile` 1 GiB, and `range` `true`.
 - Without it, the limits of `local()` match Cloudflare Workers static assets. If your static hosting has lower limits, override them, as in `{ ...local(), maxFiles: 10_000 }`.
 - `objectStorage()` from `static-db-builder/host/object-storage` only describes object storage. It cannot upload, so `sdb deploy` does not work with it.

@@ -70,10 +70,10 @@ search: pagefind({
 
 ## アプリから検索する
 
-ブラウザでは、`createClient` に `baseURL` も渡します。ブラウザは `baseURL` から Pagefind のコードを読んで実行するので、自分が管理するデプロイ先の URL を渡してください。
+ブラウザは、インデックスと同じ場所から Pagefind のコードを読んで実行します。インデックスは、自分が管理するサーバーから配信してください。URL の代わりに自分で書いた `files` を渡すときは、[`baseURL`](../reference/client.md#渡すもの) も渡します。
 
 ```ts
-const db = await createClient(search, { files: httpFiles("/"), baseURL: location.origin + "/" })
+const db = await createClient(search)
 const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
 // 入力後
 const hits = await db.articles.search("地図", { limit: 10, where: { kind: "記事" } })
@@ -90,7 +90,7 @@ const [article] = await db.articles.byId(hits[0].row.id)
 
 設定の `check` から `db.articles.search()` を呼ぶと、ビルド中に Node.js で検索し、結果と読取量を確認できます。ブラウザは必要ありません。書き方は[検索結果を確認する](check.md)にあります。設定の候補ごとの結果と読取量は、[sdb benchmark](benchmark.md) で比較できます。
 
-Pagefind のバージョンか `language` を変えたときは、公開中のインデックスと比較できません。SDB の更新で比較できなくなることもあります。その場合はエラーで知らせるので、最初のビルドだけ `check.reference` を `null` にします。
+Pagefind のバージョンか `language` を変えたときは、公開中のインデックスと比較できません。SDB の更新で比較できなくなることもあります。その場合はエラーで知らせるので、最初のビルドだけ `check.compare.reference` を `false` にします。
 
 ## 入るもの
 

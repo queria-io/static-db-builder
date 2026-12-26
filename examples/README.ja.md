@@ -10,7 +10,7 @@
 | [Geocoder](geocoder.ts) | `town.index_town_name` に番号の配列を追加した町名テーブル | 正規化済みの町名から候補の一覧を取得 |
 | [udus.dev](udus.dev.ts) | 記事の URL、題名、検索用の題名 | 題名の前方一致。未入力なら一覧を返す |
 
-[記事の本文検索](udus-articles.ts) では Pagefind を使います。ブラウザでは、files と同じ配布ルートを末尾に / が付いた絶対 URL として baseURL に渡します。
+[記事の本文検索](udus-articles.ts) では Pagefind を使います。ブラウザで自分で書いた files を渡すときは、同じ配布ルートを末尾に / が付いた絶対 URL として baseURL に渡します。
 
 いずれも検索に使う部分を抜き出した例です。法人の採点、住所全体の照合、サイトの HTML 取得は含みません。実データからビルドする場合は、使う例の `indexes`、`destination` と、記事の例では `auxiliary` も設定に渡してください。
 

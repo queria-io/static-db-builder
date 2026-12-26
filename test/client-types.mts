@@ -167,6 +167,29 @@ void shop.products.query({ orderBy: { tags: "asc" } });
 void shop.products.query({ where: { price: 1 } });
 
 import { sql } from "static-db-builder/engine/parquet/sql";
+import { createClient as openIndex, loadManifest } from "static-db-builder/client";
+import { s3 } from "static-db-builder/host/s3";
+declare const BUCKET: {
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; size: number } | null>;
+  get(key: string, options: { range?: { offset: number; length?: number } }): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+};
+const config = { indexes: {}, destination };
+await openIndex(config, { from: "/", onRead: () => {} });
+await openIndex(config, { from: new URL("https://a.test"), fetch: async (url: string) => new Response(url) });
+await openIndex(config, { from: BUCKET, memory: new Map() });
+const edge: Pick<Cache, "match" | "put"> = await caches.open("a");
+await openIndex(config, { from: BUCKET, cache: edge, waitUntil: (work) => void work });
+// @ts-expect-error A server can answer with a page instead of a file.
+await openIndex(config, { from: "/", cache: edge });
+await loadManifest(config, { from: s3({ region: "a", bucket: "b" }) });
+await openIndex(config, { files: async () => null });
+await openIndex(config);
+await loadManifest(config, { memory: new Map() });
+// @ts-expect-error from and files exclude each other
+await openIndex(config, { from: "/", files: async () => null });
+// @ts-expect-error fetch goes with a URL
+await openIndex(config, { from: BUCKET, fetch: async (url: string) => new Response(url) });
+
 const withSql = await createClient(
   {
     indexes: { products: grouped(products, { query: conditions(products) }) },
@@ -182,3 +205,16 @@ const total: number = counted[0].n;
 void total;
 // @ts-expect-error objects are not SQL values
 void withSql.sql`select ${{ a: 1 }}`;
+
+import { csv } from "static-db-builder/source/csv";
+csv("items.csv", { types: { code: "INTEGER" } });
+csv({ items: "items.csv", shops: ["a.csv", "b.csv"] }, { types: { items: { code: "INTEGER" } } });
+// @ts-expect-error types go by table when the tables have names
+csv({ items: "items.csv" }, { types: { code: "INTEGER" } });
+
+import { defineWorkload } from "static-db-builder/config";
+defineWorkload({
+  operations: {
+    open: { queries: [1], run: async (db: typeof shop, id) => (await db.products.query({ where: { id } })).map((row) => row.id) },
+  },
+});
