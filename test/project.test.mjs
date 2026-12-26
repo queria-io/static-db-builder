@@ -311,6 +311,12 @@ test("config mistakes name the setting and the available columns", async (t) => 
     [`p.exact("id", { layout: { fileList: "paged" } })`, /unknown setting fileList/],
     [`p.prefix("title", { layout: { fileList: "split" } })`, /layout\.fileList must be "whole" or "paged"/],
     [`p.all({ layout: { zstdLevel: 23 } })`, /layout\.zstdLevel must be an integer from 1 to 22/],
+    [`p.contains("title", { select: ["title"] })`, /items\.x: select cannot have title, the column to search/],
+    [`p.contains("title", { select: ["id", "id"] })`, /items\.x: select has the same column twice/],
+    [`p.contains("title", { select: [] })`, /items\.x: select needs at least one column/],
+    [`p.contains("title", { select: ["idd"] })`, /items\.x: unknown column idd/],
+    [`p.contains("title", { select: ["id"], filterBy: "title" })`, /items\.x: filterBy cannot be used with select/],
+    [`p.contains("title", { select: ["id"], layout: { dictionary: {} } })`, /layout\.dictionary cannot be used with select/],
     [`p.inverted("title", { layout: { buckets: 2 } })`, /unknown setting buckets\. Use one of: dictionary, postings/],
   ])
     assert.match(await attempt(search), error);
@@ -842,6 +848,54 @@ test("contains, inverted and prefix ignore case and width unless the config says
 
   await p.write("items.csv", "id,title\n1,a\n2,\n");
   assert.match(p.run("build", "--update").err, /null prefix key items\.suggest\.title/);
+});
+
+test("contains with select finds the same rows as a plain substring, without the text in the index", async (t) => {
+  const titles = [
+    "aaaa", "abab", "ababab", "ABAB", "a", "", "ａｂａ", "x\u{20BB7}野家", "\u{20BB7}野", "野家x\u{20BB7}",
+    "ab ba", "banana", "ananas", "東京都", "京都東", "東京都京都", "é", "e\u0301e", "bab", "㈱東京",
+  ];
+  const wide = Array.from({ length: 400 }, (_, i) => `common ${i % 7} words ${i}`);
+  const all = [...titles, ...wide];
+  const p = await project(
+    t,
+    `import { json } from "./json.mjs";
+     import { contains } from "static-db-builder/engine/parquet";
+     const select = ["id"];
+     export default { source: json, indexes: { items: {
+       plain: contains("title", { normalize: [], select }),
+       named: contains("title", { select: ["id", "sdb_text"] }),
+       folded: contains("title", { select: ["id", "price"], order: ["id desc"] }),
+       three: contains("title", { normalize: [], select, tokenize: "trigram" }),
+       whole: contains("title", { order: ["id desc"] }),
+     } } };`,
+    {
+      "items.jsonl": all.map((title, id) => JSON.stringify({ id, title, price: id % 3 })).join("\n"),
+      "json.mjs": `import { views } from "static-db-builder/source/views";
+        import { csv } from "static-db-builder/source/csv";
+        export const json = views(csv({ none: "./none.csv" }), {
+          items: "select id::integer as id, title, price::integer as price, 7 as sdb_text from read_json('items.jsonl')",
+        });`,
+      "none.csv": "a\n1\n",
+    },
+  );
+  p.built();
+  const { items } = await p.open();
+  const ids = (rows) => rows.map((row) => row.id);
+  const sorted = (rows) => ids(rows).sort((a, b) => a - b);
+  const texts = ["aa", "aaa", "aaaa", "ab", "aba", "abab", "babab", "ana", "anan", "東京都", "京都", "\u{20BB7}野", "x\u{20BB7}野", "common 3", "words 39", "zz", "mon 3 wo"];
+  for (const text of texts) {
+    const expected = all.flatMap((title, id) => (title.includes(text) ? [id] : []));
+    assert.deepEqual(sorted(await items.plain(text)), expected, text);
+    if (Array.from(text).length > 2) assert.deepEqual(sorted(await items.three(text)), expected, text);
+  }
+  for (const text of ["ＡＢＡ", "(株)", "東京", "COMMON 1"])
+    assert.deepEqual(ids(await items.folded(text)), ids(await items.whole(text)), text);
+  // Only the selected columns come back, in the order of the config.
+  assert.deepEqual(await items.folded("ABAB", { limit: 2 }), [{ id: 3, price: 0 }, { id: 2, price: 2 }]);
+  assert.deepEqual(await items.named("x\u{20BB7}"), [{ id: 7, sdb_text: 7 }, { id: 9, sdb_text: 7 }]);
+  await assert.rejects(items.plain("a"), /at least 2 characters/);
+  await assert.rejects(items.plain("ab", { where: { id: 1 } }), /where/);
 });
 
 test("changing a result never changes a later search, and normalize ignores source column names", async (t) => {

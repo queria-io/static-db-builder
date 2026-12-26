@@ -234,6 +234,7 @@ await db.items.suggest("Water")
 await db.items.search("speaker", { where: { category: "audio" } })
 ```
 
+- The [`select`](search.md#common-settings) of `contains` in the config is a function of its own here. Import `containsSelect` from the same path as `contains`, and write `containsSelect(items.title, [items.id])`. The columns to return are the second argument, and `normalize` and `tokenize` go in the third.
 - With `csv("./items.csv", { types: { price: "BIGINT" } })`, DuckDB converts only `price` to an integer. Declare it as `price: bigint()` in the searches. Other columns stay text. The types apply to every input file. When the tables have names, write them by table. The build stops if a column is missing or a value cannot be converted.
 - `csv(["a.csv", "b.csv"])` reads several files in order. The build stops if their column names, order, or types differ. For several tables, write `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` and `table: "items"`, and use the other tables in `auxiliary` or `documents`.
 - Do not change local files while they are being read. SDB saves the Parquet it read, and a list that includes the file order, in `.sdb/sources/`. The SHA-256 of the list becomes the version of the input. For CSV, the converted contents are used. The same contents are reused, but the index is generated every time.
@@ -376,5 +377,5 @@ manifest.json
 - `<build>` is the first 16 characters of `revision` in the manifest. With `sdb deploy`, the folder is `builds/<revision>/` instead, and holds the manifest too.
 - The Parquet engine names its files `0.parquet`, `1.parquet`, and so on. `all()` and `query()` write one file, `<table>/<search>.parquet`.
 - The pages of an external range list are `list.0.json`, `list.1.json`, and so on, in the folder of the prefix search.
-- `contains` and `inverted` have the folders `terms`, `rare`, and `hot` under the folder of the search. With `tokenize: "trigram"` or a `normalize` that is not empty, these are one folder deeper, in a folder named after those settings.
+- `contains` and `inverted` have the folders `terms`, `rare`, and `hot` under the folder of the search. With `tokenize: "trigram"` or a `normalize` that is not empty, these are one folder deeper, in a folder named after those settings. `contains` with `select` has only `rare`, in a folder whose name starts with `places`.
 - Names of tables, and names of searches of one table, must differ in more than case, because some file systems ignore it.

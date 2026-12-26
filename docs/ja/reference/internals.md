@@ -234,6 +234,7 @@ await db.items.suggest("東京")
 await db.items.search("地図", { where: { category: "案内" } })
 ```
 
+- 設定ファイルの `contains` の [`select`](search.md#共通の設定) は、ここでは別の関数です。`contains` と同じパスから `containsSelect` をインポートし、`containsSelect(items.title, [items.id])` と書きます。2 つ目の引数に返す列を、3 つ目の引数に `normalize` と `tokenize` を指定します。
 - `csv("./items.csv", { types: { price: "BIGINT" } })` とすると、DuckDB が price だけを整数に変換します。検索の宣言には `price: bigint()` を使います。未指定の列は文字列のままです。指定は入力の全ファイルに適用されます。テーブルに名前を付けたときは、テーブルごとに指定します。列が見つからない場合や変換できない値がある場合は処理を止めます。
 - 複数ファイルは `csv(["a.csv", "b.csv"])` の順に読みます。列名・順番・型が違えば止まります。複数のテーブルは `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` と `table: "items"` を指定し、ほかのテーブルを `auxiliary` や `documents` で使えます。
 - ローカルファイルは取り込み中に変更しないでください。取り込んだ Parquet とファイル順を含む一覧を `.sdb/sources/` に保存し、一覧の SHA-256 を入力のバージョンにします。CSV は変換後の内容を使います。同じ内容は再利用しますが、インデックスは毎回生成します。
@@ -376,5 +377,5 @@ manifest.json
 - `<ビルド>` は、manifest の `revision` の先頭 16 文字です。`sdb deploy` では `builds/<revision>/` になり、manifest もその中に置きます。
 - Parquet のエンジンのファイル名は、`0.parquet`、`1.parquet` のような番号です。`all()` と `query()` は、`<表>/<検索>.parquet` という 1 つのファイルを書きます。
 - 別ファイルに置く範囲一覧のページは、前方一致の検索のフォルダの `list.0.json`、`list.1.json` のようなファイルです。
-- `contains` と `inverted` は、検索のフォルダの下に `terms`、`rare`、`hot` のフォルダを作ります。`tokenize: "trigram"` の場合や、`normalize` が空でない場合は、その設定の名前のフォルダを間に挟みます。
+- `contains` と `inverted` は、検索のフォルダの下に `terms`、`rare`、`hot` のフォルダを作ります。`tokenize: "trigram"` の場合や、`normalize` が空でない場合は、その設定の名前のフォルダを間に挟みます。`select` を指定した `contains` が作るのは `rare` だけで、`places` で始まる名前のフォルダに入ります。
 - テーブルの名前どうしと、1 つのテーブルの検索の名前どうしは、大文字と小文字の違い以外で区別できる必要があります。大文字と小文字を区別しないファイルシステムがあるためです。

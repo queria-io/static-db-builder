@@ -9,6 +9,7 @@ import type { Read, open } from "./planner/reader.js";
 export { covers, type Point } from "./covers.js";
 export { exact } from "./exact.js";
 export { contains } from "./contains.js";
+export { containsSelect } from "./contains-select.js";
 export { inverted, type Term, type TermAccess, type TermMatch } from "./inverted.js";
 export { prefix } from "./prefix.js";
 export { query, type Query, type Where, type OrderBy } from "./query.js";

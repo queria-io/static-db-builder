@@ -24,9 +24,17 @@ import { termSize, termsOf, type Tokenize } from "./terms.js";
  */
 export function termFiles(
   name: string,
-  { tokenize = "bigram", normalize = [] }: { tokenize?: Tokenize; normalize?: Normalize },
+  {
+    tokenize = "bigram",
+    normalize = [],
+    places = false,
+  }: { tokenize?: Tokenize; normalize?: Normalize; places?: boolean },
 ) {
-  const steps = [...(tokenize === "bigram" ? [] : [tokenize]), ...normalize].join("_");
+  const steps = [
+    ...(places ? ["places"] : []),
+    ...(tokenize === "bigram" ? [] : [tokenize]),
+    ...normalize,
+  ].join("_");
   const folder = steps ? name + "." + steps : name;
   return { dictionary: folder + ".terms", postings: folder + ".rare" };
 }

@@ -26,10 +26,11 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 
 ## Common settings
 
-`exact`, `prefix`, `all`, and `query` take `order` and `layout`, and `covers` takes `layout`. `prefix` also takes `normalize`. `contains` and `inverted` take all of the settings below.
+`exact`, `prefix`, `all`, and `query` take `order` and `layout`, and `covers` takes `layout`. `prefix` also takes `normalize`. `contains` and `inverted` take all of the settings below, except that `select` is only for `contains`.
 
 - You can pass values for the columns in `filterBy` as `where` when you search. With several values, as in `where: { category: ["audio", "accessories"] }`, rows that match any of them are returned. Files for common terms are split by the value of `filterBy`, so adding `where` reduces the amount read.
 - `contains` and `inverted` use an inverted index, which splits column values into short terms. Choose how with `tokenize`. `"bigram"` (default) takes every 2 characters, and `"trigram"` every 3, moving one character at a time. With `trigram`, fewer rows match each term, but there are more different terms, and the input of `contains` must have at least 3 characters.
+- With `select`, `contains` returns only the columns you list, as in `contains("body", { select: ["id"] })`. The index then holds the positions of the terms instead of a copy of the text for each term, so it is smaller, and a search needs no term dictionary. Use it when the app needs only an ID, or gets the text elsewhere. A search reads the files of about one term for every 2 characters of the input, or every 3 with `trigram`, all at the same time. `select` cannot have the searched column, and cannot be used together with `filterBy`, `document`, or `layout.dictionary`. `order` can use only the columns in `select`, and `preload` is not available.
 - `normalize` lists the conversions to apply before comparing text, in order. They apply to both the input and the source data. The returned rows keep the original text. The default for `contains`, `inverted`, and `prefix` is `["nfkc", "lowercase"]`, so `SPEAKER` finds "Speaker". To compare the text as it is, write `normalize: []`.
 
   | Conversion | Description |

@@ -106,3 +106,33 @@ export async function prepareTerms(
     SELECT unnest(tokens) AS g, payload.* FROM ${staged}`);
   return Object.fromEntries([names.dictionary, names.postings].map((name) => [name, name]));
 }
+
+/** One row for each place of each term, in the order of the source rows. */
+export async function preparePlaces(
+  db: DuckDBConnection,
+  source: string,
+  options: {
+    key: string;
+    projection: readonly string[];
+    normalize?: Normalize;
+    size: number;
+    rowKey: string;
+    placeKey: string;
+  },
+  name: string,
+) {
+  const { key, projection, size } = options;
+  const [row, place] = [options.rowKey, options.placeKey].map(quoted);
+  const fields = projection.map(quoted).join(", ");
+  const normalize = options.normalize?.length && registerNormalizer(db, options.normalize);
+  const text = normalize ? `${normalize}(${quoted(key)})` : quoted(key);
+  const staged = quoted("__sdb_texts_" + name);
+  // Number the rows once. A view would number them again on every scan.
+  // The text is called g until the terms are, because no selected column can have that name.
+  await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
+    SELECT ${text} AS g, (row_number() OVER () - 1)::INTEGER AS ${row}, ${fields} FROM ${quoted(source)}`);
+  await db.run(`CREATE OR REPLACE TEMP VIEW ${quoted(name)} AS
+    SELECT substr(g, ${place} + 1, ${size}) AS g, * EXCLUDE (g)
+    FROM (SELECT *, unnest(range(length(g) - ${size - 1}))::INTEGER AS ${place} FROM ${staged})`);
+  return name;
+}
