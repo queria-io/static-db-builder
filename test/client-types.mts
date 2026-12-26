@@ -1,5 +1,5 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
-import { contains, exact } from "static-db-builder/engine/parquet/client";
+import { contains, containsSelect, exact } from "static-db-builder/engine/parquet/client";
 import { type Destination } from "static-db-builder/engine/parquet/internals";
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 type Item = { id: string; label: string; zone: string };
@@ -109,6 +109,14 @@ await build({
 });
 
 const byId = await createClient({ destination, indexes: { byId: exact(articles.id) } }, { files: async () => null });
+const ids = await createClient(
+  { destination, indexes: { ids: containsSelect(articles.title, [articles.id]) } },
+  { files: async () => null },
+);
+const chosen: { id: number } = (await ids.ids("ab", { limit: 1 }))[0];
+void chosen;
+// @ts-expect-error the text is not in the index
+void (await ids.ids("ab"))[0].title;
 const several: { id: number; title: string }[] = await byId.byId.many([1, 2]);
 // @ts-expect-error the values have the type of the column
 byId.byId.many(["1"]);

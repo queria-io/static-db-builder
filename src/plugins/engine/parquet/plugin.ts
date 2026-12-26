@@ -46,7 +46,13 @@ type TermSettings<C = string> = Order & Spelling & Written<TermLayout> & {
   /** Length of a term: two characters (bigram, the default) or three (trigram). */
   tokenize?: Tokenize;
 };
-export type ContainsSettings<C = string> = TermSettings<C>;
+export type ContainsSettings<C = string> = TermSettings<C> & {
+  /**
+   * Columns to return, without the searched one. The index then holds no copy of the text, so it
+   * is much smaller.
+   */
+  select?: readonly C[];
+};
 export type InvertedSettings<C = string> = TermSettings<C> & {
   /** The largest usual search. It sizes the files and never limits a search. */
   access?: TermAccess;
@@ -71,7 +77,7 @@ const known = {
   exact: ["order", "layout"],
   prefix: ["order", "layout", "normalize"],
   covers: ["level", "layout"],
-  contains: termSettings,
+  contains: [...termSettings, "select"],
   inverted: [...termSettings, "access"],
   all: ["order", "layout"],
   query: ["order", "layout"],
@@ -223,7 +229,13 @@ function validateLayout(label: string, setting: Search) {
 
 /** The names of the files, which also say how the text is compared. */
 const filesOf = (file: string, setting: TermSearch) =>
-  termFiles(file, { ...setting, normalize: setting.normalize ?? ignoreCase });
+  termFiles(file, {
+    ...setting,
+    normalize: setting.normalize ?? ignoreCase,
+    places: !!selected(setting),
+  });
+/** The columns that contains() returns, if the config chooses them. */
+const selected = (setting: Setting) => (setting.type === "contains" ? setting.select : undefined);
 
 const isTermSearch = (setting: Setting): setting is TermSearch =>
   setting.type === "contains" || setting.type === "inverted";
@@ -278,6 +290,15 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
         ...termOptions(setting).values,
       };
       const text = column(setting.column, ["text"]) as Text;
+      const select = selected(setting);
+      if (select) {
+        const chosen = select.map((name) => column(name, [schema[name]?.kind]));
+        try {
+          return ordered(client.containsSelect(text, chosen, termOptions(setting).values), order);
+        } catch (error) {
+          throw Error(`${label}: ${(error as Error).message}`);
+        }
+      }
       return setting.type === "contains"
         ? ordered(client.contains(text, options), order)
         : ordered(client.inverted(text, options), order);
@@ -407,6 +428,13 @@ async function validate({ tables, queries }: PluginSettings) {
         normalizer(setting.normalize);
         if (setting.type === "prefix") continue;
         if (setting.tokenize !== undefined) termSize(setting.tokenize);
+        if (selected(setting))
+          for (const [name, value] of Object.entries({
+            filterBy: setting.filterBy,
+            document: setting.document,
+            "layout.dictionary": setting.layout?.dictionary,
+          }))
+            if (value !== undefined) throw Error(`${name} cannot be used with select`);
         if (setting.type === "inverted") checkAccess(setting.access, setting.filterBy);
       } catch (error) {
         throw Error(`${label}: ${(error as Error).message}`);
@@ -442,7 +470,9 @@ async function compile({
       Object.assign(layouts, layoutsOf(file, setting as Search));
       if (setting.type === "query" || (setting.type === "all" && !whole[name])) whole[name] = file;
 
-      const helper = setting.type === "all" ? "allRows" : setting.type;
+      const select = selected(setting);
+      const helper =
+        setting.type === "all" ? "allRows" : select ? "containsSelect" : setting.type;
       const args = ["column" in setting ? reference(name, setting.column) : reference(name)];
       if (setting.type === "covers" && setting.level !== undefined)
         args.push(`{ level: ${JSON.stringify(setting.level)} }`);
@@ -450,6 +480,7 @@ async function compile({
         args.push(`{ normalize: ${JSON.stringify(spelling(setting).normalize)} }`);
       if (isTermSearch(setting)) {
         const { columns, values } = termOptions(setting);
+        if (select) args.push(`[${select.map((column) => reference(name, column)).join(", ")}]`);
         const options = [
           ...Object.entries(columns).flatMap(([k, v]) =>
             v ? [`${k}: ${reference(name, v)}`] : [],

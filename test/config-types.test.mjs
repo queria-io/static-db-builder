@@ -72,6 +72,7 @@ const valid = `items: {
   byId: exact("id", { order: ["length(title)"] }),
   suggest: prefix("title"),
   search: contains("title", { filterBy: "category", document: "id" }),
+  ids: contains("title", { select: ["id", "category"] }),
   terms: inverted("title", { filterBy: "category", tokenize: "trigram", access: { termsPerQuery: 4 } }),
   list: all(),
   words: pagefind({ fields: ["title", "category"], select: ["id"], filterBy: ["category"], language: "ja" }),

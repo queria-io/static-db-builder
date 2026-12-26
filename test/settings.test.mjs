@@ -32,7 +32,7 @@ test("every function of the config rejects a setting that it does not have", () 
     exact: [(o) => exact("id", o), { order: ["id"], layout: { buckets: 4 } }],
     prefix: [(o) => prefix("id", o), { order: ["id"], normalize: [], layout: { fileList: "whole" } }],
     covers: [(o) => covers("g", o), { level: 12, layout: {} }],
-    contains: [(o) => contains("t", o), { filterBy: "z", document: "id", normalize: ["nfkc"], tokenize: "trigram", order: [], layout: {} }],
+    contains: [(o) => contains("t", o), { filterBy: "z", document: "id", normalize: ["nfkc"], tokenize: "trigram", order: [], layout: {}, select: ["id"] }],
     inverted: [(o) => inverted("t", o), { access: { termsPerQuery: 4 } }],
     all: [all, { order: ["id"] }],
     query: [query, { order: ["id"] }],
