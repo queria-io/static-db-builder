@@ -108,11 +108,13 @@ location /sdb/current/ {
 | `sdb deploy` | Builds, uploads, checks, and switches |
 | `sdb versions upload` | Builds, uploads, and checks. The version in use does not change |
 | `sdb versions deploy <id>` | Switches to an uploaded version. Also used to go back to an earlier version |
+| `sdb versions compare <id> [<id>]` | Compares the searches of the version in use with another version, or of two versions. Changes nothing |
 | `sdb versions list` | Lists the uploaded versions, newest first |
 | `sdb versions prune --keep <n>` | Deletes earlier versions, except the newest `n` and the versions in use |
 
 - If the upload or the check fails, SDB does not switch. Run the command again to send only the missing files.
 - The check confirms the number of files and their total size, and runs the searches in `check` on the uploaded files. The comparison with the previous index runs before the upload.
+- When `check` has `inputs`, SDB compares the answers and the amount read with the version in use. If a limit is exceeded, it uploads the new version but does not switch. See [Compare with the version in use](check.md#compare-with-the-version-in-use).
 - If another deploy switched versions after your build started, SDB stops without overwriting it.
 - `<id>` looks like `327de512-dd37`. Versions with the same last four characters can be read by the same app.
 - `sdb deploy` does not delete earlier versions. To delete them, run `sdb versions prune --keep 3` after a deploy. It keeps 3 versions for each combination of [searches and columns](#when-you-change-searches-or-columns), and the versions in use.

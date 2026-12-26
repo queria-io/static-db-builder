@@ -2,13 +2,14 @@ import { workersAssets } from "static-db-builder/host/workers-assets";
 import { buildIn, engineIn, manifestOf, parquetTarget, testRevision } from "./manifest.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { labelColumns, labelFile } from "./parquet-file.mjs";
 import { layoutOf } from "../dist/parquet-internals.js";
 import { checkExact } from "../dist/core/check.js";
-import { checkSearch, local } from "../dist/core/queries.js";
+import { compareSearch } from "../dist/core/compare.js";
+import { assertCheck, checkSearch, local } from "../dist/core/queries.js";
 import { parquetBuilder } from "../dist/plugins/engine/parquet/builder.js";
 import { parquetEngine } from "../dist/plugins/engine/parquet/engine.js";
 
@@ -134,4 +135,78 @@ test("automatic batch keeps the sentinel guard when total and p95 are unchanged"
   };
   await writeFile(check.inputs[0], "0\n2\n");
   await assert.rejects(checkSearch(check, local(dir, release(indexes).destination), release(indexes)), /sentinel 2/);
+});
+
+test("a check without a reference needs a host that keeps versions", async (t) => {
+  const { check, run } = await fixture(t);
+  delete check.reference;
+  await assert.rejects(run(), /Set check\.reference to the previous index, or to null/);
+  for (const [extra, message] of [
+    [{ maxChanged: 10 }, /maxChanged must be a number from 0 to 1/],
+    [{ maxChanged: 0.1, reference: "old" }, /Remove check\.reference/],
+    [{ maxGrowth: -1 }, /maxGrowth must be a number of at least 0/],
+  ])
+    assert.throws(() => assertCheck({ ...check, ...extra }), message);
+});
+
+test("two versions are held to each limit on its own", async (t) => {
+  const { check, reference } = await fixture(t);
+  const target = release(tables);
+  const directory = join(reference, "../new");
+  const open = async (dir, sourceVersion) => ({
+    files: local(dir, destination),
+    manifest: {
+      ...JSON.parse(await readFile(join(dir, destination.manifest), "utf8")),
+      ...(sourceVersion && { sourceVersion }),
+    },
+  });
+  const [from, to, newer] = [await open(reference), await open(directory), await open(directory, "v2")];
+  const input = check.inputs[1];
+  const run = (answer, { now = to, ...rest } = {}) =>
+    compareSearch({ inputs: [input], prepare: sides(), answer, ...rest }, from, now, target);
+
+  // One more read in the same stage, so only the number of reads and bytes grows.
+  const wide = (db, q, side) =>
+    Promise.all([db.labels.all(), side === "candidate" && db.extra.all()]).then(([rows]) => rows);
+  const { problems } = await run(wide);
+  assert.deepEqual(problems.map((p) => p.split(" ")[0]), ["reads", "bytes"]);
+  assert.deepEqual((await run(wide, { maxGrowth: 1 })).problems, []);
+
+  const deep = async (db, q, side) => {
+    const rows = await db.labels.all();
+    if (side === "candidate") await db.extra.all();
+    return rows;
+  };
+  assert.deepEqual((await run(deep, { maxGrowth: 1 })).problems, [
+    "1 query with the same answer needed more round trips",
+  ]);
+  // Another answer may need them.
+  const other = async (...args) => [await deep(...args), args[2]];
+  assert.deepEqual((await run(other, { maxGrowth: 1, now: newer })).problems, []);
+
+  const named = async (db, q, side) => (await db.labels.all(), side);
+  assert.deepEqual((await run(named)).problems, ["1 answer changed, but the source data did not"]);
+  assert.deepEqual((await run(named, { now: newer })).problems, []);
+  assert.match((await run(named, { now: newer, maxChanged: 0.5 })).problems[0], /^100% of the answers/);
+
+  // A row that only the new version has.
+  const missing = async (db, q, side) => (side === "candidate" ? { id: 2 } : undefined);
+  assert.deepEqual((await run(missing, { now: newer })).changed, [
+    { query: "1", before: "undefined", after: '{"id":2}' },
+  ]);
+
+  // An app that hides a failed read must not turn it into an answer.
+  const broken = { ...from, files: async () => Promise.reject(Error("offline")) };
+  const hidden = (db) => db.labels.all().catch(() => []);
+  await assert.rejects(
+    compareSearch({ inputs: [input], answer: hidden }, broken, newer, target),
+    /offline/,
+  );
+});
+
+test("a check that forgets to return its answers fails", async (t) => {
+  const { check, run } = await fixture(t);
+  check.reference = null;
+  check.answer = async (db) => void (await db.labels.all());
+  await assert.rejects(run(), /returned undefined for every query/);
 });

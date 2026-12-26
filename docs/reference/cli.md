@@ -17,6 +17,7 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 | `sdb deploy` | Builds, uploads, checks, and switches to the new version |
 | `sdb versions upload` | Builds, uploads, and checks. The version in use does not change |
 | `sdb versions deploy <id>` | Switches to an uploaded version. Also used to go back to an earlier version |
+| `sdb versions compare <id> [<id>]` | Runs the queries in `check.inputs` on the version in use and another version, or on two versions, and shows the answers that changed and the amount read |
 | `sdb versions list` | Lists the uploaded versions, newest first |
 | `sdb versions prune --keep <n>` | Deletes earlier versions, except the newest `n` and the versions in use |
 
@@ -26,6 +27,6 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 | `--save` | `benchmark`, `optimize` | Writes the results to `benchmarks/<name>.result.json` or `workloads/<name>.result.json` |
 | `--open` | `benchmark` | Opens the comparison in a browser |
 
-- `sdb versions list`, `sdb versions deploy`, and `sdb versions prune` do not read the source data, so you can go back to an earlier version without it.
+- `sdb versions list`, `sdb versions deploy`, and `sdb versions prune` do not read the source data, so you can go back to an earlier version without it. `sdb versions compare` does not read the rows of the source either, but needs the searches and `check` in the config.
 - With a config that [declares columns in code](internals.md#declare-columns-in-code), only `sdb build` and `sdb check` are available, without `--update`.
 - For details, see [Check search results](../guide/check.md), [Compare search settings](../guide/benchmark.md), [Find better settings for your workload](../guide/optimize.md), and [Deploy and switch versions](../guide/deploy.md).

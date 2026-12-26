@@ -644,3 +644,126 @@ test("the contract depends on what the files depend on, not on the text of the g
   await writeFile(path, code.replace(`"current":"${contract}"`, '"current":"0123456789abcdef"'));
   assert.match((await p.run(["build"])).err, /its parts come from different builds/);
 });
+
+test("deploy compares the searches with the version in use, and stops over a limit", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  const check = (rest = "", answer = "db.items.byId(id)") =>
+    p.write(
+      "sdb.config.ts",
+      config(server.endpoint, {
+        check: `check: { inputs: ["queries.jsonl"], answer: (db, id) => ${answer}, ${rest} }`,
+      }),
+    );
+  await p.write("queries.jsonl", "1\n2\n3\n4\n");
+  await check();
+  await p.write("items.csv", items("apple", "banana", "cherry", "date"));
+  const deployed = await p.sdb("deploy");
+  assert.match(deployed, /No version in use to compare with/);
+  const first = idIn(deployed);
+  assert.match(await p.sdb("deploy"), new RegExp(`The index is the same as ${first}`));
+
+  // New data may change answers. The queries themselves stay out of the log.
+  await p.write("items.csv", items("avocado", "banana", "cherry", "date"));
+  server.requests.length = 0;
+  const changed = await p.sdb("deploy");
+  assert.match(changed, new RegExp(`compared with ${first} \\(in use\\), 4 queries\n  answers     1 changed\n  reads `));
+  assert.match(changed, /switched to/);
+  assert.doesNotMatch(changed, /avocado/);
+  const second = idIn(changed);
+  // It is compared before the upload.
+  const [read, sent] = [/^GET builds\/.*\.parquet/, /^PUT builds\//].map((r) => server.requests.findIndex((q) => r.test(q)));
+  assert.ok(read >= 0 && read < sent);
+
+  const inUse = async () => /^(\S+) .*in use/m.exec(await p.sdb("versions", "list"))[1];
+  await check("maxChanged: 0.25");
+  await p.write("items.csv", items("avocado", "blueberry", "cranberry", "date"));
+  const stopped = await p.run(["deploy"]);
+  assert.equal(stopped.ok, false);
+  assert.match(stopped.err, /Did not switch.*stays in use:\n  50% of the answers changed. check.maxChanged allows 25%/);
+  assert.equal(await inUse(), second);
+  const third = /versions deploy (\S+)/.exec(stopped.err)[1];
+
+  // The uploaded version can be examined, and switched to without another build.
+  const seen = await p.sdb("versions", "compare", third);
+  assert.match(seen, new RegExp(`^${second} -> ${third}, 4 queries`));
+  assert.match(seen, /\n2\n  before  .*banana.*\n  after   .*blueberry/);
+  assert.match(seen, /Over the limits of sdb deploy:\n  50%/);
+  assert.match(await p.sdb("versions", "compare", first, second), /1 changed[^]*apple[^]*avocado/);
+  assert.equal(await inUse(), second);
+  await p.sdb("versions", "deploy", third);
+  assert.equal(await inUse(), third);
+
+  // Longer rows make the same searches read more.
+  await check("maxChanged: 1");
+  await p.write("items.csv", items(...["a", "b", "c", "d"].map((c) => Array.from({ length: 300 }, (_, i) => c + i * 7919).join(" "))));
+  assert.match((await p.run(["deploy"])).err, /bytes grew from .*check\.maxGrowth allows 5%/);
+  await check("maxChanged: 1, maxGrowth: 100");
+  const longer = await p.sdb("deploy");
+  // A long answer is cut to the part that differs.
+  assert.match(await p.sdb("versions", "compare", idIn(longer), third), /after   \[\{"id":1,"title":"avocado"/);
+  assert.ok((await p.sdb("versions", "compare", third, idIn(longer))).split("\n").every((l) => l.length < 320));
+
+  // null keeps the earlier behavior.
+  await check("reference: null");
+  await p.write("items.csv", items("fig", "banana", "cherry", "date"));
+  assert.doesNotMatch(await p.sdb("deploy"), /compared with/);
+  await p.write("sdb.config.ts", config(server.endpoint));
+  assert.match((await p.run(["versions", "compare", first])).err, /needs check\.inputs/);
+});
+
+test("the comparison tells a query that fails from a host that does", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("queries.jsonl", "1\n2\n");
+  const strict = (title) =>
+    p.write(
+      "sdb.config.ts",
+      config(server.endpoint, {
+        check: `check: { inputs: ["queries.jsonl"], async answer(db, id) {
+          const [row] = await db.items.byId(id);
+          if (row.title === "${title}") throw Error("bad title");
+          return row.title;
+        } }`,
+      }),
+    );
+  await strict("");
+  await p.write("items.csv", items("apple", "banana"));
+  const first = idIn(await p.sdb("deploy"));
+  await p.write("items.csv", items("apple", "blueberry"));
+  const second = idIn(await p.sdb("versions", "upload"));
+  await strict("blueberry");
+  const seen = await p.sdb("versions", "compare", second);
+  assert.match(seen, /before  "banana"\n  after   Error: bad title/);
+  assert.match(seen, /1 query failed/);
+  // Failing before and not now is only a change.
+  await strict("banana");
+  await p.write("items.csv", items("apple", "cherry"));
+  assert.match(await p.sdb("versions", "upload"), /1 changed/);
+
+  // Files that cannot be read must not look like changed answers.
+  server.before = async (method, key) =>
+    method === "GET" && key.endsWith(".parquet") ? 400 : undefined;
+  await p.write("items.csv", items("apple", "date"));
+  server.requests.length = 0;
+  const failed = await p.run(["deploy"]);
+  assert.match(failed.err, new RegExp(`Cannot compare with ${first}[^]*Nothing was uploaded[^]*400 Injected`));
+  assert.ok(!server.requests.some((r) => r.startsWith("PUT ")));
+});
+
+test("versions with other searches are not compared", async (t) => {
+  const server = await s3Server(bucket);
+  t.after(server.close);
+  const p = await project(t, server.endpoint);
+  await p.write("queries.jsonl", "1\n");
+  const check = 'check: { inputs: ["queries.jsonl"], answer: (db, id) => db.items.byId(id) }';
+  await p.write("sdb.config.ts", config(server.endpoint, { check }));
+  await p.write("items.csv", items("apple"));
+  const first = idIn(await p.sdb("deploy"));
+  await p.write("sdb.config.ts", config(server.endpoint, { check, title: "find: query()" }));
+  const second = await p.sdb("deploy", "--update");
+  assert.match(second, /No version in use to compare with/);
+  assert.match((await p.run(["versions", "compare", first])).err, /cannot read .*other searches or columns.*sdb benchmark/);
+});

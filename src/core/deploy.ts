@@ -1,9 +1,11 @@
-import { extname } from "node:path";
+import { extname, join } from "node:path";
 import type { ProjectConfig as Config } from "./config.js";
+import { compareSearch, printed } from "./compare.js";
 import { readGenerated } from "./generate.js";
 import { currentKey, revisionRoot, type Storage } from "./host.js";
-import { buildTarget, outputOf } from "./project.js";
-import type { Files } from "./queries.js";
+import { SdbError } from "./errors.js";
+import { buildTarget, openProject, outputOf } from "./project.js";
+import { assertCheck, local, type Files, type Side } from "./queries.js";
 import type { Publication } from "./release.js";
 import { checkFiles, type Build } from "./run.js";
 import {
@@ -103,7 +105,7 @@ function remote(storage: Storage, revision: string): Files {
   const files: Files = async (path) => (await storage.read(root + path))?.data ?? null;
   files.range = async (path, offset, length) => {
     const found = await storage.read(root + path, { offset, length });
-    if (!found) throw Error("missing " + path);
+    if (!found) throw new SdbError("SDB_MISSING_FILE", "missing " + path);
     return found.data;
   };
   return files;
@@ -112,8 +114,54 @@ function remote(storage: Storage, revision: string): Files {
 async function checkUploaded(build: Build<unknown>, files: Files, revision: string) {
   const { destination, check } = build;
   assertManifest(destination, await loadManifest(destination, files), revision);
-  // The build has already compared the answers with the reference.
-  if (check) await checkFiles(build, check.inputs ? { ...check, reference: null } : check, files);
+  // The answers have already been compared with the earlier ones.
+  if (check)
+    await checkFiles(build, check.reference ? { ...check, reference: null } : check, files);
+}
+
+async function side(
+  { destination }: Build<unknown>,
+  files: Files,
+  { sourceVersion, revision }: Pick<Selected, "sourceVersion" | "revision">,
+): Promise<Side> {
+  const pinned = { ...destination, pin: { version: sourceVersion } };
+  const manifest = await loadManifest(pinned, files);
+  assertManifest(pinned, manifest, revision);
+  return { manifest, files };
+}
+
+/** Compares the new index with the version in use, before anything is uploaded. */
+async function compareInUse(
+  storage: Storage,
+  build: Build<unknown>,
+  { sourceVersion, revision }: Publication,
+  contract: string,
+  { selected }: Partial<Pointer> = {},
+) {
+  const { check, destination, outDir } = build;
+  if (!check || !check.inputs || check.reference !== undefined) return null;
+  if (!selected) {
+    console.log("No version in use to compare with");
+    return null;
+  }
+  const id = idOf({ contract, revision: selected.revision });
+  if (selected.revision === revision) {
+    console.log(`The index is the same as ${id}, which is in use`);
+    return null;
+  }
+  const now = await side(build, local(join(outDir, destination.path), destination), {
+    sourceVersion,
+    revision,
+  });
+  try {
+    const old = await side(build, remote(storage, selected.revision), selected);
+    return { id, ...(await compareSearch(check, old, now, build)) };
+  } catch (error) {
+    throw Error(
+      `Cannot compare with ${id}, which is in use. Nothing was uploaded. To deploy without comparing, set check.reference to null`,
+      { cause: error },
+    );
+  }
 }
 
 /**
@@ -126,10 +174,14 @@ async function readPointer(storage: Storage, contract: string): Promise<Pointer>
   const { versions } = JSON.parse(new TextDecoder().decode(found.data));
   if (!Array.isArray(versions) || !versions.every((v) => typeof v?.revision === "string"))
     throw Error(`Cannot tell which versions ${currentKey(contract)} uses. Update static-db-builder`);
-  return { revisions: versions.map((v) => v.revision), etag: found.etag };
+  return { revisions: versions.map((v) => v.revision), selected: versions[0], etag: found.etag };
 }
 
-type Pointer = { revisions: readonly string[]; etag: string | null };
+type Pointer = {
+  revisions: readonly string[];
+  selected?: Pick<Selected, "sourceVersion" | "revision">;
+  etag: string | null;
+};
 
 async function readPointers(storage: Storage) {
   const found = new Map<string, Pointer>();
@@ -163,6 +215,8 @@ export async function uploadProject(config: Config, options?: { update?: boolean
   const { pin } = build.destination;
   if (!publication || !("version" in pin) || !pin.contract) throw Error("missing publication");
   const { contract } = pin;
+  const compared = await compareInUse(storage, build, publication, contract, before.get(contract));
+  if (compared) console.log(printed(compared, `compared with ${compared.id} (in use)`));
   await uploadFiles(storage, publication);
   const { sourceVersion, revision, preload, count, bytes } = publication;
   await checkUploaded(build, remote(storage, revision), revision);
@@ -189,6 +243,8 @@ export async function uploadProject(config: Config, options?: { update?: boolean
     count,
     bytes,
     output,
+    /** The comparison with the version in use, and why sdb deploy should not switch. */
+    compared,
     /** The app has to be deployed with the generated file before it reads this version. */
     needsApp: !before.has(contract) || latest?.contract !== contract,
     deploy: () => select(storage, record, before.get(contract)),
@@ -231,15 +287,52 @@ export async function listVersions(config: Place) {
   }));
 }
 
-/** Switches to a version that was uploaded before. Also used to go back. */
-export async function deployVersion(config: Place, id: string) {
-  const storage = await connect(config);
-  const [version, ...others] = (await versionsIn(storage)).filter((v) => idOf(v) === id);
+function find(versions: readonly Version[], id: string) {
+  const [version, ...others] = versions.filter((v) => idOf(v) === id);
   if (!version) throw Error(`No version ${id}. Run sdb versions list`);
   // An app reads the pointer in the format of its own SDB.
   if (version.format !== recordFormat)
     throw Error(`${id} was uploaded by an earlier version of static-db-builder. Use that version`);
   if (others.length) throw Error(`Several versions have the name ${id}`);
+  return version;
+}
+
+/** Compares two uploaded versions, or the version in use with another. Switches nothing. */
+export async function compareVersions(config: Config, ids: readonly string[]) {
+  const build = await openProject(config);
+  const { check, destination } = build;
+  if (!check || !check.inputs)
+    throw Error("sdb versions compare needs check.inputs and check.answer in the config");
+  assertCheck(check);
+  const storage = await connect(config);
+  const { pin } = destination;
+  if (!("version" in pin) || !pin.contract) throw Error("missing contract");
+  const { contract } = pin;
+  const versions = await versionsIn(storage);
+  const named = ids.map((id) => find(versions, id));
+  if (named.length === 1) {
+    const { selected } = await readPointer(storage, contract);
+    const used = versions.find((v) => v.contract === contract && v.revision === selected?.revision);
+    if (!used) throw Error("No version in use to compare with. Name two versions");
+    named.unshift(used);
+  }
+  for (const version of named)
+    if (version.contract !== contract)
+      throw Error(
+        `The current config cannot read ${idOf(version)}, because it has other searches or columns. To compare settings, use sdb benchmark`,
+      );
+  const [from, to] = named;
+  const [old, now] = await Promise.all(
+    named.map((version) => side(build, remote(storage, version.revision), version)),
+  );
+  const compared = await compareSearch(check, old, now, build);
+  return { text: printed(compared, `${idOf(from)} -> ${idOf(to)}`, true), problems: compared.problems };
+}
+
+/** Switches to a version that was uploaded before. Also used to go back. */
+export async function deployVersion(config: Place, id: string) {
+  const storage = await connect(config);
+  const version = find(await versionsIn(storage), id);
   const own = (await readGenerated(outputOf(config)).catch(() => null))?.contract;
   await select(storage, version, await readPointer(storage, version.contract));
   const after = await readRecord(storage, recordKey(version));

@@ -107,6 +107,7 @@ jobs:
 
 - データが間違っているときは、配布元で直るのを待つか、ビルドの前のステップで直します。
 - 列の型が変わり、新しい型が正しいときは、ローカルで `npx sdb build --update` を実行し、アプリを確認してから `sdb.generated.ts` をコミットします。
+- [使用中のバージョンとの比較](check.md#使用中のバージョンと比較する)で `sdb deploy` が切り替えなかったときは、変わった答えを `sdb versions compare <id>` で確認します。問題がなければ `sdb versions deploy <id>` を実行します。
 - 間違ったデータをクラウドのストレージに公開したときは、`sdb versions list` と `sdb versions deploy <id>` で前のバージョンに戻します。
 
 ## スケジュールの注意

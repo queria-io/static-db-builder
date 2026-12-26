@@ -198,7 +198,7 @@ A `SeparateIndex` has:
 | `contract` | Settings that the files depend on, as plain data. An app built with other settings reports an error instead of reading the files. Optional |
 | `write({ db, rows, out, limits })` | Reads the relation `rows` on the DuckDB connection `db`, and writes at least one file to the folder `out`. File names can have ASCII letters, digits, `_`, `.`, and `-`. If it returns an object, SDB puts it in the manifest |
 | `bind({ files, range, baseURL, remember, layout })` | Returns an object with the search functions by name. `layout` is what `write()` returned. `remember(key, load)` calls `load` once per client, or once per version if the app passes [`memory`](client.md#reuse-a-version-between-requests) |
-| `verify(published, next)` | Compares what `write()` returned for the published index and for the new one, before a [comparison](../guide/check.md#compare-with-the-previous-index). Throw if the two cannot be compared. Optional |
+| `verify(published, next)` | Compares what `write()` returned for the published index and for the new one, before a [comparison](../guide/check.md#compare-with-an-index-that-you-choose). Throw if the two cannot be compared. Optional |
 
 ### Engine and EngineBuilder
 
