@@ -194,7 +194,7 @@ import config from "./sdb.config.ts"
 await build(config)
 ```
 
-- `fdl(url)` reads the latest version on the default branch of the dataset. `fdl(url, { version })` reads the version with that ID or tag. Install FDL.js with `npm install -D @queria-io/fdl@0.32`. The build stops if the version has expired or was taken down. If a view refers to another dataset, that dataset is read too. If the destination pins a version, it must be the same one.
+- `fdl(url)` reads the latest version of an FDL v2 dataset through its Iceberg catalog. `fdl(url, { version })` reads one version: a number such as `2.0.1`, the highest version compatible with a range such as `^2`, or a commit ID. With a range, an incompatible change to the dataset does not reach the index until you change the range. Install FDL.js with `npm install -D @queria-io/fdl`. The build stops if the version has expired or was withdrawn. If the destination pins a version, it must be the same one.
 - To read a local DuckDB database, set `source` to `{ catalog: "./items.db", version: "local" }`.
 - `table` is the input table shared by all indexes. The document count of an inverted index is the number of distinct document IDs. To use the row count of another table, name it in `documents`. Pass existing output tables in `auxiliary`.
 - Every build checks the host limits and the column types. For Workers, the limit is 95,000 files including the manifest, with 25 MiB per file. The build reads the types and hashes of the output files and records them in the manifest. It does not stop because the index grew or the partitions are uneven.

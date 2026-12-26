@@ -138,7 +138,7 @@ indexes: {
 
 フォルダの CSV と Parquet をまとめて読む場合は、`static-db-builder/source/folder` の `folder("./data")` を使います。`items.csv` がテーブル `items` になります。
 
-FDL のテーブルを使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にします。テーブルが `main` 以外のスキーマにある場合は、`fdl(url, { schema: "sales" })` のようにスキーマも書きます。`indexes` の名前は、カタログのテーブルの名前にします。読み取りに使うパッケージの 0.32 を `npm install -D @queria-io/fdl@0.32` でインストールします。読めるのは FDL 0.x（PyPI の `fdl-cli`）で公開したデータセットです。FDL 2 で公開したデータセットはまだ読めません。また、`@queria-io/fdl` の 0.33 以降を入れたプロジェクトでは、`npm install static-db-builder` が依存関係の衝突で止まります。
+FDL のテーブルを使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にします。テーブルが `main` 以外のスキーマにある場合は、`fdl(url, { schema: "sales" })` のようにスキーマも書きます。`indexes` の名前は、カタログのテーブルの名前にします。読み取りに使うパッケージを `npm install -D @queria-io/fdl` でインストールします。読めるのは FDL 2 で公開したデータセットです。FDL 0.x（PyPI の `fdl-cli`）で公開したデータセットは読めません。
 
 ## SQL でテーブルを作る
 

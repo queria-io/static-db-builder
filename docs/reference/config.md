@@ -28,7 +28,7 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 | `csv("./items.csv")` | `static-db-builder/source/csv` | CSV. For several tables, `csv({ items: "./items.csv", shops: "./shops.csv" })` |
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
 | `folder("./data")` | `static-db-builder/source/folder` | CSV and Parquet files directly in the folder. File names become table names, so use only ASCII letters, digits, and `_` |
-| `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl@0.32` |
+| `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl` |
 | `views(source, { … })` | `static-db-builder/source/views` | Tables made with SQL from another source. See [Make tables with SQL](../guide/tables.md#make-tables-with-sql) |
 
 Options go in the second argument:
@@ -37,7 +37,7 @@ Options go in the second argument:
 |---|---|---|
 | `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. When the input names its tables, as in `csv({ items: … })`, write them by table: `{ types: { items: { code: "INTEGER" } } }`. See [Column types](#column-types) |
 | `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for the copy of the source that the build reads. Default: `.sdb/sources`. It must be outside the folder of the index |
-| `version` | `fdl()` | ID or tag of the version to read. Default: the latest version |
+| `version` | `fdl()` | Version to read: a number (`2.0.1`), a compatible range (`^2`), or a commit ID. Default: the latest version |
 | `schema` | `fdl()` | Schema that holds the tables. Default: `main` |
 
 - `csv()` and `parquet()` also take a list of files for one table, as in `csv(["a.csv", "b.csv"])`. The files must have the same columns in the same order. Write each path. Patterns such as `*.csv` are not supported.

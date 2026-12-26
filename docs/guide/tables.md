@@ -138,7 +138,7 @@ indexes: {
 
 To read every CSV and Parquet file in a folder, use `folder("./data")` from `static-db-builder/source/folder`. `items.csv` becomes the table `items`.
 
-To use FDL tables, set `source` to `fdl(url)` from `static-db-builder/source/fdl`, and add the schema if the tables are not in `main`, as in `fdl(url, { schema: "sales" })`. The names in `indexes` are the table names in the catalog. Install version 0.32 of the reader with `npm install -D @queria-io/fdl@0.32`. It reads datasets published with FDL 0.x (`fdl-cli` on PyPI). Datasets published with FDL 2 cannot be read yet, and with `@queria-io/fdl` 0.33 or later in your project, `npm install static-db-builder` stops with a dependency conflict.
+To use FDL tables, set `source` to `fdl(url)` from `static-db-builder/source/fdl`, and add the schema if the tables are not in `main`, as in `fdl(url, { schema: "sales" })`. The names in `indexes` are the table names in the catalog. Install the reader with `npm install -D @queria-io/fdl`. It reads datasets published with FDL 2. Datasets published with FDL 0.x (`fdl-cli` on PyPI) cannot be read.
 
 ## Make tables with SQL
 
