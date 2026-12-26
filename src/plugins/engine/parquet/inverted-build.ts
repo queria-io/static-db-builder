@@ -40,6 +40,27 @@ function registerNormalizer(db: DuckDBConnection, steps: Normalize) {
   return name;
 }
 
+/** Adds the normalized text of a column, by which a prefix search sorts and finds rows. */
+export async function prepareKey(
+  db: DuckDBConnection,
+  source: string,
+  options: { column: string; key: string; projection: readonly string[]; normalize: Normalize },
+  name: string,
+) {
+  const { column, key, projection, normalize } = options;
+  const empty = await db.runAndReadAll(
+    `SELECT 1 FROM ${quoted(source)} WHERE ${quoted(column)} IS NULL LIMIT 1`,
+  );
+  if (empty.currentRowCount)
+    throw Error(
+      `null prefix key ${name}.${column}. Filter out NULL keys or supply a non-null value.`,
+    );
+  const spelled = `${registerNormalizer(db, normalize)}(${quoted(column)})`;
+  await db.run(`CREATE OR REPLACE TEMP TABLE ${quoted(name)} AS
+    SELECT ${spelled} AS ${quoted(key)}, ${projection.map(quoted).join(", ")} FROM ${quoted(source)}`);
+  return { [name]: name };
+}
+
 // source is a materialized relation in the current connection. The input must stay
 // pinned until both views have been written. Keep the wide postings out of JS.
 export async function prepareTerms(

@@ -62,10 +62,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
 }
@@ -73,7 +70,7 @@ export default {
 
 - `artworks` is the table, named after the file.
 - `byId` and `search` are names you choose. They become functions in your app.
-- `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by department, and `normalize` makes `LAMP` match "Lamp".
+- `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by department, and `contains` ignores case, so `LAMP` finds "Lamp".
 
 ## 4. Build the search files
 
@@ -245,10 +242,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
   check: {

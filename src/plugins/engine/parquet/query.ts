@@ -2,7 +2,7 @@ import { checkObject, checkOptions, countRows, invalid, valid } from "../../../c
 import { copyRow } from "../../../core/copy.js";
 import type { Access } from "./access.js";
 import type { open, Read } from "./planner/reader.js";
-import { normalizer, type Normalize } from "../../../core/normalize.js";
+import { ignoreCase, normalizer, type Normalize } from "../../../core/normalize.js";
 import type { PrepareContext } from "./prepare.js";
 import {
   schemaKey,
@@ -43,7 +43,10 @@ type Conditions<C extends LogicalColumn> = OrNull & {
     ? {
         contains?: string;
         startsWith?: string;
-        /** Changes applied to both sides of contains and startsWith. */
+        /**
+         * Changes applied to both sides of contains and startsWith. Default: ["nfkc",
+         * "lowercase"]. [] compares the text as it is.
+         */
         normalize?: Normalize;
       }
     : {});
@@ -163,7 +166,7 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
   const entries = Object.entries(loose ? rest : input);
   if (loose && !("contains" in rest) && !("startsWith" in rest))
     throw invalid(label + ".normalize needs contains or startsWith");
-  const spell = normalizer(loose ? (normalize as Normalize) : []);
+  const spell = normalizer(loose ? (normalize as Normalize) : ignoreCase);
   if (!entries.length) throw invalid(label + " has no condition");
   const tests = entries.map(([op, value]): Test => {
     const path = label + "." + op;

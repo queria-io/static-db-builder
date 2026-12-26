@@ -1,5 +1,6 @@
 import { checkKey, checkOptions, countRows, type Limit } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
+import { normalizer, type Normalize } from "../../../core/normalize.js";
 import { preloadDirectory } from "./planner/table-transport.js";
 import { sortedReader } from "./planner/reader.js";
 import type { PrepareContext } from "./prepare.js";
@@ -9,6 +10,7 @@ import type { Read, open } from "./planner/reader.js";
 import {
   columnName,
   schemaKey,
+  text,
   type Table,
   type Column,
   type LogicalSchema,
@@ -48,10 +50,16 @@ export function lookup(key: string, options: { order: readonly string[] }) {
   };
 }
 
-/** Sorted by the prefix column, then by the requested tie breakers. */
+/** Holds the normalized text by which the rows are sorted. Searches leave it out of the rows. */
+const spelledKey = "sdb_key";
+
+/**
+ * Sorted by the prefix column, then by the requested tie breakers. With normalize, sorted and
+ * found by the normalized text of the column.
+ */
 export function prefix<S extends LogicalSchema>(
   column: Column<S> & { kind: "text" },
-  options?: { order?: readonly Column<NoInfer<S>>[] },
+  options?: { order?: readonly Column<NoInfer<S>>[]; normalize?: Normalize },
 ): ReturnType<typeof sorted<Row<S>>> & { logical: S };
 export function prefix<R extends object = Record<string, unknown>>(
   table: string,
@@ -60,13 +68,48 @@ export function prefix<R extends object = Record<string, unknown>>(
 ): ReturnType<typeof sorted<R>>;
 export function prefix(
   input: string | Column<LogicalSchema>,
-  arg?: string | { order?: readonly Column<LogicalSchema>[] },
+  arg?: string | { order?: readonly Column<LogicalSchema>[]; normalize?: Normalize },
   options?: { order: readonly string[] },
 ) {
   if (typeof input === "string") return sorted(input, arg as string, options!);
-  const order =
-    typeof arg === "object" ? arg.order?.map((c) => '"' + columnName(input.logical, c) + '"') : [];
-  return { ...sorted(undefined, input.name, { order: order ?? [] }), logical: input.logical };
+  const { order = [], normalize = [] } = typeof arg === "object" ? arg : {};
+  const { logical, name: column } = input;
+  const names = order.map((c) => '"' + columnName(logical, c) + '"');
+  if (!normalize.length) return { ...sorted(undefined, column, { order: names }), logical };
+  return { ...spelled(column, logical, names, normalize), logical };
+}
+
+function spelled(column: string, logical: LogicalSchema, order: string[], normalize: Normalize) {
+  if (Object.keys(logical).some((name) => name.toLowerCase() === spelledKey))
+    throw Error(`Column "${spelledKey}" is reserved by prefix()`);
+  const spell = normalizer(normalize);
+  const index = sorted<Record<string, unknown>>(undefined, spelledKey, { order });
+  return {
+    ...index,
+    async prepare(name: string, { db, rows }: PrepareContext) {
+      const { prepareKey } = await import("#sdb-inverted-build");
+      const projection = Object.keys(logical);
+      return prepareKey(db, rows, { column, key: spelledKey, projection, normalize }, name);
+    },
+    tables(name: string): Record<string, Access> {
+      return {
+        [name]: {
+          by: "prefix",
+          key: spelledKey,
+          order,
+          logical: { [spelledKey]: text(), ...logical },
+        },
+      };
+    },
+    bind(db: ReturnType<typeof open>, name: string, read: Read) {
+      const find = index.bind(db, name, read);
+      return async (query: string, options?: Limit) => {
+        checkKey(column, "text", query);
+        const rows = await find(spell(query), options);
+        return rows.map(({ [spelledKey]: _, ...row }) => row);
+      };
+    },
+  };
 }
 
 function sorted<R extends object = Record<string, unknown>>(

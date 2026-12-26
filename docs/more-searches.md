@@ -35,7 +35,7 @@ export default {
       select ObjectID::integer as id, Title as title, coalesce(Artist, '') as artist, Department as department
       from moma where Title is not null`,
     catalog: `
-      select ObjectID::integer as id, Title as title, lower(Title) as title_key,
+      select ObjectID::integer as id, Title as title,
         coalesce(Artist, '') as artist, Department as department,
         try_cast(regexp_extract("Date", '\\d{4}') as integer) as year
       from moma where Title is not null`,
@@ -51,10 +51,10 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", { filterBy: "department", normalize: ["nfkc", "lowercase"] }),
+      search: contains("title", { filterBy: "department" }),
     },
     catalog: {
-      suggest: prefix("title_key"),
+      suggest: prefix("title"),
       sql: sqlite({ indexes: [["department", "year"], ["artist"]] }),
     },
     paintings: {
@@ -74,7 +74,7 @@ export default {
 ```
 
 - The new searches go on a second table, `catalog`, with more columns. The title search stays on `artworks`, so the files that the page reads do not grow.
-- `suggest` finds titles by their start. `prefix` is case-sensitive, so the SQL adds the column `title_key` in lowercase.
+- `suggest` finds titles by their start, whatever their case.
 - `sql` lets the app write the conditions. The two indexes are for queries by department and year, and by artist.
 - `similar` finds the paintings whose `features` are nearest. Here they are the height, the width, and the year. `ln` makes the difference between 10 and 20 cm count as much as between 1 and 2 m. To search by meaning, use an embedding of the text or the image as the column instead.
 
@@ -199,7 +199,7 @@ export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 
 export const suggest = async (text: string) =>
-  text.length < 2 ? [] : db.catalog.suggest(text.toLowerCase())
+  text.length < 2 ? [] : db.catalog.suggest(text)
 ```
 
 Give the search box a list of candidates in `index.html`.

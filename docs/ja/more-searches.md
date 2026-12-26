@@ -35,7 +35,7 @@ export default {
       select ObjectID::integer as id, Title as title, coalesce(Artist, '') as artist, Department as department
       from moma where Title is not null`,
     catalog: `
-      select ObjectID::integer as id, Title as title, lower(Title) as title_key,
+      select ObjectID::integer as id, Title as title,
         coalesce(Artist, '') as artist, Department as department,
         try_cast(regexp_extract("Date", '\\d{4}') as integer) as year
       from moma where Title is not null`,
@@ -51,10 +51,10 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", { filterBy: "department", normalize: ["nfkc", "lowercase"] }),
+      search: contains("title", { filterBy: "department" }),
     },
     catalog: {
-      suggest: prefix("title_key"),
+      suggest: prefix("title"),
       sql: sqlite({ indexes: [["department", "year"], ["artist"]] }),
     },
     paintings: {
@@ -74,7 +74,7 @@ export default {
 ```
 
 - 新しい検索は、列を増やした 2 つ目のテーブル `catalog` に付けます。題名の検索は `artworks` のままなので、ページが読むファイルは大きくなりません。
-- `suggest` は、題名を先頭の文字から検索します。`prefix` は大文字と小文字を区別するので、SQL で小文字の列 `title_key` を追加します。
+- `suggest` は、題名を先頭の文字から検索します。大文字と小文字は区別しません。
 - `sql` では、条件をアプリ側で書けます。`sqlite()` に書いた 2 つのインデックスは、部門と年で検索するときと、作者で検索するときのためのものです。
 - `similar` は、`features` の値が近い絵を検索します。ここでは高さ、幅、制作年を使います。`ln` を付けると、10 cm と 20 cm の差を、1 m と 2 m の差と同じ大きさで比較します。意味の近さで検索するときは、文章や画像の埋め込みベクトルを列にします。
 
@@ -199,7 +199,7 @@ export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 
 export const suggest = async (text: string) =>
-  text.length < 2 ? [] : db.catalog.suggest(text.toLowerCase())
+  text.length < 2 ? [] : db.catalog.suggest(text)
 ```
 
 `index.html` の検索欄に、候補の一覧を付けます。

@@ -46,7 +46,7 @@ await db.items.suggest("Water")
 await db.items.search("speaker", { where: { category: "audio" } })
 ```
 
-Searches are case-sensitive. To ignore case in `contains`, set [`normalize`](../reference/search.md#common-settings). `exact` and `prefix` have no such setting, so add a lowercase column to the source data and search it with lowercase input.
+`contains` and `prefix` ignore case and character width. To compare the text as it is, set [`normalize: []`](../reference/search.md#common-settings). `exact` finds only the value as it is written in the data, because it is meant for IDs and codes.
 
 ## Filter
 
@@ -80,8 +80,8 @@ The first call reads every row of the table, and later calls reuse those rows. F
 | Not equal, or not empty | `{ not: "audio" }`, `{ not: null }` |
 | One of several values | `{ in: ["audio", "accessories"] }` |
 | Greater or less | `{ gte: 100, lt: 500 }` (`lt`, `lte`, `gt`, `gte`) |
-| Text | `{ contains: "water" }`, `{ startsWith: "water" }`. Case and character width must match |
-| Text, compared after conversion | `{ contains: "SPEAKER", normalize: ["nfkc", "lowercase"] }` |
+| Text | `{ contains: "water" }`, `{ startsWith: "water" }`. Case and character width are ignored |
+| Text, compared as it is | `{ contains: "Speaker", normalize: [] }` |
 | List that contains a value | `{ has: "audio" }`, `{ hasSome: ["audio", "video"] }`, `{ hasEvery: ["audio", "video"] }` |
 | A condition, or empty | `{ gte: 100, orNull: true }` |
 | Any of several conditions | `OR: [{ category: "audio" }, { price: { lt: 500 } }]` |

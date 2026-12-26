@@ -30,7 +30,7 @@ const articles = { fields: ["body"], select: ["id"], language: "ja" };
 test("every function of the config rejects a setting that it does not have", () => {
   const cases = {
     exact: [(o) => exact("id", o), { order: ["id"], layout: { buckets: 4 } }],
-    prefix: [(o) => prefix("id", o), { order: ["id"], layout: { fileList: "whole" } }],
+    prefix: [(o) => prefix("id", o), { order: ["id"], normalize: [], layout: { fileList: "whole" } }],
     covers: [(o) => covers("g", o), { level: 12, layout: {} }],
     contains: [(o) => contains("t", o), { filterBy: "z", document: "id", normalize: ["nfkc"], tokenize: "trigram", order: [], layout: {} }],
     inverted: [(o) => inverted("t", o), { access: { termsPerQuery: 4 } }],
@@ -64,7 +64,7 @@ test("every function of the config rejects a setting that it does not have", () 
     );
   }
   assert.throws(() => prefix("id", { limt: 5 }), {
-    message: "prefix(): unknown setting limt. Use one of: order, layout",
+    message: "prefix(): unknown setting limt. Use one of: order, layout, normalize",
   });
   assert.throws(() => sql({ foo: 1 }), { message: "sql(): unknown setting foo. It takes no settings" });
   assert.throws(() => pagefind({ ...articles, ranking: { pageLenght: 1 } }), /ranking: unknown setting pageLenght/);
