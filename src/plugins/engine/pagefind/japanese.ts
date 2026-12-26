@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { createRequire } from "node:module";
 import type { Language } from "./language.js";
 import { normalizer, type Normalize } from "../../../core/normalize.js";
@@ -73,6 +74,7 @@ async function tokenizer() {
  * katakana or kanji, and okurigana left out. The build needs the kuromojin package. The app does not.
  */
 export function japanese(settings: JapaneseSettings = {}): Language {
+  checkSettings("japanese()", settings, ["readings", "aliases"]);
   const { readings = true, aliases } = settings;
   const named = aliasesOf(aliases);
   return {

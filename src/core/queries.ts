@@ -1,3 +1,4 @@
+import { checkSettings } from "./settings.js";
 import { createHash } from "node:crypto";
 import { readFile, open } from "node:fs/promises";
 import { join } from "node:path";
@@ -101,21 +102,14 @@ export type Check<Q, D = unknown, P = unknown> =
   | (Expectations<D> & Partial<Comparisons<Q, D, P>>)
   | (Comparisons<Q, D, P> & Partial<Expectations<D>>);
 
-/** Configs run without a type check, and an ignored setting would check less than it says. */
-function assertSettings(value: object, place: string, names: readonly string[]) {
-  for (const [name, setting] of Object.entries(value))
-    if (setting !== undefined && !names.includes(name))
-      throw Error(`Unknown setting ${place}.${name}. Use one of: ${names.join(", ")}`);
-}
-
 export function assertCheck<Q, D, P>(check: Check<Q, D, P>) {
-  assertSettings(check, "check", ["expect", "compare"]);
+  checkSettings("check", check, ["expect", "compare"]);
   const { expect, compare } = check;
   if (expect !== undefined && typeof expect !== "function")
     throw Error("check.expect must be a function, such as async expect(db) { ... }");
   if (!expect && !compare) throw Error("check needs expect(db), compare: { inputs, answer }, or both");
   if (!compare) return;
-  assertSettings(compare, "check.compare", [
+  checkSettings("check.compare", compare, [
     "reference", "inputs", "maxGrowth", "maxChanged", "prepare", "answer",
   ]);
   const { inputs, answer, reference, maxChanged, maxGrowth } = compare;

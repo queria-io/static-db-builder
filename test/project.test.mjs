@@ -325,6 +325,10 @@ test("config mistakes name the setting and the available columns", async (t) => 
     await attempt(`p.exact("id")`, `outdir: "dist"`),
     /Unknown setting outdir. Use one of: .*output/,
   );
+  assert.match(
+    await attempt(`p.exact("id")`, `limits: { maxReadByte: 1 }`),
+    /limits: unknown setting maxReadByte\. Use one of: maxReadBytes, buildMemoryBytes/,
+  );
   assert.match(await attempt(`p.exact("id")`, `schema: "main"`), /Set the schema in the source, such as fdl/);
   // Nothing but the message: frames inside SDB would lead readers to the wrong file.
   assert.equal((await attempt(`p.exact("idd")`)).trim().split("\n").length, 1);
@@ -1085,10 +1089,10 @@ test("check.expect stops the build before the switch and says what differed", as
     ["expect: async () => false", /check\.expect returned false/],
     ["expect: true", /check\.expect must be a function/],
     ["", /check needs expect\(db\), compare/],
-    ["expected() {}", /Unknown setting check\.expected/],
-    ['inputs: ["q.jsonl"], answer() {}', /Unknown setting check\.inputs. Use one of: expect, compare/],
+    ["expected() {}", /check: unknown setting expected/],
+    ['inputs: ["q.jsonl"], answer() {}', /check: unknown setting inputs\. Use one of: expect, compare/],
     ["compare: { answer() {} }", /missing search inputs/],
-    ['compare: { input: ["q.jsonl"] }', /Unknown setting check\.compare\.input\./],
+    ['compare: { input: ["q.jsonl"] }', /check\.compare: unknown setting input\./],
     ['compare: { inputs: ["q.jsonl"] }', /check\.compare\.inputs needs check\.compare\.answer/],
   ]) {
     await write(body);
