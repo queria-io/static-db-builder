@@ -1,3 +1,4 @@
+import { checkSettings } from "./settings.js";
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -77,7 +78,6 @@ export function isProject(config: object): config is Config {
 
 const settings: Record<keyof Config, true> = {
   source: true,
-  schema: true,
   indexes: true,
   queries: true,
   select: true,
@@ -89,9 +89,12 @@ const settings: Record<keyof Config, true> = {
 };
 
 async function validate(config: Config) {
+  if ("schema" in config)
+    throw Error('Set the schema in the source, such as fdl(url, { schema: "main" })');
   for (const key of Object.keys(config))
     if (!Object.hasOwn(settings, key))
       throw Error(`Unknown setting ${key}. Use one of: ${Object.keys(settings).join(", ")}`);
+  checkSettings("limits", config.limits, ["maxReadBytes", "buildMemoryBytes"]);
   if (!config.source) throw Error('Set source, such as csv("./items.csv")');
   if (!config.host) throw Error("Set host, such as workersAssets()");
   checkHost(config.host);
@@ -248,7 +251,6 @@ function withTables<T>(
   return withSource(
     {
       source: config.source,
-      schema: config.schema,
       table: names[0],
       outDir: directoryOf(config),
       memoryBytes: config.limits?.buildMemoryBytes,

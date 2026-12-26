@@ -6,13 +6,12 @@ sidebar:
 
 # 設定
 
-`sdb.config.ts` の default export に書く項目です。`source` と `indexes` 以外は省略できます。
+`sdb.config.ts` の default export に書く項目です。`source` と `indexes` 以外は省略できます。表にない項目を書くと、`sdb build` がエラーで知らせます。`source`、`host`、検索の関数に渡す項目も同じです。
 
 | 項目 | 内容 | 既定 |
 |---|---|---|
 | `source` | 元データ。[元データ](#元データ)を参照 | なし。`plugins` が決める場合は省略できる |
 | `indexes` | テーブルの名前ごとの検索。[検索の関数](search.md)を参照 | なし。`plugins` が決める場合は省略できる |
-| `schema` | カタログでテーブルを持つスキーマ | `"main"` |
 | `queries` | 複数のテーブルにまたがる検索。`sql()` など | なし |
 | `select` | テーブルごとに公開する列 | すべての列 |
 | `host` | インデックスを置く場所。[デプロイ先](hosts.md)を参照 | `local("./public/sdb")` |
@@ -36,9 +35,10 @@ sidebar:
 
 | 項目 | 関数 | 内容 |
 |---|---|---|
-| `types` | `csv()` | 列の DuckDB の型。`{ types: { code: "INTEGER" } }` のように書く。[列の型](#列の型)を参照 |
+| `types` | `csv()` | 列の DuckDB の型。`{ types: { code: "INTEGER" } }` のように書く。`csv({ items: … })` のようにテーブルに名前を付けたときは、`{ types: { items: { code: "INTEGER" } } }` のようにテーブルごとに書く。[列の型](#列の型)を参照 |
 | `snapshotDir` | `csv()`、`parquet()`、`folder()` | ビルドで読む、元データのコピーを置くフォルダ。既定は `.sdb/sources`。インデックスのフォルダの外にする |
 | `version` | `fdl()` | 読むバージョン。番号（`2.0.1`）、互換の範囲（`^2`）、commit の ID のどれか。既定は最新のバージョン |
+| `schema` | `fdl()` | テーブルがあるスキーマ。既定は `main` |
 
 - `csv()` と `parquet()` には、`csv(["a.csv", "b.csv"])` のように、1 つのテーブルのファイルを複数渡せます。列と列の順番は、すべてのファイルで同じにします。パスは 1 つずつ書きます。`*.csv` のような指定はできません。
 - `snapshotDir` のコピーには、公開しないものも含めて、元データのすべての行と列が入ります。Git とデプロイの対象に含めないでください。以前のコピーは自動では削除されません。
@@ -72,6 +72,8 @@ export default defineConfig<Rows>({
 
 ```ts
 source: csv("./items.csv", { types: { code: "INTEGER" } })
+// テーブルに名前を付けたとき
+source: csv({ items: "./items.csv", shops: "./shops.csv" }, { types: { items: { code: "INTEGER" } } })
 ```
 
 2 回目からは、`sdb.generated.ts` に書いた型のまま読めるかを確認します。型は `// sdb:` で始まるコメントから読みます。フォーマッターで書き換えても構いませんが、この行は残してください。次の場合はビルドを止め、前回のインデックスを残します。
@@ -102,7 +104,7 @@ export default {
 `host` には、インデックスを置く場所を書きます。`local()` は `static-db-builder/host/local` から読み込みます。
 
 - `local()` には、サイトとして公開するフォルダの中に、インデックス専用のフォルダを指定します。ビルドのたびにフォルダごと置き換えるので、ほかのファイルがあるとエラーで止まります。
-- アプリの `httpFiles()` には、公開するフォルダの URL を渡します。上の例では `httpFiles("/")` です。GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`httpFiles("/<リポジトリ名>/")` にします。
+- アプリは、サイトの直下からインデックスを読みます。GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`from: "/<リポジトリ名>/"` にします。
 - ほかのデプロイ先は[デプロイ先](hosts.md)にあります。
 
 `output` に SDB が作ったものではないファイルがある場合は、上書きせずに止まります。クラウドのストレージに置く場合は、[デプロイして切り替える](../guide/deploy.md)を参照してください。

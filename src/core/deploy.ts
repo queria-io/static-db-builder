@@ -52,7 +52,7 @@ async function connect({ host }: Place): Promise<Storage> {
     throw Error(
       host?.delivery === "bundled"
         ? "These files are part of the app. Run sdb build, then deploy the app. To switch versions in a folder of your server, set versioned: true in local()"
-        : "This host has no upload. Use s3(), gcs(), azureBlob(), r2() or local(directory, { versioned: true }) from static-db-builder/host",
+        : "This host has no upload. Use s3(), gcs(), r2() or local(directory, { versioned: true }) from static-db-builder/host",
     );
   const storage = host.storage();
   // Finds a wrong bucket or key before a long build.
@@ -116,7 +116,13 @@ async function checkUploaded(build: Build<unknown>, files: Files, revision: stri
   assertManifest(destination, await loadManifest(destination, files), revision);
   // The answers have already been compared with the earlier ones.
   if (check)
-    await checkFiles(build, check.reference ? { ...check, reference: null } : check, files);
+    await checkFiles(
+      build,
+      check.compare?.reference
+        ? { ...check, compare: { ...check.compare, reference: false } }
+        : check,
+      files,
+    );
 }
 
 async function side(
@@ -139,7 +145,8 @@ async function compareInUse(
   { selected }: Partial<Pointer> = {},
 ) {
   const { check, destination, outDir } = build;
-  if (!check || !check.inputs || check.reference !== undefined) return null;
+  const compare = check ? check.compare : undefined;
+  if (!compare || compare.reference !== undefined) return null;
   if (!selected) {
     console.log("No version in use to compare with");
     return null;
@@ -155,10 +162,10 @@ async function compareInUse(
   });
   try {
     const old = await side(build, remote(storage, selected.revision), selected);
-    return { id, ...(await compareSearch(check, old, now, build)) };
+    return { id, ...(await compareSearch(compare, old, now, build)) };
   } catch (error) {
     throw Error(
-      `Cannot compare with ${id}, which is in use. Nothing was uploaded. To deploy without comparing, set check.reference to null`,
+      `Cannot compare with ${id}, which is in use. Nothing was uploaded. To deploy without comparing, set check.compare.reference to false`,
       { cause: error },
     );
   }
@@ -171,16 +178,37 @@ async function compareInUse(
 async function readPointer(storage: Storage, contract: string): Promise<Pointer> {
   const found = await storage.read(currentKey(contract));
   if (!found) return { revisions: [], etag: null };
-  const { versions } = JSON.parse(new TextDecoder().decode(found.data));
-  if (!Array.isArray(versions) || !versions.every((v) => typeof v?.revision === "string"))
-    throw Error(`Cannot tell which versions ${currentKey(contract)} uses. Update static-db-builder`);
+  const versions = (parsed(found.data) as { versions?: unknown } | undefined)?.versions;
+  if (!Array.isArray(versions) || !versions.length || !versions.every((v) => typeof v?.revision === "string"))
+    return { revisions: [], etag: found.etag, unreadable: true };
   return { revisions: versions.map((v) => v.revision), selected: versions[0], etag: found.etag };
+}
+
+/** undefined when the data is not JSON. */
+function parsed(data: ArrayBuffer): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(data));
+  } catch {
+    return undefined;
+  }
+}
+
+const cannotTell = (contract: string) =>
+  `Cannot tell which versions ${currentKey(contract)} uses. The file is damaged, or a later version of static-db-builder wrote it`;
+/**
+ * The name of a pointer includes its format, so a pointer that this SDB cannot read under a name of
+ * its own is damaged. No app can read it, and switching replaces it.
+ */
+function warnReplaced(contract: string, { unreadable }: Partial<Pointer> = {}) {
+  if (unreadable) console.warn(`${currentKey(contract)} is damaged. Switching versions replaces it`);
 }
 
 type Pointer = {
   revisions: readonly string[];
   selected?: Pick<Selected, "sourceVersion" | "revision">;
   etag: string | null;
+  /** The file is there, but does not say which versions are in use. */
+  unreadable?: boolean;
 };
 
 async function readPointers(storage: Storage) {
@@ -215,6 +243,7 @@ export async function uploadProject(config: Config, options?: { update?: boolean
   const { pin } = build.destination;
   if (!publication || !("version" in pin) || !pin.contract) throw Error("missing publication");
   const { contract } = pin;
+  warnReplaced(contract, before.get(contract));
   const compared = await compareInUse(storage, build, publication, contract, before.get(contract));
   if (compared) console.log(printed(compared, `compared with ${compared.id} (in use)`));
   await uploadFiles(storage, publication);
@@ -254,7 +283,9 @@ export async function uploadProject(config: Config, options?: { update?: boolean
 async function readRecord(storage: Storage, path: string): Promise<Version | null> {
   const found = await storage.read(path);
   if (!found) return null;
-  const version: Version = JSON.parse(new TextDecoder().decode(found.data));
+  const version = parsed(found.data) as Version | null | undefined;
+  if (!version || typeof version !== "object")
+    throw Error(`${path} is damaged. Delete that file, and run sdb deploy to write it again`);
   if ((version.format ?? 0) > recordFormat)
     throw Error(`${path} was written by a later version of static-db-builder. Update it here too`);
   revisionRoot(version.revision);
@@ -276,6 +307,8 @@ export async function listVersions(config: Place) {
   const storage = await connect(config);
   const own = (await readGenerated(outputOf(config)).catch(() => null))?.contract;
   const [versions, used] = await Promise.all([versionsIn(storage), readPointers(storage)]);
+  for (const [contract, { unreadable }] of used)
+    if (unreadable) console.warn(cannotTell(contract));
   return versions.map((version) => ({
     id: idOf(version),
     uploadedAt: version.uploadedAt,
@@ -301,8 +334,8 @@ function find(versions: readonly Version[], id: string) {
 export async function compareVersions(config: Config, ids: readonly string[]) {
   const build = await openProject(config);
   const { check, destination } = build;
-  if (!check || !check.inputs)
-    throw Error("sdb versions compare needs check.inputs and check.answer in the config");
+  if (!check || !check.compare)
+    throw Error("sdb versions compare needs check.compare in the config");
   assertCheck(check);
   const storage = await connect(config);
   const { pin } = destination;
@@ -325,7 +358,7 @@ export async function compareVersions(config: Config, ids: readonly string[]) {
   const [old, now] = await Promise.all(
     named.map((version) => side(build, remote(storage, version.revision), version)),
   );
-  const compared = await compareSearch(check, old, now, build);
+  const compared = await compareSearch(check.compare, old, now, build);
   return { text: printed(compared, `${idOf(from)} -> ${idOf(to)}`, true), problems: compared.problems };
 }
 
@@ -334,13 +367,26 @@ export async function deployVersion(config: Place, id: string) {
   const storage = await connect(config);
   const version = find(await versionsIn(storage), id);
   const own = (await readGenerated(outputOf(config)).catch(() => null))?.contract;
-  await select(storage, version, await readPointer(storage, version.contract));
+  const before = await readPointer(storage, version.contract);
+  warnReplaced(version.contract, before);
+  await select(storage, version, before);
   const after = await readRecord(storage, recordKey(version));
   if (!after || after.deleting)
     throw Error(
       `sdb versions prune deleted ${id} at the same time. Switch to another version, or run sdb deploy`,
     );
   return { id: idOf(version), readable: version.contract === own };
+}
+
+/** For deleting, which has to know every version in use. */
+async function readablePointers(storage: Storage) {
+  const found = await readPointers(storage);
+  for (const [contract, { unreadable }] of found)
+    if (unreadable)
+      throw Error(
+        `${cannotTell(contract)}. Nothing was deleted. Update static-db-builder, or run sdb deploy with the settings of the app that reads it`,
+      );
+  return found;
 }
 
 /**
@@ -352,7 +398,7 @@ export async function pruneVersions(config: Place, keep: number) {
   const storage = await connect(config);
   const [versions, used] = await Promise.all([
     versionsIn(storage, { deleting: true }),
-    readPointers(storage),
+    readablePointers(storage),
   ]);
   const uses = (pointers: Map<string, Pointer>, { contract, revision }: Version) =>
     !!pointers.get(contract)?.revisions.includes(revision);
@@ -368,13 +414,17 @@ export async function pruneVersions(config: Place, keep: number) {
   // Versions of different contracts can share their files, so mark all before deleting any.
   await each(old, (version) => record({ ...version, deleting: true }));
   // Someone may have switched to one of them before it was marked.
-  const now = old.length ? await readPointers(storage) : used;
+  const now = old.length ? await readablePointers(storage) : used;
   const deleted = old.filter((version) => !uses(now, version));
   // A run that stopped here before can have left a mark on the version in use.
   for (const version of versions)
     if (!deleted.includes(version) && (version.deleting || old.includes(version)))
       await record({ ...version, deleting: undefined });
-  const kept = new Set(versions.filter((v) => !deleted.includes(v)).map((v) => v.revision));
+  // A version in use can have lost its record, and share its files with one that is deleted.
+  const kept = new Set([
+    ...versions.filter((v) => !deleted.includes(v)).map((v) => v.revision),
+    ...[...now.values()].flatMap(({ revisions }) => revisions),
+  ]);
   for (const version of deleted) {
     if (!kept.has(version.revision))
       await each(await storage.list(revisionRoot(version.revision)), ({ path }) =>

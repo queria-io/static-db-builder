@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { local, type Options } from "./local.js";
@@ -30,5 +31,7 @@ export function tablesIn(folder: string): Record<string, string> {
 }
 
 /** Reads every CSV and Parquet file in the folder. items.csv becomes the table items. */
-export const folder = (path: string, options: Options = {}) =>
-  local(() => tablesIn(path), (file) => (/\.csv$/i.test(file) ? "csv" : "parquet"), options);
+export const folder = (path: string, options: Options = {}) => {
+  checkSettings("folder()", options, ["snapshotDir"]);
+  return local(() => tablesIn(path), (file) => (/\.csv$/i.test(file) ? "csv" : "parquet"), options);
+};

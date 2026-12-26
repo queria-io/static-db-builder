@@ -5,6 +5,7 @@ import type { ProjectConfig as Config, Workload, WorkloadMetric as Metric } from
 import { limitsOf } from "../core/limits.js";
 import type { Alternative, EnginePlugin, SearchSetting } from "../core/plugin.js";
 import { exploreProject } from "../core/project.js";
+import { checkSettings } from "../core/settings.js";
 import { amount, codeOf, digest, importsOf, json, measure, same } from "./benchmark.js";
 
 type Indexes = Record<string, Record<string, SearchSetting>>;
@@ -90,9 +91,15 @@ function validate(workload: Workload, name: string) {
   for (const key of Object.keys(workload))
     if (!known.includes(key)) fail(`unknown setting ${key}. Use one of: ${known.join(", ")}`);
   const { operations, usage = {}, network = {}, prices, pick } = workload;
+  checkSettings(`${name}: usage`, usage, ["searchesPerMonth", "updatesPerMonth", "versionsKept"]);
+  checkSettings(`${name}: network`, network, ["latencyMs", "bytesPerSecond"]);
+  checkSettings(`${name}: prices`, prices, ["read", "write", "storedByte", "free"]);
+  checkSettings(`${name}: prices.free`, prices?.free, ["reads", "writes", "storedBytes"]);
+  checkSettings(`${name}: pick`, pick, ["minimize", "require"]);
   const entries = Object.entries(operations ?? {});
   if (!entries.length) fail("operations needs at least one entry, such as open: { run, queries }");
   for (const [id, operation] of entries) {
+    checkSettings(`${name}: operations.${id}`, operation, ["run", "queries", "share"]);
     if (typeof operation?.run !== "function")
       fail(`operations.${id}.run must be a function, such as (db, query) => ...`);
     if (!Array.isArray(operation.queries) || !operation.queries.length)

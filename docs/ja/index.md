@@ -64,10 +64,10 @@ export default {
 `npx sdb build` を実行すると、設定に書いた名前の検索をアプリから呼び出せます。
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search)
 
 await db.items.byId("001")
 await db.items.search("スピーカー", { where: { category: "音響" } })

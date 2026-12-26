@@ -1,12 +1,9 @@
-// Entry of static-db-builder/client: the client and the ways it reads files.
+// Entry of static-db-builder/client: the client that apps read the index with.
 export { SdbError, type SdbErrorCode } from "./core/errors.js";
 export {
   type Client,
+  type ClientOptions,
   createClient,
-  hostFiles,
-  httpFiles,
-  httpRange,
   loadManifest,
   type Manifest,
-  type Transport,
 } from "./core/client.js";

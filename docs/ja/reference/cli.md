@@ -17,9 +17,11 @@ sidebar:
 | `sdb deploy` | ビルド、アップロード、検査、新しいバージョンへの切り替えを続けて行う |
 | `sdb versions upload` | ビルド、アップロード、検査を行う。使用中のバージョンは変わらない |
 | `sdb versions deploy <id>` | アップロード済みのバージョンに切り替える。前のバージョンに戻すときも使う |
-| `sdb versions compare <id> [<id>]` | `check.inputs` のクエリを、使用中のバージョンとほかのバージョン、または 2 つのバージョンで実行し、変わった答えと読取量を表示する |
+| `sdb versions compare <id> [<id>]` | `check.compare` のクエリを、使用中のバージョンとほかのバージョン、または 2 つのバージョンで実行し、変わった答えと読取量を表示する |
 | `sdb versions list` | アップロード済みのバージョンを新しい順に表示する |
 | `sdb versions prune --keep <数>` | 新しい順に指定した数のバージョンと、使用中のバージョンを残して、ほかを消す |
+| `sdb --help` | コマンドの一覧を表示する |
+| `sdb --version` | static-db-builder のバージョンを表示する |
 
 | オプション | 使えるコマンド | 動作 |
 |---|---|---|

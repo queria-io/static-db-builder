@@ -30,8 +30,8 @@ export type HostPlugin = Readonly<{
    */
   directory?: string;
   /**
-   * Opens the destination for sdb deploy. Without it, sdb only builds the files. hostFiles() opens
-   * it for "search", where a person waits for the answer, so reads give up sooner.
+   * Opens the destination for sdb deploy. Without it, sdb only builds the files. createClient
+   * opens it for "search", where a person waits for the answer, so reads give up sooner.
    */
   storage?: (use?: "deploy" | "search") => Storage;
 }>;

@@ -56,7 +56,7 @@ jobs:
         uses: actions/deploy-pages@v5
 ```
 
-- The address of the site is `https://<user>.github.io/<repository>/`, so write `httpFiles(import.meta.env.BASE_URL)` in `src/search.ts`. Vite replaces it with the value of `--base`.
+- The address of the site is `https://<user>.github.io/<repository>/`, so write `from: import.meta.env.BASE_URL` in `src/search.ts`. Vite replaces it with the value of `--base`.
 - `--fail` makes `curl` stop the job when the server returns an error, instead of saving the error page as the data.
 - `workflow_dispatch` adds a button to the Actions page, so you can run the job at any time.
 

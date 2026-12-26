@@ -19,7 +19,7 @@ function tablesOf(view: string, tree: unknown): string[] {
     if (type === "BASE_TABLE") {
       if (schema_name)
         throw Error(
-          `View ${view} reads ${schema_name}.${table_name}. Write only the table name, and set the schema with schema in the config`,
+          `View ${view} reads ${schema_name}.${table_name}. Write only the table name, and set the schema in the source, as in fdl(url, { schema })`,
         );
       tables.add(String(table_name));
     }

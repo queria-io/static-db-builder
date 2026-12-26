@@ -20,7 +20,11 @@ const usage = `Usage:
   sdb versions deploy <id>          Switch to an uploaded version
   sdb versions compare <id> [<id>]  Search the version in use and another one, or two others
   sdb versions list
-  sdb versions prune --keep <n>     Delete all but the newest n versions and those in use`;
+  sdb versions prune --keep <n>     Delete all but the newest n versions and those in use
+  sdb --help                        Print this list
+  sdb --version                     Print the version of static-db-builder`;
+const packageVersion = async (): Promise<string> =>
+  JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")).version;
 const folder = "benchmarks";
 const suffix = ".bench.ts";
 const versionId = /^[0-9a-f]{8}-[0-9a-f]{4}$/;
@@ -49,9 +53,7 @@ async function runBenchmarks(config: ProjectConfig, options: string[]) {
     throw Error(`Unknown benchmark ${names[0]}. Found: ${found.join(", ")}`);
   const { compare, printed, runBenchmark, saved } = await import("./benchmark.js");
   const { page } = await import("./benchmark-page.js");
-  const { version } = JSON.parse(
-    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
-  );
+  const version = await packageVersion();
   for (const name of names.length ? names : found) {
     const { default: benchmark } = await import(pathToFileURL(`${folder}/${name}${suffix}`).href);
     const report = await runBenchmark(config, benchmark, name);
@@ -86,9 +88,7 @@ async function runWorkloads(config: ProjectConfig, options: string[]) {
     throw Error(`Unknown workload ${names[0]}. Found: ${found.join(", ")}`);
   const { printed, runWorkload, saved } = await import("./optimize.js");
   const pool = await includedEngines();
-  const { version } = JSON.parse(
-    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
-  );
+  const version = await packageVersion();
   for (const name of names.length ? names : found) {
     const { default: workload } = await import(pathToFileURL(`${dir}/${name}${end}`).href);
     const report = await runWorkload(config, workload, name, pool);
@@ -171,6 +171,8 @@ async function upload(config: ProjectConfig, command: string, update: boolean) {
 
 async function main() {
   const [first, ...rest] = process.argv.slice(2);
+  if (!rest.length && (first === "--help" || first === "-h")) return console.log(usage);
+  if (!rest.length && first === "--version") return console.log(await packageVersion());
   const [command, options] =
     first === "versions" ? [`versions ${rest[0]}`, rest.slice(1)] : [first, rest];
   const uploads = command === "deploy" || command === "versions upload";
@@ -249,7 +251,7 @@ function explain(error: unknown): string {
   const frames = stack
     .split("\n")
     .filter((line) => /^ +at /.test(line) && !line.includes(own) && !/\(?node:/.test(line))
-    .filter((line) => !line.includes("<anonymous>") && !line.includes("/node_modules/"));
+    .filter((line) => !/<anonymous>|\/node_modules\/|Promise\.all \(index/.test(line));
   return [
     "Error: " + message,
     ...frames,

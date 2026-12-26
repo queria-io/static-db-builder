@@ -45,7 +45,6 @@ Write `source: jsonl("./items.jsonl")` in the config. `snapshot()` is called onc
 |---|---|
 | `db` | The DuckDB connection of the build |
 | `table`, `requested` | The first table in `indexes`, and the others. Return at least these |
-| `schema` | `schema` in the config |
 | `outDir` | Folder of the index. Do not write source data there, because it is published |
 
 It returns:
@@ -264,7 +263,7 @@ To use another place, write an object of type `HostPlugin` in `host`. The type i
 | `delivery`, `maxFiles`, `maxFile`, `range` | Required. See [Limits](hosts.md#limits) |
 | `reserveFiles` | Number of files to leave free within `maxFiles`. Optional |
 | `directory` | Folder on your machine where the build writes the index. Optional. The default is `./public/sdb`, or `./.sdb/build/data` when `delivery` is `"versioned"` |
-| `storage(use)` | Returns functions that read, write, list, and delete files at the host. `sdb deploy`, `sdb versions`, and `hostFiles` need it. Without it, SDB only builds the files. `use` is `"search"` when `hostFiles` opens the host, where a read should give up sooner than in a deploy |
+| `storage(use)` | Returns functions that read, write, list, and delete files at the host. `sdb deploy`, `sdb versions`, and apps that pass the host as `from` need it. Without it, SDB only builds the files. `use` is `"search"` when `createClient` opens the host, where a read should give up sooner than in a deploy |
 
 `storage()` returns an object of type `Storage`. Paths start from the root of the index and use `/`.
 

@@ -1,4 +1,4 @@
-import { SdbError } from "./errors.js";
+import { parseFile, SdbError } from "./errors.js";
 import {
   currentKey,
   revisionRoot,
@@ -32,10 +32,14 @@ export type Transport = {
   onRead?: (path: string, bytes: number) => void;
   range?: (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
   /**
-   * Keeps what a search reads once per version, such as the index file of the sstable engine, for
-   * clients created later. Holds finished values only, never a read that another request started.
+   * For servers that create a client for each request. Keeps the version in use, and what a search
+   * reads once per version, such as the index file of the sstable engine, for clients created
+   * later. Holds finished values only, because in Cloudflare Workers a request cannot wait for a
+   * read that another request started.
    */
   memory?: Map<string, unknown>;
+  /** Milliseconds after which the version in memory is looked up again. Default 60,000. */
+  maxAge?: number;
 };
 
 export function assertManifest(destination: Destination, manifest: Manifest, revision?: string) {
@@ -55,19 +59,47 @@ export function assertManifest(destination: Destination, manifest: Manifest, rev
 export async function loadManifest(
   destination: ClientDestination,
   files: Transport["files"],
+  onRead?: Transport["onRead"],
 ): Promise<Manifest> {
   const { pin } = destination;
   if ("current" in pin) {
-    const { sourceVersion, revision } = await readPointer(pin.current, files);
+    const { sourceVersion, revision } = await readPointer(pin.current, files, onRead);
     const pinned = { ...destination, pin: { version: sourceVersion } };
     const root = revisionRoot(revision);
     const manifest = await loadManifest(pinned, (path) => files(root + path));
     assertManifest(pinned, manifest, revision);
     return manifest;
   }
-  const data = await files(prefix({ ...destination, pin }) + "/" + destination.manifest);
+  const path = prefix({ ...destination, pin }) + "/" + destination.manifest;
+  const data = await files(path);
   if (!data) throw new SdbError("SDB_MISSING_FILE", "missing index version");
-  return JSON.parse(new TextDecoder().decode(data));
+  return parseFile(path, () => JSON.parse(new TextDecoder().decode(data)));
+}
+
+/** Keys of memory that belong to no version. A revision never starts with this. */
+export const versionKeys = "current ";
+
+/** loadManifest() through memory. When a later lookup fails, the version in memory stays in use. */
+export async function keptManifest(
+  destination: ClientDestination,
+  { files, memory, maxAge = 60_000, onRead }: Pick<Transport, "files" | "memory" | "maxAge" | "onRead">,
+): Promise<Manifest> {
+  if (!memory) return loadManifest(destination, files, onRead);
+  const { pin, path, manifest: name } = destination;
+  const key = versionKeys + JSON.stringify([pin, path, name]);
+  const kept = memory.get(key) as { manifest: Manifest; at: number } | undefined;
+  const at = Date.now();
+  if (kept && at - kept.at < maxAge) return kept.manifest;
+  // Requests that arrive during the lookup use the version in memory.
+  if (kept) memory.set(key, { ...kept, at });
+  try {
+    const manifest = await loadManifest(destination, files, onRead);
+    memory.set(key, { manifest, at });
+    return manifest;
+  } catch (error) {
+    if (kept) return kept.manifest;
+    throw error;
+  }
 }
 
 /** What a pointer selects. */
@@ -120,7 +152,7 @@ async function readPointer(
   if (!data)
     throw new SdbError("SDB_MISSING_FILE", `missing ${key}. Run sdb deploy with the settings that this app was built with`);
   onRead?.(key, data.byteLength);
-  return decodePointer(data);
+  return parseFile(key, () => decodePointer(data));
 }
 
 // Resolve current once. All subsequent reads, including Range, use the immutable build.
@@ -128,7 +160,8 @@ export async function resolveClient(from: ClientDestination, io: Transport) {
   if ("current" in from.pin) {
     if (checkHost(from.host).delivery !== "versioned")
       throw Error("current requires versioned files");
-    const { manifest } = io;
+    // Without memory, the pointer names the files to load early, and the manifest is read with them.
+    const manifest = io.manifest ?? (io.memory && (await keptManifest(from, io)));
     const { sourceVersion, revision, preload } = manifest
       ? // The engines read their metadata first, so nothing has to be loaded early.
         { ...manifest, revision: manifest.revision ?? "", preload: undefined }
@@ -152,6 +185,6 @@ export async function resolveClient(from: ClientDestination, io: Transport) {
   }
   const destination: Destination = { ...from, pin: from.pin };
   if (checkHost(destination.host).delivery === "bundled" && !io.manifest)
-    return { destination, io: { ...io, manifest: await loadManifest(destination, io.files) } };
+    return { destination, io: { ...io, manifest: await keptManifest(destination, io) } };
   return { destination, io };
 }

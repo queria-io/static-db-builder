@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { createClient, httpFiles } from "static-db-builder/client";
+import { createClient } from "static-db-builder/client";
+import { readFrom } from "../dist/core/client.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const cli = join(root, "dist/cli/main.js");
@@ -39,13 +40,13 @@ async function project(t, config, files = {}) {
   };
   const generated = (path = "src/sdb.generated.ts") => readFile(join(cwd, path), "utf8");
   let n = 0;
-  async function open({ path = "src/sdb.generated.ts", outDir = "public", onRead, memory } = {}) {
+  async function open({ path = "src/sdb.generated.ts", outDir = "public", ...rest } = {}) {
     const { search } = await import(pathToFileURL(join(cwd, path)).href + "?" + n++);
     const files = async (name) => {
       const body = await readFile(join(cwd, outDir, name)).catch(() => null);
       return body && new Uint8Array(body).buffer;
     };
-    return createClient(search, { files, onRead, memory });
+    return createClient(search, { files, ...rest });
   }
   return { cwd, write, run, built, generated, open };
 }
@@ -118,9 +119,9 @@ test("one config infers columns, writes typed client code and searches", async (
 
   await p.write(
     "app.ts",
-    `import { createClient, httpFiles } from "static-db-builder/client";
+    `import { createClient } from "static-db-builder/client";
 import { search, type Rows } from "./src/sdb.generated.ts";
-const db = await createClient(search, { files: httpFiles("/") });
+const db = await createClient(search);
 const row: Rows["items"] = (await db.items.byId(1))[0];
 const price: number = row.price;
 const note: string | null = row.note;
@@ -325,11 +326,16 @@ test("config mistakes name the setting and the available columns", async (t) => 
     await attempt(`p.exact("id")`, `outdir: "dist"`),
     /Unknown setting outdir. Use one of: .*output/,
   );
+  assert.match(
+    await attempt(`p.exact("id")`, `limits: { maxReadByte: 1 }`),
+    /limits: unknown setting maxReadByte\. Use one of: maxReadBytes, buildMemoryBytes/,
+  );
+  assert.match(await attempt(`p.exact("id")`, `schema: "main"`), /Set the schema in the source, such as fdl/);
   // Nothing but the message: frames inside SDB would lead readers to the wrong file.
   assert.equal((await attempt(`p.exact("idd")`)).trim().split("\n").length, 1);
   const thrown = await attempt(
     `p.exact("id")`,
-    `check: { reference: null, inputs: ["q"], answer() { throw Error("mine") } }`,
+    `check: { compare: { reference: false, inputs: ["q"], answer() { throw Error("mine") } } }`,
   );
   assert.match(thrown, /^Error: mine\n +at .*sdb\.config\.ts:\d+/);
   assert.doesNotMatch(thrown, /dist\//);
@@ -429,8 +435,8 @@ test("several catalog tables share search names, term matches and all rows", asy
 });
 
 test("check replays queries against the generated declaration", async (t) => {
-  const body = config(`check: { reference: null, inputs: [new URL("./q.jsonl", import.meta.url)],
-    answer: (db, q) => db.items.byId(q.id) },`);
+  const body = config(`check: { compare: { reference: false, inputs: [new URL("./q.jsonl", import.meta.url)],
+    answer: (db, q) => db.items.byId(q.id) } },`);
   const p = await project(t, body, { "items.csv": items, "q.jsonl": '{"id":1}\n{"id":2}\n' });
   const early = p.run("check");
   assert.match(early.err, /Run sdb build first/);
@@ -466,8 +472,8 @@ test("R2 projects publish a current pointer and can be checked", async (t) => {
   const p = await project(
     t,
     'import { objectStorage } from "static-db-builder/host/object-storage";' +
-      config(`host: objectStorage(), check: { reference: null,
-      inputs: [new URL("./q.jsonl", import.meta.url)], answer: (db, q) => db.items.byId(q.id) },`),
+      config(`host: objectStorage(), check: { compare: { reference: false,
+      inputs: [new URL("./q.jsonl", import.meta.url)], answer: (db, q) => db.items.byId(q.id) } },`),
     {
       "items.csv": items,
       "q.jsonl": '{"id":1}\n',
@@ -504,9 +510,9 @@ test("a generated file that cannot be written leaves the index unchanged", async
   assert.equal(await manifest(), before);
 });
 
-test("httpFiles reads from a base path and reports missing files as null", async () => {
+test("a client reads from a base path and reports missing files as null", async () => {
   const seen = [];
-  const files = httpFiles("https://x.test/app", async (url) => {
+  const { files } = readFrom("https://x.test/app", async (url) => {
     seen.push(url);
     return new Response("a", {
       status: url.endsWith("none") ? 404 : url.endsWith("bad") ? 500 : 200,
@@ -593,7 +599,7 @@ test("sql() adds db.sql, and other projects do not import the SQL engine", async
 import { all, exact, query, sql } from "static-db-builder/engine/parquet";
 export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), ${withSql ? "queries: { sql: sql() }," : ""}
   indexes: { items: { byId: exact("id"), query: query() }, shops: { all: all() } },
-  check: { reference: null, inputs: ["inputs.jsonl"], answer: (db, q) => ${withSql ? "db.sql`select id from items where category = ${q}`" : "db.items.query({ where: { category: q } })"} } };`;
+  check: { compare: { reference: false, inputs: ["inputs.jsonl"], answer: (db, q) => ${withSql ? "db.sql`select id from items where category = ${q}`" : "db.items.query({ where: { category: q } })"} } } };`;
   const p = await project(t, source(true), {
     "items.csv": items,
     "shops.csv": "id,category\n1,音響\n2,小物\n",
@@ -705,7 +711,7 @@ test("a plugin with its own file format works from the config beside Parquet", a
      import { lines } from "./lines-plugin.js";
      export default { source: csv({ items: "./items.csv", shops: "./shops.csv" }), indexes: {
        items: { byId: exact("id") }, shops: { has: lines("name", { loud: true }) } },
-       check: { reference: null, inputs: ["q.jsonl"], answer: (db, q) => db.shops.has(q) } };`,
+       check: { compare: { reference: false, inputs: ["q.jsonl"], answer: (db, q) => db.shops.has(q) } } };`,
     {
       "items.csv": items,
       "shops.csv": "id,name\n1,east\n2,west\n",
@@ -977,9 +983,9 @@ test("pagefind() and exact() share one table from the config", async (t) => {
   assert.deepEqual(JSON.parse(rows)[1], { title: "防水ケース", category: "小物" });
   await p.write(
     "app.ts",
-    `import { createClient, httpFiles } from "static-db-builder/client";
+    `import { createClient } from "static-db-builder/client";
 import { search } from "./src/sdb.generated.ts";
-const db = await createClient(search, { files: httpFiles("/"), baseURL: "/" });
+const db = await createClient(search, { from: "/", baseURL: "/" });
 const [hit] = await db.items.search("ab", { limit: 3, where: { category: "a" } });
 const title: string = hit.row.title;
 const price: number = (await db.items.byId(1))[0].price;
@@ -1002,11 +1008,11 @@ console.log(title, price);
   const checked = (count) =>
     config(settings).replace(
       "} } };",
-      `} }, check: { reference: null, inputs: ["q.jsonl"], async answer(db, q) {
+      `} }, check: { compare: { reference: false, inputs: ["q.jsonl"], async answer(db, q) {
         const hits = await db.items.search(q, { where: { category: "音響" } });
         if (hits.length !== ${count}) throw Error("found " + hits.length);
         return [hits, await db.items.byId(1)];
-      } } };`,
+      } } } };`,
     );
   await p.write("q.jsonl", '"スピーカー"\n');
   await p.write("sdb.config.ts", checked(2));
@@ -1075,17 +1081,20 @@ test("check.expect stops the build before the switch and says what differed", as
   assert.match(again.out, /SDB expectations passed/);
 
   // Both kinds of checks run when both are set.
-  const compare = 'reference: null, inputs: ["q.jsonl"], answer: (db, q) => db.items.search(q),';
-  await write("reference: undefined, inputs: undefined, expect: () => {}");
+  const compare = 'compare: { reference: false, inputs: ["q.jsonl"], answer: (db, q) => db.items.search(q) },';
+  await write("compare: undefined, expect: () => {}");
   assert.match(p.built(), /SDB expectations passed/);
   await write("expect: () => {}", compare);
   assert.match(p.built(), /SDB search checked 1[^]*SDB expectations passed/);
   for (const [body, error] of [
     ["expect: async () => false", /check\.expect returned false/],
     ["expect: true", /check\.expect must be a function/],
-    ["", /check needs expect\(db\), or/],
-    ["expected() {}", /missing search inputs/],
-    ['inputs: ["q.jsonl"]', /check\.inputs needs check\.answer/],
+    ["", /check needs expect\(db\), compare/],
+    ["expected() {}", /check: unknown setting expected/],
+    ['inputs: ["q.jsonl"], answer() {}', /check: unknown setting inputs\. Use one of: expect, compare/],
+    ["compare: { answer() {} }", /missing search inputs/],
+    ['compare: { input: ["q.jsonl"] }', /check\.compare: unknown setting input\./],
+    ['compare: { inputs: ["q.jsonl"] }', /check\.compare\.inputs needs check\.compare\.answer/],
   ]) {
     await write(body);
     assert.match(p.run("build").err, error, body);
@@ -1237,7 +1246,7 @@ test("the files of one build are never read with the manifest of another", async
   for (const first of [0, 5000]) {
     await p.write("items.csv", big(first));
     p.built("--update");
-    const db = await p.open({ memory });
+    const db = await p.open({ memory, maxAge: 0 });
     const last = "t" + String(first + 19999).padStart(6, "0");
     assert.deepEqual((await db.items.find(last)).map((row) => row.title), [last]);
     assert.ok(memory.size);

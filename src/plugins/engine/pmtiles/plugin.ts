@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import type { SeparateOutput } from "../../../core/engine.js";
 import { table } from "../../../core/logical.js";
 import {
@@ -31,16 +32,18 @@ const enginePlugin: EnginePlugin = { name: "pmtiles", validate, compile };
 
 /**
  * PMTiles archives listed in a table, one in each row, opened by the value of the column.
- * Experimental: the settings can change in any release.
  */
 export const pmtiles = <K extends string>(
   name: NoInfer<K>,
   options: PmtilesOptions<K>,
-): PmtilesSetting<K> => ({
-  plugin: enginePlugin,
-  code: callOf("static-db-builder/engine/pmtiles", "pmtiles", name, options),
-  archives: { name, ...options },
-});
+): PmtilesSetting<K> => {
+  checkSettings("pmtiles()", options, ["file", "from", "sha256", "metadata"]);
+  return {
+    plugin: enginePlugin,
+    code: callOf("static-db-builder/engine/pmtiles", "pmtiles", name, options),
+    archives: { name, ...options },
+  };
+};
 
 function validate({ queries }: PluginSettings) {
   for (const id of Object.keys(queries))

@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { table } from "../../../core/logical.js";
 import {
   callOf,
@@ -26,13 +27,16 @@ const enginePlugin: EnginePlugin = { name: "zarr", validate, compile };
  * The values of a column as an array, read by ranges of positions. Each row gives one cell.
  * Experimental: the settings can change in any release.
  */
-export const grid = <K extends string>(value: NoInfer<K>, options: GridOptions<K>): ZarrSetting<K> => ({
-  plugin: enginePlugin,
-  code: callOf("static-db-builder/engine/zarr", "grid", value, options),
-  grid: { value, axes: options.axes, chunks: options.chunks ?? options.axes.map(() => 256),
-    maxCells: options.maxCells ?? 4 * 1024 * 1024,
-  },
-});
+export const grid = <K extends string>(value: NoInfer<K>, options: GridOptions<K>): ZarrSetting<K> => {
+  checkSettings("grid()", options, ["axes", "chunks", "maxCells"]);
+  return {
+    plugin: enginePlugin,
+    code: callOf("static-db-builder/engine/zarr", "grid", value, options),
+    grid: { value, axes: options.axes, chunks: options.chunks ?? options.axes.map(() => 256),
+      maxCells: options.maxCells ?? 4 * 1024 * 1024,
+    },
+  };
+};
 
 function validate({ queries }: PluginSettings) {
   for (const id of Object.keys(queries))

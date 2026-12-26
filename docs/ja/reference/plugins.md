@@ -45,7 +45,6 @@ export const jsonl = (path: string): SourcePlugin => ({
 |---|---|
 | `db` | ビルドで使う DuckDB の接続 |
 | `table`、`requested` | `indexes` の最初のテーブルと、それ以外のテーブルの名前。少なくともこれらのテーブルを返す |
-| `schema` | 設定の `schema` |
 | `outDir` | インデックスのフォルダ。公開されるので、元データを書かない |
 
 返り値の項目は次のとおりです。
@@ -264,7 +263,7 @@ indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
 | `delivery`、`maxFiles`、`maxFile`、`range` | 必須。[上限](hosts.md#上限)を参照 |
 | `reserveFiles` | `maxFiles` のうち、ほかのファイルのために残す数。省略できる |
 | `directory` | ビルドがインデックスを書くローカルのフォルダ。省略できる。既定は `./public/sdb`、`delivery` が `"versioned"` のときは `./.sdb/build/data` |
-| `storage(use)` | デプロイ先のファイルの読み書き、一覧の取得、削除をする関数を返す。`sdb deploy`、`sdb versions`、`hostFiles` に必要。ない場合、SDB はファイルを作るだけになる。`hostFiles` から開くとき、`use` は `"search"` になる。このときは、デプロイのときより早く読み込みを諦める |
+| `storage(use)` | デプロイ先のファイルの読み書き、一覧の取得、削除をする関数を返す。`sdb deploy`、`sdb versions` と、アプリの `from` に渡すときに必要。ない場合、SDB はファイルを作るだけになる。`createClient` から開くとき、`use` は `"search"` になる。このときは、デプロイのときより早く読み込みを諦める |
 
 `storage()` は `Storage` 型のオブジェクトを返します。パスはインデックスの一番上の階層から始まり、区切りは `/` です。
 

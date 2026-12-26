@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { table } from "../../../core/logical.js";
 import {
   callOf,
@@ -22,11 +23,14 @@ const enginePlugin: EnginePlugin = { name: "sqlite", validate, compile };
  * The table as a SQLite file that the app queries with SQL, reading only the pages a query needs.
  * Experimental: the settings can change in any release.
  */
-export const sqlite = <K extends string>(options: SqliteOptions<K> = {}): SqliteSetting<K> => ({
-  plugin: enginePlugin,
-  code: callOf("static-db-builder/engine/sqlite", "sqlite", options),
-  indexes: options.indexes ?? [],
-});
+export const sqlite = <K extends string>(options: SqliteOptions<K> = {}): SqliteSetting<K> => {
+  checkSettings("sqlite()", options, ["indexes"]);
+  return {
+    plugin: enginePlugin,
+    code: callOf("static-db-builder/engine/sqlite", "sqlite", options),
+    indexes: options.indexes ?? [],
+  };
+};
 
 function validate({ queries }: PluginSettings) {
   for (const id of Object.keys(queries))

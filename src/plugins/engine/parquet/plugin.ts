@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import type { Access } from "./access.js";
 import { contracts } from "./contracts.js";
 import { table, type Column, type LogicalSchema } from "../../../core/logical.js";
@@ -60,6 +61,21 @@ export type ParquetSetting<K = any> = Setting & SearchSetting<K>;
 const module = "static-db-builder/engine/parquet/client";
 /** For tools that work with plugins directly, such as sdb optimize. */
 export const enginePlugin: EnginePlugin = { name: "parquet", validate, compile, alternatives };
+const termSettings = ["order", "layout", "filterBy", "document", "normalize", "tokenize"];
+const known = {
+  exact: ["order", "layout"],
+  prefix: ["order", "layout"],
+  covers: ["level", "layout"],
+  contains: termSettings,
+  inverted: [...termSettings, "access"],
+  all: ["order", "layout"],
+  query: ["order", "layout"],
+};
+/** The settings of a search function, after a check of their names. */
+const checked = <O extends object>(name: keyof typeof known, options: O): O => {
+  checkSettings(name + "()", options, known[name]);
+  return options;
+};
 const code = (name: string, ...args: unknown[]) =>
   callOf("static-db-builder/engine/parquet", name, ...args);
 
@@ -68,7 +84,7 @@ export const exact = <K extends string>(
   column: NoInfer<K>,
   options: Order & Written<KeyLayout> = {},
 ): ParquetSetting<K> => ({
-  ...options,
+  ...checked("exact", options),
   plugin: enginePlugin,
   code: code("exact", column, options),
   // With an order, rows of one key come back in that order, which other engines may not keep.
@@ -81,7 +97,7 @@ export const prefix = <K extends string>(
   column: NoInfer<K>,
   options: Order & Written<PrefixLayout> = {},
 ): ParquetSetting<K> => ({
-  ...options,
+  ...checked("prefix", options),
   plugin: enginePlugin,
   code: code("prefix", column, options),
   type: "prefix",
@@ -92,7 +108,7 @@ export const covers = <K extends string>(
   column: NoInfer<K>,
   options: { level?: number } & Written<KeyLayout> = {},
 ): ParquetSetting<K> => ({
-  ...options,
+  ...checked("covers", options),
   plugin: enginePlugin,
   code: code("covers", column, options),
   type: "covers",
@@ -103,7 +119,7 @@ export const contains = <K extends string>(
   column: NoInfer<K>,
   options: ContainsSettings<NoInfer<K>> = {},
 ): ParquetSetting<K> => ({
-  ...options,
+  ...checked("contains", options),
   plugin: enginePlugin,
   code: code("contains", column, options),
   type: "contains",
@@ -114,7 +130,7 @@ export const inverted = <K extends string>(
   column: NoInfer<K>,
   options: InvertedSettings<NoInfer<K>> = {},
 ): ParquetSetting<K> => ({
-  ...options,
+  ...checked("inverted", options),
   plugin: enginePlugin,
   code: code("inverted", column, options),
   type: "inverted",
@@ -122,24 +138,23 @@ export const inverted = <K extends string>(
 });
 /** Every row, in one file. */
 export const all = (options: Order & Written<FileLayout> = {}): ParquetSetting => ({
-  ...options,
+  ...checked("all", options),
   plugin: enginePlugin,
   code: code("all", options),
   type: "all",
 });
 /** Rows chosen by conditions passed at call time. The client reads the whole table once. */
 export const query = (options: Order & Written<FileLayout> = {}): ParquetSetting => ({
-  ...options,
+  ...checked("query", options),
   plugin: enginePlugin,
   code: code("query", options),
   type: "query",
 });
 /** SQL over the tables with query() or all(). Goes in queries. Needs the squirreling package. */
-export const sql = (): ParquetSetting => ({
-  plugin: enginePlugin,
-  code: code("sql"),
-  type: "sql",
-});
+export const sql = (...none: never[]): ParquetSetting => {
+  checkSettings("sql()", none[0], []);
+  return { plugin: enginePlugin, code: code("sql"), type: "sql" };
+};
 
 const searchFunctions = { exact, prefix, covers, contains, inverted, all, query };
 /** The same search with some options replaced, and its code. */

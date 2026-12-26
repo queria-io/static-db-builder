@@ -37,10 +37,10 @@ Run `npx sdb build`. It creates two things:
 - `src/sdb.generated.ts`: the column types and the list of searches, which your app imports. Commit this file to Git.
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search)
 
 await db.items.byId("001")
 await db.items.suggest("Water")

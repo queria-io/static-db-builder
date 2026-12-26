@@ -96,7 +96,6 @@
     "./host/r2": "./dist/plugins/host/object-storage/r2.js",
     "./host/s3": "./dist/plugins/host/object-storage/s3.js",
     "./host/gcs": "./dist/plugins/host/object-storage/gcs.js",
-    "./host/azure-blob": "./dist/plugins/host/object-storage/azure.js",
     "./preset/data-folder": "./dist/preset/data-folder.js",
     "./engine/parquet": "./dist/plugins/engine/parquet/plugin.js",
     "./engine/parquet/client": "./dist/plugins/engine/parquet/client.js",
@@ -118,7 +117,7 @@
   },
   "scripts": {
     "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
-    "test": "npm run build && tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext test/client-types.mts test/articles-inference.mts && node --test test/*.test.mjs",
+    "test": "npm run build && tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext test/client-types.mts test/articles-inference.mts examples/*.ts && node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "prepare": "npm run build",
     "prepublishOnly": "npm test"

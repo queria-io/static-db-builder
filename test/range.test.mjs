@@ -96,8 +96,8 @@ test("file budget packs sorted groups and reads a boundary key in a single range
   await assert.rejects(client.get(whole, "labels", "A"), /range reader/);
   const workload = join(dir, "queries.jsonl");
   await writeFile(workload, '"A"\n');
-  const query = { reference: null, inputs: [workload], answer: (db, q) => db.labels(q) };
-  await check({ ...config, check: query });
+  const query = { reference: false, inputs: [workload], answer: (db, q) => db.labels(q) };
+  await check({ ...config, check: { compare: query } });
   // Replaying two independent lookups can exceed a single lookup's cap.
   const twice = {
     ...query,
@@ -105,7 +105,7 @@ test("file budget packs sorted groups and reads a boundary key in a single range
   };
   await check({
     ...config,
-    check: twice,
+    check: { compare: twice },
     destination: { ...destination, limits: { maxReadBytes: calls[0][1] } },
   });
   await assert.rejects(
@@ -181,7 +181,7 @@ test("automatic lookup compares the distribution without capping a query as a si
     destination,
     source: { files: [], version: "v1" },
     indexes: { labels: exact("label", { key: (q) => q, accept: () => true }) },
-    check: {
+    check: { compare: {
       reference: async () => {
         served = 0;
         return {
@@ -191,7 +191,7 @@ test("automatic lookup compares the distribution without capping a query as a si
       },
       inputs: [workload],
       answer: (db, q) => db.labels(q),
-    },
+    } },
   };
   // [3, 4, 2] → [3, 3, 3]: the last query grows, the total and p95 do not.
   await check(config);

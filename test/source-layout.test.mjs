@@ -104,9 +104,6 @@ test("the main entries expose no parts of the Parquet engine", async () => {
   assert.deepEqual(await names("static-db-builder/client"), [
     "SdbError",
     "createClient",
-    "hostFiles",
-    "httpFiles",
-    "httpRange",
     "loadManifest",
   ]);
   assert.deepEqual(await names("static-db-builder/build"), [

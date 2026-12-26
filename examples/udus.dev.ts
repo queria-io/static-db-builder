@@ -1,7 +1,7 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { allRows, parquet, prefix } from "static-db-builder/engine/parquet/client";
 import { table, text } from "static-db-builder";
-import { createClient, type Transport } from "static-db-builder/client";
+import { createClient, type ClientOptions } from "static-db-builder/client";
 
 // Stores the article URL as id, the heading as title and the normalized heading as key.
 const articles = table({ key: text(), id: text(), title: text() });
@@ -18,7 +18,7 @@ export const destination = {
   pin: { bundled: true },
 } as const;
 
-export async function links(io: Transport, input: string) {
+export async function links(io: ClientOptions, input: string) {
   const db = await createClient({ indexes, destination }, io);
   const key = input.normalize("NFKC").toLowerCase();
   const rows = key ? await db.articles.suggest(key) : await db.articles.all();

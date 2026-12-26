@@ -127,7 +127,6 @@ try {
     const config = {
       source: fdl(url, options),
       table: "items",
-      schema: "main",
       indexes: { byId: exact(items.id) },
       outDir,
       destination: {

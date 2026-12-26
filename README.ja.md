@@ -37,10 +37,10 @@ export default {
 - `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込みます。Git に入れます
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search)
 
 await db.items.byId("001")
 await db.items.suggest("防水")

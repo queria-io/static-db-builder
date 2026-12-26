@@ -2,7 +2,6 @@ import { resolve } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { entriesOf } from "./engine.js";
 import type { LogicalSchema } from "./logical.js";
-import { identifier } from "./names.js";
 import {
   assertCheck,
   checkExpectations,
@@ -36,7 +35,6 @@ const memoryLimit = (bytes = defaultMemoryBytes) => {
 };
 export type Context = {
   db: DuckDBConnection;
-  schema: string;
   relation: string;
   input: SourceSnapshot;
 };
@@ -46,8 +44,7 @@ export async function withSource<T>(
   run: (ctx: Context) => Promise<T>,
   requested: readonly string[] = [],
 ) {
-  const schema = identifier(config.schema ?? "main");
-  const provider = await plugin(config.source);
+  const provider = await plugin(config.source, config.schema);
   const instance = await DuckDBInstance.create(":memory:", {
     threads: "1",
     preserve_insertion_order: "true",
@@ -58,14 +55,13 @@ export async function withSource<T>(
     try {
       const input = await provider.snapshot({
         db,
-        schema,
         table: config.table,
         requested,
         outDir: config.outDir,
       });
       if (!input.version || !Object.hasOwn(input.tables, input.primary))
         throw Error("Missing source version or primary table " + input.primary);
-      return await run({ db, schema, relation: input.tables[input.primary].relation, input });
+      return await run({ db, relation: input.tables[input.primary].relation, input });
     } finally {
       db.closeSync();
     }
@@ -77,7 +73,7 @@ export async function withSource<T>(
 /** What to write from an open source, and how the client opens it. */
 export type Build<Q> = CheckTarget & {
   outDir: string;
-  // The client type depends on the declarations, so check.answer annotates its db.
+  // The client type depends on the declarations, so check.compare.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check?: Check<Q, any, any> | false;
 };
@@ -120,8 +116,8 @@ export async function buildOn<Q>(
       }
     },
     replay:
-      check && check.inputs
-        ? (dir) => checkSearch(check, local(dir, destination), config)
+      check && check.compare
+        ? (dir) => checkSearch(check.compare!, local(dir, destination), config)
         : undefined,
     beforeSwitch: async (dir) => {
       if (check && check.expect) await checkExpectations({ expect: check.expect }, local(dir, destination), config);
@@ -131,7 +127,7 @@ export async function buildOn<Q>(
 
 /** Replays the configured queries against an index, wherever its files are. */
 export async function checkFiles<Q>(config: Build<Q>, check: Check<Q>, files: Files) {
-  if (check.inputs) await checkSearch(check, files, config);
+  if (check.compare) await checkSearch(check.compare, files, config);
   if (check.expect) await checkExpectations({ expect: check.expect }, files, config);
 }
 

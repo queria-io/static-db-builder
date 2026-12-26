@@ -70,10 +70,10 @@ search: pagefind({
 
 ## Search from your app
 
-In the browser, also pass `baseURL` to `createClient`. The browser loads and runs the Pagefind code from `baseURL`, so pass the URL of a host you control.
+The browser loads and runs the Pagefind code from the same place as the index, so serve the index from a host you control. If you pass your own `files` function instead of a URL, also pass [`baseURL`](../reference/client.md#options).
 
 ```ts
-const db = await createClient(search, { files: httpFiles("/"), baseURL: location.origin + "/" })
+const db = await createClient(search)
 const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
 // After the user types
 const hits = await db.articles.search("map", { limit: 10, where: { kind: "article" } })
@@ -90,7 +90,7 @@ const [article] = await db.articles.byId(hits[0].row.id)
 
 When `check` in the config calls `db.articles.search()`, the search runs in Node.js during the build, and you can check the results and the amount read. No browser is needed. See [Check search results](check.md). To compare the results and the amount read for different settings, use [`sdb benchmark`](benchmark.md).
 
-After you change the Pagefind version or `language`, the new index cannot be compared with the published one. An SDB update can also cause this. The build then reports an error. Set `check.reference` to `null` for that one build.
+After you change the Pagefind version or `language`, the new index cannot be compared with the published one. An SDB update can also cause this. The build then reports an error. Set `check.compare.reference` to `false` for that one build.
 
 ## What is included
 

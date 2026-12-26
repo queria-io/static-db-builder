@@ -199,12 +199,17 @@ test("FDL stops at expired, withdrawn and unknown versions before attaching anyt
   await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
   t.after(() => server.close());
   const root = `http://127.0.0.1:${server.address().port}/items/`;
-  const attempt = (options) => build({ ...config, schema: "main", source: fdl(root, options) });
+  const attempt = (options) => build({ ...config, source: fdl(root, options) });
   await assert.rejects(attempt(), /version 2\.0\.0 is withdrawn: wrong rows/);
   await assert.rejects(attempt({ version: "1.0.0" }), /version 1\.0\.0 expired/);
   await assert.rejects(attempt({ version: "^3" }), /no version \^3/);
   assert.throws(() => fdl(root, { version: "" }), /Missing FDL version/);
-  assert.throws(() => fdl(root, { httpStore() {} }, { version: "1.0.0" }), /takes a URL and/);
+  assert.throws(() => fdl(root, { httpStore() {} }, { version: "1.0.0" }), /fdl\(\): unknown setting httpStore\. Use one of: version, schema/);
+  assert.throws(() => fdl(root, { schema: "a.b" }), /a\.b/);
+  await assert.rejects(
+    build({ ...config, schema: "main", source: fdl(root) }),
+    /Set the schema in the source/,
+  );
 });
 
 test("CSV typed columns support numeric ranges and ordering while preserving text IDs", async (t) => {
