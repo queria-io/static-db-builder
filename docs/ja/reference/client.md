@@ -12,13 +12,13 @@ sidebar:
 import { createClient } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, { from: "/" })
+const db = await createClient(search)
 await db.items.byId("001")
 ```
 
 ## 渡すもの
 
-`createClient` の 2 つ目の引数には、次の項目を書きます。`from` か、`files` と `range` のどちらかを渡します。
+`createClient` の 2 つ目の引数には、次の項目を書きます。`local()` や `workersAssets()` のようにインデックスをサイトと一緒に配信するときは、どれも省略でき、サイトの直下から読みます。それ以外のデプロイ先では、`from` か、`files` と `range` のどちらかを渡します。
 
 | 項目 | 内容 |
 |---|---|
@@ -136,7 +136,7 @@ try {
 
 ## manifest
 
-`loadManifest(search, { from: "/" })` は、使用中のバージョンの `manifest.json` の内容を返します。次の項目は、データの更新日を表示する場合などにアプリで使えます。
+`loadManifest(search)` は、使用中のバージョンの `manifest.json` の内容を返します。次の項目は、データの更新日を表示する場合などにアプリで使えます。
 
 | 項目 | 内容 |
 |---|---|

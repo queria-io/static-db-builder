@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "static-db-builder";
-import { exact, inverted } from "static-db-builder/engine/parquet/client";
+import { exact, inverted, parquet } from "static-db-builder/engine/parquet/client";
 import { createClient as open, loadManifest } from "static-db-builder/client";
 import { readFrom } from "../dist/core/client.js";
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
@@ -253,6 +253,20 @@ test("createClient needs one place to read from, and keeps the credentials of a 
   await invalid({ from: undefined }, /from must be a URL, a bucket/);
   await invalid({ from: "/", files: async () => null }, /not both/);
   await invalid({ from: { delivery: "bundled" } }, /from needs a host that sdb deploy uploads to/);
+
+  // An index that ships with the site is read from its root. Other places are not known.
+  const site = {
+    indexes: { items: parquet(items, { byId: exact(items.id) }) },
+    destination: { ...destination, host: workersAssets() },
+  };
+  const urls = [];
+  const fetch = async (url) => (urls.push(url), new Response("", { status: 404 }));
+  const missing = { code: "SDB_MISSING_FILE" };
+  await assert.rejects(open(site, { fetch }), missing);
+  await assert.rejects(loadManifest(site, { from: "/app", fetch }), missing);
+  assert.equal(urls[0][0] + urls[0].at(-1), "/n");
+  assert.equal(urls[1], "/app" + urls[0]);
+  await assert.rejects(open(site, { from: undefined, fetch }), /from must be a URL, a bucket/);
 
   let opened = 0;
   const host = {

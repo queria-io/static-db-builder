@@ -1,7 +1,7 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { exact, parquet } from "static-db-builder/engine/parquet/client";
 import { integer, list, nullable, table, text } from "static-db-builder";
-import { createClient, type Transport } from "static-db-builder/client";
+import { createClient, type ClientOptions } from "static-db-builder/client";
 
 // The town name index of town.index_town_name. numbers holds the numbers of each town name.
 const towns = table({
@@ -22,7 +22,7 @@ export const destination = {
   pin: { bundled: true },
 } as const;
 
-export async function candidates(io: Transport, normalizedName: string) {
+export async function candidates(io: ClientOptions, normalizedName: string) {
   const db = await createClient({ indexes, destination }, io);
   const rows = await db.towns.byName(normalizedName);
   return rows.map((row) => ({

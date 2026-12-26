@@ -12,13 +12,13 @@ Your app calls `createClient` from `static-db-builder/client` with the `search` 
 import { createClient } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, { from: "/" })
+const db = await createClient(search)
 await db.items.byId("001")
 ```
 
 ## Options
 
-The second argument of `createClient` holds these options. Pass either `from`, or `files` and `range`.
+The second argument of `createClient` holds these options. When the index ships with the site, as with `local()` and `workersAssets()`, all of them are optional and the client reads from the root of the site. Otherwise, pass either `from`, or `files` and `range`.
 
 | Option | Description |
 |---|---|
@@ -136,7 +136,7 @@ try {
 
 ## Manifest
 
-`loadManifest(search, { from: "/" })` returns the content of `manifest.json` of the version in use. You can show these fields in your app, for example to say when the data was updated:
+`loadManifest(search)` returns the content of `manifest.json` of the version in use. You can show these fields in your app, for example to say when the data was updated:
 
 | Field | Description |
 |---|---|

@@ -40,7 +40,7 @@ Run `npx sdb build`. It creates two things:
 import { createClient } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, { from: "/" })
+const db = await createClient(search)
 
 await db.items.byId("001")
 await db.items.suggest("Water")

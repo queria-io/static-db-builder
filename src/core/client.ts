@@ -37,8 +37,8 @@ export type ClientConfig<I, C> = { indexes: I; queries?: C; destination: ClientD
 export async function createClient<
   const I extends Record<string, Entry>,
   C extends Record<string, SearchQuery> = {},
->(config: ClientConfig<I, C>, options: ClientOptions): Promise<Client<I, C>> {
-  return (await bindClient(config, transportOf(options))) as Client<I, C>;
+>(config: ClientConfig<I, C>, options?: ClientOptions): Promise<Client<I, C>> {
+  return (await bindClient(config, transportOf(config, options))) as Client<I, C>;
 }
 
 function merge(name: string, parts: unknown[]) {
@@ -192,8 +192,11 @@ type Bucket = {
 };
 type Place =
   | {
-      /** URL of the folder that holds the index files. */
-      from: string | URL;
+      /**
+       * URL of the folder that holds the index files. Default "/", the root of the site, when the
+       * index ships with the app.
+       */
+      from?: string | URL;
       /** Called instead of the global fetch, such as to read the static assets of a Worker. */
       fetch?: Fetch;
     }
@@ -212,9 +215,15 @@ type Without<T> = { [K in keyof T]?: undefined };
 export type ClientOptions = Omit<Transport, keyof Own> &
   ((Place & Without<Own>) | (Own & { from?: undefined; fetch?: undefined }));
 
-function transportOf({ from, fetch, files, range, ...rest }: ClientOptions): Transport {
+function transportOf(
+  { destination }: Pick<ClientConfig<unknown, unknown>, "destination">,
+  options: ClientOptions = {},
+): Transport {
+  // A binding that is not set must not read from the site instead.
+  const site = destination.host.delivery === "bundled" && !("from" in options) ? "/" : undefined;
+  const { from = site, fetch, files, range, ...rest } = options;
   if (files) {
-    if (from !== undefined) throw invalid("pass from, or files and range, but not both");
+    if (options.from !== undefined) throw invalid("pass from, or files and range, but not both");
     return { ...rest, files, range };
   }
   return { ...rest, ...readFrom(from, fetch) };
@@ -305,6 +314,6 @@ function overHttp(
  * the one that createClient uses.
  */
 export const loadManifest = async (
-  { destination }: Pick<ClientConfig<unknown, unknown>, "destination">,
-  options: ClientOptions,
-): Promise<Manifest> => keptManifest(destination, transportOf(options));
+  config: Pick<ClientConfig<unknown, unknown>, "destination">,
+  options?: ClientOptions,
+): Promise<Manifest> => keptManifest(config.destination, transportOf(config, options));

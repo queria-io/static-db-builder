@@ -121,7 +121,7 @@ test("one config infers columns, writes typed client code and searches", async (
     "app.ts",
     `import { createClient } from "static-db-builder/client";
 import { search, type Rows } from "./src/sdb.generated.ts";
-const db = await createClient(search, { from: "/" });
+const db = await createClient(search);
 const row: Rows["items"] = (await db.items.byId(1))[0];
 const price: number = row.price;
 const note: string | null = row.note;

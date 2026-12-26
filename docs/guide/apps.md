@@ -17,7 +17,7 @@ Create the client once, in a module of its own, so that every component shares i
 import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-export const db = await createClient(search, { from: "/" })
+export const db = await createClient(search)
 ```
 
 The component below shows the first 20 results while the user types.

@@ -17,7 +17,7 @@ sidebar:
 import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-export const db = await createClient(search, { from: "/" })
+export const db = await createClient(search)
 ```
 
 次のコンポーネントは、入力に合わせて先頭の 20 件を表示します。
