@@ -196,7 +196,7 @@ import { search } from "./sdb.generated.ts"
 const db = await createClient(search)
 
 export const find = async (text: string, department: string) =>
-  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
+  text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 
 export const suggest = async (text: string) =>
   text.length < 2 ? [] : db.catalog.suggest(text.toLowerCase())

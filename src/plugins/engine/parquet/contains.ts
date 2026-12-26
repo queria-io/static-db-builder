@@ -1,4 +1,4 @@
-import { checkKey, invalid } from "../../../core/errors.js";
+import { checkKey, checkOptions, countRows, invalid, type Limit } from "../../../core/errors.js";
 import type { Column, LogicalSchema, Row } from "../../../core/logical.js";
 import { termIndex, type TermOptions, type TermWhere } from "./inverted.js";
 import type { Read, open } from "./planner/reader.js";
@@ -24,10 +24,13 @@ export function contains<
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
       const { terms, rows } = openTerms(db, name, read, stream);
-      async function search(text: string, options?: TermWhere<S, F>): Promise<Row<S>[]> {
+      async function search(text: string, options?: TermWhere<S, F> & Limit): Promise<Row<S>[]> {
         checkKey(column.name, "text", text);
         // Checked also when no row can match.
-        filterValues(options);
+        checkOptions(options, ["where", "limit"]);
+        const { limit, ...filter } = options ?? {};
+        const most = countRows(limit);
+        filterValues(filter);
         const wanted = spell(text);
         if (Array.from(wanted).length < size)
           throw invalid(`contains requires at least ${size} characters`);
@@ -35,10 +38,11 @@ export function contains<
         // A term missing from the index means that no row contains the text.
         if (found.length < termsOf(wanted, size).length) return [];
         const [rarest] = found.sort((a, b) => a.df - b.df || (a.text < b.text ? -1 : 1));
-        return (await rows(rarest.text, options)).filter((row) => {
+        const matched = (await rows(rarest.text, filter)).filter((row) => {
           const value = row[column.name];
           return value != null && spell(String(value)).includes(wanted);
         });
+        return matched.slice(0, most);
       }
       return Object.assign(search, {
         /** Read the terms ahead of a search that may follow. The client keeps them. */

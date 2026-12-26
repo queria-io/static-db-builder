@@ -80,6 +80,17 @@ export function checkOptions(options: unknown, names: readonly string[]) {
       );
 }
 
+export type Limit = {
+  /** The most rows to return. Default: every row. The search reads the same files. */
+  limit?: number;
+};
+/** The number of rows to return. */
+export function countRows(value: number | undefined, name = "limit", fallback = Infinity) {
+  if (value === undefined) return fallback;
+  if (!Number.isSafeInteger(value) || value < 0) throw invalid(name + " must be 0 or more");
+  return value;
+}
+
 /** A file of the index, with the length that the index recorded for it. */
 export function checkFile(
   path: string,

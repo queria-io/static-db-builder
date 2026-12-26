@@ -28,7 +28,7 @@ import { useEffect, useState } from "react"
 import { db } from "./db.ts"
 import type { Rows } from "./sdb.generated.ts"
 
-const find = async (text: string) => (text.length < 2 ? [] : db.artworks.search(text))
+const find = async (text: string) => (text.length < 2 ? [] : db.artworks.search(text, { limit: 20 }))
 
 export const Search = () => {
   const [text, setText] = useState("")
@@ -36,7 +36,7 @@ export const Search = () => {
 
   useEffect(() => {
     let current = true
-    find(text.trim()).then((found) => current && setArtworks(found.slice(0, 20)))
+    find(text.trim()).then((found) => current && setArtworks(found))
     return () => {
       current = false
     }
@@ -83,8 +83,8 @@ export default {
     if (text.length < 2) return Response.json({ error: "text needs at least 2 characters" }, { status: 400 })
 
     const db = await createClient(search, { from: origin, fetch: (url) => env.ASSETS.fetch(url) })
-    const artworks = await db.artworks.search(text, department ? { where: { department } } : {})
-    return Response.json(artworks.slice(0, 20))
+    const artworks = await db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
+    return Response.json(artworks)
   },
 }
 ```
