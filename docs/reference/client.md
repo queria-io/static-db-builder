@@ -116,7 +116,8 @@ const db = await createClient(search, { from: env.BUCKET, memory, cache: caches.
 
 - It keeps only files that never change. The file that names the version in use is always read from the storage, so switching versions works as before.
 - Use it when `from` is a bucket or a host. With a URL, `fetch` has a cache of its own.
-- If the cache fails, the client reads from the storage.
+- If the cache fails, or holds only a part of a file, the client reads from the storage.
+- To use `waitUntil` of `ctx`, pass `(work) => ctx.waitUntil(work)`. `ctx.waitUntil` alone throws an error.
 - The Cache API stores nothing on `*.workers.dev`. Use a custom domain.
 
 ### Include the version in a response

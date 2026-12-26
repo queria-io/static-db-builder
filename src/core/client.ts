@@ -259,6 +259,20 @@ function checkClientOptions(options: ClientOptions) {
     throw invalid("waitUntil must be a function");
 }
 
+/** ctx.waitUntil of a Worker throws when it is passed without ctx. */
+const checked = (waitUntil: Transport["waitUntil"]): Transport["waitUntil"] =>
+  waitUntil &&
+  ((work) => {
+    try {
+      waitUntil(work);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw invalid(`Pass waitUntil as (work) => ctx.waitUntil(work). It failed: ${reason}`, {
+        cause: error,
+      });
+    }
+  });
+
 /** In a browser, the whole URL that fetch reads the index from. */
 function pageURL(from: unknown) {
   if (typeof from !== "string" && !(from instanceof URL)) return;
@@ -280,7 +294,8 @@ function transportOf(
   checkClientOptions(options);
   // A binding that is not set must not read from the site instead.
   const site = destination.host.delivery === "bundled" && !("from" in options) ? "/" : undefined;
-  const { from = site, fetch, files, range, cache, ...rest } = options;
+  const { from = site, fetch, files, range, cache, ...others } = options;
+  const rest = { ...others, waitUntil: checked(options.waitUntil) };
   // A server can answer with a page instead of a file, which would stay in the cache.
   if (cache && (files || typeof from === "string" || from instanceof URL))
     throw invalid("cache needs from to be a bucket bound to a Worker, or a host such as s3()");
@@ -298,7 +313,8 @@ function transportOf(
   };
 }
 
-const cacheHeaders = { "Cache-Control": "public, max-age=86400" };
+/** Holds the length of the content, because a request that ends early can leave a part of it. */
+const lengthHeader = "X-Sdb-Length";
 /**
  * Reads the files of a version through cache. Their paths contain a digest of the content, so they
  * never change. When the cache fails, the answer comes from the storage.
@@ -318,12 +334,18 @@ function throughCache(
     const url = `https://static-db-builder.invalid/${path}${part}`;
     try {
       const hit = await cache.match(url);
-      if (hit) return await hit.arrayBuffer();
+      const found = await hit?.arrayBuffer();
+      if (found && String(found.byteLength) === hit?.headers.get(lengthHeader)) return found;
     } catch {}
     const data = await read();
     if (!data) return data;
     // The caller owns data and can detach it.
-    const response = new Response(data.slice(0), { headers: cacheHeaders });
+    const response = new Response(data.slice(0), {
+      headers: {
+        "Cache-Control": "public, max-age=86400",
+        [lengthHeader]: String(data.byteLength),
+      },
+    });
     const written = (async () => cache.put(url, response))().catch(() => {});
     if (waitUntil) waitUntil(written);
     else await written;
