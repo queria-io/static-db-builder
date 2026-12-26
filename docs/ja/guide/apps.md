@@ -133,3 +133,84 @@ npx cf dev
 ## Node.js の検索 API
 
 サーバーでは、[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でディスクのインデックスを読めます。サーバーの起動時にクライアントを 1 回作り、リクエストの処理の中で検索を呼び出します。インデックスを入れ替えたら、サーバーを再起動します。
+
+## AWS Lambda・Cloud Run・Azure Functions の検索 API
+
+[`sdb deploy`](deploy.md) でインデックスをクラウドのストレージに置き、関数から検索します。関数は自分の権限でバケットを読むので、バケットを公開する必要も、認証情報を保存する必要もありません。
+
+`hostFiles` には、`sdb.config.ts` と同じデプロイ先を渡します。次のファイルはインデックスを開きます。バージョンを切り替えると、1 分以内に新しいバージョンを読み始めます。
+
+```ts
+// db.ts
+import { createClient, hostFiles, loadManifest, type Manifest } from "static-db-builder/client"
+import { s3 } from "static-db-builder/host/s3"
+import { search } from "./sdb.generated.ts"
+
+const reader = hostFiles(s3({ region: "ap-northeast-1", bucket: "my-data" }))
+const memory = new Map<string, unknown>()
+let loaded: { manifest: Manifest; at: number } | undefined
+
+export async function open() {
+  if (!loaded || Date.now() - loaded.at > 60_000)
+    loaded = { manifest: await loadManifest(search.destination, reader.files), at: Date.now() }
+  return createClient(search, { ...reader, manifest: loaded.manifest, memory })
+}
+```
+
+Google Cloud Storage では `s3()` の代わりに `gcs()` を、Azure Blob Storage では `azureBlob()` を使います。続いて、関数の中で検索を呼び出します。
+
+```ts
+// AWS Lambda（関数 URL）
+import { open } from "./db.ts"
+
+export async function handler(event: { queryStringParameters?: { id?: string } }) {
+  const db = await open()
+  const rows = await db.items.byId(event.queryStringParameters?.id ?? "")
+  return { statusCode: 200, body: JSON.stringify(rows) }
+}
+```
+
+```ts
+// Cloud Run
+import { createServer } from "node:http"
+import { open } from "./db.ts"
+
+createServer(async (request, response) => {
+  try {
+    const { searchParams } = new URL(request.url ?? "/", "http://localhost")
+    const db = await open()
+    response.end(JSON.stringify(await db.items.byId(searchParams.get("id") ?? "")))
+  } catch (error) {
+    console.error(error)
+    response.writeHead(500).end()
+  }
+}).listen(Number(process.env.PORT ?? 8080))
+```
+
+```ts
+// Azure Functions
+import { app } from "@azure/functions"
+import { open } from "./db.ts"
+
+app.http("search", {
+  methods: ["GET"],
+  handler: async (request) => {
+    const db = await open()
+    return { jsonBody: await db.items.byId(request.query.get("id") ?? "") }
+  },
+})
+```
+
+関数に、バケットを読む権限を付けます。
+
+| 関数 | 権限 |
+|---|---|
+| AWS Lambda | 実行ロールに、ファイルの `s3:GetObject` とバケットの `s3:ListBucket` |
+| Cloud Run | サービスアカウントに、バケットの Storage オブジェクト閲覧者（`roles/storage.objectViewer`） |
+| Azure Functions | マネージド ID を有効にし、コンテナーのストレージ BLOB データ閲覧者を付ける |
+
+- esbuild でコードを 1 つのファイルにまとめる場合は、`esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs` のように DuckDB を外します。DuckDB はビルドだけで使うので、関数には必要ありません。`pagefind()` を使う場合は、`--external:pagefind` も付けます。
+- `s3:ListBucket` がないと、S3 は存在しないファイルにも 403 を返します。SDB は、ファイルがないのか権限がないのかを区別できません。
+- Azure でユーザー割り当てのマネージド ID を使う場合は、`AZURE_CLIENT_ID` にクライアント ID を設定します。
+- 関数とバケットは同じリージョンに置いてください。検索のたびに、1 回以上の読み込みを待つためです。
+- Cloud Run の例は、Google Cloud Storage の非公開のバケットを使って、実際のサービスで動かしました。AWS Lambda と Azure Functions の例は、実際のサービスではまだ動かしていません。テストでは、同じ形で応答するローカルのサーバーを使っています。

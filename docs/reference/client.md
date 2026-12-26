@@ -41,6 +41,20 @@ const db = await createClient(search, { files: httpFiles(url), range: httpRange(
 - For a site served at `/<repository>/`, such as GitHub Pages, write `httpFiles("/<repository>/")`.
 - To read from Cloudflare Workers static assets, set `files` to `httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))`. The Vite development server rejects this host name with 403, so with the Cloudflare Vite plugin, use the origin of the request, as in [Search API on Cloudflare Workers](../guide/apps.md#search-api-on-cloudflare-workers).
 
+## Read from cloud storage on a server
+
+`hostFiles(host)` returns `files` and `range` for the host in `sdb.config.ts`, such as `s3()`, `gcs()`, `azureBlob()`, `r2()`, or `local(directory, { versioned: true })`. It reads with the [credentials of the host](hosts.md#credentials), so the bucket does not have to be public.
+
+```ts
+import { createClient, hostFiles } from "static-db-builder/client"
+import { gcs } from "static-db-builder/host/gcs"
+
+const db = await createClient(search, hostFiles(gcs({ bucket: "my-data" })))
+```
+
+- Use it in code that runs on a server with Node.js, such as [AWS Lambda, Cloud Run, and Azure Functions](../guide/apps.md#search-api-on-aws-lambda-cloud-run-and-azure-functions). Do not use it in a browser, which must not hold credentials.
+- When the storage is busy or does not answer, it tries a read up to three times, waiting up to 10 seconds each time, and then throws `SDB_READ_FAILED`.
+
 ## Read from R2 in Cloudflare Workers
 
 If you bind an R2 bucket to your Worker as `BUCKET`, you can read it without making it public.

@@ -198,7 +198,7 @@ A `SeparateIndex` has:
 | `contract` | Settings that the files depend on, as plain data. An app built with other settings reports an error instead of reading the files. Optional |
 | `write({ db, rows, out, limits })` | Reads the relation `rows` on the DuckDB connection `db`, and writes at least one file to the folder `out`. File names can have ASCII letters, digits, `_`, `.`, and `-`. If it returns an object, SDB puts it in the manifest |
 | `bind({ files, range, baseURL, remember, layout })` | Returns an object with the search functions by name. `layout` is what `write()` returned. `remember(key, load)` calls `load` once per client, or once per version if the app passes [`memory`](client.md#reuse-a-version-between-requests) |
-| `verify(published, next)` | Compares what `write()` returned for the published index and for the new one, before a [comparison](../guide/check.md#compare-with-the-previous-index). Throw if the two cannot be compared. Optional |
+| `verify(published, next)` | Compares what `write()` returned for the published index and for the new one, before a [comparison](../guide/check.md#compare-with-an-index-that-you-choose). Throw if the two cannot be compared. Optional |
 
 ### Engine and EngineBuilder
 
@@ -264,7 +264,7 @@ To use another place, write an object of type `HostPlugin` in `host`. The type i
 | `delivery`, `maxFiles`, `maxFile`, `range` | Required. See [Limits](hosts.md#limits) |
 | `reserveFiles` | Number of files to leave free within `maxFiles`. Optional |
 | `directory` | Folder on your machine where the build writes the index. Optional. The default is `./public/sdb`, or `./.sdb/build/data` when `delivery` is `"versioned"` |
-| `storage()` | Returns functions that read, write, list, and delete files at the host. `sdb deploy` and `sdb versions` need it. Without it, SDB only builds the files |
+| `storage(use)` | Returns functions that read, write, list, and delete files at the host. `sdb deploy`, `sdb versions`, and `hostFiles` need it. Without it, SDB only builds the files. `use` is `"search"` when `hostFiles` opens the host, where a read should give up sooner than in a deploy |
 
 `storage()` returns an object of type `Storage`. Paths start from the root of the index and use `/`.
 

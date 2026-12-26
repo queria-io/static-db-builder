@@ -18,10 +18,12 @@ const usage = `Usage:
   sdb deploy [--update]             Build, upload, check and switch to the new version
   sdb versions upload [--update]    Build, upload and check without switching
   sdb versions deploy <id>          Switch to an uploaded version
+  sdb versions compare <id> [<id>]  Search the version in use and another one, or two others
   sdb versions list
   sdb versions prune --keep <n>     Delete all but the newest n versions and those in use`;
 const folder = "benchmarks";
 const suffix = ".bench.ts";
+const versionId = /^[0-9a-f]{8}-[0-9a-f]{4}$/;
 
 function open(path: string) {
   const [command, ...args] =
@@ -126,6 +128,14 @@ async function runVersions(place: Place, id?: string) {
     );
 }
 
+async function compare(config: ProjectConfig, ids: string[]) {
+  const { compareVersions } = await import("../core/deploy.js");
+  const { text, problems } = await compareVersions(config, ids);
+  console.log(text);
+  if (problems.length) console.log(["", "Over the limits of sdb deploy:", ...listed(problems)].join("\n"));
+}
+const listed = (lines: readonly string[]) => lines.map((line) => "  " + line);
+
 async function prune(place: Place, keep: number) {
   const { pruneVersions } = await import("../core/deploy.js");
   const deleted = await pruneVersions(place, keep);
@@ -136,12 +146,25 @@ async function prune(place: Place, keep: number) {
 async function upload(config: ProjectConfig, command: string, update: boolean) {
   const { uploadProject } = await import("../core/deploy.js");
   const uploaded = await uploadProject(config, { update });
-  const { id, count, bytes, output, needsApp } = uploaded;
+  const { id, count, bytes, output, needsApp, compared } = uploaded;
   console.log(`uploaded ${id}, ${count} files, ${bytes} bytes`);
+  if (command === "deploy" && compared?.problems.length)
+    throw Error(
+      [
+        `Did not switch. ${compared.id} stays in use:`,
+        ...listed(compared.problems),
+        `To see the answers that changed, run sdb versions compare ${id}`,
+        `To switch anyway, run sdb versions deploy ${id}`,
+      ].join("\n"),
+    );
   if (command === "deploy") {
     await uploaded.deploy();
     console.log(`switched to ${id}`);
-  } else console.log(`To switch, run sdb versions deploy ${id}`);
+  } else {
+    if (compared?.problems.length)
+      console.log(["Over the limits of sdb deploy:", ...listed(compared.problems)].join("\n"));
+    console.log(`To switch, run sdb versions deploy ${id}`);
+  }
   if (needsApp)
     console.log(`Deploy the app with ${output}. An app deployed before keeps its own version.`);
 }
@@ -160,7 +183,9 @@ async function main() {
         ? options.every((o) => !o.startsWith("-") || o === "--save") &&
           options.filter((o) => !o.startsWith("-")).length < 2
         : command === "versions deploy"
-        ? options.length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}$/.test(options[0])
+        ? options.length === 1 && versionId.test(options[0])
+        : command === "versions compare"
+        ? [1, 2].includes(options.length) && options.every((o) => versionId.test(o))
         : command === "versions prune"
           ? options.length === 2 && options[0] === "--keep" && /^[1-9]\d{0,5}$/.test(options[1])
           : (uploads || ["build", "check", "versions list"].includes(command)) &&
@@ -192,6 +217,7 @@ async function main() {
   const project = named ? await resolveProject(settings) : null;
   if (project && command === "benchmark") await runBenchmarks(project, options);
   else if (project && command === "optimize") await runWorkloads(project, options);
+  else if (project && command === "versions compare") await compare(project, options);
   else if (project && uploads) await upload(project, command, update);
   else if (project && command === "check") await checkProject(project);
   else if (project) {

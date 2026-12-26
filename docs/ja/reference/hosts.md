@@ -35,6 +35,16 @@ sidebar:
 
 準備と使い方は[デプロイして切り替える](../guide/deploy.md)にあります。
 
+### 認証情報
+
+`sdb deploy`、`sdb versions`、[`hostFiles`](client.md#サーバーでクラウドのストレージから読む) は、上の表の環境変数を使います。設定されていないときは、実行している環境の権限を使い、期限が切れる前に更新します。
+
+| 関数 | 環境 | 使う権限 |
+|---|---|---|
+| `s3()` | Amazon ECS と、Pod Identity を使う Amazon EKS | タスクや Pod のロール。AWS Lambda では、実行ロールの環境変数が設定されている |
+| `gcs()` | Cloud Run など、メタデータサーバーがある Google Cloud の環境 | サービスアカウント |
+| `azureBlob()` | Azure Functions、App Service、Container Apps | マネージド ID。ユーザー割り当ての ID は `AZURE_CLIENT_ID` で選ぶ |
+
 ## 上限
 
 | 項目 | `local()` | `workersAssets()` | `objectStorage()` |

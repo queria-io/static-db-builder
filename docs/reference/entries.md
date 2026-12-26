@@ -10,11 +10,11 @@ These are all the paths you can import from `static-db-builder`. Other files in 
 
 ## For the config
 
-Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import them in your app.
+Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import them in your app, except for the hosts that you pass to [`hostFiles`](client.md#read-from-cloud-storage-on-a-server) on a server.
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Compare search settings](../guide/benchmark.md), [Find better settings for your workload](../guide/optimize.md), and [Check search results](../guide/check.md#compare-with-the-previous-index) |
+| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Compare search settings](../guide/benchmark.md), [Find better settings for your workload](../guide/optimize.md), and [Check search results](../guide/check.md#compare-with-an-index-that-you-choose) |
 | `static-db-builder/source/csv` | `csv`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/parquet` | `parquet`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/folder` | `folder`. See [Source data](config.md#source-data) |
@@ -41,7 +41,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/client` | `createClient`, `httpFiles`, `httpRange`, `loadManifest`, and `SdbError`. See [Client](client.md) |
+| `static-db-builder/client` | `createClient`, `hostFiles`, `httpFiles`, `httpRange`, `loadManifest`, and `SdbError`. See [Client](client.md) |
 
 The generated file imports the paths below. Except for `useWasm()`, you import from them yourself only when you [declare columns in code](internals.md#declare-columns-in-code). None of them loads DuckDB.
 

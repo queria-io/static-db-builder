@@ -50,6 +50,7 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <アカウント> --name <コンテナー> --permissions rcwl --expiry <期限> --auth-mode login --as-user --output tsv)"
 ```
 
+- Cloud Run ジョブや Amazon ECS などでは、認証情報を設定する必要はありません。[実行している環境の権限](../reference/hosts.md#認証情報)を使います。
 - 1 つのバケットに複数のインデックスを置く場合は、`prefix: "items/"` のようにフォルダを分けます。
 - R2 で管轄区域を指定したバケットには、`jurisdiction: "eu"` のように書きます。
 - 1 ファイルの上限は 1 GiB です。
@@ -108,11 +109,13 @@ location /sdb/current/ {
 | `sdb deploy` | ビルド、アップロード、検査、切り替えを続けて行う |
 | `sdb versions upload` | ビルド、アップロード、検査を行う。使用中のバージョンは変わらない |
 | `sdb versions deploy <id>` | アップロード済みのバージョンに切り替える。前のバージョンに戻すときも使う |
+| `sdb versions compare <id> [<id>]` | 使用中のバージョンとほかのバージョン、または 2 つのバージョンの検索を比較する。何も変更しない |
 | `sdb versions list` | アップロード済みのバージョンを、新しい順に表示する |
 | `sdb versions prune --keep <数>` | 新しい順に指定した数のバージョンと、使用中のバージョンを残して、ほかを消す |
 
 - アップロードや検査に失敗したときは切り替えません。もう一度実行すると、届いていないファイルだけを送ります。
 - 検査では、ファイルの数と合計のサイズを確認し、`check` に書いた検索を配信先のファイルで実行します。前のインデックスとの比較は、アップロードの前に行います。
+- `check` に `inputs` があると、使用中のバージョンと答えや読取量を比較します。上限を超えた場合は、新しいバージョンをアップロードしますが、切り替えません。[使用中のバージョンと比較する](check.md#使用中のバージョンと比較する)を参照してください。
 - ビルドを始めてから切り替えるまでの間に、別のデプロイが切り替えていた場合は、上書きせずに止まります。
 - `<id>` は `327de512-dd37` のような形です。後ろの 4 文字が同じバージョンは、同じアプリで読めます。
 - `sdb deploy` は過去のバージョンを消しません。消すときは、デプロイの後に `sdb versions prune --keep 3` を実行します。[検索と列](#検索や列を変えたとき)の組み合わせごとに 3 つと、使用中のバージョンが残ります。

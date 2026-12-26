@@ -451,13 +451,17 @@ export async function tryProject<T extends object>(
   return { version, results: result };
 }
 
-export async function checkProject(config: Config) {
+/** The declarations that the current generated file was made from, without reading the source. */
+export async function openProject(config: Config, version = "unknown") {
   const plugins = await validate(config);
   const schemas = (await readGenerated(outputOf(config)))?.columns;
   if (!schemas) throw Error("Run sdb build first");
-  const { build: first } = await compile(config, plugins, schemas, "unknown");
+  return (await compile(config, plugins, schemas, version)).build;
+}
+
+export async function checkProject(config: Config) {
+  const first = await openProject(config);
   const directory = resolve(first.outDir, prefixOf(first.destination));
   const manifest = await readFile(join(directory, first.destination.manifest), "utf8");
-  const { build } = await compile(config, plugins, schemas, JSON.parse(manifest).sourceVersion);
-  await checkOutput(build);
+  await checkOutput(await openProject(config, JSON.parse(manifest).sourceVersion));
 }

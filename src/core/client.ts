@@ -1,5 +1,5 @@
-import { SdbError } from "./errors.js";
-import { filesRoot } from "./host.js";
+import { invalid, SdbError } from "./errors.js";
+import { filesRoot, type HostPlugin } from "./host.js";
 import {
   byEngine,
   entriesOf,
@@ -111,8 +111,7 @@ export async function bindClient(
   const contextOf = (engine: Engine): OpenContext => {
     const own = destinationOf(destination, engine.name);
     const locate = (path: string) => {
-      if (!path.split("/").every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== ".."))
-        throw Error("invalid engine path " + path);
+      if (!isPath(path)) throw Error("invalid engine path " + path);
       return root + "/" + engine.name + "/" + path;
     };
     const metadata = manifest.then(({ engines }) => {
@@ -176,6 +175,9 @@ export async function bindClient(
   return result;
 }
 
+const isPath = (path: string) =>
+  path.split("/").every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== "..");
+
 /** Read index files over HTTP. Pass a binding's fetch to read Workers static assets. */
 export function httpFiles(
   base: string | URL = "/",
@@ -187,6 +189,33 @@ export function httpFiles(
     if (response.status === 404) return null;
     if (!response.ok) throw new SdbError("SDB_READ_FAILED", response.status + " " + path);
     return response.arrayBuffer();
+  };
+}
+
+/**
+ * Reads index files from the host in sdb.config.ts, such as s3(), with the permissions of the code.
+ * For apps on a server, because a browser must not hold credentials.
+ */
+export function hostFiles(host: HostPlugin): Required<Pick<Transport, "files" | "range">> {
+  const storage = host.storage?.("search");
+  if (!storage)
+    throw Error("hostFiles() needs a host that sdb deploy uploads to, such as s3() from static-db-builder/host/s3");
+  const read = async (path: string, range?: { offset: number; length: number }) => {
+    // Keeps a value from outside the app from reading other files with its permissions.
+    if (!isPath(path)) throw invalid("invalid path " + JSON.stringify(path));
+    try {
+      return (await storage.read(path, range))?.data ?? null;
+    } catch (error) {
+      throw new SdbError("SDB_READ_FAILED", (error as Error).message);
+    }
+  };
+  return {
+    files: (path) => read(path),
+    range: async (path, offset, length) => {
+      const data = await read(path, { offset, length });
+      if (!data) throw new SdbError("SDB_MISSING_FILE", "404 " + path);
+      return data;
+    },
   };
 }
 

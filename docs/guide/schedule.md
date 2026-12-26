@@ -107,6 +107,7 @@ GitHub sends an email when a scheduled run fails. Read the log of the step that 
 
 - If the data is wrong, wait for the source to be fixed, or correct the data in a step before the build.
 - If a column type changed and the new type is right, run `npx sdb build --update` on your machine, check the app, and commit `sdb.generated.ts`.
+- If `sdb deploy` did not switch because of a [comparison with the version in use](check.md#compare-with-the-version-in-use), check the changed answers with `sdb versions compare <id>`. If they are right, run `sdb versions deploy <id>`.
 - If wrong data was published to cloud storage, go back with `sdb versions list` and `sdb versions deploy <id>`.
 
 ## Notes on schedules
