@@ -9,7 +9,11 @@ import { parquetFiles, type SourcePlugin, type SourceTable } from "../../../core
 type Paths = string | readonly string[];
 export type LocalInput = Paths | Record<string, Paths>;
 export type Options = { snapshotDir?: string };
-export type CsvOptions = Options & { types?: Readonly<Record<string, string>> };
+type Types = Readonly<Record<string, string>>;
+/** Types are given by column, or by table and column when the input names its tables. */
+export type CsvOptions<I = LocalInput> = Options & {
+  types?: I extends Paths ? Types : Readonly<Record<string, Types>>;
+};
 const quote = (s: string) => "'" + s.replaceAll("'", "''") + "'";
 async function digest(file: string) {
   const hash = createHash("sha256");
@@ -33,6 +37,12 @@ async function freeze(temp: string, root: string, suffix: string) {
 
 export type Format = "csv" | "parquet";
 
+function checkTypes(types: object) {
+  for (const [column, type] of Object.entries(types))
+    if (typeof type !== "string")
+      throw Error(`csv(): write the type of ${column} as a DuckDB type, such as "INTEGER"`);
+}
+
 /**
  * Copies local files before the build reads them, and names the copy by its content.
  * input can be a function when the files are found at build time.
@@ -40,12 +50,9 @@ export type Format = "csv" | "parquet";
 export function local(
   input: LocalInput | (() => LocalInput),
   format: Format | ((path: string) => Format),
-  options: CsvOptions,
+  options: Options & { types?: Readonly<Record<string, string | Types>> },
 ): SourcePlugin {
-  const types = Object.entries(options.types ?? {}).map(
-    ([name, type]) => quote(name) + ": " + quote(type),
-  );
-  const overrides = types.length ? ", types={" + types.join(", ") + "}" : "";
+  const given = options.types ?? {};
   return {
     async snapshot({ db, table, outDir }) {
       const found = typeof input === "function" ? input() : input;
@@ -59,6 +66,15 @@ export function local(
         throw Error(
           `The source has no table ${primary}. Its tables: ${entries.map(([name]) => name).join(", ")}`,
         );
+      if (unnamed) checkTypes(given);
+      else
+        for (const [name, types] of Object.entries(given)) {
+          if (!Object.hasOwn(found, name) || !types || typeof types !== "object")
+            throw Error(
+              `csv(): the input names its tables, so write types by table, such as { ${entries[0][0]}: { code: "INTEGER" } }. Check ${name}`,
+            );
+          checkTypes(types);
+        }
       const root = resolve(options.snapshotDir ?? ".sdb/sources");
       if (/[?*\[\]]/.test(root)) throw Error("expected explicit snapshot directory");
       if (outDir && (root === resolve(outDir) || root.startsWith(resolve(outDir) + sep)))
@@ -69,6 +85,9 @@ export function local(
       try {
         for (const [name, paths] of entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
           identifier(name);
+          const types = (unnamed ? given : Object.hasOwn(given, name) ? given[name] : {}) as Types;
+          const casts = Object.entries(types).map(([c, type]) => quote(c) + ": " + quote(type));
+          const overrides = casts.length ? `, types={${casts.join(", ")}}` : "";
           const files = [];
           let text = false;
           for (const path of typeof paths === "string" ? [paths] : paths) {
@@ -95,7 +114,7 @@ export function local(
           const schema = await describe(db, relation);
           const untyped = schema
             .map((c) => c.name)
-            .filter((c) => !Object.hasOwn(options.types ?? {}, c));
+            .filter((c) => !Object.hasOwn(types, c));
           tables[name] = {
             relation,
             schema,

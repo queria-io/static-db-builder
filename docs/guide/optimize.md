@@ -19,18 +19,19 @@ Write it in `workloads/<name>.workload.ts`.
 ```ts
 // workloads/app.workload.ts
 import { defineWorkload } from "static-db-builder/config"
+import type { Database } from "../src/sdb.generated.ts"
 
 export default defineWorkload({
   operations: {
     open: {
       share: 4,
       queries: ["c000000001", "c000007001"],
-      run: async (db, id) => (await db.companies.byId(id)).map((row) => row.id),
+      run: async (db: Database, id) => (await db.companies.byId(id)).map((row) => row.id),
     },
     suggest: {
       share: 1,
       queries: ["a1", "ff0"],
-      run: async (db, q) => (await db.companies.suggest(q)).map((row) => row.id),
+      run: async (db: Database, q) => (await db.companies.suggest(q)).map((row) => row.id),
     },
   },
   usage: { searchesPerMonth: 500_000, updatesPerMonth: 30 },

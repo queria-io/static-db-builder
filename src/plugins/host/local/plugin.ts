@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import type { HostPlugin } from "../../../core/host.js";
 import { openDirectory } from "./storage.js";
 
@@ -8,8 +9,10 @@ import { openDirectory } from "./storage.js";
  */
 export function local(
   directory = "./public/sdb",
-  { versioned = false }: { versioned?: boolean } = {},
+  options: { versioned?: boolean } = {},
 ): HostPlugin {
+  checkSettings("local()", options, ["versioned"]);
+  const { versioned = false } = options;
   if (versioned)
     return {
       delivery: "versioned",

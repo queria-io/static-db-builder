@@ -182,3 +182,16 @@ const total: number = counted[0].n;
 void total;
 // @ts-expect-error objects are not SQL values
 void withSql.sql`select ${{ a: 1 }}`;
+
+import { csv } from "static-db-builder/source/csv";
+csv("items.csv", { types: { code: "INTEGER" } });
+csv({ items: "items.csv", shops: ["a.csv", "b.csv"] }, { types: { items: { code: "INTEGER" } } });
+// @ts-expect-error types go by table when the tables have names
+csv({ items: "items.csv" }, { types: { code: "INTEGER" } });
+
+import { defineWorkload } from "static-db-builder/config";
+defineWorkload({
+  operations: {
+    open: { queries: [1], run: async (db: typeof shop, id) => (await db.products.query({ where: { id } })).map((row) => row.id) },
+  },
+});

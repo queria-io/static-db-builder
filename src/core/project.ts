@@ -1,3 +1,4 @@
+import { checkSettings } from "./settings.js";
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -93,6 +94,7 @@ async function validate(config: Config) {
   for (const key of Object.keys(config))
     if (!Object.hasOwn(settings, key))
       throw Error(`Unknown setting ${key}. Use one of: ${Object.keys(settings).join(", ")}`);
+  checkSettings("limits", config.limits, ["maxReadBytes", "buildMemoryBytes"]);
   if (!config.source) throw Error('Set source, such as csv("./items.csv")');
   if (!config.host) throw Error("Set host, such as workersAssets()");
   checkHost(config.host);

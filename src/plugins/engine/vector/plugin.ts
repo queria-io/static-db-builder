@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { table } from "../../../core/logical.js";
 import {
   callOf,
@@ -25,11 +26,14 @@ const enginePlugin: EnginePlugin = { name: "vector", validate, compile };
 export const nearest = <K extends string>(
   column: NoInfer<K>,
   options: NearestOptions = {},
-): VectorSetting<K> => ({
-  plugin: enginePlugin,
-  code: callOf("static-db-builder/engine/vector", "nearest", column, options),
-  nearest: { column, metric: options.metric ?? "cosine" },
-});
+): VectorSetting<K> => {
+  checkSettings("nearest()", options, ["metric"]);
+  return {
+    plugin: enginePlugin,
+    code: callOf("static-db-builder/engine/vector", "nearest", column, options),
+    nearest: { column, metric: options.metric ?? "cosine" },
+  };
+};
 
 function validate({ queries }: PluginSettings) {
   for (const id of Object.keys(queries))

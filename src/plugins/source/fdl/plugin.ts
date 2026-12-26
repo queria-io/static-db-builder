@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { DATA_DIR, httpStore, readConfig, readVersion, resolve } from "@queria-io/fdl";
 import { attachSql, planAttach } from "@queria-io/fdl/duckdb";
 import { catalogTables, type SourcePlugin } from "../../../core/source.js";
@@ -15,9 +16,8 @@ export function fdl(
   url: string,
   options: { version?: string; schema?: string } = {},
 ): SourcePlugin {
-  const { version, schema = "main", ...unknown } = options;
-  // Configs run without a type check. An ignored argument could read another version.
-  if (Object.keys(unknown).length) throw Error("fdl() takes a URL and { version, schema } only");
+  checkSettings("fdl()", options, ["version", "schema"]);
+  const { version, schema = "main" } = options;
   if (version === "") throw Error("Missing FDL version");
   identifier(schema);
   return {

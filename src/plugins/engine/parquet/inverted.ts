@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { checkKey, checkObject, checkOptions, invalid, valid } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import { filteredReader } from "./planner/reader.js";
@@ -76,6 +77,7 @@ export type TermWhere<S extends LogicalSchema, F extends keyof S & string> = {
 };
 
 export function checkAccess(access: TermAccess = {}, filterBy?: string) {
+  checkSettings("access", access, ["termsPerQuery", "unfilteredDf", "readAhead"]);
   if (access.unfilteredDf !== undefined && !filterBy)
     throw Error("access.unfilteredDf requires filterBy");
   for (const name of ["termsPerQuery", "unfilteredDf"] as const) {

@@ -6,7 +6,7 @@ sidebar:
 
 # Configuration
 
-These are the settings in the default export of `sdb.config.ts`. Only `source` and `indexes` are required.
+These are the settings in the default export of `sdb.config.ts`. Only `source` and `indexes` are required. `sdb build` stops at a setting that does not exist, also in `source`, `host` and the search functions.
 
 | Setting | Description | Default |
 |---|---|---|
@@ -35,7 +35,7 @@ Options go in the second argument:
 
 | Option | Functions | Description |
 |---|---|---|
-| `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. See [Column types](#column-types) |
+| `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. When the input names its tables, as in `csv({ items: … })`, write them by table: `{ types: { items: { code: "INTEGER" } } }`. See [Column types](#column-types) |
 | `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for the copy of the source that the build reads. Default: `.sdb/sources`. It must be outside the folder of the index |
 | `version` | `fdl()` | ID or tag of the version to read. Default: the latest version |
 | `schema` | `fdl()` | Schema that holds the tables. Default: `main` |
@@ -72,6 +72,8 @@ SDB takes types from the source data. Parquet files and catalogs keep their type
 
 ```ts
 source: csv("./items.csv", { types: { code: "INTEGER" } })
+// When the tables have names
+source: csv({ items: "./items.csv", shops: "./shops.csv" }, { types: { items: { code: "INTEGER" } } })
 ```
 
 From the second build on, SDB checks that the data can still be read with the types in `sdb.generated.ts`. It reads them from the comment that starts with `// sdb:`, so you can run a formatter on the file, but keep that line. The build stops and keeps the previous index when:

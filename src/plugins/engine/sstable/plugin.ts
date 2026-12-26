@@ -1,3 +1,4 @@
+import { checkSettings } from "../../../core/settings.js";
 import { table } from "../../../core/logical.js";
 import {
   callOf,
@@ -21,12 +22,18 @@ export const enginePlugin: EnginePlugin = { name: "sstable", validate, compile, 
  * Rows whose column equals the value, read from one file sorted by the column.
  * Experimental: the file format can change in any release.
  */
-export const exact = <K extends string>(column: NoInfer<K>): SstableSetting<K> => ({
-  plugin: enginePlugin,
-  code: callOf("static-db-builder/engine/sstable", "exact", column),
-  returns: "exact:" + column,
-  column,
-});
+export const exact = <K extends string>(
+  column: NoInfer<K>,
+  ...none: never[]
+): SstableSetting<K> => {
+  checkSettings("exact() of static-db-builder/engine/sstable", none[0], []);
+  return {
+    plugin: enginePlugin,
+    code: callOf("static-db-builder/engine/sstable", "exact", column),
+    returns: "exact:" + column,
+    column,
+  };
+};
 
 /** Offers exact() in place of the same search of another engine, where the host serves ranges. */
 function alternatives({ searches, host }: AlternativesInput): Alternative[] {
