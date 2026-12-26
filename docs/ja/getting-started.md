@@ -170,10 +170,10 @@ TypeScript に対応したエディタでは、検索と列の名前が補完さ
 
 ```ts
 // src/search.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, httpFiles("/"))
+const db = await createClient(search)
 
 export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
@@ -219,7 +219,7 @@ form.addEventListener("submit", (event) => event.preventDefault())
 export default { appType: "mpa" }
 ```
 
-`httpFiles("/")` は、サイトの直下からインデックスを読みます。Vite は `public` フォルダの内容をサイトの直下で配信します。`contains` には 2 文字以上が必要なので、それより短い入力では `find` が空の結果を返します。表示するのは先頭の 20 件です。
+クライアントは、サイトの直下からインデックスを読みます。Vite は `public` フォルダの内容をサイトの直下で配信します。`contains` には 2 文字以上が必要なので、それより短い入力では `find` が空の結果を返します。表示するのは先頭の 20 件です。
 
 ページを表示します。
 
@@ -335,7 +335,7 @@ node measure.ts
 npm run build
 ```
 
-インデックスを作り、検索結果を確認してから、サイト全体を `dist/` に書き出します。このフォルダを、GitHub Pages や Cloudflare などの静的なホスティングに置きます。`https://<ユーザー名>.github.io/<リポジトリ名>/` のようにドメインの直下でない場所に置くときは、`httpFiles("/")` を `httpFiles("/<リポジトリ名>/")` に変え、ページを `vite build --base=/<リポジトリ名>/` でビルドします。
+インデックスを作り、検索結果を確認してから、サイト全体を `dist/` に書き出します。このフォルダを、GitHub Pages や Cloudflare などの静的なホスティングに置きます。`https://<ユーザー名>.github.io/<リポジトリ名>/` のようにドメインの直下でない場所に置くときは、`createClient(search, { from: "/<リポジトリ名>/" })` と書き、ページを `vite build --base=/<リポジトリ名>/` でビルドします。
 
 データを更新するときは、CSV のファイルを変えて `npm run build` を実行し、`dist/` を置き直します。
 

@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { createClient, httpFiles } from "static-db-builder/client";
+import { createClient } from "static-db-builder/client";
+import { readFrom } from "../dist/core/client.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const cli = join(root, "dist/cli/main.js");
@@ -118,9 +119,9 @@ test("one config infers columns, writes typed client code and searches", async (
 
   await p.write(
     "app.ts",
-    `import { createClient, httpFiles } from "static-db-builder/client";
+    `import { createClient } from "static-db-builder/client";
 import { search, type Rows } from "./src/sdb.generated.ts";
-const db = await createClient(search, httpFiles("/"));
+const db = await createClient(search);
 const row: Rows["items"] = (await db.items.byId(1))[0];
 const price: number = row.price;
 const note: string | null = row.note;
@@ -509,9 +510,9 @@ test("a generated file that cannot be written leaves the index unchanged", async
   assert.equal(await manifest(), before);
 });
 
-test("httpFiles reads from a base path and reports missing files as null", async () => {
+test("a client reads from a base path and reports missing files as null", async () => {
   const seen = [];
-  const { files } = httpFiles("https://x.test/app", async (url) => {
+  const { files } = readFrom("https://x.test/app", async (url) => {
     seen.push(url);
     return new Response("a", {
       status: url.endsWith("none") ? 404 : url.endsWith("bad") ? 500 : 200,
@@ -982,9 +983,9 @@ test("pagefind() and exact() share one table from the config", async (t) => {
   assert.deepEqual(JSON.parse(rows)[1], { title: "防水ケース", category: "小物" });
   await p.write(
     "app.ts",
-    `import { createClient, httpFiles } from "static-db-builder/client";
+    `import { createClient } from "static-db-builder/client";
 import { search } from "./src/sdb.generated.ts";
-const db = await createClient(search, { ...httpFiles("/"), baseURL: "/" });
+const db = await createClient(search, { from: "/", baseURL: "/" });
 const [hit] = await db.items.search("ab", { limit: 3, where: { category: "a" } });
 const title: string = hit.row.title;
 const price: number = (await db.items.byId(1))[0].price;

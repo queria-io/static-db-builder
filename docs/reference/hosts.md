@@ -36,7 +36,7 @@ These functions also take the options below:
 
 ### Credentials
 
-`sdb deploy`, `sdb versions`, and [`hostFiles`](client.md#read-from-cloud-storage-on-a-server) use the environment variables in the table above. When they are not set, SDB uses the permissions of the place where it runs, and renews them before they expire:
+`sdb deploy`, `sdb versions`, and [apps that read from the host](client.md#read-from-cloud-storage-on-a-server) use the environment variables in the table above. When they are not set, SDB uses the permissions of the place where it runs, and renews them before they expire:
 
 | Function | Where | Permissions |
 |---|---|---|

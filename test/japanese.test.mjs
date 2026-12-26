@@ -117,9 +117,9 @@ test("Pagefind finds other spellings, and the app gets no dictionary", async (t)
 
   const { metafile } = await bundle({
     stdin: {
-      contents: `import { createClient, httpFiles } from "static-db-builder/client";
+      contents: `import { createClient } from "static-db-builder/client";
         import { search } from "./src/sdb.generated.ts";
-        export const open = () => createClient(search, httpFiles("/"));`,
+        export const open = () => createClient(search, { from: "/" });`,
       resolveDir: cwd,
     },
     absWorkingDir: cwd,

@@ -10,7 +10,7 @@ sidebar:
 
 ## 設定で使うもの
 
-`sdb.config.ts`、`benchmarks/`、`workloads/` で import します。アプリでは import しないでください。ただし、サーバーで [`hostFiles`](client.md#サーバーでクラウドのストレージから読む) に渡すデプロイ先は、アプリでも import します。
+`sdb.config.ts`、`benchmarks/`、`workloads/` で import します。アプリでは import しないでください。ただし、サーバーで [`from`](client.md#サーバーでクラウドのストレージから読む) に渡すデプロイ先は、アプリでも import します。
 
 | パス | 入っているもの |
 |---|---|
@@ -40,7 +40,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/client` | `createClient`、`hostFiles`、`httpFiles`、`r2Files`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
+| `static-db-builder/client` | `createClient`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
 
 次のパスは、生成されたファイルが import します。`useWasm()` を除いて、自分で import するのは、[コードで列を宣言する](internals.md#コードで列を宣言する)場合だけです。どれも DuckDB を読み込みません。
 
@@ -75,7 +75,7 @@ sidebar:
 | `Config`、`ConfigPlugin`、`PluginConfig`、`ProjectConfig` | `static-db-builder/config` | 設定、[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)、プラグインの `config()` が返す設定、プラグインと既定値を当てはめた後の設定 |
 | `Benchmark`、`Metric`、`Workload`、`WorkloadMetric` | `static-db-builder/config` | `defineBenchmark()` と `defineWorkload()` の引数と、それぞれの指標の名前 |
 | `HostPlugin`、`EnginePlugin`、`SearchSetting` | `static-db-builder/config` | [デプロイ先](plugins.md#デプロイ先のプラグイン)、[エンジン](plugins.md#エンジンのプラグイン)、設定に書く検索の関数の返り値 |
-| `Client`、`Manifest`、`Transport` | `static-db-builder/client` | `createClient()` の返り値、[manifest](client.md#manifest)、`createClient()` に[渡すもの](client.md#渡すもの) |
+| `Client`、`Manifest`、`ClientOptions` | `static-db-builder/client` | `createClient()` の返り値、[manifest](client.md#manifest)、`createClient()` に[渡すもの](client.md#渡すもの) |
 | `InferRow` | `static-db-builder` | 宣言したテーブルの行。`InferRow<typeof articles>` のように書く |
 | `Table`、`Column`、`LogicalSchema`、`LogicalColumn` | `static-db-builder` | 宣言したテーブル、テーブルの列、`{ id: { kind: "integer", nullable: false } }` のようにデータで表した列の型 |
 | `Check`、`SearchCheck`、`Published` | `static-db-builder/build` | 設定の `check`、そのうち比較の部分、`reference` に書く関数の返り値 |

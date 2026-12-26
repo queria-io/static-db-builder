@@ -182,7 +182,7 @@ node similar.ts
 ]
 ```
 
-These searches read Parquet, SQLite, and vector files, but in your code they are all typed functions of `db`. SDB builds the files together and switches them at the same time, so every search reads the same version of the data. The same calls work in the page, where `db` is created with `httpFiles`.
+These searches read Parquet, SQLite, and vector files, but in your code they are all typed functions of `db`. SDB builds the files together and switches them at the same time, so every search reads the same version of the data. The same calls work in the page, where `db` is created from the URL of the site.
 
 ## 3. Add autocomplete to the page
 
@@ -190,10 +190,10 @@ Replace `src/search.ts`. It adds `suggest`.
 
 ```ts
 // src/search.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, httpFiles("/"))
+const db = await createClient(search)
 
 export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})

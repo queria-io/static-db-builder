@@ -56,10 +56,10 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 Your app reads the files from the same place. Pass the URL of the bucket, or of the CDN in front of it. If you set `prefix`, add it to the end of the URL.
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-const db = await createClient(search, httpFiles("https://data.example.com/"))
+const db = await createClient(search, { from: "https://data.example.com/" })
 ```
 
 - Make the files readable without authentication. If browsers read them from another domain, allow `GET` and the `Range` header in CORS.
@@ -81,7 +81,7 @@ import { local } from "static-db-builder/host/local"
 host: local("/srv/sdb", { versioned: true })
 ```
 
-In your app, pass the public URL of `/srv/sdb` to `httpFiles()`. Set `Cache-Control` on the server. Here is an example for nginx:
+In your app, pass the public URL of `/srv/sdb` as `from`. Set `Cache-Control` on the server. Here is an example for nginx:
 
 ```nginx
 location /sdb/ {

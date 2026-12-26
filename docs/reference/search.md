@@ -77,7 +77,7 @@ indexes: { items: { byId: exact("id") } },
 const rows = await db.items.byId("a1")
 ```
 
-The client reads parts of files, which `httpFiles()`, `hostFiles()`, and `r2Files()` support. If you write `files` yourself, write `range` too. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
+The client reads parts of files, which every place you can pass as `from` supports. If you write `files` yourself, write `range` too. See [Read over HTTP](client.md#read-over-http) and [Read from R2 in Cloudflare Workers](client.md#read-from-r2-in-cloudflare-workers).
 
 - Each search creates a data file, `data.sst`, and an index file, `index.zst`. With `exact()` of the Parquet engine, the number of files grows with the number of rows. With this engine, it stays the same.
 - The first search reads the whole index file, and the client keeps it. After that, each search reads part of `data.sst` once. The index file grows with the total size of the rows. Reuse the client instead of creating one for each search, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.

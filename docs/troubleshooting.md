@@ -62,12 +62,12 @@ SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
 The server returned an HTML page instead of a file of the index. Open the URL of `manifest.json` in the browser to see what the server returns.
 
 - Single-page app servers return `index.html` for paths that do not exist. Return 404 for the folder of the index instead. For the Vite development server, set `appType: "mpa"` in `vite.config.ts`.
-- If the site is in a subfolder, add it to the URL, as in `httpFiles("/<repository>/")`.
+- If the site is in a subfolder, add it to the URL, as in `from: "/<repository>/"`.
 - If the file does not exist on the server, run `sdb build` before you build the app, and check that `public/sdb/` is part of what you upload.
 
 ### missing index version
 
-`files` returned `null` for `manifest.json`, so there is no index at that URL. Check the URL passed to `httpFiles()`. It is the folder that contains `sdb/`, not `sdb/` itself.
+There is no `manifest.json` at the URL in `from`. Check the URL. It is the folder that contains `sdb/`, not `sdb/` itself.
 
 ### 403 sdb/manifest.json
 
@@ -95,7 +95,7 @@ The app passed a value of another type, such as the string `"123"` from a URL fo
 
 ### Pass range to createClient
 
-The config has a search that reads parts of a file, such as `sqlite()` or `nearest()`. If you wrote your own `files`, add `range`. `httpFiles(url)` returns both: `createClient(search, httpFiles(url))`. See [Client](reference/client.md).
+The config has a search that reads parts of a file, such as `sqlite()` or `nearest()`. If you wrote your own `files`, add `range`. `createClient(search, { from: url })` needs neither. See [Client](reference/client.md).
 
 ### The query read more than 4194304 bytes
 

@@ -73,7 +73,7 @@ search: pagefind({
 ブラウザでは、`createClient` に `baseURL` も渡します。ブラウザは `baseURL` から Pagefind のコードを読んで実行するので、自分が管理するデプロイ先の URL を渡してください。
 
 ```ts
-const db = await createClient(search, { ...httpFiles("/"), baseURL: location.origin + "/" })
+const db = await createClient(search, { from: "/", baseURL: location.origin + "/" })
 const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
 // 入力後
 const hits = await db.articles.search("地図", { limit: 10, where: { kind: "記事" } })

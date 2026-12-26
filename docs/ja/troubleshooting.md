@@ -62,12 +62,12 @@ SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
 サーバーが、インデックスのファイルの代わりに HTML のページを返しました。`manifest.json` の URL をブラウザで開くと、サーバーが何を返しているかを確認できます。
 
 - シングルページアプリのサーバーは、存在しないパスに `index.html` を返します。インデックスのフォルダでは 404 を返すようにします。Vite の開発サーバーでは、`vite.config.ts` に `appType: "mpa"` を書きます。
-- サイトがサブフォルダにあるときは、`httpFiles("/<リポジトリ名>/")` のように URL に追加します。
+- サイトがサブフォルダにあるときは、`from: "/<リポジトリ名>/"` のように URL に追加します。
 - サーバーにファイルが無いときは、アプリをビルドする前に `sdb build` を実行し、アップロードするファイルに `public/sdb/` が入っているか確認します。
 
 ### missing index version
 
-`manifest.json` に対して `files` が `null` を返しました。その URL にインデックスがありません。`httpFiles()` に渡した URL を確認してください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
+`from` の URL に `manifest.json` がありません。URL を確認してください。渡すのは `sdb/` の URL ではなく、`sdb/` が入っているフォルダの URL です。
 
 ### 403 sdb/manifest.json
 
@@ -95,7 +95,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### Pass range to createClient
 
-`sqlite()` や `nearest()` のように、ファイルの一部を読む検索が設定にあります。`files` を自分で書いている場合は `range` も書きます。`httpFiles(url)` は両方を返します: `createClient(search, httpFiles(url))`。[アプリから読む](reference/client.md)を参照してください。
+`sqlite()` や `nearest()` のように、ファイルの一部を読む検索が設定にあります。`files` を自分で書いている場合は `range` も書きます。`createClient(search, { from: url })` と書くときは、どちらも要りません。[アプリから読む](reference/client.md)を参照してください。
 
 ### The query read more than 4194304 bytes
 

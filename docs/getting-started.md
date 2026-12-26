@@ -170,10 +170,10 @@ Create `src/search.ts`. It opens the index and calls `search` from your config. 
 
 ```ts
 // src/search.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, httpFiles("/"))
+const db = await createClient(search)
 
 export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
@@ -219,7 +219,7 @@ Create `vite.config.ts`. With this setting, Vite answers a request for a missing
 export default { appType: "mpa" }
 ```
 
-`httpFiles("/")` reads the index from the root of the site, where Vite serves the `public` folder. `contains` needs at least two characters, so `find` returns nothing for shorter text. The page shows the first 20 results.
+The client reads the index from the root of the site, where Vite serves the `public` folder. `contains` needs at least two characters, so `find` returns nothing for shorter text. The page shows the first 20 results.
 
 Start the page.
 
@@ -335,7 +335,7 @@ To move the index to cloud storage, change `host` in the config. To try another 
 npm run build
 ```
 
-This builds the index, runs the check, and writes the whole site to `dist/`. Upload that folder to any static hosting, such as GitHub Pages or Cloudflare. If the site is not at the root of its domain, as with `https://<user>.github.io/<repository>/`, change `httpFiles("/")` to `httpFiles("/<repository>/")` and build the page with `vite build --base=/<repository>/`.
+This builds the index, runs the check, and writes the whole site to `dist/`. Upload that folder to any static hosting, such as GitHub Pages or Cloudflare. If the site is not at the root of its domain, as with `https://<user>.github.io/<repository>/`, write `createClient(search, { from: "/<repository>/" })` and build the page with `vite build --base=/<repository>/`.
 
 To update the data later, change the CSV file, run `npm run build`, and upload `dist/` again.
 
