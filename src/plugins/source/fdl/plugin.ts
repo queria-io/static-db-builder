@@ -1,7 +1,7 @@
 import { httpStore, open } from "@queria-io/fdl";
 import { attachSql } from "@queria-io/fdl/duckdb";
-import { checkSettings } from "../../../core/settings.js";
 import { identifier } from "../../../core/names.js";
+import { checkSettings } from "../../../core/settings.js";
 import { catalogTables, type SourcePlugin } from "../../../core/source.js";
 
 const name = "sdb_source";
