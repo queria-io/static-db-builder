@@ -304,9 +304,9 @@ test(
     assert.equal(cli.status, 0, cli.stderr);
     const entry = await bundle({
       stdin: {
-        contents: `import { createClient, httpFiles } from "static-db-builder/client";
+        contents: `import { createClient } from "static-db-builder/client";
           import { search } from "./src/sdb.generated.ts";
-          export const open = () => createClient(search, { ...httpFiles("/"), baseURL: location.href });`,
+          export const open = () => createClient(search, { from: "/", baseURL: location.href });`,
         resolveDir: cwd,
       },
       platform: "browser",

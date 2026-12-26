@@ -56,10 +56,10 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 アプリは、同じ場所からファイルを読みます。バケットか、その前に置いた CDN の URL を渡します。`prefix` を指定した場合は、URL の後ろに付けてください。
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-const db = await createClient(search, httpFiles("https://data.example.com/"))
+const db = await createClient(search, { from: "https://data.example.com/" })
 ```
 
 - ファイルは、認証なしで読めるように公開してください。ブラウザから別のドメインのファイルを読む場合は、CORS で `GET` と `Range` ヘッダーを許可します。
@@ -81,7 +81,7 @@ import { local } from "static-db-builder/host/local"
 host: local("/srv/sdb", { versioned: true })
 ```
 
-アプリには、`/srv/sdb` を公開した URL を `httpFiles()` に渡します。サーバーでは `Cache-Control` を設定してください。次は nginx の例です。
+アプリの `from` には、`/srv/sdb` を公開した URL を書きます。サーバーでは `Cache-Control` を設定してください。次は nginx の例です。
 
 ```nginx
 location /sdb/ {

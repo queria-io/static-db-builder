@@ -14,10 +14,10 @@ sidebar:
 
 ```ts
 // src/db.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-export const db = await createClient(search, httpFiles("/"))
+export const db = await createClient(search, { from: "/" })
 ```
 
 次のコンポーネントは、入力に合わせて先頭の 20 件を表示します。
@@ -68,7 +68,7 @@ npm install -D cf @cloudflare/vite-plugin@2
 
 ```ts
 // worker/index.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "../src/sdb.generated.ts"
 
 type Env = { ASSETS: { fetch(url: string): Promise<Response> } }
@@ -82,7 +82,7 @@ export default {
     const department = searchParams.get("department")
     if (text.length < 2) return Response.json({ error: "text needs at least 2 characters" }, { status: 400 })
 
-    const db = await createClient(search, httpFiles(`${origin}/`, (url) => env.ASSETS.fetch(url)))
+    const db = await createClient(search, { from: origin, fetch: (url) => env.ASSETS.fetch(url) })
     const artworks = await db.artworks.search(text, department ? { where: { department } } : {})
     return Response.json(artworks.slice(0, 20))
   },
@@ -137,17 +137,17 @@ npx cf dev
 
 [`sdb deploy`](deploy.md) でインデックスをクラウドのストレージに置き、関数から検索します。関数は自分の権限でバケットを読むので、バケットを公開する必要も、認証情報を保存する必要もありません。
 
-`hostFiles` には、`sdb.config.ts` と同じデプロイ先を渡します。次のファイルはインデックスを開きます。バージョンを切り替えると、1 分以内に新しいバージョンを読み始めます。
+`from` には、`sdb.config.ts` と同じデプロイ先を渡します。次のファイルはインデックスを開きます。バージョンを切り替えると、1 分以内に新しいバージョンを読み始めます。
 
 ```ts
 // db.ts
-import { createClient, hostFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { s3 } from "static-db-builder/host/s3"
 import { search } from "./sdb.generated.ts"
 
 const host = s3({ region: "ap-northeast-1", bucket: "my-data" })
-const files = { ...hostFiles(host), memory: new Map() }
-export const open = () => createClient(search, files)
+const memory = new Map()
+export const open = () => createClient(search, { from: host, memory })
 ```
 
 Google Cloud Storage では `s3()` の代わりに `gcs()` を使います。続いて、関数の中で検索を呼び出します。

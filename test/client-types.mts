@@ -182,3 +182,22 @@ const total: number = counted[0].n;
 void total;
 // @ts-expect-error objects are not SQL values
 void withSql.sql`select ${{ a: 1 }}`;
+
+import { createClient as openIndex, loadManifest } from "static-db-builder/client";
+import { s3 } from "static-db-builder/host/s3";
+declare const BUCKET: {
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; size: number } | null>;
+  get(key: string, options: { range?: { offset: number; length?: number } }): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+};
+const config = { indexes: {}, destination };
+await openIndex(config, { from: "/", onRead: () => {} });
+await openIndex(config, { from: new URL("https://a.test"), fetch: async (url: string) => new Response(url) });
+await openIndex(config, { from: BUCKET, memory: new Map() });
+await loadManifest(config, { from: s3({ region: "a", bucket: "b" }) });
+await openIndex(config, { files: async () => null });
+// @ts-expect-error a place to read from is required
+await openIndex(config, { memory: new Map() });
+// @ts-expect-error from and files exclude each other
+await openIndex(config, { from: "/", files: async () => null });
+// @ts-expect-error fetch goes with a URL
+await openIndex(config, { from: BUCKET, fetch: async (url: string) => new Response(url) });

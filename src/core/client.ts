@@ -1,5 +1,5 @@
 import { invalid, SdbError } from "./errors.js";
-import { filesRoot, type HostPlugin } from "./host.js";
+import { filesRoot, type HostPlugin, type Storage } from "./host.js";
 import {
   byEngine,
   entriesOf,
@@ -20,7 +20,7 @@ import {
   type Transport,
   versionKeys,
 } from "./transport.js";
-export type { Manifest, Transport } from "./transport.js";
+export type { Manifest } from "./transport.js";
 
 type Bindable = { bind(...args: never[]): unknown };
 type Runnable = { client(...args: never[]): unknown };
@@ -37,8 +37,8 @@ export type ClientConfig<I, C> = { indexes: I; queries?: C; destination: ClientD
 export async function createClient<
   const I extends Record<string, Entry>,
   C extends Record<string, SearchQuery> = {},
->(config: ClientConfig<I, C>, io: Transport): Promise<Client<I, C>> {
-  return (await bindClient(config, io)) as Client<I, C>;
+>(config: ClientConfig<I, C>, options: ClientOptions): Promise<Client<I, C>> {
+  return (await bindClient(config, transportOf(options))) as Client<I, C>;
 }
 
 function merge(name: string, parts: unknown[]) {
@@ -181,8 +181,68 @@ export async function bindClient(
 const isPath = (path: string) =>
   path.split("/").every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== "..");
 
-/** How to read whole files and parts of files. Goes in createClient. */
-export type FileReader = Required<Pick<Transport, "files" | "range">>;
+type FileReader = Required<Pick<Transport, "files" | "range">>;
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+/** The part of a bucket bound to a Cloudflare Worker that the client calls. */
+type Bucket = {
+  get(
+    key: string,
+    options?: { range: { offset: number; length: number } },
+  ): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+};
+type Place =
+  | {
+      /** URL of the folder that holds the index files. */
+      from: string | URL;
+      /** Called instead of the global fetch, such as to read the static assets of a Worker. */
+      fetch?: Fetch;
+    }
+  | {
+      /**
+       * A bucket bound to a Cloudflare Worker, or a host as in sdb.config.ts, such as s3(), which
+       * is read with the permissions of the code. Browsers must not hold credentials, so they pass
+       * a URL.
+       */
+      from: Bucket | HostPlugin;
+      fetch?: undefined;
+    };
+type Own = Pick<Transport, "files" | "range">;
+type Without<T> = { [K in keyof T]?: undefined };
+/** What createClient takes: the place to read from, or functions of your own that read files. */
+export type ClientOptions = Omit<Transport, keyof Own> &
+  ((Place & Without<Own>) | (Own & { from?: undefined; fetch?: undefined }));
+
+function transportOf({ from, fetch, files, range, ...rest }: ClientOptions): Transport {
+  if (files) {
+    if (from !== undefined) throw invalid("pass from, or files and range, but not both");
+    return { ...rest, files, range };
+  }
+  return { ...rest, ...readFrom(from, fetch) };
+}
+
+/** Keeps the credentials that a host got, for clients created later. */
+const storages = new WeakMap<HostPlugin, Storage>();
+function storageOf(host: HostPlugin): Storage {
+  const storage = storages.get(host) ?? host.storage?.("search");
+  if (!storage)
+    throw invalid("from needs a host that sdb deploy uploads to, such as s3() from static-db-builder/host/s3");
+  storages.set(host, storage);
+  return storage;
+}
+
+export function readFrom(from: Place["from"] | undefined, fetcher?: Fetch): FileReader {
+  if (typeof from === "string" || from instanceof URL) return overHttp(from, fetcher);
+  if (from && "delivery" in from) {
+    const storage = storageOf(from);
+    return reader(async (path, range) => (await storage.read(path, range))?.data ?? null);
+  }
+  if (typeof from?.get !== "function")
+    throw invalid("from must be a URL, a bucket bound to a Worker, or a host such as s3()");
+  return reader(async (path, range) => {
+    const found = await (range ? from.get(path, { range }) : from.get(path));
+    return found ? found.arrayBuffer() : null;
+  });
+}
 
 /** Reads files and parts of files with one function, which returns null when there is no file. */
 function reader(
@@ -210,35 +270,9 @@ function reader(
   };
 }
 
-/**
- * Reads index files from the host in sdb.config.ts, such as s3(), with the permissions of the code.
- * For apps on a server, because a browser must not hold credentials.
- */
-export function hostFiles(host: HostPlugin): FileReader {
-  const storage = host.storage?.("search");
-  if (!storage)
-    throw Error("hostFiles() needs a host that sdb deploy uploads to, such as s3() from static-db-builder/host/s3");
-  return reader(async (path, range) => (await storage.read(path, range))?.data ?? null);
-}
-
-/** The part of an R2 binding that r2Files() calls. */
-export type R2Files = {
-  get(
-    key: string,
-    options?: { range: { offset: number; length: number } },
-  ): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
-};
-/** Reads index files from an R2 bucket that is bound to a Cloudflare Worker. */
-export const r2Files = (bucket: R2Files): FileReader =>
-  reader(async (path, range) => {
-    const found = await (range ? bucket.get(path, { range }) : bucket.get(path));
-    return found ? found.arrayBuffer() : null;
-  });
-
-/** Reads index files over HTTP. Pass the fetch of a binding to read Workers static assets. */
-export function httpFiles(
-  base: string | URL = "/",
-  fetcher: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
+function overHttp(
+  base: string | URL,
+  fetcher: Fetch = (url, init) => fetch(url, init),
 ): FileReader {
   const root = String(base).replace(/\/?$/, "/");
   return {
@@ -270,7 +304,7 @@ export function httpFiles(
  * The manifest of the version in use, such as to show when the data was updated. With memory, it is
  * the one that createClient uses.
  */
-export const loadManifest = (
+export const loadManifest = async (
   { destination }: Pick<ClientConfig<unknown, unknown>, "destination">,
-  io: Pick<Transport, "files" | "memory" | "maxAge">,
-): Promise<Manifest> => keptManifest(destination, io);
+  options: ClientOptions,
+): Promise<Manifest> => keptManifest(destination, transportOf(options));

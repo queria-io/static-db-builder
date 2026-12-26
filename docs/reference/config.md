@@ -102,7 +102,7 @@ export default {
 `host` says where the index goes. Import `local()` from `static-db-builder/host/local`.
 
 - Give `local()` a folder used only for the index, inside the folder that is served as your site. Each build replaces the whole folder, so SDB stops with an error if it contains other files.
-- In your app, pass the URL of the served folder to `httpFiles()`. For the example above, that is `httpFiles("/")`. For a site served at `/<repository>/`, such as GitHub Pages, write `httpFiles("/<repository>/")`.
+- In your app, pass the URL of the served folder as `from`. For the example above, that is `from: "/"`. For a site served at `/<repository>/`, such as GitHub Pages, write `from: "/<repository>/"`.
 - Other places are listed in [Hosts](hosts.md).
 
 If `output` points to a file that SDB did not generate, SDB stops without overwriting it. For cloud storage, see [Deploy and switch versions](../guide/deploy.md).

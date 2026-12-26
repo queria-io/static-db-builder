@@ -7,7 +7,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createClient, hostFiles, httpFiles, loadManifest } from "static-db-builder/client";
+import { createClient, loadManifest } from "static-db-builder/client";
+import { readFrom } from "../dist/core/client.js";
 import { r2 } from "static-db-builder/host/r2";
 import { gcs } from "static-db-builder/host/gcs";
 import { local } from "static-db-builder/host/local";
@@ -85,7 +86,7 @@ async function project(t, endpoint) {
     await cp(join(cwd, "src/sdb.generated.ts"), path);
     const { search } = await import(pathToFileURL(path).href);
     const base = `${endpoint}/${bucket}/${prefix}`;
-    return () => createClient(search, httpFiles(base));
+    return () => createClient(search, { from: base });
   }
   return { cwd, run, sdb, app, browser, write: (name, body) => writeFile(join(cwd, name), body) };
 }
@@ -358,7 +359,7 @@ test(`deploy and apps use the permissions of the place where they run: ${service
     const previous = { ...process.env };
     Object.assign(process.env, issuer.env);
     try {
-      return hostFiles(
+      return readFrom(
         {
           s3: () => s3({ region: "us-east-1", bucket, endpoint, prefix }),
           gcs: () => gcs({ bucket, endpoint, prefix }),
@@ -428,20 +429,20 @@ test("a task in Amazon ECS asks the address of its credentials", async (t) => {
     asked.push(url);
     return new Response("", { status: 404 });
   });
-  const { files } = hostFiles(s3({ region: "us-east-1", bucket }));
+  const { files } = readFrom(s3({ region: "us-east-1", bucket }));
   await assert.rejects(files("a"), /container credentials of AWS: 404/);
   assert.deepEqual(asked, ["http://169.254.170.2/v2/credentials/id"]);
 });
 
-test("hostFiles reads a folder on the server, and rejects a host without storage", async (t) => {
+test("from reads a folder on the server, and rejects a host without storage", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "sdb files-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   await writeFile(join(directory, "a"), "abc");
-  const { files, range } = hostFiles(local(directory, { versioned: true }));
+  const { files, range } = readFrom(local(directory, { versioned: true }));
   assert.equal(Buffer.from(await files("a")).toString(), "abc");
   assert.equal(Buffer.from(await range("a", 1, 2)).toString(), "bc");
   assert.equal(await files("b"), null);
-  assert.throws(() => hostFiles(local(directory)), /hostFiles\(\) needs a host that sdb deploy uploads to/);
+  assert.throws(() => readFrom(local(directory)), /from needs a host that sdb deploy uploads to/);
 });
 
 for (const service of Object.keys(hosts))
@@ -493,7 +494,7 @@ test("a manifest of the version in use opens clients without more reads", async 
   await p.sdb("deploy");
   const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
   const base = `${server.endpoint}/${bucket}/`;
-  const files = httpFiles(base);
+  const files = { from: base };
   const manifest = await loadManifest(search, files);
   const open = (manifest) => createClient(search, { ...files, manifest });
   const titleOf = async (manifest) => (await (await open(manifest)).items.byId(1))[0].title;
@@ -523,7 +524,7 @@ test("clients that share memory follow the version in use, and keep it when the 
   let now = 0;
   t.mock.method(Date, "now", () => now);
   const memory = new Map();
-  const io = { ...httpFiles(`${server.endpoint}/${bucket}/`), memory, maxAge: 1000 };
+  const io = { from: `${server.endpoint}/${bucket}/`, memory, maxAge: 1000 };
   const title = async () => (await (await createClient(search, io)).items.byId(1))[0].title;
   const lookups = () => server.requests.filter((r) => r.startsWith("GET current/")).length;
   assert.equal(await title(), "apple");

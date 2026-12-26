@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "static-db-builder";
 import { exact, inverted } from "static-db-builder/engine/parquet/client";
-import { createClient as open, httpFiles, loadManifest, r2Files } from "static-db-builder/client";
+import { createClient as open, loadManifest } from "static-db-builder/client";
+import { readFrom } from "../dist/core/client.js";
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import { build, defaultPlanner } from "static-db-builder/engine/parquet/internals";
 
@@ -156,7 +157,7 @@ test("reject a thenable search name and retry failed reads", async () => {
   );
 });
 
-test("httpFiles reads part of a file, also when the server ignores Range", async () => {
+test("a URL reads part of a file, also when the server ignores Range", async () => {
   const file = new Uint8Array([0, 1, 2, 3, 4, 5]);
   const seen = [];
   const answer = (status, body) => async (url, { headers }) => {
@@ -164,7 +165,7 @@ test("httpFiles reads part of a file, also when the server ignores Range", async
     return new Response(body, { status });
   };
   const read = async (status, body) => [
-    ...new Uint8Array(await httpFiles("https://a.test/b", answer(status, body)).range("c", 2, 3)),
+    ...new Uint8Array(await readFrom("https://a.test/b", answer(status, body)).range("c", 2, 3)),
   ];
   assert.deepEqual(await read(206, file.slice(2, 5)), [2, 3, 4]);
   assert.deepEqual(await read(200, file), [2, 3, 4]);
@@ -173,9 +174,9 @@ test("httpFiles reads part of a file, also when the server ignores Range", async
   await assert.rejects(read(404, ""), /404 c/);
 });
 
-test("r2Files reads the bucket of a Worker", async () => {
+test("from reads the bucket of a Worker", async () => {
   const seen = [];
-  const { files, range } = r2Files({
+  const { files, range } = readFrom({
     async get(key, options) {
       seen.push([key, options]);
       if (key === "down") throw Error("busy");
@@ -244,14 +245,33 @@ test("onRead hears of the file that names the version in use, with and without m
   }
 });
 
+test("createClient needs one place to read from, and keeps the credentials of a host", async () => {
+  const config = { indexes: { byName: indexes.byName }, destination };
+  const invalid = (options, message) =>
+    assert.rejects(open(config, options), { code: "SDB_INVALID_ARGUMENT", message });
+  await invalid({}, /from must be a URL, a bucket/);
+  await invalid({ from: undefined }, /from must be a URL, a bucket/);
+  await invalid({ from: "/", files: async () => null }, /not both/);
+  await invalid({ from: { delivery: "bundled" } }, /from needs a host that sdb deploy uploads to/);
+
+  let opened = 0;
+  const host = {
+    delivery: "versioned",
+    storage: (use) => (opened++, assert.equal(use, "search"), { read: async () => null }),
+  };
+  for (let i = 0; i < 2; i++)
+    await assert.rejects(loadManifest(config, { from: host }), { code: "SDB_MISSING_FILE" });
+  assert.equal(opened, 1);
+});
+
 test("errors of the client have codes", async () => {
   const code = (expected) => (error) => error.name === "SdbError" && error.code === expected;
   const answer = (status) => async () => new Response("", { status });
-  const range = (status) => httpFiles("https://a.test", answer(status)).range("c", 0, 1);
+  const range = (status) => readFrom("https://a.test", answer(status)).range("c", 0, 1);
   await assert.rejects(range(404), code("SDB_MISSING_FILE"));
   await assert.rejects(range(503), code("SDB_READ_FAILED"));
   await assert.rejects(range(206), code("SDB_READ_FAILED"));
-  await assert.rejects(httpFiles("https://a.test", answer(503)).files("c"), code("SDB_READ_FAILED"));
+  await assert.rejects(readFrom("https://a.test", answer(503)).files("c"), code("SDB_READ_FAILED"));
 
   const { plan, layoutOf } = await import("static-db-builder/engine/parquet/internals");
   const only = { byName: indexes.byName };

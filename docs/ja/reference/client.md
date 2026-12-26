@@ -9,19 +9,21 @@ sidebar:
 アプリは `static-db-builder/client` の `createClient` に、`sdb build` が生成した `search` と、ファイルの読み方を渡します。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルに DuckDB は入りません。アプリは `sdb.config.ts` も読み込みません。
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search, type Rows } from "./sdb.generated.ts"
 
-const db = await createClient(search, httpFiles("/"))
+const db = await createClient(search, { from: "/" })
 await db.items.byId("001")
 ```
 
 ## 渡すもの
 
-`createClient` の 2 つ目の引数には、次の項目を書きます。`httpFiles`、`hostFiles`、`r2Files` は、`files` と `range` をまとめて返します。ほかの項目も渡すときは、`{ ...httpFiles("/"), onRead }` と書きます。
+`createClient` の 2 つ目の引数には、次の項目を書きます。`from` か、`files` と `range` のどちらかを渡します。
 
 | 項目 | 内容 |
 |---|---|
+| `from` | インデックスを読む場所。[URL](#http-で読む)、`s3()` などの[デプロイ先](#サーバーでクラウドのストレージから読む)、[Worker につないだバケット](#cloudflare-workers-で-r2-から読む)のどれか |
+| `fetch(url, init)` | `from` が URL のときに、標準の `fetch` の代わりに呼び出す関数 |
 | `files(path)` | デプロイ先の相対パスを受け取り、ファイルの内容を `ArrayBuffer` で返す関数。ファイルがなければ `null` を返し、通信に失敗したら例外を投げる |
 | `range(path, offset, length)` | ファイルの一部を返す関数。範囲を指定して読めるデプロイ先で渡すと、ファイル全体ではなく必要な範囲だけを読む |
 | `baseURL` | Pagefind の検索で、Pagefind のコードを読む URL。ブラウザで `pagefind()` の検索を使うときに渡す |
@@ -32,40 +34,42 @@ await db.items.byId("001")
 
 ## HTTP で読む
 
-`httpFiles(url)` は、`url` の後ろに各ファイルのパスをつないで `fetch` で読みます。2 つ目の引数に `fetch` の代わりの関数を渡せます。
+`from` が URL のとき、クライアントは URL の後ろに各ファイルのパスをつないで `fetch` で読みます。
 
 ```ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 
-const db = await createClient(search, httpFiles("https://data.example.com/"))
+const db = await createClient(search, { from: "https://data.example.com/" })
 ```
 
-- GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`httpFiles("/<リポジトリ名>/")` にします。
-- Cloudflare Workers の静的アセットから読む場合は、`httpFiles("https://assets.local/", (url) => env.ASSETS.fetch(url))` と書きます。Vite の開発サーバーはこのホスト名に 403 を返すので、Cloudflare の Vite プラグインを使うときは、[Cloudflare Workers の検索 API](../guide/apps.md#cloudflare-workers-の検索-api) のようにリクエストのオリジンを使います。
+- GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`from: "/<リポジトリ名>/"` にします。
+- Cloudflare Workers の静的アセットから読む場合は、`{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }` と書きます。Vite の開発サーバーはこのホスト名に 403 を返すので、Cloudflare の Vite プラグインを使うときは、[Cloudflare Workers の検索 API](../guide/apps.md#cloudflare-workers-の検索-api) のようにリクエストのオリジンを使います。
 
 ## サーバーでクラウドのストレージから読む
 
-`hostFiles(host)` は、`sdb.config.ts` に書いたデプロイ先を読む `files` と `range` を返します。`s3()`、`gcs()`、`r2()`、`local(directory, { versioned: true })` などを渡せます。[デプロイ先の認証情報](hosts.md#認証情報)で読むので、バケットを公開する必要はありません。
+`from` には、`sdb.config.ts` に書いたデプロイ先も渡せます。`s3()`、`gcs()`、`r2()`、`local(directory, { versioned: true })` などです。[デプロイ先の認証情報](hosts.md#認証情報)で読むので、バケットを公開する必要はありません。
 
 ```ts
-import { createClient, hostFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { gcs } from "static-db-builder/host/gcs"
 
-const db = await createClient(search, hostFiles(gcs({ bucket: "my-data" })))
+const host = gcs({ bucket: "my-data" })
+const db = await createClient(search, { from: host })
 ```
 
+- デプロイ先は、リクエストを処理する関数の外で 1 回だけ作ります。クライアントは、デプロイ先が取得した認証情報を使い回します。
 - [AWS Lambda と Cloud Run](../guide/apps.md#aws-lambda-と-cloud-run-の検索-api) など、サーバーの Node.js で動くコードで使います。ブラウザに認証情報を渡してはいけないので、ブラウザでは使わないでください。
 - ストレージが混雑しているときや応答がないときは、読み込みを 3 回まで試し（1 回につき最長 10 秒）、それでも失敗すると `SDB_READ_FAILED` のエラーになります。
 
 ## Cloudflare Workers で R2 から読む
 
-R2 のバケットを Worker に `BUCKET` としてつなぐと、`r2Files` で、バケットを公開せずに読めます。
+R2 のバケットを Worker に `BUCKET` としてつないで `from` に渡すと、バケットを公開せずに読めます。
 
 ```ts
-import { createClient, r2Files } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-const db = await createClient(search, r2Files(env.BUCKET))
+const db = await createClient(search, { from: env.BUCKET })
 ```
 
 ## 読むバージョン
@@ -78,14 +82,14 @@ const db = await createClient(search, r2Files(env.BUCKET))
 
 ```ts
 // Cloudflare Workers
-import { createClient, r2Files } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
 const memory = new Map()
 
 export default {
   async fetch(request: Request, env: { BUCKET: R2Bucket }) {
-    const db = await createClient(search, { ...r2Files(env.BUCKET), memory })
+    const db = await createClient(search, { from: env.BUCKET, memory })
     const id = new URL(request.url).searchParams.get("id") ?? ""
     return Response.json(await db.items.byId(id))
   },
@@ -100,9 +104,9 @@ export default {
 データのバージョンを応答に含めるときは、[manifest](#manifest) を読み、クライアントにも渡します。
 
 ```ts
-const files = { ...r2Files(env.BUCKET), memory }
-const manifest = await loadManifest(search, files)
-const db = await createClient(search, { ...files, manifest })
+const options = { from: env.BUCKET, memory }
+const manifest = await loadManifest(search, options)
+const db = await createClient(search, { ...options, manifest })
 ```
 
 ## エラー
@@ -127,12 +131,12 @@ try {
 ```
 
 - 検索は値の型を変換しません。整数の列には `byId("1")` ではなく `byId(1)` と書きます。URL から取った値は文字列なので、先に変換してください。
-- 自分で書いた `files` と `range`、`httpFiles` が使う `fetch` のエラーは、そのまま投げます。
+- 自分で書いた `files` と `range`、`fetch` のエラーは、そのまま投げます。
 - TypeScript では、`SdbError` と `SdbErrorCode` を `static-db-builder/client` から import できます。
 
 ## manifest
 
-`loadManifest(search, httpFiles("/"))` は、使用中のバージョンの `manifest.json` の内容を返します。次の項目は、データの更新日を表示する場合などにアプリで使えます。
+`loadManifest(search, { from: "/" })` は、使用中のバージョンの `manifest.json` の内容を返します。次の項目は、データの更新日を表示する場合などにアプリで使えます。
 
 | 項目 | 内容 |
 |---|---|

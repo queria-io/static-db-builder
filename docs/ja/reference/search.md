@@ -77,7 +77,7 @@ indexes: { items: { byId: exact("id") } },
 const rows = await db.items.byId("a1")
 ```
 
-ファイルの一部を読みます。`httpFiles()`、`hostFiles()`、`r2Files()` はこの読み方に対応しています。`files` を自分で書く場合は、`range` も書きます。詳しくは[HTTP で読む](client.md#http-で読む)と[Cloudflare Workers で R2 から読む](client.md#cloudflare-workers-で-r2-から読む)にあります。
+ファイルの一部を読みます。`from` に渡せる場所は、どれもこの読み方に対応しています。`files` を自分で書く場合は、`range` も書きます。詳しくは[HTTP で読む](client.md#http-で読む)と[Cloudflare Workers で R2 から読む](client.md#cloudflare-workers-で-r2-から読む)にあります。
 
 - 検索 1 つにつき、データのファイル `data.sst` とインデックスのファイル `index.zst` を作ります。Parquet のエンジンの `exact()` は行数に応じてファイルの数が増えます。このエンジンでは行数が増えてもファイルの数は変わりません。
 - 最初の検索でインデックスを全部読み、同じクライアントで使い続けます。2 回目以降は、1 回の検索で `data.sst` の一部を 1 回読みます。インデックスは、行の合計が大きいほど大きくなります。クライアントは検索のたびに作らず、再利用するか、`createClient` に [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡してください。

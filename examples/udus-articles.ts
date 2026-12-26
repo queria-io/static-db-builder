@@ -2,7 +2,7 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { table, text } from "static-db-builder";
 import { pagefind } from "static-db-builder/engine/pagefind/client";
-import { createClient, type Transport } from "static-db-builder/client";
+import { createClient, type ClientOptions } from "static-db-builder/client";
 
 const articles = table({ id: text(), title: text(), body: text(), screen: text() });
 const options = {
@@ -21,7 +21,7 @@ export const destination = {
   pin: { bundled: true },
 } as const;
 
-export async function connect(input: HTMLInputElement, io: Transport) {
+export async function connect(input: HTMLInputElement, io: ClientOptions) {
   const db = await createClient({ indexes: { articles: engine }, destination }, io);
   const detach = db.articles.attach(input);
   return {

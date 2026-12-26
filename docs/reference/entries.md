@@ -10,7 +10,7 @@ These are all the paths you can import from `static-db-builder`. Other files in 
 
 ## For the config
 
-Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import them in your app, except for the hosts that you pass to [`hostFiles`](client.md#read-from-cloud-storage-on-a-server) on a server.
+Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import them in your app, except for the hosts that you pass as [`from`](client.md#read-from-cloud-storage-on-a-server) on a server.
 
 | Import from | What it has |
 |---|---|
@@ -40,7 +40,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/client` | `createClient`, `hostFiles`, `httpFiles`, `r2Files`, `loadManifest`, and `SdbError`. See [Client](client.md) |
+| `static-db-builder/client` | `createClient`, `loadManifest`, and `SdbError`. See [Client](client.md) |
 
 The generated file imports the paths below. Except for `useWasm()`, you import from them yourself only when you [declare columns in code](internals.md#declare-columns-in-code). None of them loads DuckDB.
 
@@ -75,7 +75,7 @@ You rarely need to import these, because the functions above already type their 
 | `Config`, `ConfigPlugin`, `PluginConfig`, `ProjectConfig` | `static-db-builder/config` | The config, a [config plugin](plugins.md#config-plugins), what `config()` of a plugin returns, and the config after plugins and defaults |
 | `Benchmark`, `Metric`, `Workload`, `WorkloadMetric` | `static-db-builder/config` | The argument of `defineBenchmark()` and `defineWorkload()`, and the names of their metrics |
 | `HostPlugin`, `EnginePlugin`, `SearchSetting` | `static-db-builder/config` | A [host](plugins.md#host-plugins), an [engine](plugins.md#engine-plugins), and what a search function in the config returns |
-| `Client`, `Manifest`, `Transport` | `static-db-builder/client` | What `createClient()` returns, the [manifest](client.md#manifest), and the [options](client.md#options) of `createClient()` |
+| `Client`, `Manifest`, `ClientOptions` | `static-db-builder/client` | What `createClient()` returns, the [manifest](client.md#manifest), and the [options](client.md#options) of `createClient()` |
 | `InferRow` | `static-db-builder` | The row of a declared table, as in `InferRow<typeof articles>` |
 | `Table`, `Column`, `LogicalSchema`, `LogicalColumn` | `static-db-builder` | A declared table, one of its columns, and the column types as plain data, such as `{ id: { kind: "integer", nullable: false } }` |
 | `Check`, `SearchCheck`, `Published` | `static-db-builder/build` | `check` in the config, its comparison part, and what a `reference` function returns |

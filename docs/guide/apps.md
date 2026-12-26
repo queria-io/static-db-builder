@@ -14,10 +14,10 @@ Create the client once, in a module of its own, so that every component shares i
 
 ```ts
 // src/db.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-export const db = await createClient(search, httpFiles("/"))
+export const db = await createClient(search, { from: "/" })
 ```
 
 The component below shows the first 20 results while the user types.
@@ -68,7 +68,7 @@ npm install -D cf @cloudflare/vite-plugin@2
 
 ```ts
 // worker/index.ts
-import { createClient, httpFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { search } from "../src/sdb.generated.ts"
 
 type Env = { ASSETS: { fetch(url: string): Promise<Response> } }
@@ -82,7 +82,7 @@ export default {
     const department = searchParams.get("department")
     if (text.length < 2) return Response.json({ error: "text needs at least 2 characters" }, { status: 400 })
 
-    const db = await createClient(search, httpFiles(`${origin}/`, (url) => env.ASSETS.fetch(url)))
+    const db = await createClient(search, { from: origin, fetch: (url) => env.ASSETS.fetch(url) })
     const artworks = await db.artworks.search(text, department ? { where: { department } } : {})
     return Response.json(artworks.slice(0, 20))
   },
@@ -137,17 +137,17 @@ On a server, `files` can read the index from the disk, as `try.ts` in [Getting s
 
 Put the index in cloud storage with [`sdb deploy`](deploy.md), and search it from a function. The bucket can stay private, because the function reads it with its own permissions. You do not have to store credentials.
 
-`hostFiles` takes the same host as `sdb.config.ts`. This file opens the index, and starts to read a new version within one minute of the switch:
+`from` takes the same host as `sdb.config.ts`. This file opens the index, and starts to read a new version within one minute of the switch:
 
 ```ts
 // db.ts
-import { createClient, hostFiles } from "static-db-builder/client"
+import { createClient } from "static-db-builder/client"
 import { s3 } from "static-db-builder/host/s3"
 import { search } from "./sdb.generated.ts"
 
 const host = s3({ region: "ap-northeast-1", bucket: "my-data" })
-const files = { ...hostFiles(host), memory: new Map() }
-export const open = () => createClient(search, files)
+const memory = new Map()
+export const open = () => createClient(search, { from: host, memory })
 ```
 
 For Google Cloud Storage, use `gcs()` instead of `s3()`. Then call the searches in the function:
