@@ -302,6 +302,165 @@ test(`the same steps work with ${service}`, async (t) => {
   }
 });
 
+/** Answers like the services that give credentials to code in Cloud Run, Azure Functions and ECS. */
+async function runtime(t) {
+  const state = { asked: 0, seconds: 3600, status: 200 };
+  const answers = {
+    "/computeMetadata/v1/instance/service-accounts/default/token": (req) =>
+      req.headers["metadata-flavor"] === "Google" && {
+        access_token: "sdbtest",
+        expires_in: state.seconds,
+      },
+    "/msi": (req, query) =>
+      req.headers["x-identity-header"] === "sdbtest-header" &&
+      query.get("resource") === "https://storage.azure.com/" &&
+      query.get("client_id") === "sdbtest-identity" &&
+      query.get("api-version") === "2019-08-01" && {
+        access_token: "sdbtest",
+        expires_on: String(Math.floor(Date.now() / 1000) + state.seconds),
+      },
+    "/v2/credentials": (req) =>
+      req.headers.authorization === "sdbtest-container" && {
+        AccessKeyId: "sdbtest",
+        SecretAccessKey: "sdbtest-secret",
+        Token: "sdbtest-session",
+        Expiration: new Date(Date.now() + state.seconds * 1000).toISOString(),
+      },
+  };
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    state.asked++;
+    const answer = answers[url.pathname]?.(req, url.searchParams);
+    const status = state.status === 200 && !answer ? 400 : state.status;
+    res.writeHead(status).end(status === 200 ? JSON.stringify(answer) : "sdbtest-secret");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const address = `127.0.0.1:${server.address().port}`;
+  const file = join(await mkdtemp(join(tmpdir(), "sdb runtime-")), "authorization");
+  t.after(() => rm(join(file, ".."), { recursive: true, force: true }));
+  await writeFile(file, "sdbtest-container\n");
+  const none = Object.fromEntries(Object.keys(credentials).map((name) => [name, ""]));
+  return Object.assign(state, {
+    env: {
+      ...none,
+      GCE_METADATA_HOST: address,
+      IDENTITY_ENDPOINT: `http://${address}/msi`,
+      IDENTITY_HEADER: "sdbtest-header",
+      AZURE_CLIENT_ID: "sdbtest-identity",
+      AWS_CONTAINER_CREDENTIALS_FULL_URI: `http://${address}/v2/credentials`,
+      AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: file,
+    },
+  });
+}
+
+for (const service of Object.keys(hosts))
+test(`deploy and apps use the permissions of the place where they run: ${service}`, async (t) => {
+  const server = await s3Server(bucket, service);
+  t.after(server.close);
+  if (service === "s3") server.session = "sdbtest-session";
+  const issuer = await runtime(t);
+  const p = await project(t, server.endpoint);
+  const prefix = "a/";
+  await p.write("sdb.config.ts", config(server.endpoint, { service, prefix }));
+  await p.write("items.csv", items("apple"));
+  const deployed = await p.run(["deploy"], issuer.env);
+  assert.ok(deployed.ok, deployed.err);
+  assert.equal(issuer.asked, 1);
+
+  const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
+  const { endpoint } = server;
+  const open = () => {
+    const previous = { ...process.env };
+    Object.assign(process.env, issuer.env);
+    try {
+      return hostFiles(
+        {
+          s3: () => s3({ region: "us-east-1", bucket, endpoint, prefix }),
+          gcs: () => gcs({ bucket, endpoint, prefix }),
+          azure: () => azureBlob({ account: "sdbtest", container: bucket, endpoint, prefix }),
+        }[service](),
+      );
+    } finally {
+      process.env = previous;
+    }
+  };
+  issuer.asked = 0;
+  const reader = open();
+  const db = await createClient(search, reader);
+  assert.deepEqual(await Promise.all([1, 2].map(async (id) => (await db.items.byId(id)).length)), [1, 0]);
+  assert.equal(issuer.asked, 1, "one credential serves every read until it expires");
+  assert.equal(await reader.files("missing"), null);
+  await assert.rejects(reader.range("missing", 0, 1), { code: "SDB_MISSING_FILE" });
+
+  for (const path of ["../other/file", "a//b", "a?b", ""])
+    await assert.rejects(reader.files(path), { code: "SDB_INVALID_ARGUMENT" });
+
+  // A credential that expires soon is replaced before the next read, once for reads together.
+  issuer.seconds = 200;
+  issuer.asked = 0;
+  const short = open();
+  await Promise.all([1, 2, 3].map(() => short.files("missing")));
+  assert.equal(issuer.asked, 1);
+  await short.files("missing");
+  assert.equal(issuer.asked, 2);
+  // Without a new one, the old one serves until it expires.
+  issuer.status = 404;
+  assert.equal(await short.files("missing"), null);
+  assert.equal(issuer.asked, 3);
+  issuer.status = 200;
+  issuer.seconds = -1;
+  const expired = open();
+  await expired.files("missing");
+  issuer.status = 404;
+  await assert.rejects(expired.files("missing"), /Cannot get credentials/);
+
+  // A search gives up sooner than a deploy. Errors never hold what the service answered.
+  server.before = async () => 503;
+  server.requests.length = 0;
+  await assert.rejects(reader.files("x"), { code: "SDB_READ_FAILED", message: /503/ });
+  assert.equal(server.requests.length, 3);
+  issuer.status = 404;
+  issuer.asked = 0;
+  await assert.rejects(open().files("x"), (error) => {
+    assert.match(error.message, /Cannot get credentials from .*: 404/);
+    assert.doesNotMatch(error.message, /sdbtest/);
+    return error.code === "SDB_READ_FAILED";
+  });
+  assert.equal(issuer.asked, 1);
+  issuer.status = 503;
+  await assert.rejects(open().files("x"), /503/);
+  assert.equal(issuer.asked, 4);
+});
+
+test("a task in Amazon ECS asks the address of its credentials", async (t) => {
+  const previous = { ...process.env };
+  t.after(() => void (process.env = previous));
+  Object.assign(process.env, {
+    AWS_ACCESS_KEY_ID: "",
+    AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "/v2/credentials/id",
+  });
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    asked.push(url);
+    return new Response("", { status: 404 });
+  });
+  const { files } = hostFiles(s3({ region: "us-east-1", bucket }));
+  await assert.rejects(files("a"), /container credentials of AWS: 404/);
+  assert.deepEqual(asked, ["http://169.254.170.2/v2/credentials/id"]);
+});
+
+test("hostFiles reads a folder on the server, and rejects a host without storage", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "sdb files-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, "a"), "abc");
+  const { files, range } = hostFiles(local(directory, { versioned: true }));
+  assert.equal(Buffer.from(await files("a")).toString(), "abc");
+  assert.equal(Buffer.from(await range("a", 1, 2)).toString(), "bc");
+  assert.equal(await files("b"), null);
+  assert.throws(() => hostFiles(local(directory)), /hostFiles\(\) needs a host that sdb deploy uploads to/);
+});
+
 for (const service of Object.keys(hosts))
 test(`deploy does not replace a version that another deploy switched to: ${service}`, async (t) => {
   const server = await s3Server(bucket, service);
@@ -650,163 +809,4 @@ test("the contract depends on what the files depend on, not on the text of the g
   // A merge took the line for the next build from one branch, and the code from the other.
   await writeFile(path, code.replace(`"current":"${contract}"`, '"current":"0123456789abcdef"'));
   assert.match((await p.run(["build"])).err, /its parts come from different builds/);
-});
-
-/** Answers like the services that give credentials to code in Cloud Run, Azure Functions and ECS. */
-async function runtime(t) {
-  const state = { asked: 0, seconds: 3600, status: 200 };
-  const answers = {
-    "/computeMetadata/v1/instance/service-accounts/default/token": (req) =>
-      req.headers["metadata-flavor"] === "Google" && {
-        access_token: "sdbtest",
-        expires_in: state.seconds,
-      },
-    "/msi": (req, query) =>
-      req.headers["x-identity-header"] === "sdbtest-header" &&
-      query.get("resource") === "https://storage.azure.com/" &&
-      query.get("client_id") === "sdbtest-identity" &&
-      query.get("api-version") === "2019-08-01" && {
-        access_token: "sdbtest",
-        expires_on: String(Math.floor(Date.now() / 1000) + state.seconds),
-      },
-    "/v2/credentials": (req) =>
-      req.headers.authorization === "sdbtest-container" && {
-        AccessKeyId: "sdbtest",
-        SecretAccessKey: "sdbtest-secret",
-        Token: "sdbtest-session",
-        Expiration: new Date(Date.now() + state.seconds * 1000).toISOString(),
-      },
-  };
-  const server = createServer((req, res) => {
-    const url = new URL(req.url, "http://localhost");
-    state.asked++;
-    const answer = answers[url.pathname]?.(req, url.searchParams);
-    const status = state.status === 200 && !answer ? 400 : state.status;
-    res.writeHead(status).end(status === 200 ? JSON.stringify(answer) : "sdbtest-secret");
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
-  const address = `127.0.0.1:${server.address().port}`;
-  const file = join(await mkdtemp(join(tmpdir(), "sdb runtime-")), "authorization");
-  t.after(() => rm(join(file, ".."), { recursive: true, force: true }));
-  await writeFile(file, "sdbtest-container\n");
-  const none = Object.fromEntries(Object.keys(credentials).map((name) => [name, ""]));
-  return Object.assign(state, {
-    env: {
-      ...none,
-      GCE_METADATA_HOST: address,
-      IDENTITY_ENDPOINT: `http://${address}/msi`,
-      IDENTITY_HEADER: "sdbtest-header",
-      AZURE_CLIENT_ID: "sdbtest-identity",
-      AWS_CONTAINER_CREDENTIALS_FULL_URI: `http://${address}/v2/credentials`,
-      AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: file,
-    },
-  });
-}
-
-for (const service of Object.keys(hosts))
-test(`deploy and apps use the permissions of the place where they run: ${service}`, async (t) => {
-  const server = await s3Server(bucket, service);
-  t.after(server.close);
-  if (service === "s3") server.session = "sdbtest-session";
-  const issuer = await runtime(t);
-  const p = await project(t, server.endpoint);
-  const prefix = "a/";
-  await p.write("sdb.config.ts", config(server.endpoint, { service, prefix }));
-  await p.write("items.csv", items("apple"));
-  const deployed = await p.run(["deploy"], issuer.env);
-  assert.ok(deployed.ok, deployed.err);
-  assert.equal(issuer.asked, 1);
-
-  const { search } = await import(pathToFileURL(join(p.cwd, "src/sdb.generated.ts")).href);
-  const { endpoint } = server;
-  const open = () => {
-    const previous = { ...process.env };
-    Object.assign(process.env, issuer.env);
-    try {
-      return hostFiles(
-        {
-          s3: () => s3({ region: "us-east-1", bucket, endpoint, prefix }),
-          gcs: () => gcs({ bucket, endpoint, prefix }),
-          azure: () => azureBlob({ account: "sdbtest", container: bucket, endpoint, prefix }),
-        }[service](),
-      );
-    } finally {
-      process.env = previous;
-    }
-  };
-  issuer.asked = 0;
-  const reader = open();
-  const db = await createClient(search, reader);
-  assert.deepEqual(await Promise.all([1, 2].map(async (id) => (await db.items.byId(id)).length)), [1, 0]);
-  assert.equal(issuer.asked, 1, "one credential serves every read until it expires");
-  assert.equal(await reader.files("missing"), null);
-  await assert.rejects(reader.range("missing", 0, 1), { code: "SDB_MISSING_FILE" });
-
-  for (const path of ["../other/file", "a//b", "a?b", ""])
-    await assert.rejects(reader.files(path), { code: "SDB_INVALID_ARGUMENT" });
-
-  // A credential that expires soon is replaced before the next read, once for reads together.
-  issuer.seconds = 200;
-  issuer.asked = 0;
-  const short = open();
-  await Promise.all([1, 2, 3].map(() => short.files("missing")));
-  assert.equal(issuer.asked, 1);
-  await short.files("missing");
-  assert.equal(issuer.asked, 2);
-  // Without a new one, the old one serves until it expires.
-  issuer.status = 404;
-  assert.equal(await short.files("missing"), null);
-  assert.equal(issuer.asked, 3);
-  issuer.status = 200;
-  issuer.seconds = -1;
-  const expired = open();
-  await expired.files("missing");
-  issuer.status = 404;
-  await assert.rejects(expired.files("missing"), /Cannot get credentials/);
-
-  // A search gives up sooner than a deploy. Errors never hold what the service answered.
-  server.before = async () => 503;
-  server.requests.length = 0;
-  await assert.rejects(reader.files("x"), { code: "SDB_READ_FAILED", message: /503/ });
-  assert.equal(server.requests.length, 3);
-  issuer.status = 404;
-  issuer.asked = 0;
-  await assert.rejects(open().files("x"), (error) => {
-    assert.match(error.message, /Cannot get credentials from .*: 404/);
-    assert.doesNotMatch(error.message, /sdbtest/);
-    return error.code === "SDB_READ_FAILED";
-  });
-  assert.equal(issuer.asked, 1);
-  issuer.status = 503;
-  await assert.rejects(open().files("x"), /503/);
-  assert.equal(issuer.asked, 4);
-});
-
-test("a task in Amazon ECS asks the address of its credentials", async (t) => {
-  const previous = { ...process.env };
-  t.after(() => void (process.env = previous));
-  Object.assign(process.env, {
-    AWS_ACCESS_KEY_ID: "",
-    AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "/v2/credentials/id",
-  });
-  const asked = [];
-  t.mock.method(globalThis, "fetch", async (url) => {
-    asked.push(url);
-    return new Response("", { status: 404 });
-  });
-  const { files } = hostFiles(s3({ region: "us-east-1", bucket }));
-  await assert.rejects(files("a"), /container credentials of AWS: 404/);
-  assert.deepEqual(asked, ["http://169.254.170.2/v2/credentials/id"]);
-});
-
-test("hostFiles reads a folder on the server, and rejects a host without storage", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "sdb files-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  await writeFile(join(directory, "a"), "abc");
-  const { files, range } = hostFiles(local(directory, { versioned: true }));
-  assert.equal(Buffer.from(await files("a")).toString(), "abc");
-  assert.equal(Buffer.from(await range("a", 1, 2)).toString(), "bc");
-  assert.equal(await files("b"), null);
-  assert.throws(() => hostFiles(local(directory)), /hostFiles\(\) needs a host that sdb deploy uploads to/);
 });
