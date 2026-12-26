@@ -8,6 +8,12 @@ sidebar:
 
 記事やお知らせのような文章を、検索語との関連の強い順に検索する方法です。`pagefind()` は、文章を語に分けたインデックスを [Pagefind](https://pagefind.app/) で作ります。`contains()` と `query()` は入力した文字をそのまま含む行を返すので、関連の強さで並べません。
 
+ビルドで使う Pagefind をインストールします。検索に使うファイルはインデックスにコピーされるので、アプリからこのパッケージを読み込む必要はありません。
+
+```sh
+npm install -D pagefind@1.6.0
+```
+
 ```ts
 // sdb.config.ts
 import { exact } from "static-db-builder/engine/parquet"
@@ -94,7 +100,7 @@ Pagefind のバージョンか `language` を変えたときは、公開中の�
 
 ## 入るもの
 
-- ビルドには pagefind 1.6.0 を使います。
+- ビルドには、プロジェクトに入っている Pagefind を使います。SDB は 1.6.0 でテストしています。
 - デプロイ先には、Pagefind の JavaScript と WebAssembly、インデックス、返す列をまとめた JSON を置きます。
 - 以前の SDB で作ったインデックスは、ビルドし直してから使います。
 

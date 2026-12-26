@@ -87,10 +87,11 @@ artworks.artist  text()
 artworks.department  text()
 ```
 
-次の 2 つができます。
+次の 3 つができます。
 
 - `public/sdb/`: 検索用のファイル（インデックス）。ブラウザがここを読みます。
 - `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込むので、Git に入れます。
+- `.sdb/`: ビルドが読む元データのコピー。Git には入れず、公開もしません。
 
 ## 5. Node.js から検索する
 

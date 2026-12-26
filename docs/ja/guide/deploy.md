@@ -57,7 +57,7 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 
 ```ts
 import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated"
+import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search, { from: "https://data.example.com/" })
 ```

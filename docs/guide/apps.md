@@ -137,7 +137,7 @@ On a server, `files` can read the index from the disk, as `try.ts` in [Getting s
 
 Put the index in cloud storage with [`sdb deploy`](deploy.md), and search it from a function. The bucket can stay private, because the function reads it with its own permissions. You do not have to store credentials.
 
-`from` takes the same host as `sdb.config.ts`. This file opens the index, and starts to read a new version within one minute of the switch:
+These examples use the config in [Use cloud storage](deploy.md#use-cloud-storage). `from` takes the same host as `sdb.config.ts`. This file opens the index, and starts to read a new version within one minute of the switch:
 
 ```ts
 // db.ts

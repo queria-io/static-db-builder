@@ -4,11 +4,13 @@
 
 CSV、Parquet、[FDL](https://fdl.queria.io) のテーブルから検索用のインデックスを作り、アプリで検索するためのコードを生成するライブラリです。インデックスは静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
 
+空のフォルダから検索ページを作る手順は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)にあります。
+
 ```sh
 npm install static-db-builder
 ```
 
-ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
+ビルドには Node.js 22.18 以降が必要です。ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
 
 ## 使い方
 
@@ -51,9 +53,10 @@ type Item = Rows["items"]
 
 ## ドキュメント
 
-- [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)
-- ガイド: [エンジンを選ぶ](docs/ja/guide/engines.md)、[テーブルを検索する](docs/ja/guide/tables.md)、[似た文字列を検索する](docs/ja/guide/similar.md)、[位置で検索する](docs/ja/guide/places.md)、[記事を検索する](docs/ja/guide/articles.md)、[検索結果を確認する](docs/ja/guide/check.md)、[検索の設定を比較して選ぶ](docs/ja/guide/benchmark.md)、[使い方に合う設定を探す](docs/ja/guide/optimize.md)、[デプロイして切り替える](docs/ja/guide/deploy.md)
-- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[スクリプトからビルドと検査をする](docs/ja/reference/scripts.md)、[import できるパス](docs/ja/reference/entries.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)
+- [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)。続きは[検索の種類を増やす](docs/ja/more-searches.md)
+- ガイド: [エンジンを選ぶ](docs/ja/guide/engines.md)、[テーブルを検索する](docs/ja/guide/tables.md)、[似た文字列を検索する](docs/ja/guide/similar.md)、[位置で検索する](docs/ja/guide/places.md)、[記事を検索する](docs/ja/guide/articles.md)、[グラフをたどる](docs/ja/guide/graph.md)、[アプリから検索する](docs/ja/guide/apps.md)、[検索結果を確認する](docs/ja/guide/check.md)、[検索の設定を比較して選ぶ](docs/ja/guide/benchmark.md)、[使い方に合う設定を探す](docs/ja/guide/optimize.md)、[デプロイして切り替える](docs/ja/guide/deploy.md)、[データを定期的に更新する](docs/ja/guide/schedule.md)
+- [困ったとき](docs/ja/troubleshooting.md)
+- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[スクリプトからビルドと検査をする](docs/ja/reference/scripts.md)、[import できるパス](docs/ja/reference/entries.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)、[互換性](docs/ja/reference/compatibility.md)
 - [設計](docs/ja/design.md)
 
 [3 つのサービスの例](examples/README.ja.md)もあります。

@@ -70,7 +70,7 @@ If you bind an R2 bucket to your Worker as `BUCKET`, pass it as `from`. The buck
 
 ```ts
 import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated"
+import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search, { from: env.BUCKET })
 ```
@@ -86,7 +86,7 @@ With hosts that use `sdb deploy`, `createClient` first reads the version in use 
 ```ts
 // Cloudflare Workers
 import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated"
+import { search } from "./sdb.generated.ts"
 
 const memory = new Map()
 
