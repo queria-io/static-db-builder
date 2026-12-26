@@ -31,10 +31,11 @@ export default {
 }
 ```
 
-`npx sdb build` を実行すると、次の 2 つができます。
+`npx sdb build` を実行すると、次のものができます。
 
 - `public/sdb/`: 検索用のインデックス。サイトと一緒に配信します。Git には入れません
 - `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込みます。Git に入れます
+- `.sdb/`: ビルドが読む元データのコピー。すべての列を含みます。Git に入れず、公開もしません
 
 ```ts
 import { createClient } from "static-db-builder/client"
