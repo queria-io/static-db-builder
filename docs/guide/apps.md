@@ -213,4 +213,4 @@ Give the function permission to read the bucket:
 - Without `s3:ListBucket`, S3 answers 403 for a file that does not exist, so SDB cannot tell it from a missing permission.
 - To use an identity that you assigned in Azure, set `AZURE_CLIENT_ID` to its client ID.
 - Place the function and the bucket in the same region. A search waits for one or more reads.
-- We have not run this on the real services yet. The tests use local servers that answer in the same way.
+- We ran the Cloud Run example on the real service with a private bucket in Google Cloud Storage. We have not run the examples for AWS Lambda and Azure Functions on the real services yet. Their tests use local servers that answer in the same way.
