@@ -139,14 +139,14 @@ test("layout of a search in sdb.config.ts reaches each of its files and leaves t
   });
   assert.deepEqual(
     Object.entries(set.overrides).map(([file, { buckets }]) => [file, buckets]).sort(),
-    [["items.text.trigram.rare", 7], ["items.text.trigram.terms", 3]],
+    [["items.text.trigram_nfkc_lowercase.rare", 7], ["items.text.trigram_nfkc_lowercase.terms", 3]],
   );
   assert.deepEqual(set.levels, {
     "items.byId": 5,
-    "items.text.trigram.terms": 6,
-    "items.text.trigram.rare": 4,
+    "items.text.trigram_nfkc_lowercase.terms": 6,
+    "items.text.trigram_nfkc_lowercase.rare": 4,
     // The rows of common terms, split by area.
-    "items.text.trigram.hot": 4,
+    "items.text.trigram_nfkc_lowercase.hot": 4,
   });
   assert.deepEqual(Object.keys(rule.levels).sort(), Object.keys(set.levels).sort());
   // Deployed apps keep following the index.

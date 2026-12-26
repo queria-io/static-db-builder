@@ -319,14 +319,14 @@ test("an alternative changes the search that owns the file, whatever the searche
   const searches = {
     items: {
       a: inverted("name", { filterBy: "area" }),
-      a_terms: inverted("name", { document: "id" }),
+      a_terms: inverted("name", { document: "id", normalize: [] }),
       b: inverted("name", { tokenize: "trigram", order: ["id"] }),
       b_trigram: exactSorted("id"),
     },
   };
   const offered = parquetPlugin.alternatives({
     searches,
-    built: { hashBuckets: { "items.a.terms": 4, "items.a.rare": 8, "items.a_terms.terms": 4, "items.b.trigram.rare": 4 } },
+    built: { hashBuckets: { "items.a.nfkc_lowercase.terms": 4, "items.a.nfkc_lowercase.rare": 8, "items.a_terms.terms": 4, "items.b.trigram_nfkc_lowercase.rare": 4 } },
     host: { range: true, maxFiles: 1e9, maxFile: 1e9 },
   });
   const changes = Object.fromEntries(
@@ -337,13 +337,13 @@ test("an alternative changes the search that owns the file, whatever the searche
     }),
   );
   assert.deepEqual(changes, {
-    "items.a.terms-2": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 2 } } })',
-    "items.a.terms-8": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 8 } } })',
-    "items.a.rare-4": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 4 } } })',
-    "items.a.rare-16": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 16 } } })',
-    "items.a_terms.terms-2": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 2 } } })',
-    "items.a_terms.terms-8": 'inverted("name", { document: "id", layout: { dictionary: { buckets: 8 } } })',
-    "items.b.trigram.rare-2": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 2 } } })',
-    "items.b.trigram.rare-8": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 8 } } })',
+    "items.a.nfkc_lowercase.terms-2": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 2 } } })',
+    "items.a.nfkc_lowercase.terms-8": 'inverted("name", { filterBy: "area", layout: { dictionary: { buckets: 8 } } })',
+    "items.a.nfkc_lowercase.rare-4": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 4 } } })',
+    "items.a.nfkc_lowercase.rare-16": 'inverted("name", { filterBy: "area", layout: { postings: { buckets: 16 } } })',
+    "items.a_terms.terms-2": 'inverted("name", { document: "id", normalize: [], layout: { dictionary: { buckets: 2 } } })',
+    "items.a_terms.terms-8": 'inverted("name", { document: "id", normalize: [], layout: { dictionary: { buckets: 8 } } })',
+    "items.b.trigram_nfkc_lowercase.rare-2": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 2 } } })',
+    "items.b.trigram_nfkc_lowercase.rare-8": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 8 } } })',
   });
 });

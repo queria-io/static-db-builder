@@ -82,9 +82,9 @@ function plainCondition() {
     const values = [value, pick(samples[name])];
     return [name, { in: values }, `${name} in (${values.map(literal).join(", ")})`];
   }
-  if (op === "contains") return [name, { contains: value }, `contains(title, ${literal(value)})`];
+  if (op === "contains") return [name, { contains: value, normalize: [] }, `contains(title, ${literal(value)})`];
   if (op === "startsWith")
-    return [name, { startsWith: value }, `starts_with(title, ${literal(value)})`];
+    return [name, { startsWith: value, normalize: [] }, `starts_with(title, ${literal(value)})`];
   return [name, { [op]: value }, `${name} ${signs[op]} ${literal(value)}`];
 }
 function where(depth = 1) {

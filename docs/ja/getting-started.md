@@ -62,10 +62,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
 }
@@ -73,7 +70,7 @@ export default {
 
 - `artworks` はテーブルの名前で、ファイル名から決まります。
 - `byId` と `search` は自由に決められる名前です。アプリでは、この名前の関数を呼び出します。
-- `exact` は値の全体で、`contains` は値の一部で行を検索します。`filterBy` を付けると部門で絞り込めます。`normalize` を付けると、大文字の `LAMP` や全角の「ＬＡＭＰ」でも「Lamp」が見つかります。
+- `exact` は値の全体で、`contains` は値の一部で行を検索します。`filterBy` を付けると部門で絞り込めます。`contains` は大文字と小文字、全角と半角を区別しないので、大文字の `LAMP` や全角の「ＬＡＭＰ」でも「Lamp」が見つかります。
 
 ## 4. 検索用のファイルを作る
 
@@ -245,10 +242,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
   check: {

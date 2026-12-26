@@ -75,7 +75,7 @@ test("a search never takes a lost file for no rows", async (t) => {
   // The cases below need empty files in all three kinds of tables.
   const empty = Object.keys(layout.empty);
   assert.ok(empty.includes("items.byId") && empty.includes("areas.at"));
-  assert.ok(empty.some((key) => key.startsWith("items.search.hot/")), empty.join());
+  assert.ok(empty.some((key) => key.startsWith("items.search.nfkc_lowercase.hot/")), empty.join());
 
   const { search } = await import(pathToFileURL(join(cwd, "src/sdb.generated.ts")).href);
   const searches = {
@@ -124,7 +124,7 @@ test("a search never takes a lost file for no rows", async (t) => {
 
   const used = [...new Set(asked)];
   assert.ok(used.some((path) => path.includes("areas/at/")));
-  assert.ok(used.some((path) => path.includes("items/search/hot/")));
+  assert.ok(used.some((path) => path.includes("items/search/nfkc_lowercase/hot/")));
   // Lose one file at a time.
   for (const lost of used) {
     const { found } = await answers(lost);
