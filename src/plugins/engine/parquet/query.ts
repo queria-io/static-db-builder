@@ -1,8 +1,8 @@
-import { checkObject, checkOptions, invalid, valid } from "../../../core/errors.js";
+import { checkObject, checkOptions, countRows, invalid, valid } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import type { Access } from "./access.js";
 import type { open, Read } from "./planner/reader.js";
-import { normalizer, type Normalize } from "../../../core/normalize.js";
+import { ignoreCase, normalizer, type Normalize } from "../../../core/normalize.js";
 import type { PrepareContext } from "./prepare.js";
 import {
   schemaKey,
@@ -43,7 +43,10 @@ type Conditions<C extends LogicalColumn> = OrNull & {
     ? {
         contains?: string;
         startsWith?: string;
-        /** Changes applied to both sides of contains and startsWith. */
+        /**
+         * Changes applied to both sides of contains and startsWith. Default: ["nfkc",
+         * "lowercase"]. [] compares the text as it is.
+         */
         normalize?: Normalize;
       }
     : {});
@@ -163,7 +166,7 @@ function condition(schema: LogicalSchema, name: string, input: unknown): Test {
   const entries = Object.entries(loose ? rest : input);
   if (loose && !("contains" in rest) && !("startsWith" in rest))
     throw invalid(label + ".normalize needs contains or startsWith");
-  const spell = normalizer(loose ? (normalize as Normalize) : []);
+  const spell = normalizer(loose ? (normalize as Normalize) : ignoreCase);
   if (!entries.length) throw invalid(label + " has no condition");
   const tests = entries.map(([op, value]): Test => {
     const path = label + "." + op;
@@ -239,12 +242,6 @@ function sorter(schema: LogicalSchema, orderBy: object | readonly object[]) {
   };
 }
 
-function count(value: number | undefined, name: string, fallback: number) {
-  if (value === undefined) return fallback;
-  if (!Number.isSafeInteger(value) || value < 0) throw invalid(name + " must be 0 or more");
-  return value;
-}
-
 /** Validate a request, then return the function that applies it to decoded rows. */
 export function compileQuery<S extends LogicalSchema, K extends keyof S & string>(
   schema: S,
@@ -255,8 +252,8 @@ export function compileQuery<S extends LogicalSchema, K extends keyof S & string
   if (select !== undefined && !Array.isArray(select)) throw invalid("select must be an array");
   const test = filter(schema, where);
   const order = sorter(schema, orderBy);
-  const start = count(offset, "offset", 0);
-  const end = start + count(limit, "limit", Infinity);
+  const start = countRows(offset, "offset", 0);
+  const end = start + countRows(limit);
   for (const name of select ?? [])
     if (!Object.hasOwn(schema, name)) throw invalid("unknown column " + name + " in select");
   return (rows: readonly Row<S>[]) => {

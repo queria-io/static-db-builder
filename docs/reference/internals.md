@@ -376,5 +376,5 @@ manifest.json
 - `<build>` is the first 16 characters of `revision` in the manifest. With `sdb deploy`, the folder is `builds/<revision>/` instead, and holds the manifest too.
 - The Parquet engine names its files `0.parquet`, `1.parquet`, and so on. `all()` and `query()` write one file, `<table>/<search>.parquet`.
 - The pages of an external range list are `list.0.json`, `list.1.json`, and so on, in the folder of the prefix search.
-- `contains` and `inverted` have the folders `terms`, `rare`, and `hot` under the folder of the search. With `tokenize` or `normalize`, these are one folder deeper, in a folder named after those settings.
+- `contains` and `inverted` have the folders `terms`, `rare`, and `hot` under the folder of the search. With `tokenize: "trigram"` or a `normalize` that is not empty, these are one folder deeper, in a folder named after those settings.
 - Names of tables, and names of searches of one table, must differ in more than case, because some file systems ignore it.

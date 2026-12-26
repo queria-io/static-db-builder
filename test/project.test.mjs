@@ -418,7 +418,7 @@ test("several catalog tables share search names, term matches and all rows", asy
     ["商事", 2],
     ["東京", 3],
   ]);
-  assert.ok(reads.at(-1).includes("byText/terms"));
+  assert.ok(reads.at(-1).includes("byText/nfkc_lowercase/terms"));
   const rare = found.filter((term) => term.df < 3);
   assert.deepEqual(names(await matches(rare)), ["大阪商事", "東京商事"].sort());
   const local = await matches(found, { where: { city: ["a"] } });
@@ -690,7 +690,8 @@ export default { source: csv("./items.csv"), indexes: { items: {
   );
   const [best] = await db.items.ranked.matches(terms);
   assert.equal(best.row.title, "ＪＢＬ ｽﾋﾟｰｶｰ");
-  assert.equal((await db.items.query({ where: { title: { contains: "ｽﾋﾟｰｶｰ" } } })).length, 1);
+  assert.equal((await db.items.query({ where: { title: { contains: "ｽﾋﾟｰｶｰ" } } })).length, 2);
+  assert.equal((await db.items.query({ where: { title: { contains: "ｽﾋﾟｰｶｰ", normalize: [] } } })).length, 1);
 
   // Generated code must not read an index built with other steps.
   await p.write("src/old.ts", await p.generated());
@@ -805,6 +806,42 @@ test("the build core loads Parquet code only when a plugin asks for it", async (
   const r = spawnSync(process.execPath, ["run.mjs"], { cwd: p.cwd, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(await (await p.open()).items.total(), 3);
+});
+
+test("contains, inverted and prefix ignore case and width unless the config says otherwise", async (t) => {
+  const source = (rows) => rows.map(([id, title]) => `${id},${title}\n`).join("");
+  const p = await project(
+    t,
+    `import { csv } from "static-db-builder/source/csv";
+     import { contains, exact, inverted, prefix, query } from "static-db-builder/engine/parquet";
+     export default { source: csv("./items.csv"), indexes: { items: {
+       byTitle: exact("title"),
+       suggest: prefix("title", { order: ["id"] }), suggestAsIs: prefix("title", { normalize: [] }),
+       search: contains("title"), searchAsIs: contains("title", { normalize: [] }),
+       similar: inverted("title"), query: query(),
+     } } };`,
+    {
+      "items.csv":
+        "id,title\n" +
+        source([[1, "Water Bottle"], [2, "ＷＡＴＥＲ filter"], [3, "water"], [4, "Wax"], [5, "Hot water"]]),
+    },
+  );
+  p.built();
+  const { items } = await p.open();
+  const ids = (rows) => rows.map((row) => row.id);
+  // Sorted by the converted text, then by the order of the config.
+  assert.deepEqual(ids(await items.suggest("Water")), [3, 1, 2]);
+  assert.deepEqual(await items.suggest("ＷＡＴＥＲ", { limit: 1 }), [{ id: 3, title: "water" }]);
+  assert.deepEqual(await items.suggest(""), []);
+  assert.deepEqual(ids(await items.suggestAsIs("Water")), [1]);
+  assert.deepEqual(ids(await items.search("WATER")).sort(), [1, 2, 3, 5]);
+  assert.deepEqual(ids(await items.searchAsIs("water")).sort(), [3, 5]);
+  assert.deepEqual((await items.similar.terms("WA")).map((term) => term.text), ["wa"]);
+  assert.deepEqual(ids(await items.query({ where: { title: { startsWith: "WATER" } } })), [1, 2, 3]);
+  assert.deepEqual(ids(await items.byTitle("Water")), []);
+
+  await p.write("items.csv", "id,title\n1,a\n2,\n");
+  assert.match(p.run("build", "--update").err, /null prefix key items\.suggest\.title/);
 });
 
 test("changing a result never changes a later search, and normalize ignores source column names", async (t) => {
@@ -1397,6 +1434,9 @@ test("a wrong call of a search says what is wrong, with a code", async (t) => {
   assert.deepEqual(await items.byTitle(""), []);
   assert.equal((await items.search("speaker", { where: { category: "audio" } })).length, 1);
   assert.equal((await items.search("speaker", undefined)).length, 1);
+  assert.equal((await items.search("speaker", { limit: 1, where: { category: "audio" } })).length, 1);
+  assert.deepEqual(await items.search("speaker", { limit: 0 }), []);
+  assert.equal((await Promise.all(["speaker"].map(items.suggest)))[0].length, 1);
   const wrong = [
     [() => items.byId("1"), /id expects an integer/],
     [() => items.byId(1.5), /id expects an integer/],
@@ -1408,8 +1448,10 @@ test("a wrong call of a search says what is wrong, with a code", async (t) => {
     [() => items.byTitle(null), /title expects a string/],
     [() => items.suggest(1), /title expects a string/],
     [() => items.search(1), /title expects a string/],
-    [() => items.search("speaker", { limit: 1 }), /unknown search option limit/],
-    [() => items.search("no such text", { limit: 1 }), /unknown search option limit/],
+    [() => items.search("speaker", { max: 1 }), /unknown search option max/],
+    [() => items.search("no such text", { max: 1 }), /unknown search option max/],
+    [() => items.search("speaker", { limit: -1 }), /limit must be 0 or more/],
+    [() => items.search("no such text", { limit: "1" }), /limit must be 0 or more/],
     [() => items.search("speaker", { where: null }), /where must be an object/],
     [() => items.search("speaker", { where: { category: 1 } }), /where.category must be text/],
     [() => items.search("speaker", { where: { category: ["audio", 1] } }), /where.category must be text/],
@@ -1418,11 +1460,12 @@ test("a wrong call of a search says what is wrong, with a code", async (t) => {
     [() => items.similar.matches([], { limit: 1 }), /unknown search option limit/],
     [() => items.at({ latitude: "35", longitude: 139 }), /as numbers/],
     [() => items.at(), /as numbers/],
-    [() => items.suggest("speaker", { limit: 1 }), /unknown search option limit/],
+    [() => items.suggest("speaker", { max: 1 }), /unknown search option max/],
+    [() => items.suggest("speaker", { limit: 1.5 }), /limit must be 0 or more/],
     [() => items.byId(1, { limit: 1 }), /unknown search option limit/],
     [() => items.every({ limit: 1 }), /unknown search option limit/],
     [() => items.similar.matches([null]), /expects terms/],
-    [() => items.find({ were: {} }), /unknown search option were. Found: where, orderBy/],
+    [() => items.find({ were: {} }), /unknown search option were. Use one of: where, orderBy/],
     [() => items.find(5), /must be an object/],
     [() => items.find(null), /must be an object/],
     [() => items.find({ where: "" }), /where must be an object/],

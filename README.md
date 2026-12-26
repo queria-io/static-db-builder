@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-SDB builds search indexes from CSV, Parquet, or [FDL](https://www.npmjs.com/package/@queria-io/fdl) tables, and generates the code your app uses to search them. The indexes are static files, so you can serve them from a static site or cloud storage without running a database server.
+SDB builds search indexes from CSV, Parquet, or [FDL](https://fdl.queria.io) tables, and generates the code your app uses to search them. The indexes are static files, so you can serve them from a static site or cloud storage without running a database server.
 
 ```sh
 npm install static-db-builder
@@ -31,10 +31,11 @@ export default {
 }
 ```
 
-Run `npx sdb build`. It creates two things:
+Run `npx sdb build`. It creates these:
 
 - `public/sdb/`: the search index, which you serve with your site. Add it to `.gitignore`.
 - `src/sdb.generated.ts`: the column types and the list of searches, which your app imports. Commit this file to Git.
+- `.sdb/`: a copy of the source data that the build reads, with every column. Add it to `.gitignore`, and do not deploy it.
 
 ```ts
 import { createClient } from "static-db-builder/client"

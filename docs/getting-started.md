@@ -62,10 +62,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
 }
@@ -73,7 +70,7 @@ export default {
 
 - `artworks` is the table, named after the file.
 - `byId` and `search` are names you choose. They become functions in your app.
-- `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by department, and `normalize` makes `LAMP` match "Lamp".
+- `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by department, and `contains` ignores case, so `LAMP` finds "Lamp".
 
 ## 4. Build the search files
 
@@ -176,7 +173,7 @@ import { search } from "./sdb.generated.ts"
 const db = await createClient(search)
 
 export const find = async (text: string, department: string) =>
-  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
+  text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 ```
 
 Create `src/main.ts`. It handles the form and the list of results, and calls `find` each time the form changes.
@@ -205,7 +202,7 @@ const show = async () => {
   const now = read()
   // Drop the result when the form has changed during the search
   if (now.text !== text || now.department !== department) return
-  results?.replaceChildren(...artworks.slice(0, 20).map(({ title, artist }) => line(`${title}, ${artist}`)))
+  results?.replaceChildren(...artworks.map(({ title, artist }) => line(`${title}, ${artist}`)))
 }
 
 form.addEventListener("input", show)
@@ -245,10 +242,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
   check: {

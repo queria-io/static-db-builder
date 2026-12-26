@@ -70,7 +70,7 @@ search: pagefind({
 
 ## アプリから検索する
 
-ブラウザは、インデックスと同じ場所から Pagefind のコードを読んで実行します。インデックスは、自分が管理するサーバーから配信してください。URL の代わりに自分で書いた `files` を渡すときは、[`baseURL`](../reference/client.md#渡すもの) も渡します。
+ブラウザは、インデックスと同じ場所から Pagefind のコードを読んで実行します。インデックスは、自分が管理するサーバーから配信してください。インデックスがページと別のオリジンにあるときや、自分で書いた `files` を渡すときは、[`baseURL`](../reference/client.md#渡すもの) も渡します。
 
 ```ts
 const db = await createClient(search)

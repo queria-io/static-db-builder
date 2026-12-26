@@ -20,7 +20,7 @@ sidebar:
 | `sdb versions compare <id> [<id>]` | `check.compare` のクエリを、使用中のバージョンとほかのバージョン、または 2 つのバージョンで実行し、変わった答えと読取量を表示する |
 | `sdb versions list` | アップロード済みのバージョンを新しい順に表示する |
 | `sdb versions prune --keep <数>` | 新しい順に指定した数のバージョンと、使用中のバージョンを残して、ほかを消す |
-| `sdb --help` | コマンドの一覧を表示する |
+| `sdb --help` | コマンドの一覧を表示する。`sdb <コマンド> --help` は 1 つのコマンドの使い方を表示する |
 | `sdb --version` | static-db-builder のバージョンを表示する |
 
 | オプション | 使えるコマンド | 動作 |

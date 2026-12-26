@@ -67,6 +67,8 @@ function open(
         `The ranges hold ${total} cells, more than ${maxCells}. Read a smaller part, or raise maxCells`,
       );
     const data = new Float32Array(total).fill(NaN);
+    // An empty range on one axis would still read the chunks along the others.
+    if (!total) return { shape: out, data };
     const wanted = ranges.map(
       ([start, end], i) =>
         [Math.floor(start / chunks[i]), Math.ceil(Math.min(end, shape[i]) / chunks[i])] as const,

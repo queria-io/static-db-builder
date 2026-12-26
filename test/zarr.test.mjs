@@ -151,6 +151,7 @@ test("a read of more cells than maxCells is rejected before it reads", async (t)
   const before = reads.length;
   await assert.rejects(db.cells.h([0, 1e6], [0, 1e6]), { code: "SDB_INVALID_ARGUMENT" });
   await assert.rejects(db.cells.few([0, 2], [0, 3]), /6 cells, more than 4/);
+  assert.deepEqual((await db.cells.few([0, 1e6], [1, 1])).shape, [1e6, 0]);
   assert.equal(reads.length, before);
   assert.equal((await db.cells.few([0, 2], [0, 2])).data.length, 4);
 });

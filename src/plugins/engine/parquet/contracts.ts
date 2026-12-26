@@ -16,7 +16,7 @@ export function contracts(
     const index = raw as Index & { logical?: LogicalSchema };
     if (!index.logical) continue;
     for (const [key, access] of Object.entries(index.tables(name))) {
-      const schema = (access.by === "key" && access.logical) || index.logical;
+      const schema = (access.by !== "all" && access.logical) || index.logical;
       schemas[key] = schema;
     }
   }

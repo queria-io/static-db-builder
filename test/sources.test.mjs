@@ -192,9 +192,10 @@ test("FDL stops at expired, withdrawn and unknown versions before attaching anyt
       listed(2, { "fdl:withdrawn": "wrong rows" }),
     ],
   };
+  const files = { "/items/datapackage.json": list };
   const server = createServer(({ url }, response) => {
-    const found = url === "/items/datapackage.json";
-    response.writeHead(found ? 200 : 404).end(found ? JSON.stringify(list) : undefined);
+    const found = files[url];
+    response.writeHead(found ? 200 : 404).end(found && JSON.stringify(found));
   });
   await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
   t.after(() => server.close());
@@ -203,6 +204,12 @@ test("FDL stops at expired, withdrawn and unknown versions before attaching anyt
   await assert.rejects(attempt(), /version 2\.0\.0 is withdrawn: wrong rows/);
   await assert.rejects(attempt({ version: "1.0.0" }), /version 1\.0\.0 expired/);
   await assert.rejects(attempt({ version: "^3" }), /no version \^3/);
+  files["/items/datapackage.json"] = undefined;
+  await assert.rejects(attempt(), /No FDL dataset at .*items.*: it has no datapackage\.json/);
+  files["/items/fdl.json"] = {};
+  await assert.rejects(attempt(), /is published with FDL 0\.x, which fdl\(\) cannot read/);
+  files["/items/datapackage.json"] = list;
+  assert.throws(() => fdl("./items"), /fdl\(\) takes the URL of a dataset, not \.\/items/);
   assert.throws(() => fdl(root, { version: "" }), /Missing FDL version/);
   assert.throws(() => fdl(root, { httpStore() {} }, { version: "1.0.0" }), /fdl\(\): unknown setting httpStore\. Use one of: version, schema/);
   assert.throws(() => fdl(root, { schema: "a.b" }), /a\.b/);

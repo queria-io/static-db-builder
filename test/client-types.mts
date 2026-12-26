@@ -76,6 +76,8 @@ const words: (string | null)[] | null = article.tags;
 const city: string | null = (await typed.find(1))[0].zone;
 const published: Date = (await typed.articles.all())[0].published;
 const size: bigint = (await typed.search("ab", { where: { zone: "Z" } }))[0].bytes;
+await typed.search("ab", { where: { zone: "Z" }, limit: 10 });
+await typed.suggest("ab", { limit: 10 });
 // @ts-expect-error a numeric key cannot be looked up as a string
 await typed.find("1");
 // @ts-expect-error a nullable string may not be present

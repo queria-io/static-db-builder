@@ -46,6 +46,8 @@ export type Transport = {
    */
   waitUntil?: (work: Promise<unknown>) => void;
 };
+/** place tells apart what is read: a URL as text, or the bucket or host itself. Own files have none, and own fetch is not compared. */
+export type Placed = Transport & { place?: unknown };
 
 export function assertManifest(destination: Destination, manifest: Manifest, revision?: string) {
   if (manifest.format !== manifestFormat || !manifest.engines)
@@ -93,19 +95,22 @@ export async function keptManifest(
     maxAge = 60_000,
     onRead,
     waitUntil,
-  }: Pick<Transport, "files" | "memory" | "maxAge" | "onRead" | "waitUntil">,
+    place,
+  }: Pick<Placed, "files" | "memory" | "maxAge" | "onRead" | "waitUntil" | "place">,
 ): Promise<Manifest> {
   if (!memory) return loadManifest(destination, files, onRead);
   const { pin, path, manifest: name } = destination;
   const key = versionKeys + JSON.stringify([pin, path, name]);
-  const kept = memory.get(key) as { manifest: Manifest; at: number } | undefined;
+  const found = memory.get(key) as { manifest: Manifest; at: number; place: unknown } | undefined;
+  // Another place can hold the data of another user, with the same searches.
+  const kept = found?.place === place ? found : undefined;
   const at = Date.now();
   if (kept && at - kept.at < maxAge) return kept.manifest;
   // Requests that arrive during the lookup use the version in memory.
   if (kept) memory.set(key, { ...kept, at });
   const look = async () => {
     const manifest = await loadManifest(destination, files, onRead);
-    memory.set(key, { manifest, at });
+    memory.set(key, { manifest, at, place });
     return manifest;
   };
   if (!kept) return look();
@@ -169,7 +174,7 @@ async function readPointer(
 }
 
 // Resolve current once. All subsequent reads, including Range, use the immutable build.
-export async function resolveClient(from: ClientDestination, io: Transport) {
+export async function resolveClient(from: ClientDestination, io: Placed) {
   if ("current" in from.pin) {
     if (checkHost(from.host).delivery !== "versioned")
       throw Error("current requires versioned files");

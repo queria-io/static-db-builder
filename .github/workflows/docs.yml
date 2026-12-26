@@ -1,7 +1,9 @@
 name: Docs site
 
 # Pull requests that touch the docs are built and checked for broken links.
-# Pushes to main are also deployed to https://sdb.staticdatabase.org.
+# https://sdb.staticdatabase.org describes the version that npm installs. While src/ on
+# main holds changes that npm does not have yet, the docs of the last version on npm are
+# deployed. A version goes live on npm without an event here, so a schedule looks for it.
 
 on:
   pull_request:
@@ -9,6 +11,8 @@ on:
   push:
     branches: [main]
     paths: [docs/**, site/**, .github/workflows/docs.yml]
+  schedule:
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The commit whose docs to build. Empty when the site already shows it.
+  choose:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.choose.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: choose
+        run: |
+          commit=$(git rev-parse HEAD)
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            released="v$(npm view static-db-builder version)"
+            git diff --quiet "$released" HEAD -- src || commit=$(git rev-parse "$released^{commit}")
+            shown=$(curl -fsS https://sdb.staticdatabase.org/commit.txt || true)
+            [ "$commit" != "$shown" ] || commit=
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
   site:
+    needs: choose
+    if: needs.choose.outputs.commit != ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,6 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.choose.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -37,6 +65,7 @@ jobs:
       - run: npm run demo:data
       - run: npm run demo
       - run: npm run check
+      - run: echo "${{ needs.choose.outputs.commit }}" > dist/commit.txt
       - name: Deploy
         if: github.ref == 'refs/heads/main'
         run: npx cf deploy ./dist

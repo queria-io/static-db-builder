@@ -46,7 +46,7 @@ await db.items.suggest("防水")
 await db.items.search("スピーカー", { where: { category: "音響" } })
 ```
 
-検索では大文字と小文字を区別します。`contains` で区別しないようにするには、[`normalize`](../reference/search.md#共通の設定) を設定します。`exact` と `prefix` にはこの設定がないので、元データに小文字にした列を追加し、小文字にした入力で検索します。
+`contains` と `prefix` は、大文字と小文字、全角と半角を区別しません。区別して検索するには、[`normalize: []`](../reference/search.md#共通の設定) を設定します。`exact` は ID やコードを検索するためのものなので、データに書かれている値とまったく同じ値だけを見つけます。
 
 ## 絞り込む
 
@@ -80,8 +80,8 @@ await db.items.query({
 | 不一致、空欄以外 | `{ not: "音響" }`、`{ not: null }` |
 | いずれかに一致 | `{ in: ["音響", "小物"] }` |
 | 大小 | `{ gte: 100, lt: 500 }`（`lt`、`lte`、`gt`、`gte`） |
-| 文字列 | `{ contains: "防水" }`、`{ startsWith: "防水" }`。大文字と小文字、全角と半角を区別する |
-| 文字列（変換してから比較する） | `{ contains: "ｽﾋﾟｰｶｰ", normalize: ["nfkc", "lowercase"] }` |
+| 文字列 | `{ contains: "防水" }`、`{ startsWith: "防水" }`。大文字と小文字、全角と半角を区別しない |
+| 文字列（区別して比較する） | `{ contains: "Speaker", normalize: [] }` |
 | リストに値を含む | `{ has: "音響" }`、`{ hasSome: ["音響", "映像"] }`（どれか）、`{ hasEvery: ["音響", "映像"] }`（すべて） |
 | 条件に合うか、空欄 | `{ gte: 100, orNull: true }` |
 | どれかの条件に合う | `OR: [{ category: "音響" }, { price: { lt: 500 } }]` |
@@ -138,7 +138,7 @@ indexes: {
 
 フォルダの CSV と Parquet をまとめて読む場合は、`static-db-builder/source/folder` の `folder("./data")` を使います。`items.csv` がテーブル `items` になります。
 
-FDL のテーブルを使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にします。テーブルが `main` 以外のスキーマにある場合は、`fdl(url, { schema: "sales" })` のようにスキーマも書きます。`indexes` の名前は、カタログのテーブルの名前にします。
+FDL のテーブルを使う場合は、`source` を `static-db-builder/source/fdl` の `fdl(url)` にします。テーブルが `main` 以外のスキーマにある場合は、`fdl(url, { schema: "sales" })` のようにスキーマも書きます。`indexes` の名前は、カタログのテーブルの名前にします。読み取りに使うパッケージを `npm install -D @queria-io/fdl` でインストールします。読めるのは FDL 2 で公開したデータセットです。FDL 0.x（PyPI の `fdl-cli`）で公開したデータセットは読めません。
 
 ## SQL でテーブルを作る
 

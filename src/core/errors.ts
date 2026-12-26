@@ -76,8 +76,19 @@ export function checkOptions(options: unknown, names: readonly string[]) {
   for (const name of Object.keys(options as object))
     if (!names.includes(name))
       throw invalid(
-        `unknown search option ${name}. ${names.length ? "Found: " + names.join(", ") : "This search takes none"}`,
+        `unknown search option ${name}. ${names.length ? "Use one of: " + names.join(", ") : "This search takes none"}`,
       );
+}
+
+export type Limit = {
+  /** The most rows to return. Default: every row. The search reads the same files. */
+  limit?: number;
+};
+/** The number of rows to return. */
+export function countRows(value: number | undefined, name = "limit", fallback = Infinity) {
+  if (value === undefined) return fallback;
+  if (!Number.isSafeInteger(value) || value < 0) throw invalid(name + " must be 0 or more");
+  return value;
 }
 
 /** A file of the index, with the length that the index recorded for it. */

@@ -9,7 +9,7 @@ sidebar:
 `inverted("title")` gives you two functions: `terms` looks up terms, and `matches` looks up the rows that contain them. Your app decides which terms to read and how to score the rows. This example picks up to eight of the rarest terms and ranks rows by the total weight of the terms they contain.
 
 ```ts
-// With similar: inverted("title", { normalize: ["lowercase"] }) in indexes.items of sdb.config.ts
+// With similar: inverted("title") in indexes.items of sdb.config.ts
 const terms = (await db.items.similar.terms("waterprof speakr"))
   .sort((a, b) => a.df - b.df)
   .slice(0, 8)

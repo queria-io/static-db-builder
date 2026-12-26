@@ -2,7 +2,7 @@ import { checkSettings } from "../../../core/settings.js";
 import type { Access } from "./access.js";
 import { contracts } from "./contracts.js";
 import { table, type Column, type LogicalSchema } from "../../../core/logical.js";
-import { normalizer, type Normalize } from "../../../core/normalize.js";
+import { ignoreCase, normalizer, type Normalize } from "../../../core/normalize.js";
 import * as client from "./client.js";
 import { checkAccess, termFiles, type TermAccess } from "./inverted.js";
 import { termSize, type Tokenize } from "./terms.js";
@@ -31,13 +31,18 @@ import type {
 type Order = { order?: readonly string[] };
 /** How the files are written. The build chooses what is left out, and answers stay the same. */
 type Written<L> = { layout?: L };
-type TermSettings<C = string> = Order & Written<TermLayout> & {
+type Spelling = {
+  /**
+   * Changes applied before comparing text. Rows keep their original text. Default: ["nfkc",
+   * "lowercase"], which ignores case and character width. [] compares the text as it is.
+   */
+  normalize?: Normalize;
+};
+type TermSettings<C = string> = Order & Spelling & Written<TermLayout> & {
   /** Text column whose values can be passed as where when searching. */
   filterBy?: C;
   /** Column that identifies one document when several rows describe the same one. */
   document?: C;
-  /** Changes applied before comparing text. Rows keep their original text. Default: none. */
-  normalize?: Normalize;
   /** Length of a term: two characters (bigram, the default) or three (trigram). */
   tokenize?: Tokenize;
 };
@@ -48,7 +53,7 @@ export type InvertedSettings<C = string> = TermSettings<C> & {
 };
 type Search =
   | ({ type: "exact"; column: string } & Order & Written<KeyLayout>)
-  | ({ type: "prefix"; column: string } & Order & Written<PrefixLayout>)
+  | ({ type: "prefix"; column: string } & Order & Spelling & Written<PrefixLayout>)
   | ({ type: "covers"; column: string; level?: number } & Written<KeyLayout>)
   | ({ type: "all" } & Order & Written<FileLayout>)
   | ({ type: "query" } & Order & Written<FileLayout>)
@@ -64,7 +69,7 @@ export const enginePlugin: EnginePlugin = { name: "parquet", validate, compile, 
 const termSettings = ["order", "layout", "filterBy", "document", "normalize", "tokenize"];
 const known = {
   exact: ["order", "layout"],
-  prefix: ["order", "layout"],
+  prefix: ["order", "layout", "normalize"],
   covers: ["level", "layout"],
   contains: termSettings,
   inverted: [...termSettings, "access"],
@@ -95,7 +100,7 @@ export const exact = <K extends string>(
 /** Rows whose column starts with the text. */
 export const prefix = <K extends string>(
   column: NoInfer<K>,
-  options: Order & Written<PrefixLayout> = {},
+  options: Order & Spelling & Written<PrefixLayout> = {},
 ): ParquetSetting<K> => ({
   ...checked("prefix", options),
   plugin: enginePlugin,
@@ -187,7 +192,7 @@ function layoutsOf(file: string, setting: Search): Layouts {
   if (!layout) return {};
   if (!isTermSearch(setting)) return { [file]: { layout: layout as PrefixLayout } };
   const { dictionary, postings } = layout as TermLayout;
-  const files = termFiles(file, setting);
+  const files = filesOf(file, setting);
   // Rows split by filterBy are written to files of their own, whose number follows the values.
   const { buckets: _, ...split } = postings ?? {};
   return {
@@ -216,14 +221,20 @@ function validateLayout(label: string, setting: Search) {
   }
 }
 
+/** The names of the files, which also say how the text is compared. */
+const filesOf = (file: string, setting: TermSearch) =>
+  termFiles(file, { ...setting, normalize: setting.normalize ?? ignoreCase });
+
 const isTermSearch = (setting: Setting): setting is TermSearch =>
   setting.type === "contains" || setting.type === "inverted";
 
+/** The app gets the steps in the generated file, so a later default does not change them. */
+const spelling = ({ normalize = ignoreCase }: Spelling) => (normalize.length ? { normalize } : {});
 /** Options the reader needs, as columns and plain values. */
 function termOptions(setting: TermSearch) {
   const columns = { document: setting.document, filterBy: setting.filterBy };
   const values = {
-    ...(setting.normalize?.length ? { normalize: setting.normalize } : {}),
+    ...spelling(setting),
     tokenize: setting.tokenize,
     ...(setting.type === "inverted" ? { access: setting.access } : {}),
   };
@@ -253,7 +264,7 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
     case "exact":
       return client.exact(column(setting.column, keys) as Key, { order });
     case "prefix":
-      return ordered(client.prefix(column(setting.column, ["text"]) as Text), order);
+      return ordered(client.prefix(column(setting.column, ["text"]) as Text, spelling(setting)), order);
     case "all":
       return client.allRows(columns, { order });
     case "query":
@@ -291,7 +302,7 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
       const file = table + "." + id;
       if (!isTermSearch(setting)) owners.set(file, { table, id, setting });
       else
-        for (const [part, name] of Object.entries(termFiles(file, setting)))
+        for (const [part, name] of Object.entries(filesOf(file, setting)))
           owners.set(name, { table, id, setting, part: part as keyof TermLayout });
     }
   /** The search with a change to the layout of one of its files. */
@@ -391,9 +402,10 @@ async function validate({ tables, queries }: PluginSettings) {
       if (setting.type === "sql") throw Error(label + ": put sql() in queries");
       validateLayout(label + ".layout", setting);
       whole ||= setting.type === "query" || setting.type === "all";
-      if (!isTermSearch(setting)) continue;
+      if (!isTermSearch(setting) && setting.type !== "prefix") continue;
       try {
         normalizer(setting.normalize);
+        if (setting.type === "prefix") continue;
         if (setting.tokenize !== undefined) termSize(setting.tokenize);
         if (setting.type === "inverted") checkAccess(setting.access, setting.filterBy);
       } catch (error) {
@@ -434,6 +446,8 @@ async function compile({
       const args = ["column" in setting ? reference(name, setting.column) : reference(name)];
       if (setting.type === "covers" && setting.level !== undefined)
         args.push(`{ level: ${JSON.stringify(setting.level)} }`);
+      if (setting.type === "prefix" && spelling(setting).normalize)
+        args.push(`{ normalize: ${JSON.stringify(spelling(setting).normalize)} }`);
       if (isTermSearch(setting)) {
         const { columns, values } = termOptions(setting);
         const options = [

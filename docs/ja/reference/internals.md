@@ -376,5 +376,5 @@ manifest.json
 - `<ビルド>` は、manifest の `revision` の先頭 16 文字です。`sdb deploy` では `builds/<revision>/` になり、manifest もその中に置きます。
 - Parquet のエンジンのファイル名は、`0.parquet`、`1.parquet` のような番号です。`all()` と `query()` は、`<表>/<検索>.parquet` という 1 つのファイルを書きます。
 - 別ファイルに置く範囲一覧のページは、前方一致の検索のフォルダの `list.0.json`、`list.1.json` のようなファイルです。
-- `contains` と `inverted` は、検索のフォルダの下に `terms`、`rare`、`hot` のフォルダを作ります。`tokenize` や `normalize` を指定した場合は、その設定の名前のフォルダを間に挟みます。
+- `contains` と `inverted` は、検索のフォルダの下に `terms`、`rare`、`hot` のフォルダを作ります。`tokenize: "trigram"` の場合や、`normalize` が空でない場合は、その設定の名前のフォルダを間に挟みます。
 - テーブルの名前どうしと、1 つのテーブルの検索の名前どうしは、大文字と小文字の違い以外で区別できる必要があります。大文字と小文字を区別しないファイルシステムがあるためです。

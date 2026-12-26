@@ -26,20 +26,21 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 
 ## Common settings
 
-`exact`, `prefix`, `all`, and `query` take `order` and `layout`, and `covers` takes `layout`. `contains` and `inverted` take all of the settings below.
+`exact`, `prefix`, `all`, and `query` take `order` and `layout`, and `covers` takes `layout`. `prefix` also takes `normalize`. `contains` and `inverted` take all of the settings below.
 
 - You can pass values for the columns in `filterBy` as `where` when you search. With several values, as in `where: { category: ["audio", "accessories"] }`, rows that match any of them are returned. Files for common terms are split by the value of `filterBy`, so adding `where` reduces the amount read.
 - `contains` and `inverted` use an inverted index, which splits column values into short terms. Choose how with `tokenize`. `"bigram"` (default) takes every 2 characters, and `"trigram"` every 3, moving one character at a time. With `trigram`, fewer rows match each term, but there are more different terms, and the input of `contains` must have at least 3 characters.
-- `normalize` lists the conversions to apply before comparing text, in order. They apply to both the input and the source data. The returned rows keep the original text. By default, no conversion is applied.
+- `normalize` lists the conversions to apply before comparing text, in order. They apply to both the input and the source data. The returned rows keep the original text. The default for `contains`, `inverted`, and `prefix` is `["nfkc", "lowercase"]`, so `SPEAKER` finds "Speaker". To compare the text as it is, write `normalize: []`.
 
   | Conversion | Description |
   |---|---|
   | `"nfkc"` | Unicode NFKC normalization. Makes full-width and half-width characters the same. `①` and `1`, and `㈱` and `(株)`, also become the same |
   | `"lowercase"` | Converts to lowercase |
 
-  With `contains("title", { normalize: ["nfkc", "lowercase"] })`, `SPEAKER` finds "Speaker".
+  With `inverted`, the terms that `terms()` returns are converted too, so compare them with converted text. `prefix` sorts the rows by the converted text, and adds it to the index as a column that searches do not return. `exact` has no conversion.
 - If one document is split into several rows, set `document` to the column that identifies the document.
 - `order` lists the column names or DuckDB expressions to sort the rows by, as in `order: ["price", "id"]`.
+- When you call `contains` or `prefix`, `limit` sets the most rows to return, as in `db.items.search("speaker", { limit: 20 })`. Without it, every matching row is returned. The search reads the same files either way. `prefix` returns rows sorted by the column, and `order` sorts the rows with the same text. `contains` returns them in `order`, but a common term whose files are split by `filterBy` gives the rows of one group of values after another. To choose the rows by a score of your own, leave out `limit` and sort all of them.
 - If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` together with the exact match to load the term dictionary early.
 - `layout` changes how the index files are written. The results stay the same. By default, the build decides from the limits of the host and the size of the data. Use it when `sdb optimize` measured a setting and suggests it.
 
@@ -177,6 +178,7 @@ In a browser, `useWasm()` is not needed when your bundler serves the file next t
 
 - Rows are stored in the order of the first index. Put the index of your most common condition first, so that the rows of one query are next to each other in the file.
 - The table name in SQL is the table name in the config. Each table has its own file, so a query reads one table.
+- Write the SQL in your app, and pass input of users only as the values of `?`. SQL from a user can read other tables that the app has open.
 - A query stops with an error when it reads more than 4 MiB. Add an index for its conditions, or pass `{ maxReadBytes }` as the third argument.
 - Columns can be integer, bigint, text, real and boolean. Booleans are stored as 0 and 1. Leave other columns out with `select`.
 - The file can only be read. Statements that change it fail.

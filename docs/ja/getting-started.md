@@ -62,10 +62,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
 }
@@ -73,7 +70,7 @@ export default {
 
 - `artworks` はテーブルの名前で、ファイル名から決まります。
 - `byId` と `search` は自由に決められる名前です。アプリでは、この名前の関数を呼び出します。
-- `exact` は値の全体で、`contains` は値の一部で行を検索します。`filterBy` を付けると部門で絞り込めます。`normalize` を付けると、大文字の `LAMP` や全角の「ＬＡＭＰ」でも「Lamp」が見つかります。
+- `exact` は値の全体で、`contains` は値の一部で行を検索します。`filterBy` を付けると部門で絞り込めます。`contains` は大文字と小文字、全角と半角を区別しないので、大文字の `LAMP` や全角の「ＬＡＭＰ」でも「Lamp」が見つかります。
 
 ## 4. 検索用のファイルを作る
 
@@ -176,7 +173,7 @@ import { search } from "./sdb.generated.ts"
 const db = await createClient(search)
 
 export const find = async (text: string, department: string) =>
-  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
+  text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 ```
 
 `src/main.ts` を作ります。フォームと結果の一覧を扱うファイルで、フォームが変わるたびに `find` を呼び出します。
@@ -205,7 +202,7 @@ const show = async () => {
   const now = read()
   // 検索中にフォームが変わったら、その結果は使わない
   if (now.text !== text || now.department !== department) return
-  results?.replaceChildren(...artworks.slice(0, 20).map(({ title, artist }) => line(`${title}, ${artist}`)))
+  results?.replaceChildren(...artworks.map(({ title, artist }) => line(`${title}, ${artist}`)))
 }
 
 form.addEventListener("input", show)
@@ -245,10 +242,7 @@ export default {
   indexes: {
     artworks: {
       byId: exact("id"),
-      search: contains("title", {
-        filterBy: "department",
-        normalize: ["nfkc", "lowercase"],
-      }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
   check: {

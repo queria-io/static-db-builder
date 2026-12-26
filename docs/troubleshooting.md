@@ -107,7 +107,7 @@ An SQL query stops when it reads more than 4 MiB, usually because no index of `s
 
 ## A search does not find a row
 
-- Searches are case-sensitive, so `contains("title")` does not find "Lamp" when you search for `lamp`. To ignore case, add `normalize: ["nfkc", "lowercase"]`. `exact` and `prefix` have no such setting, so search a lowercase column with lowercase input.
+- `exact` finds only the value as it is written in the data, so `exact("title")` does not find "Lamp" when you search for `lamp`. `contains` and `prefix` ignore case, unless the config has `normalize: []`.
 - A value in `where` must be the same as the value in the data. If the value does not exist, you get no rows and no error.
 - If the page still shows earlier data, reload it. A client keeps the version that it opened. If that does not help, check that `manifest.json` is served with `Cache-Control: no-cache`.
 - With cloud storage, the deployed app keeps reading the index that was built for it after you change searches or columns. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
