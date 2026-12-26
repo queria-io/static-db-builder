@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-CSV、Parquet、[FDL](https://www.npmjs.com/package/@queria-io/fdl) のテーブルから検索用のインデックスを作り、アプリで検索するためのコードを生成するライブラリです。インデックスは静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
+CSV、Parquet、[FDL](https://fdl.queria.io) のテーブルから検索用のインデックスを作り、アプリで検索するためのコードを生成するライブラリです。インデックスは静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
 
 ```sh
 npm install static-db-builder

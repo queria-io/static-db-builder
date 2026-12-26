@@ -198,6 +198,13 @@ test("FDL stops at expired and unknown versions before attaching anything", asyn
   await assert.rejects(attempt(), /past retention or withdrawn/);
   await assert.rejects(attempt({ version: id(1) }), /past retention or withdrawn/);
   await assert.rejects(attempt({ version: "2025-final" }), /no ref 2025-final/);
+  const { "fdl.json": first } = files;
+  delete files["fdl.json"];
+  await assert.rejects(attempt(), /No FDL dataset at .*items/);
+  files["datapackage.json"] = "{}";
+  await assert.rejects(attempt(), /is published with FDL 2, which fdl\(\) cannot read/);
+  files["fdl.json"] = first;
+  assert.throws(() => fdl("./items"), /fdl\(\) takes the URL of a dataset, not \.\/items/);
   assert.throws(() => fdl(root, { version: "" }), /Missing FDL version/);
   assert.throws(() => fdl(root, { httpStore() {} }, { version: id(1) }), /fdl\(\): unknown setting httpStore\. Use one of: version, schema/);
   assert.throws(() => fdl(root, { schema: "a.b" }), /a\.b/);

@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-SDB builds search indexes from CSV, Parquet, or [FDL](https://www.npmjs.com/package/@queria-io/fdl) tables, and generates the code your app uses to search them. The indexes are static files, so you can serve them from a static site or cloud storage without running a database server.
+SDB builds search indexes from CSV, Parquet, or [FDL](https://fdl.queria.io) tables, and generates the code your app uses to search them. The indexes are static files, so you can serve them from a static site or cloud storage without running a database server.
 
 ```sh
 npm install static-db-builder

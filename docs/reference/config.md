@@ -28,7 +28,7 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 | `csv("./items.csv")` | `static-db-builder/source/csv` | CSV. For several tables, `csv({ items: "./items.csv", shops: "./shops.csv" })` |
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
 | `folder("./data")` | `static-db-builder/source/folder` | CSV and Parquet files directly in the folder. File names become table names, so use only ASCII letters, digits, and `_` |
-| `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl` |
+| `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl@0.32` |
 | `views(source, { … })` | `static-db-builder/source/views` | Tables made with SQL from another source. See [Make tables with SQL](../guide/tables.md#make-tables-with-sql) |
 
 Options go in the second argument:
