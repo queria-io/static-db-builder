@@ -266,7 +266,7 @@ SDB covers putting the index files on the host and switching the version that th
 
 A `host` plugin only reads, writes, lists, and deletes files at the host. The core decides the order of uploads, the checks, and the switch, so the steps are the same for every host.
 
-1. Build and check the index
+1. Build and check the index, and compare its searches with the version in use
 2. Upload the files that are not there yet to the folder of the new version (`builds/<content hash>/`)
 3. Check the number and size of the files, and run the searches in `check` on the uploaded files
 4. Write the record of the version (`versions/<contract number>/<content hash>.json`). If a version has no record, SDB assumes the upload did not finish
@@ -274,6 +274,7 @@ A `host` plugin only reads, writes, lists, and deletes files at the host. The co
 
 - You can also run 2 to 4 as `sdb versions upload` and 5 as `sdb versions deploy`. Going back to an earlier version runs only 5.
 - Step 5 writes only if the file has not changed since it was read before the source data. This keeps a slow deploy from overwriting a later one with newer data.
+- The comparison counts reads, bytes, and round trips, and never stops for a changed answer alone, because new data changes answers. Over a limit, SDB still uploads the version but skips step 5, so that a person can look at the difference and switch without building again. It compares only versions with the same contract, because one set of declarations has to read both. Nothing is stored, because both versions can be searched again at any time and queries can be private.
 - A contract is what an app needs to read an index. Its number is made from the column types, search settings, and format numbers, and is also written in the generated code. Comments and layout of the generated code do not change it. Changing a search changes the number, so deployed apps keep reading the previous index. With only one version in use, switching after a change to a search would make deployed apps read an index they cannot read.
 - The file that names the version in use holds a list of versions and percentages. For now, one version has 100, and a client reports an error for anything else. Dividing users among several versions needs a new format number, so that apps with an earlier SDB keep a file they can read.
 - Both local folders and cloud storage are chosen with `host`. A folder on a server uses `versioned` of `local()` and switches in the same way as storage. To send files to another server, use a tool such as rsync.

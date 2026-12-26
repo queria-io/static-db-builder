@@ -14,7 +14,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Compare search settings](../guide/benchmark.md), [Find better settings for your workload](../guide/optimize.md), and [Check search results](../guide/check.md#compare-with-the-previous-index) |
+| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Compare search settings](../guide/benchmark.md), [Find better settings for your workload](../guide/optimize.md), and [Check search results](../guide/check.md#compare-with-an-index-that-you-choose) |
 | `static-db-builder/source/csv` | `csv`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/parquet` | `parquet`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/folder` | `folder`. See [Source data](config.md#source-data) |

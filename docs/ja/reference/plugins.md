@@ -198,7 +198,7 @@ indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
 | `contract` | ファイルの内容を左右する設定。JSON で表せるデータで書く。違う設定で作られたアプリは、ファイルを読まずにエラーにする。省略できる |
 | `write({ db, rows, out, limits })` | DuckDB の接続 `db` でリレーション `rows` を読み、フォルダ `out` に 1 つ以上のファイルを書く。ファイル名に使えるのは、半角の英数字と `_`、`.`、`-`。オブジェクトを返すと、SDB が manifest に入れる |
 | `bind({ files, range, baseURL, remember, layout })` | 検索の関数を名前ごとに持つオブジェクトを返す。`layout` は `write()` が返した値。`remember(key, load)` は、`load` をクライアントごとに 1 回だけ呼ぶ。アプリが [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡した場合は、バージョンごとに 1 回だけ呼ぶ |
-| `verify(published, next)` | [前回のインデックスとの比較](../guide/check.md#前回のインデックスと比較する)の前に、公開中のインデックスと新しいインデックスで `write()` が返した値を比較する。比較できない組み合わせなら例外を投げる。省略できる |
+| `verify(published, next)` | [前回のインデックスとの比較](../guide/check.md#指定したインデックスと比較する)の前に、公開中のインデックスと新しいインデックスで `write()` が返した値を比較する。比較できない組み合わせなら例外を投げる。省略できる |
 
 ### Engine と EngineBuilder
 

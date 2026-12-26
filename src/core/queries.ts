@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { checkReads, waves, type Sample } from "./check.js";
 import { bindClient } from "./client.js";
 import { destinationOf, type Engine } from "./engine.js";
+import { SdbError } from "./errors.js";
 import { assertManifest, loadManifest, type Manifest, type Transport } from "./transport.js";
 import type { EngineBuild } from "./release.js";
 import { checkHost, filesRoot, type Destination } from "./host.js";
@@ -54,13 +55,13 @@ export async function published(
   reference: SearchCheck<unknown>["reference"],
   destination: Destination,
 ): Promise<Published | null> {
-  if (reference === null) return null;
+  if (reference === null || reference === undefined) return null;
   if (typeof reference === "function") {
     const result = await reference();
     if (!result?.manifest) throw Error("missing published manifest");
     return result;
   }
-  if (!reference?.trim()) throw Error("missing reference directory");
+  if (!reference.trim()) throw Error("missing reference directory");
   return {
     manifest: JSON.parse(await readFile(join(reference, destination.manifest), "utf8")),
     read: local(reference, destination),
@@ -68,10 +69,19 @@ export async function published(
 }
 
 export type SearchCheck<Q, D = unknown, P = unknown> = {
-  reference: string | null | (() => Promise<Published>);
+  /**
+   * The previous index. Without it, sdb deploy compares with the version in use on the host. null
+   * compares nothing.
+   */
+  reference?: string | null | (() => Promise<Published>);
   /** JSON lines, one query per line. The first query of each file also gets an individual budget. */
   inputs: readonly (string | URL)[];
   maxGrowth?: number;
+  /**
+   * The largest part of the answers that may differ from the version in use, from 0 to 1. Without
+   * it, sdb deploy only reports how many changed when the source data has another version.
+   */
+  maxChanged?: number;
   /** Runs once for each version and is not measured. Return what answer needs, such as lookup tables. */
   prepare?(db: D): Promise<P>;
   /** Measured. Each query gets a new client with an empty cache. */
@@ -88,7 +98,7 @@ export type Check<Q, D = unknown, P = unknown> =
   | (Expectations<D> & { [K in keyof SearchCheck<Q>]?: undefined });
 
 export function assertCheck<Q, D, P>(check: Check<Q, D, P>) {
-  const { expect, inputs, answer } = check;
+  const { expect, inputs, answer, reference, maxChanged, maxGrowth } = check;
   if (expect !== undefined && typeof expect !== "function")
     throw Error("check.expect must be a function, such as async expect(db) { ... }");
   const compares = Object.entries(check).some(([k, v]) => k !== "expect" && v !== undefined);
@@ -96,6 +106,14 @@ export function assertCheck<Q, D, P>(check: Check<Q, D, P>) {
   if (compares && !inputs?.length)
     throw Error("missing search inputs. Set check.inputs, or use only check.expect");
   if (compares && typeof answer !== "function") throw Error("check.inputs needs check.answer");
+  if (maxChanged !== undefined && !(maxChanged >= 0 && maxChanged <= 1))
+    throw Error("check.maxChanged must be a number from 0 to 1, such as 0.1 for 10%");
+  if (maxChanged !== undefined && reference)
+    throw Error(
+      "check.maxChanged limits the difference from the version in use. Remove check.reference to compare with it",
+    );
+  if (maxGrowth !== undefined && !(Number.isFinite(maxGrowth) && maxGrowth >= 0))
+    throw Error("check.maxGrowth must be a number of at least 0, such as 0.05 for 5%");
 }
 
 /** Runs check.expect once against an index, with every read allowed. */
@@ -111,110 +129,144 @@ export async function checkExpectations<D>(
   console.log("SDB expectations passed");
 }
 
-export async function checkSearch<Q, D, P>(
-  check: SearchCheck<Q, D, P>,
-  files: Files,
-  config: CheckTarget,
-) {
-  const { destination, engines } = config;
-  const metadataOf = (manifest: Manifest, { engine }: EngineBuild) =>
-    manifest.engines[engine.name]?.metadata;
-  const previous = await published(check.reference, destination);
-  const candidate = await loadManifest(destination, files);
-  assertManifest(destination, candidate);
-  const verify = (manifest: Manifest) => {
-    for (const build of engines) {
-      const metadata = metadataOf(manifest, build);
-      if (!metadata) throw Error("The index has no files for " + build.engine.name);
-      const own = destinationOf(destination, build.engine.name);
-      build.builder.verify?.(metadata, own, metadataOf(candidate, build));
-    }
-  };
-  verify(candidate);
-  if (previous) {
-    if (typeof check.reference === "string" && candidate.sourceVersion !== previous.manifest.sourceVersion)
-      throw Error("reference version mismatch");
-    if (previous.manifest.format !== candidate.format)
-      throw Error(
-        "The published index has an older format. Set check.reference to null for this build",
-      );
-    verify(previous.manifest);
-  }
+/** An index to search, wherever its files are. */
+export type Side = { manifest: Manifest; files: Files };
+/** text and error are set only when the caller asks to keep them. */
+export type Replayed = Sample & { text?: string; error?: string };
+
+const metadataOf = (manifest: Manifest, { engine }: EngineBuild) =>
+  manifest.engines[engine.name]?.metadata;
+
+export async function readInputs({ inputs }: Pick<SearchCheck<unknown>, "inputs">) {
   const lines: string[] = [];
   const sentinels: number[] = [];
-  for (const file of check.inputs) {
+  for (const file of inputs) {
     const text = (await readFile(file, "utf8")).trim();
     if (!text) throw Error("empty query group: " + file);
     sentinels.push(lines.length);
     for (const line of text.split("\n")) lines.push(line);
   }
+  return { lines, sentinels };
+}
 
-  async function measure(files: Files, side: "reference" | "candidate") {
-    const manifest = side === "candidate" ? candidate : previous!.manifest;
-    // Compare pinned builds. Bundled clients already have the imported manifest.
-    // R2 replay begins after current.json has been resolved (matching hints).
-    const startup = new Map<string, ArrayBuffer>();
-    const early = engines.flatMap((build) => {
-      const { startup } = build.builder;
-      const own = destinationOf(destination, build.engine.name);
-      const paths = startup?.(metadataOf(manifest, build), own);
-      const root = filesRoot(destination, manifest.revision);
-      return paths ? [paths.map((path) => root + path.slice(destination.path.length))] : [];
-    });
-    const hasStartup = early.length > 0;
-    if (hasStartup) {
-      const manifestPath = destination.path + "/" + destination.manifest;
-      await Promise.all(
-        [manifestPath, ...early.flat()].map(async (path) => {
-          const data = await files(path);
-          if (!data) throw Error("missing prefix metadata " + path);
-          startup.set(path, data);
-        }),
-      );
-      if (
-        JSON.stringify(JSON.parse(new TextDecoder().decode(startup.get(manifestPath)))) !==
-        JSON.stringify(manifest)
-      )
-        throw Error("changed prefix manifest");
+/** An earlier version can hold other data than the one that the config was opened for. */
+function destinationFor({ sourceVersion }: Manifest, { destination }: CheckTarget): Destination {
+  const { pin } = destination;
+  return "version" in pin
+    ? { ...destination, pin: { ...pin, version: sourceVersion } }
+    : destination;
+}
+
+/** Whether every engine can read the index as it reads the candidate. */
+export function verifyEngines(
+  manifest: Manifest,
+  candidate: Manifest,
+  config: CheckTarget,
+) {
+  const destination = destinationFor(manifest, config);
+  for (const build of config.engines) {
+    const metadata = metadataOf(manifest, build);
+    if (!metadata) throw Error("The index has no files for " + build.engine.name);
+    const own = destinationOf(destination, build.engine.name);
+    build.builder.verify?.(metadata, own, metadataOf(candidate, build));
+  }
+}
+
+/**
+ * Runs every query against one index and counts its reads. With keep, it also returns the answers,
+ * and a query that fails is an answer of its own. A read that fails for another reason than a
+ * missing file, such as the network, still stops.
+ */
+export async function replay<Q, D, P>(
+  check: SearchCheck<Q, D, P>,
+  lines: readonly string[],
+  { manifest, files }: Side,
+  config: CheckTarget,
+  { keep = false } = {},
+): Promise<Replayed[]> {
+  const { engines } = config;
+  const destination = destinationFor(manifest, config);
+  // Compare pinned builds. Bundled clients already have the imported manifest.
+  // R2 replay begins after current.json has been resolved (matching hints).
+  const startup = new Map<string, ArrayBuffer>();
+  const early = engines.flatMap((build) => {
+    const { startup } = build.builder;
+    const own = destinationOf(destination, build.engine.name);
+    const paths = startup?.(metadataOf(manifest, build), own);
+    const root = filesRoot(destination, manifest.revision);
+    return paths ? [paths.map((path) => root + path.slice(destination.path.length))] : [];
+  });
+  const hasStartup = early.length > 0;
+  if (hasStartup) {
+    const manifestPath = destination.path + "/" + destination.manifest;
+    await Promise.all(
+      [manifestPath, ...early.flat()].map(async (path) => {
+        const data = await files(path);
+        if (!data) throw Error("missing prefix metadata " + path);
+        startup.set(path, data);
+      }),
+    );
+    if (
+      JSON.stringify(JSON.parse(new TextDecoder().decode(startup.get(manifestPath)))) !==
+      JSON.stringify(manifest)
+    )
+      throw Error("changed prefix manifest");
+  }
+  // The local consistency read of a bundled manifest is not a network request.
+  const initialReads =
+    startup.size - Number(hasStartup && checkHost(destination.host).delivery === "bundled");
+  const createClient = async (io: Transport) =>
+    (await bindClient({ ...config, destination }, { ...io, manifest }, config.fallback)) as D;
+  const prepared = (
+    check.prepare
+      ? await check.prepare(
+          // Reads range-packed tables the same way answer does.
+          await createClient({
+            files: async (path) => startup.get(path) ?? files(path),
+            range: files.range,
+          }),
+        )
+      : undefined
+  ) as P;
+  let broken: { error: unknown } | undefined;
+  /** Remembers a read that failed, because an answer can catch the error or replace it. */
+  async function guard<T>(read: Promise<T>) {
+    try {
+      return await read;
+    } catch (error) {
+      if (!(error instanceof SdbError && error.code === "SDB_MISSING_FILE")) broken ??= { error };
+      throw error;
     }
-    // The local consistency read of a bundled manifest is not a network request.
-    const initialReads =
-      startup.size - Number(hasStartup && checkHost(destination.host).delivery === "bundled");
-    let bytes = 0;
-    const counted: Files = async (path) => {
-      if (startup.has(path)) return startup.get(path)!;
-      const data = await files(path);
-      bytes += data?.byteLength ?? 0;
-      return data;
-    };
-    // prepare reads range-packed tables the same way answer does.
-    counted.range = files.range;
-    const createClient = async (io: Transport) =>
-      (await bindClient(config, { ...io, manifest }, config.fallback)) as D;
-    const prepared = (
-      check.prepare
-        ? await check.prepare(await createClient({ files: counted, range: counted.range }))
-        : undefined
-    ) as P;
-    const results: Sample[] = [];
-    for (const line of lines) {
-      const cold = results.length === 0 && hasStartup;
-      bytes = cold ? [...startup.values()].reduce((n, b) => n + b.byteLength, 0) : 0;
-      const byStage = cold && initialReads ? [initialReads] : [];
-      const { answer, stages, reads } = await waves(
+  }
+  const results: Replayed[] = [];
+  let returned = false;
+  for (const line of lines) {
+    const cold = results.length === 0 && hasStartup;
+    // Of this query alone. One that failed can leave reads that finish during the next.
+    const read = { bytes: cold ? [...startup.values()].reduce((n, b) => n + b.byteLength, 0) : 0 };
+    const byStage = cold && initialReads ? [initialReads] : [];
+    let outcome;
+    try {
+      outcome = await waves(
         async (_read, _once, fetchFile) => {
           const { range } = files;
           const db = await createClient({
             // Files read early are already in memory.
-            files: async (path) => startup.get(path) ?? fetchFile(() => counted(path)),
+            files: async (path) =>
+              startup.get(path) ??
+              fetchFile(async () => {
+                const data = await guard(files(path));
+                read.bytes += data?.byteLength ?? 0;
+                return data;
+              }),
             range:
               range &&
               (async (path, offset, length) => {
                 const known = startup.get(path);
                 if (known) return known.slice(offset, offset + length);
                 return fetchFile(async () => {
-                  const data = await range(path, offset, length);
-                  bytes += data.byteLength;
+                  const data = await guard(range(path, offset, length));
+                  read.bytes += data.byteLength;
                   return data;
                 });
               }),
@@ -225,18 +277,57 @@ export async function checkSearch<Q, D, P>(
         undefined,
         byStage,
       );
-      results.push({
-        answer: createHash("sha256").update(JSON.stringify(answer)).digest("hex"),
-        stages: stages + Number(cold && initialReads > 0),
-        reads: reads + (cold ? initialReads : 0),
-        byStage,
-        bytes,
-      });
+    } catch (error) {
+      if (!keep || broken) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      results.push({ answer: "", error: message, stages: 0, reads: 0, byStage: [], bytes: 0 });
+      continue;
     }
-    return results;
+    if (keep && broken) throw broken.error;
+    const { answer, stages, reads } = outcome;
+    // A search for one row returns undefined when the row is not there.
+    const text = JSON.stringify(answer) ?? "undefined";
+    returned ||= answer !== undefined;
+    results.push({
+      answer: createHash("sha256").update(text).digest("hex"),
+      stages: stages + Number(cold && initialReads > 0),
+      reads: reads + (cold ? initialReads : 0),
+      byStage,
+      bytes: read.bytes,
+      ...(keep && { text }),
+    });
   }
-  const baseline = previous ? await measure(previous.read, "reference") : null;
-  const result = await measure(files, "candidate");
+  if (!returned && !keep) throw Error("check.answer returned undefined for every query. Return the answer");
+  return results;
+}
+
+export async function checkSearch<Q, D, P>(
+  check: SearchCheck<Q, D, P>,
+  files: Files,
+  config: CheckTarget,
+) {
+  const { destination, engines } = config;
+  if (check.reference === undefined && checkHost(destination.host).delivery !== "versioned")
+    throw Error("Set check.reference to the previous index, or to null to compare nothing");
+  const previous = await published(check.reference, destination);
+  const candidate = await loadManifest(destination, files);
+  assertManifest(destination, candidate);
+  const verify = (manifest: Manifest) => verifyEngines(manifest, candidate, config);
+  verify(candidate);
+  if (previous) {
+    if (typeof check.reference === "string" && candidate.sourceVersion !== previous.manifest.sourceVersion)
+      throw Error("reference version mismatch");
+    if (previous.manifest.format !== candidate.format)
+      throw Error(
+        "The published index has an older format. Set check.reference to null for this build",
+      );
+    verify(previous.manifest);
+  }
+  const { lines, sentinels } = await readInputs(check);
+  const baseline = previous
+    ? await replay(check, lines, { manifest: previous.manifest, files: previous.read }, config)
+    : null;
+  const result = await replay(check, lines, { manifest: candidate, files }, config);
   const { maxGrowth } = check;
   // An engine that sizes files itself brings its own limits on growth. Reads are counted per
   // query, not per engine, so those limits apply only when no other engine is read.
@@ -248,7 +339,7 @@ export async function checkSearch<Q, D, P>(
       throw Error("query byte budget");
     if (baseline) checkReads(baseline, result, sentinels, maxGrowth);
   }
-  if (!baseline) console.log("Initial build: no previous answers to compare");
+  if (check.reference === null) console.log("Initial build: no previous answers to compare");
   console.log(`SDB search checked ${lines.length}`);
   return result;
 }

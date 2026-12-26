@@ -133,7 +133,7 @@ const categories = await db.categories.all<{ category: string }>()
 
 `files` takes a path relative to the host and returns the file as an ArrayBuffer. It returns null when there is no such file and throws when the request fails. SDB does not request a partition without rows, so a search throws `Missing index file` when `files` returns null. The planner decompresses files that are read whole. For partial reads, add `range(path, offset, length)`.
 
-The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse a manifest, pass the resolved value of `loadManifest(destination, files)` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-the-previous-index).
+The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse a manifest, pass the resolved value of `loadManifest(destination, files)` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-an-index-that-you-choose).
 
 ### Replace the planner
 
@@ -270,7 +270,7 @@ The number of partitions is rounded up to a power of 2. The files left after the
 
 You can change 64 KiB with `limits.maxReadBytes` in `sdb.config.ts` (`destination.limits` in the low-level API). `maxFiles` and `maxFile` of the host still apply after keys are separated. The limit for one key does not apply to a whole API call that looks up several keys.
 
-With an automatic layout and a [comparison](../guide/check.md#compare-with-the-previous-index), SDB switches only if every answer is the same, and the total and p95 of bytes, reads, and round trips are each no larger than in the previous version. p95 is the value at the rank of 95% of the count, rounded up, in ascending order. Times are recorded but not used.
+With an automatic layout and a [comparison](../guide/check.md#compare-with-an-index-that-you-choose), SDB switches only if every answer is the same, and the total and p95 of bytes, reads, and round trips are each no larger than in the previous version. p95 is the value at the rank of 95% of the count, rounded up, in ascending order. Times are recorded but not used.
 
 For partial reads, pass `range` in the second argument of `createClient`. The planner finds the range for a key in the manifest.
 

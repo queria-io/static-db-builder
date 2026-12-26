@@ -14,7 +14,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[検索の設定を比較して選ぶ](../guide/benchmark.md)、[使い方に合う設定を探す](../guide/optimize.md)、[検索結果を確認する](../guide/check.md#前回のインデックスと比較する)を参照 |
+| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[検索の設定を比較して選ぶ](../guide/benchmark.md)、[使い方に合う設定を探す](../guide/optimize.md)、[検索結果を確認する](../guide/check.md#指定したインデックスと比較する)を参照 |
 | `static-db-builder/source/csv` | `csv`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/parquet` | `parquet`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/folder` | `folder`。[元データ](config.md#元データ)を参照 |
