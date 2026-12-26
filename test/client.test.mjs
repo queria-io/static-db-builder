@@ -192,7 +192,10 @@ test("from reads the bucket of a Worker", async () => {
   assert.equal(await files("none"), null);
   await assert.rejects(range("none", 0, 1), { code: "SDB_MISSING_FILE" });
   await assert.rejects(range("a", 3, 2), { code: "SDB_READ_FAILED" });
-  await assert.rejects(files("down"), { code: "SDB_READ_FAILED", message: "busy" });
+  await assert.rejects(files("down"), (error) => {
+    assert.equal(error.cause.message, "busy");
+    return error.code === "SDB_READ_FAILED" && error.message === "busy";
+  });
   await assert.rejects(files("../a"), { code: "SDB_INVALID_ARGUMENT" });
 });
 
@@ -268,6 +271,19 @@ test("createClient needs one place to read from, and keeps the credentials of a 
   assert.equal(urls[1], "/app" + urls[0]);
   await assert.rejects(open(site, { from: undefined, fetch }), /from must be a URL, a bucket/);
 
+  // A misspelled option is not ignored.
+  await invalid({ from: "/", memry: new Map() }, /unknown client option memry. Use one of: from, /);
+  await invalid({ from: "/", maxage: 5 }, /unknown client option maxage/);
+  for (const memory of [{}, null, new WeakMap()])
+    await invalid({ from: "/", memory }, /memory must be a Map/);
+  await invalid({ from: "/", maxAge: -1 }, /maxAge must be/);
+  await invalid("/", /options of a client must be an object/);
+
+  // Only a page can read from the root of its site.
+  const outside = { code: "SDB_INVALID_ARGUMENT", message: /outside a browser. Pass from with the whole URL/ };
+  await assert.rejects(open(site), outside);
+  await assert.rejects(loadManifest(site, { from: "/app" }), outside);
+
   let opened = 0;
   const host = {
     delivery: "versioned",
@@ -286,6 +302,22 @@ test("errors of the client have codes", async () => {
   await assert.rejects(range(503), code("SDB_READ_FAILED"));
   await assert.rejects(range(206), code("SDB_READ_FAILED"));
   await assert.rejects(readFrom("https://a.test", answer(503)).files("c"), code("SDB_READ_FAILED"));
+
+  // No answer, and an answer that stops in the middle.
+  const cause = new TypeError("fetch failed");
+  const failing = [
+    async () => Promise.reject(cause),
+    () => {
+      throw cause;
+    },
+    async () => ({ ok: true, status: 206, arrayBuffer: async () => Promise.reject(cause) }),
+  ];
+  for (const [fetch, from] of failing.flatMap((f) => [[f, "https://a.test"], [f, "/app"]])) {
+    const { files, range } = readFrom(from, fetch);
+    const failed = { code: "SDB_READ_FAILED", message: "Cannot read c: fetch failed", cause };
+    if (fetch !== failing[2]) await assert.rejects(files("c"), failed);
+    await assert.rejects(range("c", 0, 1), failed);
+  }
 
   const { plan, layoutOf } = await import("static-db-builder/engine/parquet/internals");
   const only = { byName: indexes.byName };

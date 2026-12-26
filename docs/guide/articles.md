@@ -70,10 +70,10 @@ search: pagefind({
 
 ## Search from your app
 
-In the browser, also pass `baseURL` to `createClient`. The browser loads and runs the Pagefind code from `baseURL`, so pass the URL of a host you control.
+The browser loads and runs the Pagefind code from the same place as the index, so serve the index from a host you control. If you pass your own `files` function instead of a URL, also pass [`baseURL`](../reference/client.md#options).
 
 ```ts
-const db = await createClient(search, { from: "/", baseURL: location.origin + "/" })
+const db = await createClient(search)
 const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
 // After the user types
 const hits = await db.articles.search("map", { limit: 10, where: { kind: "article" } })

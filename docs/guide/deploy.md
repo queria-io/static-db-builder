@@ -118,6 +118,7 @@ location /sdb/current/ {
 - An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted. The searches of `engine/parquet` throw when a file that they need was deleted.
 - "Newest" is by upload time. If you went back to an earlier version, or uploaded several versions before switching, check with `sdb versions list` that `n` includes the version that was in use until now.
 - Do not run `prune` at the same time as `sdb deploy`, `sdb versions upload`, or `sdb versions deploy`. If `prune` stops halfway, run it again to delete the rest. The credentials must also allow deleting files.
+- If a file in `current/` is damaged, apps that use it cannot open the index. Run `sdb deploy` or `sdb versions deploy <id>` to write it again. Until then `prune` deletes nothing, because it cannot tell which versions are in use.
 
 ## When you change searches or columns
 

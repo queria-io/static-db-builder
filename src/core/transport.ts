@@ -1,4 +1,4 @@
-import { invalid, parseFile, SdbError } from "./errors.js";
+import { parseFile, SdbError } from "./errors.js";
 import {
   currentKey,
   revisionRoot,
@@ -84,8 +84,6 @@ export async function keptManifest(
   destination: ClientDestination,
   { files, memory, maxAge = 60_000, onRead }: Pick<Transport, "files" | "memory" | "maxAge" | "onRead">,
 ): Promise<Manifest> {
-  if (!(maxAge >= 0))
-    throw invalid("maxAge must be a number of milliseconds, such as 60_000");
   if (!memory) return loadManifest(destination, files, onRead);
   const { pin, path, manifest: name } = destination;
   const key = versionKeys + JSON.stringify([pin, path, name]);

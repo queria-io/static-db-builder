@@ -70,10 +70,10 @@ search: pagefind({
 
 ## アプリから検索する
 
-ブラウザでは、`createClient` に `baseURL` も渡します。ブラウザは `baseURL` から Pagefind のコードを読んで実行するので、自分が管理するデプロイ先の URL を渡してください。
+ブラウザは、インデックスと同じ場所から Pagefind のコードを読んで実行します。インデックスは、自分が管理するサーバーから配信してください。URL の代わりに自分で書いた `files` を渡すときは、[`baseURL`](../reference/client.md#渡すもの) も渡します。
 
 ```ts
-const db = await createClient(search, { from: "/", baseURL: location.origin + "/" })
+const db = await createClient(search)
 const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
 // 入力後
 const hits = await db.articles.search("地図", { limit: 10, where: { kind: "記事" } })
