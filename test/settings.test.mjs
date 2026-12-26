@@ -13,6 +13,7 @@ import { pagefind } from "static-db-builder/engine/pagefind";
 import { pmtiles } from "static-db-builder/engine/pmtiles";
 import { sqlite } from "static-db-builder/engine/sqlite";
 import { gcs } from "static-db-builder/host/gcs";
+import { objectStorage } from "static-db-builder/host/object-storage";
 import { local } from "static-db-builder/host/local";
 import { r2 } from "static-db-builder/host/r2";
 import { s3 } from "static-db-builder/host/s3";
@@ -45,6 +46,7 @@ test("every function of the config rejects a setting that it does not have", () 
     japanese: [japanese, { readings: false, aliases: {} }],
     local: [(o) => local("./x", o), { versioned: true }],
     workersAssets: [workersAssets, { directory: "./x" }],
+    objectStorage: [objectStorage, undefined],
     r2: [r2, { ...bucket, accountId: "a", jurisdiction: "eu", prefix: "p/" }],
     s3: [s3, { ...bucket, region: "x", endpoint: "https://example.com", prefix: "p/" }],
     gcs: [gcs, { ...bucket, endpoint: "https://example.com", prefix: "p/" }],

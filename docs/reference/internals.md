@@ -234,7 +234,7 @@ await db.items.suggest("Water")
 await db.items.search("speaker", { where: { category: "audio" } })
 ```
 
-- With `csv("./items.csv", { types: { price: "BIGINT" } })`, DuckDB converts only `price` to an integer. Declare it as `price: bigint()` in the searches. Other columns stay text. The types apply to every input file. The build stops if a column is missing or a value cannot be converted.
+- With `csv("./items.csv", { types: { price: "BIGINT" } })`, DuckDB converts only `price` to an integer. Declare it as `price: bigint()` in the searches. Other columns stay text. The types apply to every input file. When the tables have names, write them by table. The build stops if a column is missing or a value cannot be converted.
 - `csv(["a.csv", "b.csv"])` reads several files in order. The build stops if their column names, order, or types differ. For several tables, write `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` and `table: "items"`, and use the other tables in `auxiliary` or `documents`.
 - Do not change local files while they are being read. SDB saves the Parquet it read, and a list that includes the file order, in `.sdb/sources/`. The SHA-256 of the list becomes the version of the input. For CSV, the converted contents are used. The same contents are reused, but the index is generated every time.
 - The copy of the input includes rows that you do not publish. Keep `.sdb/` out of Git and out of what you deploy. You can change the location with `csv(path, { snapshotDir: "../private-inputs" })`. Earlier copies are not deleted automatically.

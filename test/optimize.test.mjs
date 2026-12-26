@@ -240,6 +240,17 @@ test("sdb optimize reads workloads/<name>.workload.ts and saves a result without
     `export default { operations: { open: { queries: [1], run() { return [] } } }, pick: { minimize: "cost" } };`,
   );
   assert.match(run().stderr, /pick uses cost, which needs prices/);
+  for (const [body, error] of [
+    ["usage: { searchPerMonth: 5 }", /usage: unknown setting searchPerMonth\. Use one of: searchesPerMonth/],
+    ["prices: { free: { read: 1 } }", /prices\.free: unknown setting read\. Use one of: reads/],
+    ["operations: { open: { queries: [1], run() {}, shares: 2 } }", /operations\.open: unknown setting shares/],
+  ]) {
+    await writeFile(
+      join(dir, "workloads/app.workload.ts"),
+      `export default { operations: { open: { queries: [1], run() { return [] } } }, ${body} };`,
+    );
+    assert.match(run().stderr, error);
+  }
 });
 
 test("an inverted search is offered with its rows read ahead, with the same results in fewer round trips", async (t) => {
