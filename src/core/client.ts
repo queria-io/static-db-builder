@@ -17,6 +17,7 @@ import {
   resolveClient,
   type ClientDestination,
   type Manifest,
+  type Placed,
   type Transport,
   versionKeys,
 } from "./transport.js";
@@ -83,7 +84,7 @@ function keep(memory: Map<string, unknown> | undefined, revision: string) {
 /** Opens every engine once. fallback also opens declarations that name no engine. */
 export async function bindClient(
   config: ClientConfig<Record<string, object>, Record<string, object>>,
-  io: Transport,
+  io: Placed,
   fallback?: Engine,
 ): Promise<Record<string, unknown>> {
   const groups = byEngine(config.indexes, config.queries, fallback);
@@ -273,14 +274,19 @@ const checked = (waitUntil: Transport["waitUntil"]): Transport["waitUntil"] =>
     }
   });
 
-/** In a browser, the whole URL that fetch reads the index from. */
+/**
+ * In a browser, the whole URL that fetch reads the index from. Searches can run code from it, so
+ * another origin has to be named in baseURL.
+ */
 function pageURL(from: unknown) {
   if (typeof from !== "string" && !(from instanceof URL)) return;
   // Tests in Node.js can imitate a page, but cannot import code from a URL.
   if (globalThis.process?.versions?.node) return;
   const page = globalThis.document?.baseURI ?? globalThis.location?.href;
   try {
-    return page && new URL(rootOf(from), page).href;
+    if (!page) return;
+    const { href, origin } = new URL(rootOf(from), page);
+    return origin === new URL(page).origin ? href : undefined;
   } catch {
     // Some pages, such as a worker made from a blob, have no address to start from.
     return;
@@ -290,7 +296,7 @@ function pageURL(from: unknown) {
 function transportOf(
   { destination }: Pick<ClientConfig<unknown, unknown>, "destination">,
   options: ClientOptions = {},
-): Transport {
+): Placed {
   checkClientOptions(options);
   // A binding that is not set must not read from the site instead.
   const site = destination.host.delivery === "bundled" && !("from" in options) ? "/" : undefined;
@@ -308,6 +314,7 @@ function transportOf(
   const kept = destination.host.delivery === "versioned" ? cache : undefined;
   return {
     ...rest,
+    place: from instanceof URL ? from.href : from,
     baseURL: rest.baseURL ?? pageURL(from),
     ...(kept ? throughCache(read, kept, rest.waitUntil) : read),
   };

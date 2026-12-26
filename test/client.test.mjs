@@ -333,13 +333,20 @@ test("cache keeps the files of a version, and waitUntil takes the work after the
 
   // A failed lookup keeps the version in memory.
   work.length = 0;
-  const down = {
-    ...kept,
-    from: { get: async (path, options) => (path.startsWith("current") ? fail() : from.get(path, options)) },
-  };
-  assert.deepEqual((await ask(down)).found, ["b123", "b1", "23"]);
+  const { get } = from;
+  from.get = async (path, options) => (path.startsWith("current") ? fail() : get(path, options));
+  assert.deepEqual((await ask(kept)).found, ["b123", "b1", "23"]);
   await Promise.all(work);
-  assert.deepEqual((await ask(down)).found, ["b123", "b1", "23"]);
+  assert.deepEqual((await ask(kept)).found, ["b123", "b1", "23"]);
+  from.get = get;
+
+  // The same searches on another bucket never get the version of this one from memory.
+  const shared = { memory: new Map() };
+  current = "a";
+  assert.deepEqual((await ask(shared)).found, answer.found);
+  current = "b";
+  assert.deepEqual((await ask(shared)).found, answer.found);
+  assert.deepEqual((await ask({ ...shared, from: { get } })).found, ["b123", "b1", "23"]);
 
   const invalid = { code: "SDB_INVALID_ARGUMENT" };
   await assert.rejects(ask({ cache: {} }), { ...invalid, message: /cache must be a Cache/ });

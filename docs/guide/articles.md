@@ -70,7 +70,7 @@ search: pagefind({
 
 ## Search from your app
 
-The browser loads and runs the Pagefind code from the same place as the index, so serve the index from a host you control. If you pass your own `files` function instead of a URL, also pass [`baseURL`](../reference/client.md#options).
+The browser loads and runs the Pagefind code from the same place as the index, so serve the index from a host you control. If the index is on another origin, or you pass your own `files` function, also pass [`baseURL`](../reference/client.md#options).
 
 ```ts
 const db = await createClient(search)
