@@ -50,6 +50,7 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <アカウント> --name <コンテナー> --permissions rcwl --expiry <期限> --auth-mode login --as-user --output tsv)"
 ```
 
+- Cloud Run ジョブや Amazon ECS などでは、認証情報を設定する必要はありません。[実行している環境の権限](../reference/hosts.md#認証情報)を使います。
 - 1 つのバケットに複数のインデックスを置く場合は、`prefix: "items/"` のようにフォルダを分けます。
 - R2 で管轄区域を指定したバケットには、`jurisdiction: "eu"` のように書きます。
 - 1 ファイルの上限は 1 GiB です。

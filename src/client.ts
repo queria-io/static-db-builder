@@ -3,6 +3,7 @@ export { SdbError, type SdbErrorCode } from "./core/errors.js";
 export {
   type Client,
   createClient,
+  hostFiles,
   httpFiles,
   httpRange,
   loadManifest,

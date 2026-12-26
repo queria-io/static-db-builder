@@ -10,7 +10,7 @@ sidebar:
 
 ## 設定で使うもの
 
-`sdb.config.ts`、`benchmarks/`、`workloads/` で import します。アプリでは import しないでください。
+`sdb.config.ts`、`benchmarks/`、`workloads/` で import します。アプリでは import しないでください。ただし、サーバーで [`hostFiles`](client.md#サーバーでクラウドのストレージから読む) に渡すデプロイ先は、アプリでも import します。
 
 | パス | 入っているもの |
 |---|---|
@@ -41,7 +41,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/client` | `createClient`、`httpFiles`、`httpRange`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
+| `static-db-builder/client` | `createClient`、`hostFiles`、`httpFiles`、`httpRange`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
 
 次のパスは、生成されたファイルが import します。`useWasm()` を除いて、自分で import するのは、[コードで列を宣言する](internals.md#コードで列を宣言する)場合だけです。どれも DuckDB を読み込みません。
 

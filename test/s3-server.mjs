@@ -5,7 +5,9 @@ import { gzipSync } from "node:zlib";
 /** What Google Cloud Storage and Azure Blob Storage do differently, from their documentation. */
 const services = {
   s3: {
-    allows: (req) => req.headers.authorization?.includes("Credential=sdbtest/"),
+    allows: (req, query, session) =>
+      req.headers.authorization?.includes("Credential=sdbtest/") &&
+      req.headers["x-amz-security-token"] === session,
     arrived: ({ headers }, body) =>
       createHash("sha256").update(body).digest("hex") === headers["x-amz-content-sha256"],
     missing: "NoSuchBucket",
@@ -15,7 +17,9 @@ const services = {
     missing: "NoSuchBucket",
   },
   azure: {
-    allows: (req, query) => query.get("sig") === "sdb+test/=" && !!req.headers["x-ms-version"],
+    allows: (req, query) =>
+      (query.get("sig") === "sdb+test/=" || req.headers.authorization === "Bearer sdbtest") &&
+      !!req.headers["x-ms-version"],
     missing: "ContainerNotFound",
   },
 };
@@ -42,7 +46,7 @@ export async function s3Server(bucket, service = "s3") {
     requests.push(`${req.method} ${key || "?" + url.searchParams.get("prefix")}`);
     // Apps read a public bucket without credentials.
     const open = state.public && req.method === "GET" && key;
-    if (!open && !allows(req, url.searchParams)) return fail(403, "AccessDenied");
+    if (!open && !allows(req, url.searchParams, state.session)) return fail(403, "AccessDenied");
     if (url.pathname.split("/")[1] !== bucket) return fail(404, missing);
     const status = await state.before(req.method, key);
     if (status === "drop") return req.socket.destroy();

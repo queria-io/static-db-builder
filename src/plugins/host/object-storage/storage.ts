@@ -6,7 +6,7 @@ export const uploadLimit = 1024 ** 3;
 /** Reads a credential from the environment, so that it stays out of the config. */
 export function secret(name: string): string {
   const value = process.env[name];
-  if (!value) throw Error(`Set the environment variable ${name} to upload`);
+  if (!value) throw Error(`Set the environment variable ${name}`);
   // Also keeps the value out of the errors that fetch would throw.
   if (/\s/.test(value)) throw Error(`Remove spaces and line breaks from ${name}`);
   return value;
@@ -38,8 +38,8 @@ export type Service = {
   prefix?: string;
   /** Address of the bucket or of a file in it. */
   url(path: string, query?: URLSearchParams): string;
-  /** Sends a request with the credentials. */
-  send(url: string, init: RequestInit): Promise<Response>;
+  /** Gets the credentials, and returns a function that sends a request with them. */
+  authorize(): Promise<(url: string, init: RequestInit) => Promise<Response>>;
   /** Headers of an upload. The destination compares a digest with the bytes that arrive. */
   upload(data: Uint8Array<ArrayBuffer>): Record<string, string> | Promise<Record<string, string>>;
   /** Headers that write only over the expected object, or only where there is none. */
@@ -59,23 +59,30 @@ const texts = (xml: string, tag: string) =>
   );
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function openStorage(service: Service): Storage {
+export function openStorage(service: Service, use: "deploy" | "search" = "deploy"): Storage {
   const { bucket, endpoint, list } = service;
   checkEndpoint(endpoint);
   const prefix = checkPrefix(service.prefix);
 
+  const patience =
+    use === "search"
+      ? { network: 2, busy: 2, wait: 100, limit: 10_000 }
+      : { network: 3, busy: 7, wait: 500, limit: undefined };
+
   async function request(url: string, init: RequestInit = {}): Promise<Response> {
+    const send = await service.authorize();
     for (let failures = 0; ; failures++) {
       let response: Response;
       try {
-        response = await service.send(url, { ...init, redirect: "manual" });
+        const signal = patience.limit ? AbortSignal.timeout(patience.limit) : undefined;
+        response = await send(url, { ...init, redirect: "manual", signal });
       } catch (error) {
-        if (failures >= 3) throw Error(`Cannot reach ${endpoint}`, { cause: error });
-        await wait(500 * (failures + 1));
+        if (failures >= patience.network) throw Error(`Cannot reach ${endpoint}`, { cause: error });
+        await wait(patience.wait * (failures + 1));
         continue;
       }
       // The service is busy or failed for a moment.
-      if ((response.status !== 429 && response.status < 500) || failures >= 7) return response;
+      if ((response.status !== 429 && response.status < 500) || failures >= patience.busy) return response;
       await response.body?.cancel();
       await wait(100 * 2 ** failures);
     }

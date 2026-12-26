@@ -1,9 +1,9 @@
 import type { HostPlugin } from "../../../core/host.js";
 import { objectStorage } from "./plugin.js";
 import { openBucket } from "./s3.js";
-import { uploadLimit } from "./storage.js";
+import { secret, uploadLimit } from "./storage.js";
 
-/** Cloudflare R2. sdb deploy reads R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. */
+/** Cloudflare R2. Uses R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. */
 export const r2 = ({
   accountId,
   bucket,
@@ -19,14 +19,18 @@ export const r2 = ({
 }): HostPlugin => ({
   ...objectStorage(),
   maxFile: uploadLimit,
-  storage: () => {
+  storage: (use) => {
     if (!/^[0-9a-f]{32}$/.test(accountId))
       throw Error("Set accountId of r2() to the 32 characters shown in the Cloudflare dashboard");
     const place = jurisdiction ? accountId + "." + jurisdiction : accountId;
+    const keys = {
+      accessKeyId: secret("R2_ACCESS_KEY_ID"),
+      secretAccessKey: secret("R2_SECRET_ACCESS_KEY"),
+    };
     return openBucket(
       { endpoint: `https://${place}.r2.cloudflarestorage.com`, region: "auto", bucket, prefix },
-      "R2_ACCESS_KEY_ID",
-      "R2_SECRET_ACCESS_KEY",
+      async () => keys,
+      use,
     );
   },
 });

@@ -35,6 +35,16 @@ These functions also take the options below:
 
 [Deploy and switch versions](../guide/deploy.md) explains how to prepare and use them.
 
+### Credentials
+
+`sdb deploy`, `sdb versions`, and [`hostFiles`](client.md#read-from-cloud-storage-on-a-server) use the environment variables in the table above. When they are not set, SDB uses the permissions of the place where it runs, and renews them before they expire:
+
+| Function | Where | Permissions |
+|---|---|---|
+| `s3()` | Amazon ECS, and Amazon EKS with Pod Identity | The role of the task or the pod. AWS Lambda sets the environment variables for its execution role |
+| `gcs()` | Cloud Run and other places in Google Cloud with a metadata server | The service account |
+| `azureBlob()` | Azure Functions, App Service, and Container Apps | The managed identity. `AZURE_CLIENT_ID` selects an identity that you assigned |
+
 ## Limits
 
 | Setting | `local()` | `workersAssets()` | `objectStorage()` |

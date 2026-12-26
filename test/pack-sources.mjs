@@ -74,6 +74,17 @@ try {
     if (built.length) throw Error(`${conditions[0]} bundle includes ${built.join(", ")}`);
     console.log(conditions[0], "bundle has no DuckDB");
   }
+  // A function on a server is bundled as docs/guide/apps.md says, and runs without DuckDB.
+  await bundle({
+    absWorkingDir: cwd,
+    entryPoints: ["reader.ts"],
+    bundle: true,
+    platform: "node",
+    external: ["@duckdb/*", "pagefind", "@journeyapps/wa-sqlite", "@journeyapps/wa-sqlite/*"],
+    format: "esm",
+    outfile: join(cwd, "function.mjs"),
+  });
+  run(process.execPath, "function.mjs");
   run(
     process.execPath,
     "--input-type=module",

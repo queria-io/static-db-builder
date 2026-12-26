@@ -50,6 +50,7 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <account> --name <container> --permissions rcwl --expiry <expiry> --auth-mode login --as-user --output tsv)"
 ```
 
+- In places such as Cloud Run jobs and Amazon ECS, you do not have to set credentials. SDB uses the [permissions of the place where it runs](../reference/hosts.md#credentials).
 - To put several indexes in one bucket, give each its own folder, as in `prefix: "items/"`.
 - For an R2 bucket with a jurisdiction, write `jurisdiction: "eu"`.
 - A file can be at most 1 GiB.
