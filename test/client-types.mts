@@ -177,6 +177,10 @@ const config = { indexes: {}, destination };
 await openIndex(config, { from: "/", onRead: () => {} });
 await openIndex(config, { from: new URL("https://a.test"), fetch: async (url: string) => new Response(url) });
 await openIndex(config, { from: BUCKET, memory: new Map() });
+const edge: Pick<Cache, "match" | "put"> = await caches.open("a");
+await openIndex(config, { from: BUCKET, cache: edge, waitUntil: (work) => void work });
+// @ts-expect-error A server can answer with a page instead of a file.
+await openIndex(config, { from: "/", cache: edge });
 await loadManifest(config, { from: s3({ region: "a", bucket: "b" }) });
 await openIndex(config, { files: async () => null });
 await openIndex(config);

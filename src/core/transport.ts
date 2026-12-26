@@ -40,6 +40,11 @@ export type Transport = {
   memory?: Map<string, unknown>;
   /** Milliseconds after which the version in memory is looked up again. Default 60,000. */
   maxAge?: number;
+  /**
+   * Continues work after the response, such as waitUntil of Cloudflare Workers. With it, a request
+   * does not wait for the version in memory to be looked up again, or for a write to cache.
+   */
+  waitUntil?: (work: Promise<unknown>) => void;
 };
 
 export function assertManifest(destination: Destination, manifest: Manifest, revision?: string) {
@@ -82,7 +87,13 @@ export const versionKeys = "current ";
 /** loadManifest() through memory. When a later lookup fails, the version in memory stays in use. */
 export async function keptManifest(
   destination: ClientDestination,
-  { files, memory, maxAge = 60_000, onRead }: Pick<Transport, "files" | "memory" | "maxAge" | "onRead">,
+  {
+    files,
+    memory,
+    maxAge = 60_000,
+    onRead,
+    waitUntil,
+  }: Pick<Transport, "files" | "memory" | "maxAge" | "onRead" | "waitUntil">,
 ): Promise<Manifest> {
   if (!memory) return loadManifest(destination, files, onRead);
   const { pin, path, manifest: name } = destination;
@@ -92,14 +103,16 @@ export async function keptManifest(
   if (kept && at - kept.at < maxAge) return kept.manifest;
   // Requests that arrive during the lookup use the version in memory.
   if (kept) memory.set(key, { ...kept, at });
-  try {
+  const look = async () => {
     const manifest = await loadManifest(destination, files, onRead);
     memory.set(key, { manifest, at });
     return manifest;
-  } catch (error) {
-    if (kept) return kept.manifest;
-    throw error;
-  }
+  };
+  if (!kept) return look();
+  const looked = look().catch(() => kept.manifest);
+  if (!waitUntil) return looked;
+  waitUntil(looked);
+  return kept.manifest;
 }
 
 /** What a pointer selects. */
