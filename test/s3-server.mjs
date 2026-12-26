@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
-/** What Google Cloud Storage and Azure Blob Storage do differently, from their documentation. */
+/** What Google Cloud Storage does differently, from its documentation. */
 const services = {
   s3: {
     allows: (req, query, session) =>
@@ -15,12 +15,6 @@ const services = {
   gcs: {
     allows: (req) => req.headers.authorization === "Bearer sdbtest",
     missing: "NoSuchBucket",
-  },
-  azure: {
-    allows: (req, query) =>
-      (query.get("sig") === "sdb+test/=" || req.headers.authorization === "Bearer sdbtest") &&
-      !!req.headers["x-ms-version"],
-    missing: "ContainerNotFound",
   },
 };
 const md5 = (body) => createHash("md5").update(body).digest("base64");
@@ -54,13 +48,11 @@ export async function s3Server(bucket, service = "s3") {
     const found = objects.get(key);
     if (req.method === "PUT") {
       if (!arrived(req, body)) return fail(400, "DigestMismatch");
-      if (service === "azure" && req.headers["x-ms-blob-type"] !== "BlockBlob")
-        return fail(400, "MissingRequiredHeader");
       // Google ignores If-Match and If-None-Match on uploads.
       const { "if-match": match, "if-none-match": none } = service === "gcs" ? {} : req.headers;
       const wanted = service === "gcs" && req.headers["x-goog-if-generation-match"];
       if (wanted && wanted !== String(found?.generation ?? 0)) return fail(412, "PreconditionFailed");
-      if (none && found) return service === "azure" ? fail(409, "BlobAlreadyExists") : fail(412, "PreconditionFailed");
+      if (none && found) return fail(412, "PreconditionFailed");
       if (match && !found) return fail(404, "NoSuchKey");
       if (match && match !== etagOf(found.body)) return fail(412, "PreconditionFailed");
       objects.set(key, { body, generation: ++generation, type: req.headers["content-type"], cache: req.headers["cache-control"] });
@@ -69,27 +61,19 @@ export async function s3Server(bucket, service = "s3") {
     if (req.method === "DELETE") {
       if (!found) return fail(404, "NoSuchKey");
       objects.delete(key);
-      return send(service === "azure" ? 202 : 204);
+      return send(204);
     }
     if (!key) {
       const names = [...objects.keys()].filter((k) => k.startsWith(url.searchParams.get("prefix")));
-      const azure = service === "azure";
-      const start = Number(url.searchParams.get(azure ? "marker" : "continuation-token") ?? 0);
+      const start = Number(url.searchParams.get("continuation-token") ?? 0);
       const page = names.sort().slice(start, start + 2);
       const next = start + 2 < names.length;
       const entries = page.map((k) => {
         const size = objects.get(k).body.length;
-        return azure
-          ? `<Blob><Name>${k}</Name><Properties><Content-Length>${size}</Content-Length></Properties></Blob>`
-          : `<Contents><Key>${k}</Key><Size>${size}</Size></Contents>`;
+        return `<Contents><Key>${k}</Key><Size>${size}</Size></Contents>`;
       });
-      if (url.searchParams.get(azure ? "comp" : "list-type") !== (azure ? "list" : "2"))
+      if (url.searchParams.get("list-type") !== "2")
         return fail(400, "InvalidQuery");
-      if (azure)
-        return send(
-          200,
-          `<EnumerationResults><Blobs>${entries.join("")}</Blobs>${next ? `<NextMarker>${start + 2}</NextMarker>` : "<NextMarker />"}</EnumerationResults>`,
-        );
       return send(
         200,
         `<ListBucketResult>${entries.join("")}${next ? `<NextContinuationToken>${start + 2}</NextContinuationToken>` : ""}</ListBucketResult>`,

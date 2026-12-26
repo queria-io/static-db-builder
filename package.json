@@ -96,7 +96,6 @@
     "./host/r2": "./dist/plugins/host/object-storage/r2.js",
     "./host/s3": "./dist/plugins/host/object-storage/s3.js",
     "./host/gcs": "./dist/plugins/host/object-storage/gcs.js",
-    "./host/azure-blob": "./dist/plugins/host/object-storage/azure.js",
     "./preset/data-folder": "./dist/preset/data-folder.js",
     "./engine/parquet": "./dist/plugins/engine/parquet/plugin.js",
     "./engine/parquet/client": "./dist/plugins/engine/parquet/client.js",

@@ -35,7 +35,7 @@ export default {
 }
 ```
 
-バケットは先に作り、読み取り、書き込み、一覧ができる認証情報を環境変数に設定してください。Amazon S3 では `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` です。Google Cloud Storage、Azure Blob Storage、Cloudflare R2、S3 と同じ API を持つサービスの書き方と環境変数は、[クラウドのストレージ](../reference/hosts.md#クラウドのストレージ)にあります。設定ファイルに認証情報を書かないでください。生成コードには、認証情報もバケット名も入りません。
+バケットは先に作り、読み取り、書き込み、一覧ができる認証情報を環境変数に設定してください。Amazon S3 では `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` です。Google Cloud Storage、Cloudflare R2、S3 と同じ API を持つサービスの書き方と環境変数は、[クラウドのストレージ](../reference/hosts.md#クラウドのストレージ)にあります。設定ファイルに認証情報を書かないでください。生成コードには、認証情報もバケット名も入りません。
 
 各クラウドの CLI でログインしている場合は、次のように一時的な認証情報を設定できます。
 
@@ -45,9 +45,6 @@ eval "$(aws configure export-credentials --format env)"
 
 # Google Cloud
 export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
-
-# Azure（<期限> は 2026-01-31T12:00Z のような形）
-export AZURE_STORAGE_SAS_TOKEN="$(az storage container generate-sas --account-name <アカウント> --name <コンテナー> --permissions rcwl --expiry <期限> --auth-mode login --as-user --output tsv)"
 ```
 
 - Cloud Run ジョブや Amazon ECS などでは、認証情報を設定する必要はありません。[実行している環境の権限](../reference/hosts.md#認証情報)を使います。
@@ -121,7 +118,7 @@ location /sdb/current/ {
 - `sdb deploy` は過去のバージョンを消しません。消すときは、デプロイの後に `sdb versions prune --keep 3` を実行します。[検索と列](#検索や列を変えたとき)の組み合わせごとに 3 つと、使用中のバージョンが残ります。
 - アプリは、クライアントを作ったときに使用中だったバージョンを読み続けます。`sdb deploy` の後に `prune` を実行する場合は、動いているアプリが読むファイルを消さないように、2 つ以上残してください。`engine/parquet` の検索は、必要なファイルが消されているとエラーになります。
 - 新しい順は、アップロードした時刻で決まります。前のバージョンに戻していた場合や、切り替えずに複数のバージョンをアップロードした場合は、直前まで使用中だったバージョンが残る数を `sdb versions list` で確認してください。
-- `prune` は、`sdb deploy`、`sdb versions upload`、`sdb versions deploy` と同時に実行しないでください。`prune` が途中で止まったときは、もう一度実行すると残りを消します。認証情報には、ファイルを削除する権限も必要です。Azure の SAS では、`--permissions` に `d` を追加します。
+- `prune` は、`sdb deploy`、`sdb versions upload`、`sdb versions deploy` と同時に実行しないでください。`prune` が途中で止まったときは、もう一度実行すると残りを消します。認証情報には、ファイルを削除する権限も必要です。
 
 ## 検索や列を変えたとき
 

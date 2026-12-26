@@ -32,7 +32,6 @@ sidebar:
 | `static-db-builder/host/workers-assets` | `workersAssets`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/s3` | `s3`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/gcs` | `gcs`。[デプロイ先](hosts.md)を参照 |
-| `static-db-builder/host/azure-blob` | `azureBlob`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/r2` | `r2`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/object-storage` | `objectStorage`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/preset/data-folder` | `dataFolder`。[フォルダに置いたファイルをすべて検索する](../guide/tables.md#フォルダに置いたファイルをすべて検索する)を参照 |

@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient, hostFiles, httpFiles, httpRange, loadManifest } from "static-db-builder/client";
 import { r2 } from "static-db-builder/host/r2";
-import { azureBlob } from "static-db-builder/host/azure-blob";
 import { gcs } from "static-db-builder/host/gcs";
 import { local } from "static-db-builder/host/local";
 import { s3 } from "static-db-builder/host/s3";
@@ -24,12 +23,10 @@ const credentials = {
   AWS_ACCESS_KEY_ID: "sdbtest",
   AWS_SECRET_ACCESS_KEY: "sdbtest-secret",
   GOOGLE_OAUTH_ACCESS_TOKEN: "sdbtest",
-  AZURE_STORAGE_SAS_TOKEN: "?sv=2021-12-02&sig=sdb%2Btest%2F%3D",
 };
 const hosts = {
   s3: (rest) => `s3({ region: "us-east-1", bucket: "${bucket}", ${rest} })`,
   gcs: (rest) => `gcs({ bucket: "${bucket}", ${rest} })`,
-  azure: (rest) => `azureBlob({ account: "sdbtest", container: "${bucket}", ${rest} })`,
 };
 
 const config = (endpoint, { prefix = "", title = "", check = "", service = "s3" } = {}) => `
@@ -37,7 +34,6 @@ import { csv } from "static-db-builder/source/csv";
 import { exact, query } from "static-db-builder/engine/parquet";
 import { s3 } from "static-db-builder/host/s3";
 import { gcs } from "static-db-builder/host/gcs";
-import { azureBlob } from "static-db-builder/host/azure-blob";
 export default {
   source: csv("./items.csv"),
   indexes: { items: { byId: exact("id"), ${title} } },
@@ -255,8 +251,8 @@ test("a failed upload or check leaves the version in use, and the next run resum
   assert.equal(server.objects.get(pointer).body.toString(), before);
 });
 
-for (const service of ["gcs", "azure"])
-test(`the same steps work with ${service}`, async (t) => {
+test("the same steps work with gcs", async (t) => {
+  const service = "gcs";
   const server = await s3Server(bucket, service);
   t.after(server.close);
   const p = await project(t, server.endpoint);
@@ -281,28 +277,27 @@ test(`the same steps work with ${service}`, async (t) => {
   assert.equal(await titleOf(), "apple");
   assert.equal((await p.sdb("versions", "list")).trim().split("\n").length, 2);
 
-  const wrong = { GOOGLE_OAUTH_ACCESS_TOKEN: "wrong", AZURE_STORAGE_SAS_TOKEN: "sig=wrong" };
+  const wrong = { GOOGLE_OAUTH_ACCESS_TOKEN: "wrong" };
   const { err } = await p.run(["deploy"], wrong);
   assert.match(err, /403 AccessDenied.*credentials/);
   assert.doesNotMatch(err, /wrong/);
   await p.write("sdb.config.ts", config(server.endpoint, { service }).replace(`"${bucket}"`, '"missing"'));
-  assert.match((await p.run(["deploy"])).err, /There is no (bucket|container) missing/);
+  assert.match((await p.run(["deploy"])).err, /There is no bucket missing/);
   const gone = await p.run(["deploy"], {
     GOOGLE_OAUTH_ACCESS_TOKEN: "",
-    AZURE_STORAGE_SAS_TOKEN: "",
     GCE_METADATA_HOST: "127.0.0.1:9",
   });
-  assert.match(gone.err, /[Ss]et the environment variable (GOOGLE|AZURE)/);
+  assert.match(gone.err, /[Ss]et the environment variable GOOGLE/);
   for (const bad of ["storage.test", "ftp://storage.test", "https://u:sdbtest-secret@storage.test"]) {
     await p.write("sdb.config.ts", config(bad, { service }));
     const { ok, err } = await p.run(["deploy"]);
     assert.equal(ok, false);
     assert.match(err, /Invalid endpoint/);
-    assert.doesNotMatch(err, /sig=|sdb%2Btest|sdbtest-secret/);
+    assert.doesNotMatch(err, /sdbtest-secret/);
   }
 });
 
-/** Answers like the services that give credentials to code in Cloud Run, Azure Functions and ECS. */
+/** Answers like the services that give credentials to code in Cloud Run and ECS. */
 async function runtime(t) {
   const state = { asked: 0, seconds: 3600, status: 200 };
   const answers = {
@@ -310,14 +305,6 @@ async function runtime(t) {
       req.headers["metadata-flavor"] === "Google" && {
         access_token: "sdbtest",
         expires_in: state.seconds,
-      },
-    "/msi": (req, query) =>
-      req.headers["x-identity-header"] === "sdbtest-header" &&
-      query.get("resource") === "https://storage.azure.com/" &&
-      query.get("client_id") === "sdbtest-identity" &&
-      query.get("api-version") === "2019-08-01" && {
-        access_token: "sdbtest",
-        expires_on: String(Math.floor(Date.now() / 1000) + state.seconds),
       },
     "/v2/credentials": (req) =>
       req.headers.authorization === "sdbtest-container" && {
@@ -345,9 +332,6 @@ async function runtime(t) {
     env: {
       ...none,
       GCE_METADATA_HOST: address,
-      IDENTITY_ENDPOINT: `http://${address}/msi`,
-      IDENTITY_HEADER: "sdbtest-header",
-      AZURE_CLIENT_ID: "sdbtest-identity",
       AWS_CONTAINER_CREDENTIALS_FULL_URI: `http://${address}/v2/credentials`,
       AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: file,
     },
@@ -378,7 +362,6 @@ test(`deploy and apps use the permissions of the place where they run: ${service
         {
           s3: () => s3({ region: "us-east-1", bucket, endpoint, prefix }),
           gcs: () => gcs({ bucket, endpoint, prefix }),
-          azure: () => azureBlob({ account: "sdbtest", container: bucket, endpoint, prefix }),
         }[service](),
       );
     } finally {

@@ -185,7 +185,7 @@ export default defineConfig({
 })
 ```
 
-`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。バケットの準備と、Google Cloud Storage、Azure Blob Storage、Cloudflare R2 に置く書き方は、[デプロイして切り替える](deploy.md)を参照してください。
+`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。バケットの準備と、Google Cloud Storage、Cloudflare R2 に置く書き方は、[デプロイして切り替える](deploy.md)を参照してください。
 
 `dataFolder()` は、書いていない設定に次の値を入れます。
 

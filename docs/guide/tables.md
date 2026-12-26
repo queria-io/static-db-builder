@@ -185,7 +185,7 @@ export default defineConfig({
 })
 ```
 
-After `npx sdb deploy`, you can search `data/items.csv` with `db.items.query({ where: { category: "audio" } })`. [Deploy and switch versions](deploy.md) explains how to prepare the bucket and how to use Google Cloud Storage, Azure Blob Storage, or Cloudflare R2.
+After `npx sdb deploy`, you can search `data/items.csv` with `db.items.query({ where: { category: "audio" } })`. [Deploy and switch versions](deploy.md) explains how to prepare the bucket and how to use Google Cloud Storage or Cloudflare R2.
 
 `dataFolder()` fills in these settings when you leave them out:
 

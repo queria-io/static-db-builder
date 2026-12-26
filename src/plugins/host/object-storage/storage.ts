@@ -29,7 +29,7 @@ function checkEndpoint(endpoint: string) {
     throw Error("Invalid endpoint. Write an address without credentials, such as https://example.com");
 }
 
-/** What differs between the services. The rest is HTTP that they share. */
+/** What differs between the services. The rest is the part of the S3 API that they share. */
 export type Service = {
   /** Names the bucket and the endpoint in errors. Never holds a credential. */
   bucket: string;
@@ -46,10 +46,6 @@ export type Service = {
   condition(expected: string | null): Record<string, string>;
   /** Identifies the content of an object for condition(). */
   etag(headers: Headers): string | null;
-  /** Query and element names of a list. */
-  list: { query: Record<string, string>; next: string; entry: string; key: string; size: string; after: string };
-  /** Error codes for a missing bucket. */
-  missing: string;
 };
 
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -60,7 +56,7 @@ const texts = (xml: string, tag: string) =>
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function openStorage(service: Service, use: "deploy" | "search" = "deploy"): Storage {
-  const { bucket, endpoint, list } = service;
+  const { bucket, endpoint } = service;
   checkEndpoint(endpoint);
   const prefix = checkPrefix(service.prefix);
 
@@ -105,7 +101,7 @@ export function openStorage(service: Service, use: "deploy" | "search" = "deploy
       const response = await request(service.url(prefix + path), { headers });
       if (response.status === 404) {
         const [code] = texts(await response.text(), "Code");
-        if (code === service.missing) throw Error(`There is no ${bucket} at ${endpoint}`);
+        if (code === "NoSuchBucket") throw Error(`There is no ${bucket} at ${endpoint}`);
         return null;
       }
       if (response.status !== (range ? 206 : 200)) return failed("read " + path, response);
@@ -146,19 +142,19 @@ export function openStorage(service: Service, use: "deploy" | "search" = "deploy
       let next: string | undefined;
       do {
         const query = new URLSearchParams({
-          ...list.query,
+          "list-type": "2",
           prefix: prefix + directory,
-          ...(next && { [list.after]: next }),
+          ...(next && { "continuation-token": next }),
         });
         const response = await request(service.url("", query));
         if (!response.ok) return failed("list files", response);
         const xml = await response.text();
-        for (const [, entry] of xml.matchAll(new RegExp(`<${list.entry}>(.*?)</${list.entry}>`, "gs")))
+        for (const [, entry] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs))
           found.push({
-            path: texts(entry, list.key)[0].slice(prefix.length),
-            bytes: Number(texts(entry, list.size)[0]),
+            path: texts(entry, "Key")[0].slice(prefix.length),
+            bytes: Number(texts(entry, "Size")[0]),
           });
-        next = texts(xml, list.next)[0];
+        next = texts(xml, "NextContinuationToken")[0];
       } while (next);
       return found;
     },
