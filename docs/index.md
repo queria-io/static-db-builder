@@ -39,7 +39,7 @@ SDB fits apps that search data someone else updates, such as a product list, an 
 | Search from a website or an API, over data that you rebuild now and then | SDB |
 | Users add or change rows, or see changes within seconds | A database server |
 | Different users may see different rows | A database server, or an API of your own in front of the index. Anyone who can download the index can read all of it |
-| Analyze large tables with SQL, or share a dataset with other people | Parquet or Iceberg tables, read with a tool such as DuckDB. [FDL](https://www.npmjs.com/package/@queria-io/fdl) publishes tables with versions and descriptions, and SDB can build an index from them |
+| Analyze large tables with SQL, or share a dataset with other people | Parquet or Iceberg tables, read with a tool such as DuckDB. [FDL](https://fdl.queria.io) publishes tables with versions and descriptions, and SDB can build an index from them |
 
 ## Example
 

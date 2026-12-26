@@ -28,7 +28,7 @@ sidebar:
 | `csv("./items.csv")` | `static-db-builder/source/csv` | CSV。`csv({ items: "./items.csv", shops: "./shops.csv" })` で複数のテーブル |
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
 | `folder("./data")` | `static-db-builder/source/folder` | フォルダの直下の CSV と Parquet。ファイル名をテーブルの名前にするので、半角の英数字と `_` だけを使う |
-| `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットのテーブル。`npm install -D @queria-io/fdl` が必要 |
+| `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットのテーブル。`npm install -D @queria-io/fdl@0.32` が必要 |
 | `views(source, { … })` | `static-db-builder/source/views` | ほかのデータソースのテーブルから SQL で作ったテーブル。[SQL でテーブルを作る](../guide/tables.md#sql-でテーブルを作る) を参照 |
 
 2 つ目の引数で、次の項目を指定できます。
