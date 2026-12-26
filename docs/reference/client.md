@@ -114,7 +114,7 @@ The client throws an `SdbError`, whose `code` says what kind of error it is. Com
 | `SDB_INVALID_ARGUMENT` | A search was called with a value of the wrong type or an unknown option, or `createClient` without `range` that an engine needs | Fix the call. For input from a user, answer with a 400 error |
 | `SDB_MISSING_FILE` | A file of the index is not there | Check the upload. If the version was deleted, create a new client |
 | `SDB_INCOMPATIBLE_INDEX` | The app and the index were built with different settings or versions of SDB | Build again, and deploy the index and the app |
-| `SDB_READ_FAILED` | A server answered with an error, or with fewer bytes than it was asked for | Try again |
+| `SDB_READ_FAILED` | A server answered with an error, or with other content than the file of the index | Try again. If it continues, check that the server returns the files of the index, and 404 for a file that is not there |
 
 ```ts
 try {

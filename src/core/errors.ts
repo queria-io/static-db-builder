@@ -7,7 +7,7 @@ export type SdbErrorCode =
   | "SDB_MISSING_FILE"
   /** The app and the index were built with different settings or versions of SDB. */
   | "SDB_INCOMPATIBLE_INDEX"
-  /** A server answered with an error, or with fewer bytes than it was asked for. */
+  /** A server answered with an error, or with other content than the file of the index. */
   | "SDB_READ_FAILED";
 
 /** An error of the client. The code stays the same between releases. The message can change. */
@@ -82,4 +82,21 @@ export function checkFile(
       `Missing index file ${path}. The index is not complete, or the app uses a version that was deleted.`,
     );
   if (data.byteLength !== bytes) throw new SdbError("SDB_READ_FAILED", "short read of " + path);
+}
+
+/**
+ * Parses a file of the index. Some servers answer with a page for a file that is not there, and the
+ * error of a parser would not say so.
+ */
+export async function parseFile<T>(path: string, parse: () => T | Promise<T>): Promise<T> {
+  try {
+    return await parse();
+  } catch (error) {
+    if (error instanceof SdbError) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new SdbError(
+      "SDB_READ_FAILED",
+      `The content of ${path} is not a file of the index: ${reason}. The server must answer with 404 when a file is not there, not with a page.`,
+    );
+  }
 }

@@ -1,4 +1,4 @@
-import { invalid, SdbError } from "./errors.js";
+import { invalid, parseFile, SdbError } from "./errors.js";
 import {
   currentKey,
   revisionRoot,
@@ -59,19 +59,21 @@ export function assertManifest(destination: Destination, manifest: Manifest, rev
 export async function loadManifest(
   destination: ClientDestination,
   files: Transport["files"],
+  onRead?: Transport["onRead"],
 ): Promise<Manifest> {
   const { pin } = destination;
   if ("current" in pin) {
-    const { sourceVersion, revision } = await readPointer(pin.current, files);
+    const { sourceVersion, revision } = await readPointer(pin.current, files, onRead);
     const pinned = { ...destination, pin: { version: sourceVersion } };
     const root = revisionRoot(revision);
     const manifest = await loadManifest(pinned, (path) => files(root + path));
     assertManifest(pinned, manifest, revision);
     return manifest;
   }
-  const data = await files(prefix({ ...destination, pin }) + "/" + destination.manifest);
+  const path = prefix({ ...destination, pin }) + "/" + destination.manifest;
+  const data = await files(path);
   if (!data) throw new SdbError("SDB_MISSING_FILE", "missing index version");
-  return JSON.parse(new TextDecoder().decode(data));
+  return parseFile(path, () => JSON.parse(new TextDecoder().decode(data)));
 }
 
 /** Keys of memory that belong to no version. A revision never starts with this. */
@@ -80,11 +82,11 @@ export const versionKeys = "current ";
 /** loadManifest() through memory. When a later lookup fails, the version in memory stays in use. */
 export async function keptManifest(
   destination: ClientDestination,
-  { files, memory, maxAge = 60_000 }: Pick<Transport, "files" | "memory" | "maxAge">,
+  { files, memory, maxAge = 60_000, onRead }: Pick<Transport, "files" | "memory" | "maxAge" | "onRead">,
 ): Promise<Manifest> {
   if (!(maxAge >= 0))
     throw invalid("maxAge must be a number of milliseconds, such as 60_000");
-  if (!memory) return loadManifest(destination, files);
+  if (!memory) return loadManifest(destination, files, onRead);
   const { pin, path, manifest: name } = destination;
   const key = versionKeys + JSON.stringify([pin, path, name]);
   const kept = memory.get(key) as { manifest: Manifest; at: number } | undefined;
@@ -93,7 +95,7 @@ export async function keptManifest(
   // Requests that arrive during the lookup use the version in memory.
   if (kept) memory.set(key, { ...kept, at });
   try {
-    const manifest = await loadManifest(destination, files);
+    const manifest = await loadManifest(destination, files, onRead);
     memory.set(key, { manifest, at });
     return manifest;
   } catch (error) {
@@ -152,7 +154,7 @@ async function readPointer(
   if (!data)
     throw new SdbError("SDB_MISSING_FILE", `missing ${key}. Run sdb deploy with the settings that this app was built with`);
   onRead?.(key, data.byteLength);
-  return decodePointer(data);
+  return parseFile(key, () => decodePointer(data));
 }
 
 // Resolve current once. All subsequent reads, including Range, use the immutable build.

@@ -1,4 +1,4 @@
-import { SdbError, invalid } from "../../../core/errors.js";
+import { SdbError, invalid, parseFile } from "../../../core/errors.js";
 import { decompress } from "fzstd";
 import { decodeEmpty } from "../../../core/empty.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
@@ -78,7 +78,7 @@ function open(
         throw new SdbError("SDB_MISSING_FILE", 
           `Missing zarr chunk ${id}/c/${chunk.join("/")}. The index is not complete, or the app uses a version that was deleted.`,
         );
-      const bytes = decompress(new Uint8Array(file));
+      const bytes = await parseFile(`${id}/c/${chunk.join("/")}`, () => decompress(new Uint8Array(file)));
       if (bytes.length !== cells * 4) throw new SdbError("SDB_READ_FAILED", `Short zarr chunk ${id}/c/${chunk.join("/")}`);
       const values = new Float32Array(bytes.buffer, bytes.byteOffset, cells);
       // The part of the chunk inside the ranges, as positions in the array.

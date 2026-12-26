@@ -34,6 +34,13 @@ test("sdb build uses the current project's config and preserves output on failed
     );
   await config("BYTE_ARRAY");
   assert.notEqual(run("build", "--unknown").status, 0);
+  const help = run("--help");
+  assert.deepEqual([help.status, help.stderr], [0, ""]);
+  assert.match(help.stdout, /^Usage:\n  sdb build/);
+  const version = run("--version");
+  assert.equal(version.status, 0);
+  const manifestOfPackage = await readFile(new URL("../package.json", import.meta.url), "utf8");
+  assert.equal(version.stdout.trim(), JSON.parse(manifestOfPackage).version);
   const built = run("build");
   assert.equal(built.status, 0, built.stderr);
   assert.match(built.stdout, /files, \d+ bytes/);

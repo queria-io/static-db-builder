@@ -99,11 +99,11 @@ test("a search never takes a lost file for no rows", async (t) => {
       ]),
     ),
   };
-  async function answers(lost) {
+  async function answers(lost, instead = null) {
     const asked = [];
     const files = async (path) => {
       asked.push(path);
-      return path === lost ? null : (store.get(path) ?? null);
+      return path === lost ? instead : (store.get(path) ?? null);
     };
     const found = {};
     for (const [name, run] of Object.entries(searches)) {
@@ -136,5 +136,13 @@ test("a search never takes a lost file for no rows", async (t) => {
       } else assert.deepEqual(answer, expected[name], `${name} without ${lost}`);
     }
     assert.ok(errors, "no search noticed that " + lost + " is lost");
+  }
+  // Some servers answer with a page instead of 404.
+  const page = new TextEncoder().encode("<!doctype html><title>Home</title>".padEnd(4096)).buffer;
+  for (const lost of used) {
+    const { found } = await answers(lost, page);
+    const errors = Object.values(found).filter((answer) => answer instanceof Error);
+    assert.ok(errors.length, "no search noticed the page at " + lost);
+    for (const error of errors) assert.equal(error.code, "SDB_READ_FAILED", `${lost}: ${error}`);
   }
 });

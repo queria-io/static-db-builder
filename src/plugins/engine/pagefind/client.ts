@@ -1,4 +1,4 @@
-import { SdbError, invalid } from "../../../core/errors.js";
+import { SdbError, invalid, parseFile } from "../../../core/errors.js";
 import { separate, type SeparateFiles } from "../../../core/engine.js";
 import { openInNode, writePagefind, writeSearches } from "#sdb-pagefind-build";
 import {
@@ -98,9 +98,9 @@ export function pagefind<
         const cached = cache.get(start);
         if (cached) return cached;
         const path = single ? "rows.json" : "rows-" + start + ".json";
-        const pending = ctx.files(path).then((bytes) => {
+        const pending = ctx.files(path).then(async (bytes) => {
           if (!bytes) throw new SdbError("SDB_MISSING_FILE", "Missing Pagefind rows " + path);
-          const rows = JSON.parse(new TextDecoder().decode(bytes));
+          const rows = await parseFile(path, () => JSON.parse(new TextDecoder().decode(bytes)));
           if (!Array.isArray(rows)) throw Error("Invalid Pagefind rows " + path);
           return rows as Record<K, string>[];
         });

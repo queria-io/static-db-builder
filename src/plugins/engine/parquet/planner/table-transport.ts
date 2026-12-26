@@ -1,4 +1,4 @@
-import { checkFile } from "../../../../core/errors.js";
+import { checkFile, parseFile } from "../../../../core/errors.js";
 import { decompress } from "fzstd";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
 import { tableOfFile, type Destination } from "../../../../core/host.js";
@@ -69,7 +69,8 @@ export async function connect(
     const file = await io.files(path);
     checkFile(path, file);
     const name = tableOf(destination, path);
-    return decodeRows(await decodeFile<T>(layout, name, file), layout.logical?.[name], name);
+    const rows = await parseFile(path, () => decodeFile<T>(layout, name, file));
+    return decodeRows(rows, layout.logical?.[name], name);
   };
   // Searches running together often need the same file. Share the read, not the memory.
   const active = new Map<string, Promise<unknown[]>>();

@@ -1,6 +1,7 @@
 import { objectStorage } from "static-db-builder/host/object-storage";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
+import { encodePointer } from "../dist/core/transport.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -218,6 +219,29 @@ test("clients that share memory read the manifest once", async () => {
   assert.equal((await loadManifest(search, io)).sourceVersion, "r1");
   assert.equal(reads, 2);
   await assert.rejects(open(search, { ...io, maxAge: -1 }), /maxAge/);
+});
+
+test("onRead hears of the file that names the version in use, with and without memory", async () => {
+  const engine = { name: "fake", format: 1, open: async () => ({ indexes: { items: {} } }) };
+  const revision = "a".repeat(64);
+  const manifest = {
+    ...manifestOf({ version: "r1" }),
+    revision,
+    engines: { fake: { format: 1, metadata: {} } },
+  };
+  const search = {
+    indexes: { items: { engine } },
+    destination: { ...destination, host: objectStorage(), pin: { current: true } },
+  };
+  const files = async (path) =>
+    path.startsWith("current")
+      ? encodePointer({ sourceVersion: "r1", revision, preload: {} }).buffer
+      : new TextEncoder().encode(JSON.stringify(manifest)).buffer;
+  for (const memory of [undefined, new Map()]) {
+    const heard = [];
+    await open(search, { files, memory, onRead: (path) => heard.push(path) });
+    assert.equal(heard.filter((path) => path.startsWith("current")).length, 1);
+  }
 });
 
 test("errors of the client have codes", async () => {

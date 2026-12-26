@@ -1,4 +1,4 @@
-import { SdbError, checkOptions, invalid } from "../../../core/errors.js";
+import { SdbError, checkOptions, invalid, parseFile } from "../../../core/errors.js";
 import { decompress } from "fzstd";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { decode } from "../../../core/json-row.js";
@@ -88,13 +88,17 @@ function open(
   };
   const vectors = () =>
     remember(id + "/vectors", async () => {
-      const data = new Float32Array(await load("vectors.bin")());
-      if (data.length !== rows * dimensions) throw new SdbError("SDB_READ_FAILED", "Short vector file " + id);
-      return data;
+      const data = await load("vectors.bin")();
+      if (data.byteLength !== rows * dimensions * 4)
+        throw new SdbError("SDB_READ_FAILED", "Wrong length of vector file " + id);
+      return new Float32Array(data);
     });
   const blocks = () =>
     remember(id + "/index", async () => {
-      const { starts, lengths } = parse(new Uint8Array(await load("index.zst")())) as BlockIndex;
+      const data = await load("index.zst")();
+      const { starts, lengths } = (await parseFile(id + "/index.zst", () =>
+        parse(new Uint8Array(data)),
+      )) as BlockIndex;
       const offsets = [0];
       for (const length of lengths) offsets.push(offsets.at(-1)! + length);
       return { starts, offsets };
@@ -139,7 +143,10 @@ function open(
         for (let block = start; block < end; block++)
           read.set(
             block,
-            parse(bytes.subarray(offsets[block] - from, offsets[block + 1] - from)) as unknown[][],
+            await parseFile(
+              id + "/rows.bin",
+              () => parse(bytes.subarray(offsets[block] - from, offsets[block + 1] - from)) as unknown[][],
+            ),
           );
       }),
     );

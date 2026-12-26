@@ -20,6 +20,8 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 | `sdb versions compare <id> [<id>]` | Runs the queries in `check.compare` on the version in use and another version, or on two versions, and shows the answers that changed and the amount read |
 | `sdb versions list` | Lists the uploaded versions, newest first |
 | `sdb versions prune --keep <n>` | Deletes earlier versions, except the newest `n` and the versions in use |
+| `sdb --help` | Prints the list of commands |
+| `sdb --version` | Prints the version of static-db-builder |
 
 | Option | Commands | What it does |
 |---|---|---|
