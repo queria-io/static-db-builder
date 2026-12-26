@@ -37,6 +37,22 @@ test("sdb build uses the current project's config and preserves output on failed
   const help = run("--help");
   assert.deepEqual([help.status, help.stderr], [0, ""]);
   assert.match(help.stdout, /^Usage:\n  sdb build/);
+  const helpOfBuild = run("build", "--help");
+  assert.deepEqual([helpOfBuild.status, helpOfBuild.stderr], [0, ""]);
+  assert.match(helpOfBuild.stdout, /^Usage:\n  sdb build [^\n]+\n$/);
+  for (const [args, message] of [
+    [["biuld"], /^Error: Unknown command biuld\n\nUsage:\n  sdb build/],
+    [["biuld", "--help"], /^Error: Unknown command biuld\n/],
+    [["build", "--verbose"], /^Error: sdb build cannot be called with --verbose\n\nUsage:\n  sdb build [^\n]+\n$/],
+    [["versions"], /^Error: sdb versions needs a command\n/],
+    [["versions", "lst"], /^Error: Unknown command versions lst\n/],
+    [["versions", "deploy"], /^Error: sdb versions deploy needs more arguments\n/],
+    [[], /^Usage:\n  sdb build/],
+  ]) {
+    const wrong = run(...args);
+    assert.equal(wrong.status, 1);
+    assert.match(wrong.stderr, message);
+  }
   const version = run("--version");
   assert.equal(version.status, 0);
   const manifestOfPackage = await readFile(new URL("../package.json", import.meta.url), "utf8");
