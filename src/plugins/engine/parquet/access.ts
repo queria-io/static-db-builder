@@ -10,6 +10,8 @@ export type Access =
       distinct?: boolean;
       logical?: import("../../../core/logical.js").LogicalSchema;
       keysPerQuery?: number;
+      /** Each key has one row, made of lists. This one has the most items, so it tells the size. */
+      list?: string;
       filterBy?: string;
       /** Accept blank text as a filter value. Rejected by default. */
       blankValues?: true;

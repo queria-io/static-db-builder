@@ -26,11 +26,12 @@ sidebar:
 
 ## 共通の設定
 
-`exact`、`prefix`、`all`、`query` では `order` と `layout`、`covers` では `layout` を使えます。`prefix` では `normalize` も使えます。`contains` と `inverted` では、次の設定をすべて使えます。ただし、`select` を使えるのは `contains` だけです。
+`exact`、`prefix`、`all`、`query` では `order` と `layout`、`covers` では `layout` を使えます。`prefix` では `normalize` も使えます。`contains` と `inverted` では、次の設定をすべて使えます。ただし、`select` と `position` を使えるのは `contains` だけです。
 
 - `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `contains` と `inverted` は、列の値を短い語に分けた転置インデックスを使います。分け方は `tokenize` で選びます。`"bigram"`（既定）は 2 文字ずつ、`"trigram"` は 3 文字ずつ、1 文字ずらしながら分けます。`trigram` は 1 語に一致する行が減る代わりに、語の種類が増え、`contains` の入力は 3 文字以上になります。
-- `contains` に `select` を指定すると、並べた列だけを返します。例: `contains("body", { select: ["id"] })`。インデックスには、語ごとの文の複製の代わりに語の出現位置を入れるので、容量が小さくなり、検索で語の辞書を読む必要もなくなります。アプリに必要なのが ID だけの場合や、文を別の場所から取得する場合に使います。検索では、入力の 2 文字ごと（`trigram` では 3 文字ごと）に約 1 語分のファイルを、同時に読みます。`select` に検索する列は指定できず、`filterBy`、`document`、`layout.dictionary` とは一緒に使えません。`order` に使えるのは `select` の列だけで、`preload` は使えません。
+- `contains` に `select` を指定すると、並べた列だけを返します。例: `contains("body", { select: ["id"] })`。インデックスには、語ごとの文の複製の代わりに語の出現位置を入れるので、容量が小さくなり、検索で語の辞書を読む必要もなくなります。アプリに必要なのが ID だけの場合や、文を別の場所から取得する場合に使います。検索では、入力の 2 文字ごと（`trigram` では 3 文字ごと）に約 1 語分のファイルを、同時に読みます。`select` に検索する列は指定できず、`filterBy`、`document`、`layout.dictionary` とは一緒に使えません。`preload` は使えません。
+- `select` と一緒に `position` を指定すると、最初に一致した位置より前の文字数を、指定した名前で結果に加えます。`contains("title", { select: ["id"], position: "at" })` では、入力で始まるタイトルの結果が `{ id: "001", at: 0 }` になります。文字数は `normalize` の変換後の文字で数えるので、元の文字列を切り出す位置には使えません。
 - `normalize` には、文字を比較する前にかける変換を順に並べます。検索語と元データの両方に同じ変換をかけます。返す行の文字は元のままです。`contains`、`inverted`、`prefix` の既定は `["nfkc", "lowercase"]` で、`ｽﾋﾟｰｶｰ` で「スピーカー」が、`SPEAKER` で「Speaker」が見つかります。元の文字のまま比較するには `normalize: []` と書きます。
 
   | 変換 | 内容 |
