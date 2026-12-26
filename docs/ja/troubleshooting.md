@@ -95,7 +95,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### Pass range to createClient
 
-`sqlite()` や `nearest()` のように、ファイルの一部を読む検索が設定にあります。`files` と同じ URL で `range` を渡します: `createClient(search, { files: httpFiles(url), range: httpRange(url) })`。[アプリから読む](reference/client.md)を参照してください。
+`sqlite()` や `nearest()` のように、ファイルの一部を読む検索が設定にあります。`files` を自分で書いている場合は `range` も書きます。`httpFiles(url)` は両方を返します: `createClient(search, httpFiles(url))`。[アプリから読む](reference/client.md)を参照してください。
 
 ### The query read more than 4194304 bytes
 

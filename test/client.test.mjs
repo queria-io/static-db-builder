@@ -1,5 +1,7 @@
 import { objectStorage } from "static-db-builder/host/object-storage";
+import { workersAssets } from "static-db-builder/host/workers-assets";
 import { layoutIn, manifestOf, parquetTarget } from "./manifest.mjs";
+import { encodePointer } from "../dist/core/transport.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -8,7 +10,7 @@ import { tmpdir } from "node:os";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { table, text } from "static-db-builder";
 import { exact, inverted } from "static-db-builder/engine/parquet/client";
-import { httpFiles, httpRange, loadManifest } from "static-db-builder/client";
+import { createClient as open, httpFiles, loadManifest, r2Files } from "static-db-builder/client";
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
 import { build, defaultPlanner } from "static-db-builder/engine/parquet/internals";
 
@@ -95,7 +97,7 @@ test("configuration selects a planner and whole tables with no schema file", asy
   for (const { df, idf } of found) assert.ok(Math.abs(idf - Math.log(3 / df)) < 1e-14);
   const row = { id: "1", label: "ABAB", zone: "west" };
   assert.deepEqual(await matches(found, { where: { zone: "west" } }), [{ row, terms: found }]);
-  const manifest = await loadManifest(destination, files);
+  const manifest = await loadManifest({ destination }, { files });
   assert.equal(layoutIn(manifest).tables.byName.buckets, 7);
   // Field order participates in the published revision digest.
   assert.deepEqual(Object.keys(layoutIn(manifest).tables["byText.hot"]), [
@@ -154,7 +156,7 @@ test("reject a thenable search name and retry failed reads", async () => {
   );
 });
 
-test("httpRange reads part of a file, also when the server ignores Range", async () => {
+test("httpFiles reads part of a file, also when the server ignores Range", async () => {
   const file = new Uint8Array([0, 1, 2, 3, 4, 5]);
   const seen = [];
   const answer = (status, body) => async (url, { headers }) => {
@@ -162,7 +164,7 @@ test("httpRange reads part of a file, also when the server ignores Range", async
     return new Response(body, { status });
   };
   const read = async (status, body) => [
-    ...new Uint8Array(await httpRange("https://a.test/b", answer(status, body))("c", 2, 3)),
+    ...new Uint8Array(await httpFiles("https://a.test/b", answer(status, body)).range("c", 2, 3)),
   ];
   assert.deepEqual(await read(206, file.slice(2, 5)), [2, 3, 4]);
   assert.deepEqual(await read(200, file), [2, 3, 4]);
@@ -171,14 +173,85 @@ test("httpRange reads part of a file, also when the server ignores Range", async
   await assert.rejects(read(404, ""), /404 c/);
 });
 
+test("r2Files reads the bucket of a Worker", async () => {
+  const seen = [];
+  const { files, range } = r2Files({
+    async get(key, options) {
+      seen.push([key, options]);
+      if (key === "down") throw Error("busy");
+      const body = new Uint8Array([0, 1, 2, 3]);
+      const { offset = 0, length = 4 } = options?.range ?? {};
+      // R2 shortens a range that goes past the end.
+      return key === "none" ? null : new Response(body.slice(offset, offset + length));
+    },
+  });
+  assert.deepEqual([...new Uint8Array(await files("a/b"))], [0, 1, 2, 3]);
+  assert.deepEqual([...new Uint8Array(await range("a/b", 1, 2))], [1, 2]);
+  assert.deepEqual(seen, [["a/b", undefined], ["a/b", { range: { offset: 1, length: 2 } }]]);
+  assert.equal(await files("none"), null);
+  await assert.rejects(range("none", 0, 1), { code: "SDB_MISSING_FILE" });
+  await assert.rejects(range("a", 3, 2), { code: "SDB_READ_FAILED" });
+  await assert.rejects(files("down"), { code: "SDB_READ_FAILED", message: "busy" });
+  await assert.rejects(files("../a"), { code: "SDB_INVALID_ARGUMENT" });
+});
+
+test("clients that share memory read the manifest once", async () => {
+  const engine = { name: "fake", format: 1, open: async () => ({ indexes: { items: {} } }) };
+  const manifest = {
+    ...manifestOf({ version: "r1" }),
+    engines: { fake: { format: 1, metadata: {} } },
+  };
+  const search = {
+    indexes: { items: { engine } },
+    destination: { ...destination, host: workersAssets(), pin: { bundled: true } },
+  };
+  let reads = 0;
+  let down = true;
+  const files = async () => {
+    reads++;
+    return down ? null : new TextEncoder().encode(JSON.stringify(manifest)).buffer;
+  };
+  const io = { files, memory: new Map() };
+  await assert.rejects(open(search, io), { code: "SDB_MISSING_FILE" });
+  down = false;
+  await open(search, io);
+  await open(search, io);
+  assert.equal((await loadManifest(search, io)).sourceVersion, "r1");
+  assert.equal(reads, 2);
+  await assert.rejects(open(search, { ...io, maxAge: -1 }), /maxAge/);
+});
+
+test("onRead hears of the file that names the version in use, with and without memory", async () => {
+  const engine = { name: "fake", format: 1, open: async () => ({ indexes: { items: {} } }) };
+  const revision = "a".repeat(64);
+  const manifest = {
+    ...manifestOf({ version: "r1" }),
+    revision,
+    engines: { fake: { format: 1, metadata: {} } },
+  };
+  const search = {
+    indexes: { items: { engine } },
+    destination: { ...destination, host: objectStorage(), pin: { current: true } },
+  };
+  const files = async (path) =>
+    path.startsWith("current")
+      ? encodePointer({ sourceVersion: "r1", revision, preload: {} }).buffer
+      : new TextEncoder().encode(JSON.stringify(manifest)).buffer;
+  for (const memory of [undefined, new Map()]) {
+    const heard = [];
+    await open(search, { files, memory, onRead: (path) => heard.push(path) });
+    assert.equal(heard.filter((path) => path.startsWith("current")).length, 1);
+  }
+});
+
 test("errors of the client have codes", async () => {
   const code = (expected) => (error) => error.name === "SdbError" && error.code === expected;
   const answer = (status) => async () => new Response("", { status });
-  const range = (status) => httpRange("https://a.test", answer(status))("c", 0, 1);
+  const range = (status) => httpFiles("https://a.test", answer(status)).range("c", 0, 1);
   await assert.rejects(range(404), code("SDB_MISSING_FILE"));
   await assert.rejects(range(503), code("SDB_READ_FAILED"));
   await assert.rejects(range(206), code("SDB_READ_FAILED"));
-  await assert.rejects(httpFiles("https://a.test", answer(503))("c"), code("SDB_READ_FAILED"));
+  await assert.rejects(httpFiles("https://a.test", answer(503)).files("c"), code("SDB_READ_FAILED"));
 
   const { plan, layoutOf } = await import("static-db-builder/engine/parquet/internals");
   const only = { byName: indexes.byName };

@@ -1,4 +1,4 @@
-import { SdbError } from "../../../../core/errors.js";
+import { parseFile, SdbError } from "../../../../core/errors.js";
 import type { RangeRead } from "../../../../core/read.js";
 import { validateColumns, type Columns } from "./schema.js";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
@@ -54,17 +54,19 @@ export async function readGroups<T>(
       const row_groups = metadata.row_groups.slice(first, last + 1);
       const num_rows = row_groups.reduce((n, g) => n + g.num_rows, 0n);
       // Preserve absolute offsets from the footer, but expose only the fetched bytes.
-      return parquetReadObjects({
-        utf8: false,
-        metadata: { ...metadata, row_groups, num_rows },
-        file: {
-          byteLength: end,
-          slice(from, to = end) {
-            if (from < start || to > end) throw Error("Parquet range outside fetched group");
-            return buffer.slice(from - start, to - start);
+      return parseFile(path, () =>
+        parquetReadObjects({
+          utf8: false,
+          metadata: { ...metadata, row_groups, num_rows },
+          file: {
+            byteLength: end,
+            slice(from, to = end) {
+              if (from < start || to > end) throw Error("Parquet range outside fetched group");
+              return buffer.slice(from - start, to - start);
+            },
           },
-        },
-      });
+        }),
+      );
     }),
   );
   return results.flat() as T[];

@@ -50,7 +50,7 @@ test("report the tables that the file limit made larger, building the index once
   let answered = 0;
   const result = await build({
     ...config,
-    check: { inputs: [work], reference: null, answer: (db, q) => (answered++, db.suggest(q)) },
+    check: { compare: { inputs: [work], reference: false, answer: (db, q) => (answered++, db.suggest(q)) } },
   });
   assert.equal(result.fileBudget.queries, 2);
   assert.deepEqual(result.fileBudget.constrained, fileBudget.constrained);
@@ -115,7 +115,7 @@ test("bundled prefix replay rejects an extra directory stage even with byte savi
       engines: [{ engine, builder }],
       fallback: engine,
     });
-  const [cold, warm] = await replay(null);
+  const [cold, warm] = await replay(false);
   assert.deepEqual(cold.byStage, [1, 2]);
   assert.equal(cold.stages, 2);
   assert.equal(warm.stages, 1);

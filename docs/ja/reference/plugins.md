@@ -45,7 +45,6 @@ export const jsonl = (path: string): SourcePlugin => ({
 |---|---|
 | `db` | ビルドで使う DuckDB の接続 |
 | `table`、`requested` | `indexes` の最初のテーブルと、それ以外のテーブルの名前。少なくともこれらのテーブルを返す |
-| `schema` | 設定の `schema` |
 | `outDir` | インデックスのフォルダ。公開されるので、元データを書かない |
 
 返り値の項目は次のとおりです。

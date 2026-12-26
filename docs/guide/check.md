@@ -9,7 +9,7 @@ sidebar:
 After `sdb build` creates a new index, it runs `check` from your config before switching to it. If `check` fails, the build stops and the previous index stays in place. Start with `expect`. Add the comparison when you have a list of real queries and want to notice every answer that changes. You can use both together:
 
 - `expect`: write specific searches and the results you expect
-- `inputs` and `answer`: run a list of queries on the previous index and the new one, and compare the answers and the amount read
+- `compare`: run a list of queries on the previous index and the new one, and compare the answers and the amount read
 
 ## Write expected results
 
@@ -80,13 +80,15 @@ To compare different search settings, see [Compare search settings](benchmark.md
 
 ## Compare with the version in use
 
-When the index is in [cloud storage or a folder on a server](deploy.md), write `inputs` and `answer` without `reference`. `sdb deploy` then runs the queries in `inputs` on the version in use and on the new index before the upload, and compares the answers and the amount read.
+When the index is in [cloud storage or a folder on a server](deploy.md), write `inputs` and `answer` in `check.compare`. `sdb deploy` then runs the queries in `inputs` on the version in use and on the new index before the upload, and compares the answers and the amount read.
 
 ```ts
 check: {
-  inputs: ["checks/names.jsonl"],
-  answer: (db: Database, name: string) => db.items.byName(name),
-  maxChanged: 0.1, // Optional. At most 10% of the answers may change
+  compare: {
+    inputs: ["checks/names.jsonl"],
+    answer: (db: Database, name: string) => db.items.byName(name),
+    maxChanged: 0.1, // Optional. At most 10% of the answers may change
+  },
 },
 ```
 
@@ -115,22 +117,24 @@ The version in use then stays as it is. To see each changed answer before and af
 
 ## Compare with an index that you choose
 
-Use `reference` when you deploy the index with your app, or to compare with an index other than the version in use. SDB then stops the build when any answer changes. With `reference`, `inputs`, and `answer`, SDB runs the queries in `inputs` on both the previous index and the new one, and compares the answers and the amount read.
+Add `reference` when you deploy the index with your app, or to compare with an index other than the version in use. SDB then stops the build when any answer changes.
 
 ```ts
 import { httpPublished } from "static-db-builder/config"
 import { local } from "static-db-builder/host/local"
 
 const check = {
-  reference: httpPublished(
-    new URL("https://example.org/"),
-    process.env.SDB_PUBLISHED_TOKEN ?? "",
-    // The published index is at https://example.org/sdb/manifest.json
-    { host: local(), path: "sdb", manifest: "manifest.json", pin: { bundled: true } },
-  ),
-  inputs: ["checks/names.jsonl", "checks/branches.jsonl"],
-  prepare: async (db) => ({ cities: await db.cities.all() }),
-  answer: (db, q, { cities }) => resolve(db, cities, q),
+  compare: {
+    reference: httpPublished(
+      new URL("https://example.org/"),
+      process.env.SDB_PUBLISHED_TOKEN ?? "",
+      // The published index is at https://example.org/sdb/manifest.json
+      { host: local(), path: "sdb", manifest: "manifest.json", pin: { bundled: true } },
+    ),
+    inputs: ["checks/names.jsonl", "checks/branches.jsonl"],
+    prepare: async (db) => ({ cities: await db.cities.all() }),
+    answer: (db, q, { cities }) => resolve(db, cities, q),
+  },
 }
 ```
 
@@ -139,7 +143,7 @@ const check = {
 | `inputs` | JSON Lines files with one query per line, such as the JSON string `"map"` |
 | `answer(db, q, prepared)` | Returns the answer to the query `q`. SDB calls it with a client for the previous index and a client for the new one |
 | `prepare(db)` | Optional. Called once for each index. Its return value becomes the third argument of `answer`. Use it to load values that every query needs, such as a list of cities |
-| `reference` | How to read the previous index. See below. Use `null` for the first build. Leave it out to [compare with the version in use](#compare-with-the-version-in-use) |
+| `reference` | The index to compare with. See below. Default: [the version in use](#compare-with-the-version-in-use) |
 | `maxChanged` | Optional. The largest part of the answers that may differ from the version in use, from `0` to `1`. It cannot be used with a `reference` |
 | `maxGrowth` | Optional. How much the reads and bytes may grow, as a ratio. The default is `0.05` (5%). With a `reference`, it is not used when the Parquet engine is the only engine and chooses the file layout itself; in that case, neither may grow |
 
@@ -148,7 +152,7 @@ const check = {
 - `httpPublished()`, which reads the published index over HTTPS.
 - A path to a folder that contains `manifest.json`. The source data must have the same version as in the new index. Use this to compare layouts of the same data.
 - A function that returns the manifest and a function to read files. The type is `Published` from `static-db-builder/build`.
-- `null`, which runs the queries on the new index only and compares nothing.
+- `false`, which runs the queries on the new index only and compares nothing. Use it for the first build of an index that you deploy with your app.
 
 How the comparison works:
 
@@ -170,17 +174,19 @@ If a request fails, the build stops.
 
 ## Use both
 
-If `check` has both `expect` and a comparison, `expect` runs with a separate client. With a `reference`, it runs after the comparison passes. Otherwise, it runs before the comparison with the version in use. Reads in `expect` are not counted.
+If `check` has both `expect` and `compare`, `expect` runs with a separate client. With a `reference`, it runs after the comparison passes. Otherwise, it runs before the comparison with the version in use. Reads in `expect` are not counted.
 
 ```ts
 check: {
-  inputs: ["queries.jsonl"],
-  async answer(db: Database, q: unknown) {
-    assert.ok(typeof q === "string")
-    return db.articles.search(q, { limit: 3 })
-  },
   async expect(db: Database) {
     assert.equal((await db.articles.byId("/maps")).length, 1)
+  },
+  compare: {
+    inputs: ["queries.jsonl"],
+    async answer(db: Database, q: unknown) {
+      assert.ok(typeof q === "string")
+      return db.articles.search(q, { limit: 3 })
+    },
   },
 }
 ```

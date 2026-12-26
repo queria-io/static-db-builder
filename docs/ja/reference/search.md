@@ -77,7 +77,7 @@ indexes: { items: { byId: exact("id") } },
 const rows = await db.items.byId("a1")
 ```
 
-アプリの `createClient` には、`files` と `range` を渡します。書き方は[HTTP で読む](client.md#http-で読む)と[Cloudflare Workers で R2 から読む](client.md#cloudflare-workers-で-r2-から読む)にあります。
+ファイルの一部を読みます。`httpFiles()`、`hostFiles()`、`r2Files()` はこの読み方に対応しています。`files` を自分で書く場合は、`range` も書きます。詳しくは[HTTP で読む](client.md#http-で読む)と[Cloudflare Workers で R2 から読む](client.md#cloudflare-workers-で-r2-から読む)にあります。
 
 - 検索 1 つにつき、データのファイル `data.sst` とインデックスのファイル `index.zst` を作ります。Parquet のエンジンの `exact()` は行数に応じてファイルの数が増えます。このエンジンでは行数が増えてもファイルの数は変わりません。
 - 最初の検索でインデックスを全部読み、同じクライアントで使い続けます。2 回目以降は、1 回の検索で `data.sst` の一部を 1 回読みます。インデックスは、行の合計が大きいほど大きくなります。クライアントは検索のたびに作らず、再利用するか、`createClient` に [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡してください。
@@ -267,5 +267,5 @@ const tile = await roads.getZxy(12, 3638, 1612)
 
 - ファイルは変換せずにコピーします。ヘッダーと最初のディレクトリはマニフェストにも入れるので、ファイルを開くための通信は起きません。大きいファイルにはその先のディレクトリもあり、タイルに必要になったときにライブラリが読みます。
 - 読んだディレクトリはライブラリが持ち続けます。リクエストをまたいで使うときは、`new PMTiles(source, cache)` のように同じキャッシュを渡します。読み取り元のキーは内容から作るので、バージョンが変わっても同じキャッシュを使えます。
-- 範囲を指定して読める `r2()`、`s3()`、`objectStorage()` などで使えます。Workers の静的アセットのように読めないデプロイ先では、ビルドを止めます。`createClient` には `files` と `range` の両方を渡します。
+- 範囲を指定して読める `r2()`、`s3()`、`objectStorage()` などで使えます。Workers の静的アセットのように読めないデプロイ先では、ビルドを止めます。`files` を自分で書く場合は、`range` も書きます。
 - 変わらなかったファイルも、バージョンごとに 1 つずつ置きます。古いバージョンは `sdb versions prune` で消します。

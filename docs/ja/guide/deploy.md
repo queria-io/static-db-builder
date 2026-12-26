@@ -56,11 +56,10 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 アプリは、同じ場所からファイルを読みます。バケットか、その前に置いた CDN の URL を渡します。`prefix` を指定した場合は、URL の後ろに付けてください。
 
 ```ts
-import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { createClient, httpFiles } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-const url = "https://data.example.com/"
-const db = await createClient(search, { files: httpFiles(url), range: httpRange(url) })
+const db = await createClient(search, httpFiles("https://data.example.com/"))
 ```
 
 - ファイルは、認証なしで読めるように公開してください。ブラウザから別のドメインのファイルを読む場合は、CORS で `GET` と `Range` ヘッダーを許可します。
@@ -82,7 +81,7 @@ import { local } from "static-db-builder/host/local"
 host: local("/srv/sdb", { versioned: true })
 ```
 
-アプリには、`/srv/sdb` を公開した URL を `httpFiles()` と `httpRange()` に渡します。サーバーでは `Cache-Control` を設定してください。次は nginx の例です。
+アプリには、`/srv/sdb` を公開した URL を `httpFiles()` に渡します。サーバーでは `Cache-Control` を設定してください。次は nginx の例です。
 
 ```nginx
 location /sdb/ {
@@ -112,7 +111,7 @@ location /sdb/current/ {
 
 - アップロードや検査に失敗したときは切り替えません。もう一度実行すると、届いていないファイルだけを送ります。
 - 検査では、ファイルの数と合計のサイズを確認し、`check` に書いた検索を配信先のファイルで実行します。前のインデックスとの比較は、アップロードの前に行います。
-- `check` に `inputs` があると、使用中のバージョンと答えや読取量を比較します。上限を超えた場合は、新しいバージョンをアップロードしますが、切り替えません。[使用中のバージョンと比較する](check.md#使用中のバージョンと比較する)を参照してください。
+- `check` に `compare` があると、使用中のバージョンと答えや読取量を比較します。上限を超えた場合は、新しいバージョンをアップロードしますが、切り替えません。[使用中のバージョンと比較する](check.md#使用中のバージョンと比較する)を参照してください。
 - ビルドを始めてから切り替えるまでの間に、別のデプロイが切り替えていた場合は、上書きせずに止まります。
 - `<id>` は `327de512-dd37` のような形です。後ろの 4 文字が同じバージョンは、同じアプリで読めます。
 - `sdb deploy` は過去のバージョンを消しません。消すときは、デプロイの後に `sdb versions prune --keep 3` を実行します。[検索と列](#検索や列を変えたとき)の組み合わせごとに 3 つと、使用中のバージョンが残ります。

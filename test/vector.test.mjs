@@ -40,7 +40,7 @@ async function setup(t, select) {
       indexes: { items },
       check: false,
     });
-  async function connect(reads = []) {
+  async function connect(reads = [], change = (_path, data) => data) {
     const { search } = await import(pathToFileURL(output).href + "?" + reads.length + Math.random());
     const local = (path) => join(outDir, path.replace(/^builds\/[^/]+\//, ""));
     return createClient(search, {
@@ -51,7 +51,7 @@ async function setup(t, select) {
           return encodePointer({ ...manifest, preload: {} }).buffer;
         }
         const body = await readFile(local(path)).catch(() => null);
-        return body && new Uint8Array(body).buffer;
+        return body && change(path, new Uint8Array(body).buffer);
       },
       async range(path, offset, length) {
         reads.push([path, length]);
@@ -168,6 +168,17 @@ test("numbers that 32 bits cannot hold are rejected", async (t) => {
   await assert.rejects(db.items.cos([1e39, 0]), /fit in 32 bits/);
   await assert.rejects(db.items.euc([1e39, 0]), /fit in 32 bits/);
   await assert.rejects(db.items.cos([1e-46, 0]), /other than zero/);
+});
+
+test("a page instead of a file is a failed read", async (t) => {
+  const { build, connect } = await setup(t, points);
+  await build({ near: nearest("embedding") });
+  for (const name of ["vectors.bin", "index.zst"])
+    for (const length of [4096, 4097]) {
+      const page = new TextEncoder().encode("<!doctype html>".padEnd(length)).buffer;
+      const db = await connect([], (path, data) => (path.endsWith(name) ? page : data));
+      await assert.rejects(db.items.near([1, 0]), { code: "SDB_READ_FAILED" }, `${name} ${length}`);
+    }
 });
 
 test("a search rejects a vector of another length", async (t) => {

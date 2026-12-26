@@ -56,11 +56,10 @@ export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 Your app reads the files from the same place. Pass the URL of the bucket, or of the CDN in front of it. If you set `prefix`, add it to the end of the URL.
 
 ```ts
-import { createClient, httpFiles, httpRange } from "static-db-builder/client"
+import { createClient, httpFiles } from "static-db-builder/client"
 import { search } from "./sdb.generated"
 
-const url = "https://data.example.com/"
-const db = await createClient(search, { files: httpFiles(url), range: httpRange(url) })
+const db = await createClient(search, httpFiles("https://data.example.com/"))
 ```
 
 - Make the files readable without authentication. If browsers read them from another domain, allow `GET` and the `Range` header in CORS.
@@ -82,7 +81,7 @@ import { local } from "static-db-builder/host/local"
 host: local("/srv/sdb", { versioned: true })
 ```
 
-In your app, pass the public URL of `/srv/sdb` to `httpFiles()` and `httpRange()`. Set `Cache-Control` on the server. Here is an example for nginx:
+In your app, pass the public URL of `/srv/sdb` to `httpFiles()`. Set `Cache-Control` on the server. Here is an example for nginx:
 
 ```nginx
 location /sdb/ {
@@ -112,7 +111,7 @@ location /sdb/current/ {
 
 - If the upload or the check fails, SDB does not switch. Run the command again to send only the missing files.
 - The check confirms the number of files and their total size, and runs the searches in `check` on the uploaded files. The comparison with the previous index runs before the upload.
-- When `check` has `inputs`, SDB compares the answers and the amount read with the version in use. If a limit is exceeded, it uploads the new version but does not switch. See [Compare with the version in use](check.md#compare-with-the-version-in-use).
+- When `check` has `compare`, SDB compares the answers and the amount read with the version in use. If a limit is exceeded, it uploads the new version but does not switch. See [Compare with the version in use](check.md#compare-with-the-version-in-use).
 - If another deploy switched versions after your build started, SDB stops without overwriting it.
 - `<id>` looks like `327de512-dd37`. Versions with the same last four characters can be read by the same app.
 - `sdb deploy` does not delete earlier versions. To delete them, run `sdb versions prune --keep 3` after a deploy. It keeps 3 versions for each combination of [searches and columns](#when-you-change-searches-or-columns), and the versions in use.

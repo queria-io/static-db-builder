@@ -28,8 +28,6 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
   plugins?: readonly ConfigPlugin[];
   /** Required unless a plugin gives it. */
   source?: SourcePlugin;
-  /** Catalog schema that holds the tables. Default "main". */
-  schema?: string;
   /** Searches by table name. A single unnamed file can take any name. Required unless a plugin gives it. */
   indexes?: Indexes<R>;
   /** Client members that span tables, by name. */
@@ -48,7 +46,7 @@ export type Config<Q = unknown, R extends AnyRows = AnyRows> = {
    * buildMemoryBytes: the most memory that DuckDB may use during the build. Default 2 GiB.
    */
   limits?: { maxReadBytes?: number; buildMemoryBytes?: number };
-  // The client type depends on the generated file, so check.answer annotates its db.
+  // The client type depends on the generated file, so check.compare.answer annotates its db.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check?: Check<Q, any, any> | false;
 };

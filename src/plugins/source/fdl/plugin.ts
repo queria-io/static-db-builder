@@ -8,16 +8,21 @@ const open = (root: string) => httpStore(root);
 
 /**
  * Reads one version of an FDL dataset. The FDL library decides where its files are, refuses
- * expired versions, and finds the other datasets that its views read.
+ * expired versions, and finds the other datasets that its views read. schema holds the tables.
+ * Default "main".
  */
-export function fdl(url: string, options: { version?: string } = {}): SourcePlugin {
-  const { version, ...unknown } = options;
+export function fdl(
+  url: string,
+  options: { version?: string; schema?: string } = {},
+): SourcePlugin {
+  const { version, schema = "main", ...unknown } = options;
   // Configs run without a type check. An ignored argument could read another version.
-  if (Object.keys(unknown).length) throw Error("fdl() takes a URL and { version } only");
+  if (Object.keys(unknown).length) throw Error("fdl() takes a URL and { version, schema } only");
   if (version === "") throw Error("Missing FDL version");
+  identifier(schema);
   return {
     async snapshot(context) {
-      const { db, schema, table, requested } = context;
+      const { db, table, requested } = context;
       const root = url.endsWith("/") ? url : url + "/";
       const store = open(root);
       const [config, id] = await Promise.all([readConfig(store), resolve(store, version ?? "HEAD")]);
@@ -36,14 +41,14 @@ export function fdl(url: string, options: { version?: string } = {}): SourcePlug
       // fail when two of them name different versions of a third one.
       const views = await db.runAndReadAll(
         `select table_name from information_schema.tables where table_catalog='${name}'
-         and table_schema='${identifier(schema)}' and table_type='VIEW'`,
+         and table_schema='${schema}' and table_type='VIEW'`,
       );
       const wanted = new Set([table, ...requested]);
       if (views.getRows().some(([view]) => wanted.has(String(view)))) {
         const plan = await planAttach(open, { [name]: { url: root, version: id } });
         for (const entry of plan) if (entry.name !== name) await db.run(attachSql(entry));
       }
-      const tables = await catalogTables(context, name);
+      const tables = await catalogTables(context, name, schema);
       return { version: id, createdAt: record.created_at, ...tables };
     },
   };

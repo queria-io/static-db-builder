@@ -12,12 +12,15 @@ import {
 } from "./engine.js";
 import {
   assertManifest,
-  loadManifest,
+  keptManifest,
+  loadManifest as manifestAt,
   resolveClient,
   type ClientDestination,
+  type Manifest,
   type Transport,
+  versionKeys,
 } from "./transport.js";
-export { loadManifest, type Manifest, type Transport } from "./transport.js";
+export type { Manifest, Transport } from "./transport.js";
 
 type Bindable = { bind(...args: never[]): unknown };
 type Runnable = { client(...args: never[]): unknown };
@@ -52,7 +55,7 @@ function merge(name: string, parts: unknown[]) {
   return merged;
 }
 
-/** Reads each key once. memory holds the values of one version, so older ones are dropped. */
+/** Reads each key once. memory holds the files of one version, so older ones are dropped. */
 function keep(memory: Map<string, unknown> | undefined, revision: string) {
   const pending = new Map<string, Promise<unknown>>();
   return <T>(key: string, load: () => Promise<T>): Promise<T> => {
@@ -63,7 +66,7 @@ function keep(memory: Map<string, unknown> | undefined, revision: string) {
     const reading = load().then(
       (value) => {
         for (const old of memory?.keys() ?? [])
-          if (!old.startsWith(revision + ":")) memory!.delete(old);
+          if (!old.startsWith(revision + ":") && !old.startsWith(versionKeys)) memory!.delete(old);
         memory?.set(id, value);
         return value;
       },
@@ -96,7 +99,7 @@ export async function bindClient(
   const ready = !!pinned.manifest;
   // The manifest of an index that ships with the app is always read first.
   const root = filesRoot(destination, pinned.manifest?.revision);
-  const manifest = Promise.resolve(pinned.manifest ?? loadManifest(destination, pinned.files)).then(
+  const manifest = Promise.resolve(pinned.manifest ?? manifestAt(destination, pinned.files)).then(
     (found) => {
       assertManifest(destination, found, revision);
       return found;
@@ -178,17 +181,32 @@ export async function bindClient(
 const isPath = (path: string) =>
   path.split("/").every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== "..");
 
-/** Read index files over HTTP. Pass a binding's fetch to read Workers static assets. */
-export function httpFiles(
-  base: string | URL = "/",
-  fetcher: (url: string) => Promise<Response> = (url) => fetch(url),
-) {
-  const root = String(base).replace(/\/?$/, "/");
-  return async (path: string) => {
-    const response = await fetcher(root + path);
-    if (response.status === 404) return null;
-    if (!response.ok) throw new SdbError("SDB_READ_FAILED", response.status + " " + path);
-    return response.arrayBuffer();
+/** How to read whole files and parts of files. Goes in createClient. */
+export type FileReader = Required<Pick<Transport, "files" | "range">>;
+
+/** Reads files and parts of files with one function, which returns null when there is no file. */
+function reader(
+  read: (path: string, range?: { offset: number; length: number }) => Promise<ArrayBuffer | null>,
+): FileReader {
+  const get: typeof read = async (path, range) => {
+    // Keeps a value from outside the app from reading other files with its permissions.
+    if (!isPath(path)) throw invalid("invalid path " + JSON.stringify(path));
+    try {
+      return await read(path, range);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new SdbError("SDB_READ_FAILED", message);
+    }
+  };
+  return {
+    files: (path) => get(path),
+    range: async (path, offset, length) => {
+      const data = await get(path, { offset, length });
+      if (!data) throw new SdbError("SDB_MISSING_FILE", "404 " + path);
+      if (data.byteLength !== length)
+        throw new SdbError("SDB_READ_FAILED", "short range of " + path);
+      return data;
+    },
   };
 }
 
@@ -196,47 +214,63 @@ export function httpFiles(
  * Reads index files from the host in sdb.config.ts, such as s3(), with the permissions of the code.
  * For apps on a server, because a browser must not hold credentials.
  */
-export function hostFiles(host: HostPlugin): Required<Pick<Transport, "files" | "range">> {
+export function hostFiles(host: HostPlugin): FileReader {
   const storage = host.storage?.("search");
   if (!storage)
     throw Error("hostFiles() needs a host that sdb deploy uploads to, such as s3() from static-db-builder/host/s3");
-  const read = async (path: string, range?: { offset: number; length: number }) => {
-    // Keeps a value from outside the app from reading other files with its permissions.
-    if (!isPath(path)) throw invalid("invalid path " + JSON.stringify(path));
-    try {
-      return (await storage.read(path, range))?.data ?? null;
-    } catch (error) {
-      throw new SdbError("SDB_READ_FAILED", (error as Error).message);
-    }
-  };
+  return reader(async (path, range) => (await storage.read(path, range))?.data ?? null);
+}
+
+/** The part of an R2 binding that r2Files() calls. */
+export type R2Files = {
+  get(
+    key: string,
+    options?: { range: { offset: number; length: number } },
+  ): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+};
+/** Reads index files from an R2 bucket that is bound to a Cloudflare Worker. */
+export const r2Files = (bucket: R2Files): FileReader =>
+  reader(async (path, range) => {
+    const found = await (range ? bucket.get(path, { range }) : bucket.get(path));
+    return found ? found.arrayBuffer() : null;
+  });
+
+/** Reads index files over HTTP. Pass the fetch of a binding to read Workers static assets. */
+export function httpFiles(
+  base: string | URL = "/",
+  fetcher: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
+): FileReader {
+  const root = String(base).replace(/\/?$/, "/");
   return {
-    files: (path) => read(path),
-    range: async (path, offset, length) => {
-      const data = await read(path, { offset, length });
-      if (!data) throw new SdbError("SDB_MISSING_FILE", "404 " + path);
+    async files(path) {
+      const response = await fetcher(root + path);
+      if (response.status === 404) return null;
+      if (!response.ok) throw new SdbError("SDB_READ_FAILED", response.status + " " + path);
+      return response.arrayBuffer();
+    },
+    async range(path, offset, length) {
+      const headers = { Range: `bytes=${offset}-${offset + length - 1}` };
+      const response = await fetcher(root + path, { headers });
+      if (!response.ok)
+        throw new SdbError(
+          response.status === 404 ? "SDB_MISSING_FILE" : "SDB_READ_FAILED",
+          response.status + " " + path,
+        );
+      const body = await response.arrayBuffer();
+      // Some caches ignore Range and send the whole file with 200.
+      const data = response.status === 206 ? body : body.slice(offset, offset + length);
+      if (data.byteLength !== length)
+        throw new SdbError("SDB_READ_FAILED", "short range of " + path);
       return data;
     },
   };
 }
 
-/** Reads parts of files over HTTP. Goes in range, for files that a bucket or a CDN serves. */
-export function httpRange(
-  base: string | URL = "/",
-  fetcher: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
-) {
-  const root = String(base).replace(/\/?$/, "/");
-  return async (path: string, offset: number, length: number) => {
-    const headers = { Range: `bytes=${offset}-${offset + length - 1}` };
-    const response = await fetcher(root + path, { headers });
-    if (!response.ok)
-      throw new SdbError(
-        response.status === 404 ? "SDB_MISSING_FILE" : "SDB_READ_FAILED",
-        response.status + " " + path,
-      );
-    const body = await response.arrayBuffer();
-    // Some caches ignore Range and send the whole file with 200.
-    const data = response.status === 206 ? body : body.slice(offset, offset + length);
-    if (data.byteLength !== length) throw new SdbError("SDB_READ_FAILED", "short range of " + path);
-    return data;
-  };
-}
+/**
+ * The manifest of the version in use, such as to show when the data was updated. With memory, it is
+ * the one that createClient uses.
+ */
+export const loadManifest = (
+  { destination }: Pick<ClientConfig<unknown, unknown>, "destination">,
+  io: Pick<Transport, "files" | "memory" | "maxAge">,
+): Promise<Manifest> => keptManifest(destination, io);

@@ -173,9 +173,13 @@ test("clients that share memory read the index once per version", async (t) => {
   const files = (path) => (fail && path.endsWith("index.zst") ? Promise.reject(Error("down")) : io.files(path));
   const flaky = await createClient(search, { ...io, files, memory: failing });
   await assert.rejects(flaky.items.byId(1), /down/);
-  assert.equal(failing.size, 0);
+  assert.deepEqual([...failing.keys()].filter((key) => key.includes("index")), []);
   fail = false;
   assert.equal((await flaky.items.byId(1)).length, 1);
+  // A server can answer with something else than the file.
+  const page = async (_path, _offset, length) => new TextEncoder().encode("<html>".padEnd(length)).buffer;
+  const wrong = await createClient(search, { ...io, range: page });
+  await assert.rejects(wrong.items.byId(1), { code: "SDB_READ_FAILED", message: /data\.sst/ });
 });
 
 test("many keys read neighboring blocks in one range", async (t) => {

@@ -106,8 +106,8 @@ test("the main entries expose no parts of the Parquet engine", async () => {
     "createClient",
     "hostFiles",
     "httpFiles",
-    "httpRange",
     "loadManifest",
+    "r2Files",
   ]);
   assert.deepEqual(await names("static-db-builder/build"), [
     "buildProject",

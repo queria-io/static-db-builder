@@ -40,7 +40,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/client` | `createClient`, `hostFiles`, `httpFiles`, `httpRange`, `loadManifest`, and `SdbError`. See [Client](client.md) |
+| `static-db-builder/client` | `createClient`, `hostFiles`, `httpFiles`, `r2Files`, `loadManifest`, and `SdbError`. See [Client](client.md) |
 
 The generated file imports the paths below. Except for `useWasm()`, you import from them yourself only when you [declare columns in code](internals.md#declare-columns-in-code). None of them loads DuckDB.
 

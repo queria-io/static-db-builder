@@ -55,7 +55,7 @@ export async function published(
   reference: SearchCheck<unknown>["reference"],
   destination: Destination,
 ): Promise<Published | null> {
-  if (reference === null || reference === undefined) return null;
+  if (!reference && reference !== "") return null;
   if (typeof reference === "function") {
     const result = await reference();
     if (!result?.manifest) throw Error("missing published manifest");
@@ -70,10 +70,10 @@ export async function published(
 
 export type SearchCheck<Q, D = unknown, P = unknown> = {
   /**
-   * The previous index. Without it, sdb deploy compares with the version in use on the host. null
-   * compares nothing.
+   * The index to compare with. Without it, sdb deploy compares with the version in use on the host.
+   * false compares nothing.
    */
-  reference?: string | null | (() => Promise<Published>);
+  reference?: string | false | (() => Promise<Published>);
   /** JSON lines, one query per line. The first query of each file also gets an individual budget. */
   inputs: readonly (string | URL)[];
   maxGrowth?: number;
@@ -92,28 +92,44 @@ type Expectations<D> = {
   /** Search the new index and throw when a result is wrong, for example with node:assert. */
   expect(db: D): unknown;
 };
-/** Expectations, a comparison with the published index, or both. */
+type Comparisons<Q, D, P> = {
+  /** Runs a list of queries on another index and the new one, and compares answers and reads. */
+  compare: SearchCheck<Q, D, P>;
+};
+/** Expectations, a comparison with another index, or both. */
 export type Check<Q, D = unknown, P = unknown> =
-  | (SearchCheck<Q, D, P> & Partial<Expectations<D>>)
-  | (Expectations<D> & { [K in keyof SearchCheck<Q>]?: undefined });
+  | (Expectations<D> & Partial<Comparisons<Q, D, P>>)
+  | (Comparisons<Q, D, P> & Partial<Expectations<D>>);
+
+/** Configs run without a type check, and an ignored setting would check less than it says. */
+function assertSettings(value: object, place: string, names: readonly string[]) {
+  for (const [name, setting] of Object.entries(value))
+    if (setting !== undefined && !names.includes(name))
+      throw Error(`Unknown setting ${place}.${name}. Use one of: ${names.join(", ")}`);
+}
 
 export function assertCheck<Q, D, P>(check: Check<Q, D, P>) {
-  const { expect, inputs, answer, reference, maxChanged, maxGrowth } = check;
+  assertSettings(check, "check", ["expect", "compare"]);
+  const { expect, compare } = check;
   if (expect !== undefined && typeof expect !== "function")
     throw Error("check.expect must be a function, such as async expect(db) { ... }");
-  const compares = Object.entries(check).some(([k, v]) => k !== "expect" && v !== undefined);
-  if (!expect && !compares) throw Error("check needs expect(db), or reference, inputs and answer");
-  if (compares && !inputs?.length)
-    throw Error("missing search inputs. Set check.inputs, or use only check.expect");
-  if (compares && typeof answer !== "function") throw Error("check.inputs needs check.answer");
+  if (!expect && !compare) throw Error("check needs expect(db), compare: { inputs, answer }, or both");
+  if (!compare) return;
+  assertSettings(compare, "check.compare", [
+    "reference", "inputs", "maxGrowth", "maxChanged", "prepare", "answer",
+  ]);
+  const { inputs, answer, reference, maxChanged, maxGrowth } = compare;
+  if (!inputs?.length)
+    throw Error("missing search inputs. Set check.compare.inputs, or use only check.expect");
+  if (typeof answer !== "function") throw Error("check.compare.inputs needs check.compare.answer");
   if (maxChanged !== undefined && !(maxChanged >= 0 && maxChanged <= 1))
-    throw Error("check.maxChanged must be a number from 0 to 1, such as 0.1 for 10%");
+    throw Error("check.compare.maxChanged must be a number from 0 to 1, such as 0.1 for 10%");
   if (maxChanged !== undefined && reference)
     throw Error(
-      "check.maxChanged limits the difference from the version in use. Remove check.reference to compare with it",
+      "check.compare.maxChanged limits the difference from the version in use. Remove check.compare.reference to compare with it",
     );
   if (maxGrowth !== undefined && !(Number.isFinite(maxGrowth) && maxGrowth >= 0))
-    throw Error("check.maxGrowth must be a number of at least 0, such as 0.05 for 5%");
+    throw Error("check.compare.maxGrowth must be a number of at least 0, such as 0.05 for 5%");
 }
 
 /** Runs check.expect once against an index, with every read allowed. */
@@ -297,7 +313,7 @@ export async function replay<Q, D, P>(
       ...(keep && { text }),
     });
   }
-  if (!returned && !keep) throw Error("check.answer returned undefined for every query. Return the answer");
+  if (!returned && !keep) throw Error("check.compare.answer returned undefined for every query. Return the answer");
   return results;
 }
 
@@ -308,7 +324,7 @@ export async function checkSearch<Q, D, P>(
 ) {
   const { destination, engines } = config;
   if (check.reference === undefined && checkHost(destination.host).delivery !== "versioned")
-    throw Error("Set check.reference to the previous index, or to null to compare nothing");
+    throw Error("Set check.compare.reference to the previous index, or to false to compare nothing");
   const previous = await published(check.reference, destination);
   const candidate = await loadManifest(destination, files);
   assertManifest(destination, candidate);
@@ -319,7 +335,7 @@ export async function checkSearch<Q, D, P>(
       throw Error("reference version mismatch");
     if (previous.manifest.format !== candidate.format)
       throw Error(
-        "The published index has an older format. Set check.reference to null for this build",
+        "The published index has an older format. Set check.compare.reference to false for this build",
       );
     verify(previous.manifest);
   }
@@ -339,7 +355,7 @@ export async function checkSearch<Q, D, P>(
       throw Error("query byte budget");
     if (baseline) checkReads(baseline, result, sentinels, maxGrowth);
   }
-  if (check.reference === null) console.log("Initial build: no previous answers to compare");
+  if (check.reference === false) console.log("Initial build: no previous answers to compare");
   console.log(`SDB search checked ${lines.length}`);
   return result;
 }

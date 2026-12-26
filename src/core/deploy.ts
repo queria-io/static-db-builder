@@ -116,7 +116,13 @@ async function checkUploaded(build: Build<unknown>, files: Files, revision: stri
   assertManifest(destination, await loadManifest(destination, files), revision);
   // The answers have already been compared with the earlier ones.
   if (check)
-    await checkFiles(build, check.reference ? { ...check, reference: null } : check, files);
+    await checkFiles(
+      build,
+      check.compare?.reference
+        ? { ...check, compare: { ...check.compare, reference: false } }
+        : check,
+      files,
+    );
 }
 
 async function side(
@@ -139,7 +145,8 @@ async function compareInUse(
   { selected }: Partial<Pointer> = {},
 ) {
   const { check, destination, outDir } = build;
-  if (!check || !check.inputs || check.reference !== undefined) return null;
+  const compare = check ? check.compare : undefined;
+  if (!compare || compare.reference !== undefined) return null;
   if (!selected) {
     console.log("No version in use to compare with");
     return null;
@@ -155,10 +162,10 @@ async function compareInUse(
   });
   try {
     const old = await side(build, remote(storage, selected.revision), selected);
-    return { id, ...(await compareSearch(check, old, now, build)) };
+    return { id, ...(await compareSearch(compare, old, now, build)) };
   } catch (error) {
     throw Error(
-      `Cannot compare with ${id}, which is in use. Nothing was uploaded. To deploy without comparing, set check.reference to null`,
+      `Cannot compare with ${id}, which is in use. Nothing was uploaded. To deploy without comparing, set check.compare.reference to false`,
       { cause: error },
     );
   }
@@ -301,8 +308,8 @@ function find(versions: readonly Version[], id: string) {
 export async function compareVersions(config: Config, ids: readonly string[]) {
   const build = await openProject(config);
   const { check, destination } = build;
-  if (!check || !check.inputs)
-    throw Error("sdb versions compare needs check.inputs and check.answer in the config");
+  if (!check || !check.compare)
+    throw Error("sdb versions compare needs check.compare in the config");
   assertCheck(check);
   const storage = await connect(config);
   const { pin } = destination;
@@ -325,7 +332,7 @@ export async function compareVersions(config: Config, ids: readonly string[]) {
   const [old, now] = await Promise.all(
     named.map((version) => side(build, remote(storage, version.revision), version)),
   );
-  const compared = await compareSearch(check, old, now, build);
+  const compared = await compareSearch(check.compare, old, now, build);
   return { text: printed(compared, `${idOf(from)} -> ${idOf(to)}`, true), problems: compared.problems };
 }
 

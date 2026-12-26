@@ -1,4 +1,4 @@
-import { SdbError, checkKey, invalid, withoutOptions, type KeyKind } from "../../../core/errors.js";
+import { SdbError, checkKey, invalid, parseFile, withoutOptions, type KeyKind } from "../../../core/errors.js";
 import { decompress } from "fzstd";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import {
@@ -73,7 +73,9 @@ function open(
   async function load() {
     const data = await files(id + "/index.zst");
     if (!data) throw new SdbError("SDB_MISSING_FILE", "Missing sstable index " + id);
-    const { keys, lengths } = parse(new Uint8Array(data)) as BlockIndex;
+    const { keys, lengths } = (await parseFile(id + "/index.zst", () =>
+      parse(new Uint8Array(data)),
+    )) as BlockIndex;
     const offsets = [0];
     for (const length of lengths) offsets.push(offsets.at(-1)! + length);
     return { keys, offsets };
@@ -130,11 +132,12 @@ function open(
         const rows: Record<string, unknown>[] = [];
         for (let block = start; block < end; block++) {
           const bytes = data.subarray(offsets[block] - from, offsets[block + 1] - from);
-          for (const values of parse(bytes) as unknown[][])
-            if (stored.has(values[position]))
+          const values = await parseFile(id + "/data.sst", () => parse(bytes) as unknown[][]);
+          for (const row of values)
+            if (stored.has(row[position]))
               rows.push(
                 Object.fromEntries(
-                  columns.map(([column, type], i) => [column, decode(type, values[i])]),
+                  columns.map(([column, type], i) => [column, decode(type, row[i])]),
                 ),
               );
         }

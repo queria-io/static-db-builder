@@ -9,7 +9,7 @@ sidebar:
 `sdb build` は、新しいインデックスを作ったあと、切り替える前に設定の `check` を実行します。`check` が失敗すると、ビルドを止めて前のインデックスを残します。まず `expect` を書きます。実際に使われるクエリの一覧があり、変わった答えをすべて見つけたいときは、前回のインデックスとの比較も追加します。両方を一緒に書くこともできます。
 
 - `expect`: 決まった検索と、期待する結果を書く
-- `inputs`・`answer`: クエリの一覧を前回のインデックスと今回のインデックスの両方で実行し、答えと読取量を比較する
+- `compare`: クエリの一覧を前回のインデックスと今回のインデックスの両方で実行し、答えと読取量を比較する
 
 ## 期待する結果を書く
 
@@ -80,13 +80,15 @@ export default defineConfig<Rows>({
 
 ## 使用中のバージョンと比較する
 
-インデックスを[クラウドのストレージやサーバーのフォルダ](deploy.md)に置く場合は、`reference` を書かずに `inputs` と `answer` を書きます。`sdb deploy` は、アップロードの前に、`inputs` のクエリを使用中のバージョンと新しいインデックスの両方で実行し、答えと読取量を比較します。
+インデックスを[クラウドのストレージやサーバーのフォルダ](deploy.md)に置く場合は、`check.compare` に `inputs` と `answer` を書きます。`sdb deploy` は、アップロードの前に、`inputs` のクエリを使用中のバージョンと新しいインデックスの両方で実行し、答えと読取量を比較します。
 
 ```ts
 check: {
-  inputs: ["checks/names.jsonl"],
-  answer: (db: Database, name: string) => db.items.byName(name),
-  maxChanged: 0.1, // 省略できる。答えが変わってよいのは 10% まで
+  compare: {
+    inputs: ["checks/names.jsonl"],
+    answer: (db: Database, name: string) => db.items.byName(name),
+    maxChanged: 0.1, // 省略できる。答えが変わってよいのは 10% まで
+  },
 },
 ```
 
@@ -115,22 +117,24 @@ compared with 327de512-dd37 (in use), 120 queries
 
 ## 指定したインデックスと比較する
 
-インデックスをアプリと一緒にデプロイする場合や、使用中のバージョン以外と比較する場合は、`reference` を書きます。このときは、答えが 1 つでも変わるとビルドを止めます。`check` に `reference`、`inputs`、`answer` を書くと、`inputs` のクエリを前回のインデックスと今回のインデックスの両方で実行し、答えと読取量を比較します。
+インデックスをアプリと一緒にデプロイする場合や、使用中のバージョン以外と比較する場合は、`reference` も書きます。このときは、答えが 1 つでも変わるとビルドを止めます。
 
 ```ts
 import { httpPublished } from "static-db-builder/config"
 import { local } from "static-db-builder/host/local"
 
 const check = {
-  reference: httpPublished(
-    new URL("https://example.org/"),
-    process.env.SDB_PUBLISHED_TOKEN ?? "",
-    // 公開中のインデックスは https://example.org/sdb/manifest.json にある
-    { host: local(), path: "sdb", manifest: "manifest.json", pin: { bundled: true } },
-  ),
-  inputs: ["checks/names.jsonl", "checks/branches.jsonl"],
-  prepare: async (db) => ({ cities: await db.cities.all() }),
-  answer: (db, q, { cities }) => resolve(db, cities, q),
+  compare: {
+    reference: httpPublished(
+      new URL("https://example.org/"),
+      process.env.SDB_PUBLISHED_TOKEN ?? "",
+      // 公開中のインデックスは https://example.org/sdb/manifest.json にある
+      { host: local(), path: "sdb", manifest: "manifest.json", pin: { bundled: true } },
+    ),
+    inputs: ["checks/names.jsonl", "checks/branches.jsonl"],
+    prepare: async (db) => ({ cities: await db.cities.all() }),
+    answer: (db, q, { cities }) => resolve(db, cities, q),
+  },
 }
 ```
 
@@ -139,7 +143,7 @@ const check = {
 | `inputs` | クエリを 1 行に 1 つ書いた JSON Lines のファイル。たとえば各行に `"地図"` のような JSON の文字列を置く |
 | `answer(db, q, prepared)` | クエリ `q` から答えを返す関数。SDB が前回のインデックスと今回のインデックスのそれぞれでクライアントを作って渡す |
 | `prepare(db)` | 省略できる。インデックスごとに 1 回だけ呼ばれ、返した値が `answer` の 3 つ目の引数になる。市区町村の一覧のように、どのクエリでも使う値を読んでおくときに使う |
-| `reference` | 前回のインデックスの読み方。下で説明する。最初のビルドでは `null` にする。省略すると、[使用中のバージョンと比較する](#使用中のバージョンと比較する) |
+| `reference` | 比較の相手にするインデックス。下で説明する。既定は[使用中のバージョン](#使用中のバージョンと比較する) |
 | `maxChanged` | 省略できる。使用中のバージョンと答えが違ってよい割合。`0` から `1` で書く。`reference` とは一緒に使えない |
 | `maxGrowth` | 省略できる。取得の回数と読取量の増加を許す割合。既定は `0.05`（5%）。`reference` を指定し、Parquet のエンジンだけを使い、ファイルの分け方も SDB に任せている場合は使われず、どちらの増加も許さない |
 
@@ -148,7 +152,7 @@ const check = {
 - `httpPublished()`: 公開中のインデックスを HTTPS で読む
 - `manifest.json` があるフォルダのパス: 元データのバージョンが、今回のインデックスと同じである必要がある。同じデータで分け方を比較するときに使う
 - manifest と、ファイルを読む関数を返す関数: 型は `static-db-builder/build` の `Published`
-- `null`: 今回のインデックスでクエリを実行するだけで、前回との比較はしない
+- `false`: 今回のインデックスでクエリを実行するだけで、比較はしない。アプリと一緒にデプロイするインデックスの最初のビルドで使う
 
 比較のしかたは次のとおりです。
 
@@ -170,17 +174,19 @@ const check = {
 
 ## 両方を書く
 
-`expect` と比較を同じ `check` に書くと、`expect` は別のクライアントで実行します。`reference` を指定した場合は比較が通ったあとに、使用中のバージョンと比較する場合は比較の前に実行します。`expect` の読み取りは読取量に数えません。
+`expect` と `compare` を同じ `check` に書くと、`expect` は別のクライアントで実行します。`reference` を指定した場合は比較が通ったあとに、使用中のバージョンと比較する場合は比較の前に実行します。`expect` の読み取りは読取量に数えません。
 
 ```ts
 check: {
-  inputs: ["queries.jsonl"],
-  async answer(db: Database, q: unknown) {
-    assert.ok(typeof q === "string")
-    return db.articles.search(q, { limit: 3 })
-  },
   async expect(db: Database) {
     assert.equal((await db.articles.byId("/maps")).length, 1)
+  },
+  compare: {
+    inputs: ["queries.jsonl"],
+    async answer(db: Database, q: unknown) {
+      assert.ok(typeof q === "string")
+      return db.articles.search(q, { limit: 3 })
+    },
   },
 }
 ```

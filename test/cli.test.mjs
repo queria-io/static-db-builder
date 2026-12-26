@@ -29,11 +29,18 @@ test("sdb build uses the current project's config and preserves output on failed
       indexes: { labels: exact("label", { rows: 1, order: [], key: q => q, accept: () => true }) },
       destination: { host: workersAssets(), pin: { bundled: true }, path: "data", manifest: "index.json" },
       columns: { labels: [["label", "${type}", "UTF8", "OPTIONAL"]] },
-      check: ${compare ? `{ reference: null, inputs: ["queries.jsonl"], answer: async () => true }` : "false"},
+      check: ${compare ? `{ compare: { reference: false, inputs: ["queries.jsonl"], answer: async () => true } }` : "false"},
     }`,
     );
   await config("BYTE_ARRAY");
   assert.notEqual(run("build", "--unknown").status, 0);
+  const help = run("--help");
+  assert.deepEqual([help.status, help.stderr], [0, ""]);
+  assert.match(help.stdout, /^Usage:\n  sdb build/);
+  const version = run("--version");
+  assert.equal(version.status, 0);
+  const manifestOfPackage = await readFile(new URL("../package.json", import.meta.url), "utf8");
+  assert.equal(version.stdout.trim(), JSON.parse(manifestOfPackage).version);
   const built = run("build");
   assert.equal(built.status, 0, built.stderr);
   assert.match(built.stdout, /files, \d+ bytes/);

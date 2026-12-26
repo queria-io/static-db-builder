@@ -12,7 +12,6 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 |---|---|---|
 | `source` | Source data. See [Source data](#source-data) | None. Optional if a plugin sets it |
 | `indexes` | Searches for each table. See [Search functions](search.md) | None. Optional if a plugin sets it |
-| `schema` | Schema that holds the tables in a catalog | `"main"` |
 | `queries` | Searches that span tables, such as `sql()` | None |
 | `select` | Columns to publish, by table | Every column |
 | `host` | Where to put the index. See [Hosts](hosts.md) | `local("./public/sdb")` |
@@ -39,6 +38,7 @@ Options go in the second argument:
 | `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. See [Column types](#column-types) |
 | `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for the copy of the source that the build reads. Default: `.sdb/sources`. It must be outside the folder of the index |
 | `version` | `fdl()` | ID or tag of the version to read. Default: the latest version |
+| `schema` | `fdl()` | Schema that holds the tables. Default: `main` |
 
 - `csv()` and `parquet()` also take a list of files for one table, as in `csv(["a.csv", "b.csv"])`. The files must have the same columns in the same order. Write each path. Patterns such as `*.csv` are not supported.
 - The copy in `snapshotDir` contains every row and column of the source, including those you do not publish. Keep it out of Git and out of what you deploy. Earlier copies are not deleted automatically.

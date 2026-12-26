@@ -173,7 +173,7 @@ TypeScript に対応したエディタでは、検索と列の名前が補完さ
 import { createClient, httpFiles } from "static-db-builder/client"
 import { search } from "./sdb.generated.ts"
 
-const db = await createClient(search, { files: httpFiles("/") })
+const db = await createClient(search, httpFiles("/"))
 
 export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})

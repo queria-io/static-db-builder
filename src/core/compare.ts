@@ -31,7 +31,7 @@ function totals(samples: readonly Replayed[]): Totals {
 }
 
 /**
- * Runs check.inputs on both versions. They must have the same contract, because one set of
+ * Runs check.compare.inputs on both versions. They must have the same contract, because one set of
  * declarations reads both.
  */
 export async function compareSearch<Q>(
@@ -69,12 +69,12 @@ export async function compareSearch<Q>(
     problems.push(`${count(changed.length, "answer")} changed, but the source data did not`);
   else if (maxChanged !== undefined && share > maxChanged)
     problems.push(
-      `${percent(share)} of the answers changed. check.maxChanged allows ${percent(maxChanged)}`,
+      `${percent(share)} of the answers changed. check.compare.maxChanged allows ${percent(maxChanged)}`,
     );
   for (const key of ["reads", "bytes"] as const)
     if (after[key] > before[key] * (1 + maxGrowth))
       problems.push(
-        `${key} grew from ${before[key]} to ${after[key]}. check.maxGrowth allows ${percent(maxGrowth)}`,
+        `${key} grew from ${before[key]} to ${after[key]}. check.compare.maxGrowth allows ${percent(maxGrowth)}`,
       );
   if (slower)
     problems.push(

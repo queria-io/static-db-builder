@@ -159,15 +159,15 @@ test("native output participates in query replay, budgets and immutable publicat
     },
     destination,
     outDir,
-    check: {
-      reference: null,
+    check: { compare: {
+      reference: false,
       inputs: [input],
       async answer(db, q) {
         const hits = await db.articles.search(q, { limit: 1, where: { kind: "b" } });
         assert.deepEqual(hits, [{ row: { id: "second" } }]);
         return hits;
       },
-    },
+    } },
   };
   const built = await build(config);
   const store = new Map();
@@ -177,7 +177,7 @@ test("native output participates in query replay, budgets and immutable publicat
     { ...config, destination: { ...destination, pin: { current: true } } },
     { files: async (k) => store.get(k) },
   );
-  await config.check.answer(client, "map");
+  await config.check.compare.answer(client, "map");
   const previous = await readFile(join(outDir, "data", "manifest.json"));
   await assert.rejects(
     build({ ...config, destination: { ...destination, limits: { maxFiles: 1 } } }),
@@ -186,12 +186,12 @@ test("native output participates in query replay, budgets and immutable publicat
   await assert.rejects(
     build({
       ...config,
-      check: {
-        ...config.check,
+      check: { compare: {
+        ...config.check.compare,
         answer() {
           throw Error("rejected candidate");
         },
-      },
+      } },
     }),
     /rejected candidate/,
   );

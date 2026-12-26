@@ -82,6 +82,8 @@ try {
     ]);
     await dataset(db, "views", { lake: { url: url("lake"), version: id } }, [
       "CREATE VIEW views.items AS SELECT id, upper(title) AS title FROM lake.items",
+      "CREATE SCHEMA views.sales",
+      "CREATE TABLE views.sales.items AS SELECT '004' AS id, 'sales' AS title",
     ]);
     const paths = (
       await db.runAndReadAll(
@@ -105,7 +107,6 @@ try {
   const config = {
     source: fdl(url("lake"), { version: id }),
     table: "items",
-    schema: "main",
     indexes: { byId: exact(items.id) },
     outDir: join(root, "out"),
     destination: {
@@ -132,6 +133,10 @@ try {
   await build({ ...config, source: fdl(url("views")) });
   const viewed = await createClient(config, { files });
   assert.deepEqual(await viewed.byId("002"), [{ id: "002", title: "KEPT" }]);
+  await build({ ...config, source: fdl(url("views"), { schema: "sales" }) });
+  const sales = await createClient(config, { files });
+  assert.deepEqual(await sales.byId("004"), [{ id: "004", title: "sales" }]);
+  assert.deepEqual(await sales.byId("002"), []);
   await build({ ...config, source: fdl(url("mixed")) });
   const stored = await createClient(config, { files });
   assert.deepEqual(await stored.byId("003"), [{ id: "003", title: "stored" }]);
