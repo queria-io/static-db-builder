@@ -79,6 +79,10 @@ test("one sorted table, inclusive file bounds, ties, non-BMP characters and tabl
     (await client.suggest("東")).map((r) => r.id),
     [4, 8],
   );
+  assert.deepEqual(
+    (await client.suggest("𠮷", { limit: 3 })).map((r) => r.id),
+    [1, 2, 5],
+  );
   assert.deepEqual(await client.tags.all(), [{ code: "tag" }]);
   assert.deepEqual(await client.synonyms.get("id"), [{ code: "id" }]);
   await assert.rejects(

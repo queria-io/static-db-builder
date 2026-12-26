@@ -40,6 +40,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
   With `contains("title", { normalize: ["nfkc", "lowercase"] })`, `SPEAKER` finds "Speaker".
 - If one document is split into several rows, set `document` to the column that identifies the document.
 - `order` lists the column names or DuckDB expressions to sort the rows by, as in `order: ["price", "id"]`.
+- When you call `contains` or `prefix`, `limit` sets the most rows to return, as in `db.items.search("speaker", { limit: 20 })`. Without it, every matching row is returned. The search reads the same files either way. `prefix` returns rows sorted by the column, and `order` sorts the rows with the same text. `contains` returns them in `order`, but a common term whose files are split by `filterBy` gives the rows of one group of values after another. To choose the rows by a score of your own, leave out `limit` and sort all of them.
 - If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` together with the exact match to load the term dictionary early.
 - `layout` changes how the index files are written. The results stay the same. By default, the build decides from the limits of the host and the size of the data. Use it when `sdb optimize` measured a setting and suggests it.
 

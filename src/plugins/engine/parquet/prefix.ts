@@ -1,4 +1,4 @@
-import { checkKey, withoutOptions } from "../../../core/errors.js";
+import { checkKey, checkOptions, countRows, type Limit } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import { preloadDirectory } from "./planner/table-transport.js";
 import { sortedReader } from "./planner/reader.js";
@@ -83,10 +83,13 @@ function sorted<R extends object = Record<string, unknown>>(
       return { [table ?? name]: { by: "prefix", key: column, order: options.order } };
     },
     bind(db: ReturnType<typeof open>, name: string, read: Read) {
-      return withoutOptions(async (query: string) => {
+      return async (query: string, options?: Limit): Promise<R[]> => {
         checkKey(column, "text", query);
-        return (await db.startsWith<R>(read, table ?? name, query)).map(copyRow);
-      });
+        // Anything but an object is ignored, because values.map(search) passes an index.
+        if (typeof options === "object") checkOptions(options, ["limit"]);
+        const most = countRows(options?.limit);
+        return (await db.startsWith<R>(read, table ?? name, query)).slice(0, most).map(copyRow);
+      };
     },
   };
 }

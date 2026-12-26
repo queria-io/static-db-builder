@@ -1,4 +1,4 @@
-import { checkObject, checkOptions, invalid, valid } from "../../../core/errors.js";
+import { checkObject, checkOptions, countRows, invalid, valid } from "../../../core/errors.js";
 import { copyRow } from "../../../core/copy.js";
 import type { Access } from "./access.js";
 import type { open, Read } from "./planner/reader.js";
@@ -239,12 +239,6 @@ function sorter(schema: LogicalSchema, orderBy: object | readonly object[]) {
   };
 }
 
-function count(value: number | undefined, name: string, fallback: number) {
-  if (value === undefined) return fallback;
-  if (!Number.isSafeInteger(value) || value < 0) throw invalid(name + " must be 0 or more");
-  return value;
-}
-
 /** Validate a request, then return the function that applies it to decoded rows. */
 export function compileQuery<S extends LogicalSchema, K extends keyof S & string>(
   schema: S,
@@ -255,8 +249,8 @@ export function compileQuery<S extends LogicalSchema, K extends keyof S & string
   if (select !== undefined && !Array.isArray(select)) throw invalid("select must be an array");
   const test = filter(schema, where);
   const order = sorter(schema, orderBy);
-  const start = count(offset, "offset", 0);
-  const end = start + count(limit, "limit", Infinity);
+  const start = countRows(offset, "offset", 0);
+  const end = start + countRows(limit);
   for (const name of select ?? [])
     if (!Object.hasOwn(schema, name)) throw invalid("unknown column " + name + " in select");
   return (rows: readonly Row<S>[]) => {

@@ -1397,6 +1397,9 @@ test("a wrong call of a search says what is wrong, with a code", async (t) => {
   assert.deepEqual(await items.byTitle(""), []);
   assert.equal((await items.search("speaker", { where: { category: "audio" } })).length, 1);
   assert.equal((await items.search("speaker", undefined)).length, 1);
+  assert.equal((await items.search("speaker", { limit: 1, where: { category: "audio" } })).length, 1);
+  assert.deepEqual(await items.search("speaker", { limit: 0 }), []);
+  assert.equal((await Promise.all(["speaker"].map(items.suggest)))[0].length, 1);
   const wrong = [
     [() => items.byId("1"), /id expects an integer/],
     [() => items.byId(1.5), /id expects an integer/],
@@ -1408,8 +1411,10 @@ test("a wrong call of a search says what is wrong, with a code", async (t) => {
     [() => items.byTitle(null), /title expects a string/],
     [() => items.suggest(1), /title expects a string/],
     [() => items.search(1), /title expects a string/],
-    [() => items.search("speaker", { limit: 1 }), /unknown search option limit/],
-    [() => items.search("no such text", { limit: 1 }), /unknown search option limit/],
+    [() => items.search("speaker", { max: 1 }), /unknown search option max/],
+    [() => items.search("no such text", { max: 1 }), /unknown search option max/],
+    [() => items.search("speaker", { limit: -1 }), /limit must be 0 or more/],
+    [() => items.search("no such text", { limit: "1" }), /limit must be 0 or more/],
     [() => items.search("speaker", { where: null }), /where must be an object/],
     [() => items.search("speaker", { where: { category: 1 } }), /where.category must be text/],
     [() => items.search("speaker", { where: { category: ["audio", 1] } }), /where.category must be text/],
@@ -1418,7 +1423,8 @@ test("a wrong call of a search says what is wrong, with a code", async (t) => {
     [() => items.similar.matches([], { limit: 1 }), /unknown search option limit/],
     [() => items.at({ latitude: "35", longitude: 139 }), /as numbers/],
     [() => items.at(), /as numbers/],
-    [() => items.suggest("speaker", { limit: 1 }), /unknown search option limit/],
+    [() => items.suggest("speaker", { max: 1 }), /unknown search option max/],
+    [() => items.suggest("speaker", { limit: 1.5 }), /limit must be 0 or more/],
     [() => items.byId(1, { limit: 1 }), /unknown search option limit/],
     [() => items.every({ limit: 1 }), /unknown search option limit/],
     [() => items.similar.matches([null]), /expects terms/],
