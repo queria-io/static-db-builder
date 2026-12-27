@@ -1,5 +1,5 @@
 ---
-title: SDB
+title: SDB – Static Database Builder
 description: A library that builds search files from tables and generates typed search functions for your app.
 sidebar:
   label: Overview
