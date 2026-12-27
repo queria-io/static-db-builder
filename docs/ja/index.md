@@ -1,5 +1,5 @@
 ---
-title: SDB
+title: SDB – Static Database Builder
 description: テーブルのデータから検索用のファイルを作り、そのファイルを読む検索の関数をアプリ用に生成するライブラリ。
 sidebar:
   label: 概要
