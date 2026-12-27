@@ -21,6 +21,12 @@ async function digest(file: string) {
   return hash.digest("hex");
 }
 
+async function start(file: string) {
+  let text = "";
+  for await (const chunk of createReadStream(file, { end: 15 })) text += chunk.toString();
+  return text;
+}
+
 // Publish a complete file without replacing an existing snapshot, even when two builds race.
 async function freeze(temp: string, root: string, suffix: string) {
   const hash = await digest(temp);
@@ -41,6 +47,24 @@ function checkTypes(types: object) {
   for (const [column, type] of Object.entries(types))
     if (typeof type !== "string")
       throw Error(`csv(): write the type of ${column} as a DuckDB type, such as "INTEGER"`);
+}
+
+/**
+ * DuckDB guesses what is left out. It would take rows that start with # for comments, and lines it
+ * cannot fit above the header, and leave both out without an error.
+ */
+const dialect = `header=true, delim=',', quote='"', escape='"', comment='', skip=0, strict_mode=true`;
+
+/** DuckDB names the copy in its message, and suggests options that csv() does not have. */
+function unreadable(path: string, error?: Error) {
+  const found = error?.message.match(/CSV Error on Line: (\d+)\n([^]*?)(?=\n\s*\n|\nPossible |$)/);
+  if (found) return Error(`${path}, line ${found[1]}: ${found[2].trim()}`, { cause: error });
+  // Other messages are about the settings, such as an unknown type.
+  if (error && !/sniffing file|CSV Parser state machine/.test(error.message)) return error;
+  return Error(
+    `${path} cannot be read as CSV. The first line must have the column names. Every line must have the same number of columns and the same line ending, and every quote (") a closing one.`,
+    { cause: error },
+  );
 }
 
 /**
@@ -100,9 +124,15 @@ export function local(
               // Freeze the input before sniffing and conversion. Never infer numeric identifiers.
               const raw = join(stage, "input.csv");
               await copyFile(path, raw);
-              await db.run(
-                `COPY (SELECT * FROM read_csv(${quote(raw)}, header=true, delim=',', all_varchar=true, hive_partitioning=false, strict_mode=true${overrides})) TO ${quote(temp)} (FORMAT PARQUET)`,
-              );
+              // DuckDB passes over an empty first line, and then takes the column names for a row.
+              if (/^\uFEFF?[\r\n]/.test(await start(raw))) throw unreadable(path);
+              try {
+                await db.run(
+                  `COPY (SELECT * FROM read_csv(${quote(raw)}, ${dialect}, all_varchar=true, hive_partitioning=false${overrides})) TO ${quote(temp)} (FORMAT PARQUET)`,
+                );
+              } catch (error) {
+                throw unreadable(path, error as Error);
+              }
             } else await copyFile(path, temp);
             files.push(await freeze(temp, root, ".parquet"));
           }

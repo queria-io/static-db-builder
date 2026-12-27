@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
@@ -107,3 +107,12 @@ for (const [language, folder] of [["English", "docs"], ["Japanese", "docs/ja"]])
     assert.deepEqual([...new Set(missing)], [], `Describe them in ${folder}`);
   });
 }
+
+test("the skill for agents points to pages and entry points that exist", () => {
+  const skill = readFileSync("skills/static-db-builder/SKILL.md", "utf8");
+  const pages = [...skill.matchAll(/`(docs\/[\w/-]+\.md)`/g)].map(([, path]) => path);
+  assert.ok(pages.length);
+  for (const path of pages) assert.ok(existsSync(path), path);
+  for (const [, path] of skill.matchAll(/`static-db-builder(\/[\w/-]+)`/g))
+    assert.ok(`.${path}` in exports, path);
+});

@@ -75,6 +75,16 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 
 [はじめに](getting-started.md)では、同じような設定で、空のフォルダから公開できる検索ページを作ります。
 
+## AI エージェントで使う
+
+Claude Code・Codex・Cursor などのエージェントに、SDB で検索を追加する手順を伝えるスキルがあります。プロジェクトのフォルダでインストールします。
+
+```sh
+npx skills add queria-io/static-db-builder
+```
+
+英語のドキュメントは npm のパッケージにも入っています（`node_modules/static-db-builder/docs/`）。エージェントは、使っているバージョンの説明を読めます。サイトの全ページの一覧は [llms.txt](https://sdb.staticdatabase.org/llms.txt) にあります。
+
 ## 次に読むもの
 
 - [はじめに](getting-started.md): CSV から検索ページを作る

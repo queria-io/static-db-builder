@@ -41,6 +41,7 @@ Options go in the second argument:
 | `schema` | `fdl()` | Schema that holds the tables. Default: `main` |
 
 - `csv()` and `parquet()` also take a list of files for one table, as in `csv(["a.csv", "b.csv"])`. The files must have the same columns in the same order. Write each path. Patterns such as `*.csv` are not supported.
+- The first line of a CSV must have the column names, and values are separated by commas. Every line must have the same number of columns and the same line ending. Otherwise the build stops. Lines that start with `#` are rows. Only `"` encloses a value, so a `'` stays in it.
 - The copy in `snapshotDir` contains every row and column of the source, including those you do not publish. Keep it out of Git and out of what you deploy. Earlier copies are not deleted automatically.
 - To read another format, write a [source plugin](plugins.md#source-plugins).
 
@@ -83,7 +84,15 @@ From the second build on, SDB checks that the data can still be read with the ty
 - A column was added or removed
 - An SDB update changed the version of a rule, such as [Japanese search](../guide/articles.md#match-japanese-spelling-variants)
 
-To accept the change, run `npx sdb build --update`.
+To accept the change, run `npx sdb build --update`. The generated code changes, so deploy the app as well.
+
+If a column can be empty on some days, decide what to do with those rows, so that a scheduled update does not stop. For example, leave them out with [`views()`](../guide/tables.md#make-tables-with-sql), or replace the empty value with `coalesce(price, '0')::integer as price`:
+
+```ts
+source: views(csv("./items.csv"), {
+  items: "select * replace (price::integer as price) from items where price is not null",
+})
+```
 
 The index includes every column of the source data. If some columns must stay private, list the public ones in `select`.
 

@@ -16,6 +16,7 @@ sidebar:
 | 名前の先頭や一部 | `prefix()`、`contains()` | `parquet` | どこでも |
 | 表記が違うかもしれない名前 | [`inverted()`](similar.md) | `parquet` | どこでも |
 | 地点（その地点を含む区域） | [`covers()`](places.md) | `parquet` | どこでも |
+| 地点（その地点に近い場所） | [セルに分けて `exact()`](places.md#近い順に検索する) | `parquet` | どこでも |
 | 自由な条件。テーブルは全体をダウンロードできるサイズ | [`query()`、`sql()`](tables.md#自由な条件で検索する) | `parquet` | どこでも |
 | 記事の中の言葉 | [`pagefind()`](articles.md) | `pagefind` | どこでも |
 | ID。テーブルが大きく、頻繁にデプロイする | [`exact()`](../reference/search.md#キー順に並べた-1-つのファイルから検索する) | `sstable`（試験中） | クラウドのストレージ |
@@ -40,7 +41,7 @@ sidebar:
 | キーバリュー型 | Parquet エンジンか sstable エンジン（試験中）の `exact()` | |
 | 全文検索型 | 記事は `pagefind()`、名前などの短い文字列は `contains()` と `inverted()` | 言葉とベクトルを組み合わせる検索はない |
 | ベクトル型 | `nearest()`（試験中） | すべてのベクトルと比較するので、アプリが全部をダウンロードする |
-| 空間型 | 区域は `covers()`、タイルは `pmtiles()` | 指定した範囲と重なる地物の検索はない |
+| 空間型 | 区域は `covers()`、タイルは `pmtiles()` | 指定した範囲と重なる地物の検索はない。近い場所は[セルに分けて検索する](places.md#近い順に検索する) |
 | 配列型 | `grid()`（試験中） | 1 行を 1 つのセルとしたテーブルから作る |
 | グラフ型 | `exact()` と `many()` | 数ステップ先までの検索に向く。道路の経路には [Routes](https://github.com/queria-io/routes) を使う |
 

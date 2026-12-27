@@ -24,6 +24,19 @@ Error: The source no longer matches src/sdb.generated.ts:
 
 どんな値が入っても文字列のままにしたい列には、型を指定します。[列の型](reference/config.md#列の型)を参照してください。
 
+### cannot be read as CSV
+
+```text
+Error: items.csv, line 3002: Original Line: 9
+Expected Number of Columns: 2 Found: 1
+```
+
+ほかの行と列の数が違う行があるか、引用符（`"`）が閉じていません。行番号が出ないときは、次の点も確認します。
+
+- 1 行目に列名がある。列名の上にある表題、注記、空行は消します。
+- すべての行の改行コードが同じである。複数のツールで編集したファイルには、CRLF と LF が混ざることがあります。
+- 値をカンマで区切っている。タブやセミコロンで区切ったファイルは読めません。
+
 ### unknown column
 
 ```text
@@ -130,7 +143,7 @@ SQL は、読む量が 4 MiB を超えると止まります。多くの場合、
 - 表示する列だけを `select` で返します。
 - いつも絞り込む列は `filterBy` に書きます。
 - `query()` は、最初の呼び出しでテーブル全体を読みます。検索する列が決まっているときは、`exact`、`prefix`、`contains` を使います。
-- クライアントは 1 回だけ作り、使い続けます。クライアントは、一度読んだファイルを保持します。
+- クライアントは 1 回だけ作り、使い続けます。クライアントは、マニフェスト、`contains` の語の一覧、`query()` と `all()` のテーブルを保持します。
 
 [`sdb optimize`](guide/optimize.md) を使うと、別の設定を自分のデータで試して比較できます。
 

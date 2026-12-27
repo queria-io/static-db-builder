@@ -16,6 +16,7 @@ Start with `static-db-builder/engine/parquet`. It covers most table searches and
 | The start or part of a name | `prefix()`, `contains()` | `parquet` | Any host |
 | A name that may be spelled differently | [`inverted()`](similar.md) | `parquet` | Any host |
 | A point, to find the area around it | [`covers()`](places.md) | `parquet` | Any host |
+| A point, to find the places nearest to it | [`exact()` with cells](places.md#find-the-nearest-places) | `parquet` | Any host |
 | Any condition, on a table small enough to download | [`query()`, `sql()`](tables.md#search-with-any-condition) | `parquet` | Any host |
 | Words in articles | [`pagefind()`](articles.md) | `pagefind` | Any host |
 | An ID, in a large table that you deploy often | [`exact()`](../reference/search.md#look-up-keys-in-one-sorted-file) | `sstable` (experimental) | Cloud storage |
@@ -40,7 +41,7 @@ Static databases follow [eight patterns](https://staticdatabase.org/patterns/), 
 | Key-value | `exact()` of the Parquet engine, or of the sstable engine (experimental) | |
 | Full-text search | `pagefind()` for articles, `contains()` and `inverted()` for short text such as names | No search that combines words and vectors |
 | Vector | `nearest()` (experimental) | Compares every vector, so the app downloads all of them |
-| Spatial | `covers()` for areas, `pmtiles()` for tiles | No search for features that overlap an area you choose |
+| Spatial | `covers()` for areas, `pmtiles()` for tiles | No search for features that overlap an area you choose. For the nearest places, [look up cells](places.md#find-the-nearest-places) |
 | Array | `grid()` (experimental) | Built from a table with one row for each cell |
 | Graph | `exact()` and `many()` | For answers a few steps away. For routes on roads, use [Routes](https://github.com/queria-io/routes) |
 

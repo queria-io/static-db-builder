@@ -35,6 +35,10 @@ function wrongUsage(command: string, options: readonly string[]) {
   if (usageOf(name) === usage) return `Unknown command ${name}\n\n${usage}`;
   if (usageOf(command) === usage)
     return `${sub === "undefined" ? "sdb versions needs a command" : "Unknown command " + command}\n\n${usageOf(name)}`;
+  if (/^versions (deploy|compare)$/.test(command)) {
+    const wrong = options.find((option) => !versionId.test(option));
+    if (wrong) return `${wrong} is not the ID of a version. sdb versions list shows them, such as 327de512-dd37`;
+  }
   const given = options.length ? `cannot be called with ${options.join(" ")}` : "needs more arguments";
   return `sdb ${command} ${given}\n\n${usageOf(command)}`;
 }

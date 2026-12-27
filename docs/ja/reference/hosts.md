@@ -43,6 +43,8 @@ sidebar:
 | `s3()` | Amazon ECS と、Pod Identity を使う Amazon EKS | タスクや Pod のロール。AWS Lambda では、実行ロールの環境変数が設定されている |
 | `gcs()` | Cloud Run など、メタデータサーバーがある Google Cloud の環境 | サービスアカウント |
 
+`s3()` は、Amazon EC2 のインスタンスプロファイル、Amazon EKS のサービスアカウント用の IAM ロール、`~/.aws` のプロファイルを読みません。これらの環境では、[クラウドのストレージに置く](../guide/deploy.md#クラウドのストレージに置く)のように環境変数を設定します。環境変数に入れた一時的な認証情報は、期限が切れても更新しません。
+
 ## 上限
 
 | 項目 | `local()` | `workersAssets()` | `objectStorage()` |

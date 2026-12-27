@@ -6,7 +6,7 @@
     "type": "git",
     "url": "git+https://github.com/queria-io/static-db-builder.git"
   },
-  "homepage": "https://github.com/queria-io/static-db-builder#readme",
+  "homepage": "https://sdb.staticdatabase.org",
   "bugs": "https://github.com/queria-io/static-db-builder/issues",
   "type": "module",
   "engines": {
@@ -16,8 +16,21 @@
     "./dist/cli/main.js"
   ],
   "description": "Build static search indexes from CSV, Parquet, DuckDB and FDL tables, and read them from apps without a server",
+  "keywords": [
+    "search",
+    "static-site",
+    "search-index",
+    "full-text-search",
+    "parquet",
+    "csv",
+    "serverless",
+    "typescript"
+  ],
   "files": [
-    "dist"
+    "dist",
+    "docs/**/*.md",
+    "!docs/ja",
+    "skills"
   ],
   "imports": {
     "#sdb-inverted-build": {

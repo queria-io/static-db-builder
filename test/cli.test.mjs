@@ -46,6 +46,7 @@ test("sdb build uses the current project's config and preserves output on failed
     [["build", "--verbose"], /^Error: sdb build cannot be called with --verbose\n\nUsage:\n  sdb build [^\n]+\n$/],
     [["versions"], /^Error: sdb versions needs a command\n/],
     [["versions", "lst"], /^Error: Unknown command versions lst\n/],
+    [["versions", "deploy", "4ca14d35"], /^Error: 4ca14d35 is not the ID of a version\. sdb versions list /],
     [["versions", "deploy"], /^Error: sdb versions deploy needs more arguments\n/],
     [[], /^Usage:\n  sdb build/],
   ]) {

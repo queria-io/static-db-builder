@@ -52,6 +52,25 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 
 `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 
+この分け方をした語を `where` なしで検索すると、分類ごとにまとまった順で行を返します。`limit` を付けると、結果がすべて 1 つの分類になることがあります。いろいろな分類を表示するには、`limit` を付けずに検索し、並べ替えてから先頭を取り出します。読むファイルはどちらも同じです。
+
+```ts
+const rows = await db.items.search("スピーカー")
+const first = rows.sort((a, b) => a.price - b.price).slice(0, 20)
+```
+
+分類の選択肢を表示するには、[`views()`](#sql-でテーブルを作る) で分類のテーブルを作り、`all()` で読みます。
+
+```ts
+source: views(csv({ items: "./items.csv" }), {
+  categories: "select distinct category from items",
+}),
+indexes: {
+  items: { search: contains("title", { filterBy: "category" }) },
+  categories: { all: all() },
+},
+```
+
 ## 自由な条件で検索する
 
 `query()` を付けたテーブルは、絞り込み、並べ替え、件数、返す列を呼び出すときに指定できます。

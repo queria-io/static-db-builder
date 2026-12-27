@@ -51,6 +51,16 @@ await db.items.search("speaker", { where: { category: "audio" } })
 type Item = Rows["items"]
 ```
 
+## Use with an AI agent
+
+A skill tells agents such as Claude Code, Codex, and Cursor how to add a search with SDB. Install it in your project:
+
+```sh
+npx skills add queria-io/static-db-builder
+```
+
+The docs are also in the npm package, under `node_modules/static-db-builder/docs/`, so an agent reads the ones for the version you use.
+
 ## Documentation
 
 - [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page. [Add more kinds of search](docs/more-searches.md) continues from it

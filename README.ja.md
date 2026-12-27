@@ -51,6 +51,16 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 type Item = Rows["items"]
 ```
 
+## AI エージェントで使う
+
+Claude Code・Codex・Cursor などのエージェントに、SDB で検索を追加する手順を伝えるスキルがあります。プロジェクトのフォルダでインストールします。
+
+```sh
+npx skills add queria-io/static-db-builder
+```
+
+英語のドキュメントは npm のパッケージにも入っています（`node_modules/static-db-builder/docs/`）。エージェントは、使っているバージョンの説明を読めます。
+
 ## ドキュメント
 
 - [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)。続きは[検索の種類を増やす](docs/ja/more-searches.md)

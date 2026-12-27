@@ -1,5 +1,6 @@
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -257,4 +258,34 @@ test("CSV typed columns support numeric ranges and ordering while preserving tex
   await writeFile(file, "id,price\n001,10\n002,invalid\n");
   await assert.rejects(build({ ...config, source }), /convert|conversion/i);
   assert.deepEqual(await manifest(), before);
+});
+
+test("CSV keeps every line, or stops with the file and the line", async (t) => {
+  const { file, options } = await setup(t);
+  const db = await (await DuckDBInstance.create()).connect();
+  const read = async (text, more) => {
+    await writeFile(file, text);
+    const { tables } = await csv(file, { ...options, ...more }).snapshot({ db });
+    const rows = await db.runAndReadAll(`FROM ${tables.input.relation}`);
+    return rows.getRowsJson();
+  };
+  const many = Array.from({ length: 3000 }, (_, i) => `${i},x\n`).join("");
+  assert.deepEqual(await read("id,title\n1,a\n#2,b\n3,c\n"), [["1", "a"], ["#2", "b"], ["3", "c"]]);
+  assert.deepEqual(await read("\uFEFFid,title\n1,a\n\n2,b"), [["1", "a"], ["2", "b"]]);
+  assert.deepEqual(await read('id,title\r\n1,"a ""b"", c"\r\n'), [["1", 'a "b", c']]);
+  // Without a fixed place for the header, the last line would become the header of an empty table.
+  for (const text of [
+    "id,title\n1,a\n1,a,b\n",
+    'id,title\n1,"a\n2,b\n',
+    "Sales\n\nid,title\n1,a\n",
+    "\nid,title\n1,a\n",
+    "\uFEFF\r\nid,title\r\n1,a\r\n",
+    `id,title\n${many}1,a\r\n2,b\n`,
+  ])
+    await assert.rejects(read(text), (error) => error.message.startsWith(file + " cannot be read as CSV."));
+  await assert.rejects(read(`id,title\n${many}1\n`), (error) =>
+    error.message.startsWith(file + ", line 3002: ") && !error.message.includes("strict_mode"),
+  );
+  await assert.rejects(read("id,title\nx,a\n", { types: { id: "INTEGER" } }), /, line 2: [^]*"x" to 'INTEGER'/);
+  await assert.rejects(read("id,title\n1,a\n", { types: { other: "INTEGER" } }), /other/);
 });
