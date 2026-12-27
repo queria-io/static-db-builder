@@ -79,7 +79,7 @@ const list = await db.catalog.all()
 - ビルドは入力テーブルの全列を照合します。列の追加・削除、型違い、許容していない NULL は、入力を変換するか宣言を修正してから再実行してください。未対応の型は取り込み前に変換します。
 - 分割数を試す場合は、検索に `exact("id", { layout: { buckets: 16 } })` のように書きます。列をコードで宣言する場合は、`tables: { byId: { layout: { buckets: 16 } } }` をビルド設定に追加します。警告と `engines.parquet.bucketOverrides.byId` に既定値と指定値が出ます。ファイル枠と読取上限の検査は同じです。前方一致の検索では、`buckets` は並べた行を分けるファイルの数です。少なくすると、多くの行に一致する接頭辞の読み取り回数が減り、ほかの接頭辞が読む量は増えます。
 
-[3 つのサービスの例](https://github.com/queria-io/static-db-builder/tree/main/examples) では地域条件や配列も扱います。
+[3 つのサービスの例](https://github.com/udus122/static-db-builder/tree/main/examples) では地域条件や配列も扱います。
 
 ## 低水準のテーブルの宣言
 

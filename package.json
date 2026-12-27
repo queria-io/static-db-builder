@@ -4,10 +4,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/queria-io/static-db-builder.git"
+    "url": "git+https://github.com/udus122/static-db-builder.git"
   },
   "homepage": "https://sdb.staticdatabase.org",
-  "bugs": "https://github.com/queria-io/static-db-builder/issues",
+  "bugs": "https://github.com/udus122/static-db-builder/issues",
   "type": "module",
   "engines": {
     "node": ">=22.18"

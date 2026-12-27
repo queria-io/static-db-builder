@@ -19,7 +19,7 @@ SDB（Static Database Builder）は、CSV、Parquet、FDL のテーブルから�
 
 <iframe src="/demo/?lang=ja" title="作品を検索する" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
 
-[デモだけを開く](https://sdb.staticdatabase.org/demo/?lang=ja)こともできます。[デモのソースコード](https://github.com/queria-io/static-db-builder/tree/main/site/demo)も公開しています。
+[デモだけを開く](https://sdb.staticdatabase.org/demo/?lang=ja)こともできます。[デモのソースコード](https://github.com/udus122/static-db-builder/tree/main/site/demo)も公開しています。
 
 ## SDB がすること
 
@@ -80,7 +80,7 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 Claude Code・Codex・Cursor などのエージェントに、SDB で検索を追加する手順を伝えるスキルがあります。プロジェクトのフォルダでインストールします。
 
 ```sh
-npx skills add queria-io/static-db-builder
+npx skills add udus122/static-db-builder
 ```
 
 英語のドキュメントは npm のパッケージにも入っています（`node_modules/static-db-builder/docs/`）。エージェントは、使っているバージョンの説明を読めます。サイトの全ページの一覧は [llms.txt](https://sdb.staticdatabase.org/llms.txt) にあります。

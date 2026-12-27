@@ -149,4 +149,4 @@ SQL は、読む量が 4 MiB を超えると止まります。多くの場合、
 
 ## 質問する
 
-ここに無いエラーは、エラーの文、SDB のバージョン、`sdb.config.ts` を書いて [Issue](https://github.com/queria-io/static-db-builder/issues) を作ってください。
+ここに無いエラーは、エラーの文、SDB のバージョン、`sdb.config.ts` を書いて [Issue](https://github.com/udus122/static-db-builder/issues) を作ってください。

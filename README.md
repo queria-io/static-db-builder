@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/queria-io/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB (Static Database Builder)
+# <img src="https://raw.githubusercontent.com/udus122/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB (Static Database Builder)
 
 English | [日本語](README.ja.md)
 
@@ -56,7 +56,7 @@ type Item = Rows["items"]
 A skill tells agents such as Claude Code, Codex, and Cursor how to add a search with SDB. Install it in your project:
 
 ```sh
-npx skills add queria-io/static-db-builder
+npx skills add udus122/static-db-builder
 ```
 
 The docs are also in the npm package, under `node_modules/static-db-builder/docs/`, so an agent reads the ones for the version you use.

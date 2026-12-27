@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/queria-io/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB（Static Database Builder）
+# <img src="https://raw.githubusercontent.com/udus122/static-db-builder/main/docs/sdb.svg" alt="" width="36" height="36"> SDB（Static Database Builder）
 
 [English](README.md) | 日本語
 
@@ -56,7 +56,7 @@ type Item = Rows["items"]
 Claude Code・Codex・Cursor などのエージェントに、SDB で検索を追加する手順を伝えるスキルがあります。プロジェクトのフォルダでインストールします。
 
 ```sh
-npx skills add queria-io/static-db-builder
+npx skills add udus122/static-db-builder
 ```
 
 英語のドキュメントは npm のパッケージにも入っています（`node_modules/static-db-builder/docs/`）。エージェントは、使っているバージョンの説明を読めます。
