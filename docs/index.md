@@ -19,7 +19,7 @@ Search 160,000 artworks in the [MoMA collection data](https://github.com/Museumo
 
 <iframe src="/demo/" title="Search artworks" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
 
-[Open the demo on its own page](https://sdb.staticdatabase.org/demo/), or read [the source of the demo](https://github.com/queria-io/static-db-builder/tree/main/site/demo).
+[Open the demo on its own page](https://sdb.staticdatabase.org/demo/), or read [the source of the demo](https://github.com/udus122/static-db-builder/tree/main/site/demo).
 
 ## What SDB does
 
@@ -80,7 +80,7 @@ await db.items.search("speaker", { where: { category: "audio" } })
 A skill tells agents such as Claude Code, Codex, and Cursor how to add a search with SDB. Install it in your project:
 
 ```sh
-npx skills add queria-io/static-db-builder
+npx skills add udus122/static-db-builder
 ```
 
 The docs are also in the npm package, under `node_modules/static-db-builder/docs/`, so an agent reads the ones for the version you use. [llms.txt](https://sdb.staticdatabase.org/llms.txt) lists every page of this site.

@@ -79,7 +79,7 @@ const list = await db.catalog.all()
 - The build checks every column of the input table. If a column was added or removed, has a different type, or has a NULL that is not allowed, convert the input or fix the declaration, and run the build again. Convert unsupported types before the build.
 - To try a number of partitions, set it on the search, as in `exact("id", { layout: { buckets: 16 } })`. If you declare columns in code, add `tables: { byId: { layout: { buckets: 16 } } }` to the build config. A warning and `engines.parquet.bucketOverrides.byId` show the default and the value you set. The file count and read size are checked as usual. For a prefix search, `buckets` is the number of files that the sorted rows are split into. Fewer files mean fewer reads for prefixes that match many rows, and more bytes for the others.
 
-The [examples based on three services](https://github.com/queria-io/static-db-builder/tree/main/examples) also show area conditions and arrays.
+The [examples based on three services](https://github.com/udus122/static-db-builder/tree/main/examples) also show area conditions and arrays.
 
 ## Low-level table declarations
 

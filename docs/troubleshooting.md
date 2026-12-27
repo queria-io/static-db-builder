@@ -149,4 +149,4 @@ Pass `onRead` to `createClient` to see which files a search reads and how large 
 
 ## Ask for help
 
-If the error is not here, open an [issue](https://github.com/queria-io/static-db-builder/issues) with the text of the error, the version of SDB, and your `sdb.config.ts`.
+If the error is not here, open an [issue](https://github.com/udus122/static-db-builder/issues) with the text of the error, the version of SDB, and your `sdb.config.ts`.
