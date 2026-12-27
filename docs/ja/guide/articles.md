@@ -1,7 +1,7 @@
 ---
 description: Pagefind で、記事を関連の強い順に検索する。日本語の表記の違いにも対応する。
 sidebar:
-  order: 5
+  order: 2
 ---
 
 # 記事を検索する

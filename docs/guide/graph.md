@@ -1,7 +1,7 @@
 ---
 description: Follow the links in a table of nodes and links with exact() and many().
 sidebar:
-  order: 6
+  order: 12
 ---
 
 # Traverse a graph

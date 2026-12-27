@@ -1,7 +1,7 @@
 ---
 description: inverted() で、表記が少し違う名前を検索する。
 sidebar:
-  order: 3
+  order: 4
 ---
 
 # 似た文字列を検索する

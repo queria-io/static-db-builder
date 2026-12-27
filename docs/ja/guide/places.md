@@ -1,7 +1,7 @@
 ---
 description: 地点を含む区域や、地点に近い場所を検索する方法。
 sidebar:
-  order: 4
+  order: 3
 ---
 
 # 位置で検索する

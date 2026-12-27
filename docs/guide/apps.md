@@ -1,7 +1,7 @@
 ---
 description: Call the searches from a React component, or from a search API on Cloudflare Workers or Node.js.
 sidebar:
-  order: 7
+  order: 5
 ---
 
 # Search from your app

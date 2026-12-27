@@ -1,16 +1,18 @@
 ---
-description: Build a search page for museum artworks from a CSV file, from an empty folder to a page you can publish.
+description: Build a page that searches museum artworks, from an empty folder to a site you can publish.
 sidebar:
   order: 2
 ---
 
 # Getting started
 
-This tutorial builds a page that searches the artworks of a museum by part of the title and by department. The search runs in the browser and reads static files, so you do not need a database or an API server. You start with six artworks, then switch to the full collection of 160,000 and measure how much data one search reads.
+In this tutorial, you build a page that searches museum artworks by title, and get it ready to publish. You do not need a database or an API server.
 
 ![The finished page: a search box with LAMP, a department menu, and three matching artworks with their artists](getting-started.png)
 
-You need Node.js 22.18 or later, which runs TypeScript files as they are.
+You start with six artworks. Once the page works, you switch to 160,000 artworks without changing the page.
+
+Install Node.js 22.18 or later before you start.
 
 ## 1. Create a project
 
@@ -21,9 +23,9 @@ npm pkg set type=module scripts.dev="vite" scripts.build="sdb build && vite buil
 npm install static-db-builder vite
 ```
 
-`static-db-builder` builds the search files. It also installs DuckDB, which only the build uses. `vite` serves the page while you work on it and bundles it for publishing.
+`vite` shows the page while you work on it, and bundles it for publishing.
 
-Create `.gitignore` for the files that you can build again.
+Create this `.gitignore`. It keeps files that you can build again out of Git.
 
 ```text
 # .gitignore
@@ -36,7 +38,7 @@ moma.csv
 
 ## 2. Add the data
 
-Save this as `artworks.csv`. The rows are from the [collection data](https://github.com/MuseumofModernArt/collection) that The Museum of Modern Art (MoMA) in New York publishes under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ([DOI](https://doi.org/10.5281/zenodo.25529495)).
+Save this as `artworks.csv`.
 
 ```csv
 id,title,artist,department
@@ -48,9 +50,11 @@ id,title,artist,department
 81901,Cat Lamp,Alexander Calder,Painting & Sculpture
 ```
 
+These six rows are from the [collection data](https://github.com/MuseumofModernArt/collection) that The Museum of Modern Art (MoMA) in New York publishes under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ([DOI](https://doi.org/10.5281/zenodo.25529495)).
+
 ## 3. Define the searches
 
-Create `sdb.config.ts` with the location of the data and the searches your app needs.
+Create `sdb.config.ts`.
 
 ```ts
 // sdb.config.ts
@@ -68,10 +72,14 @@ export default {
 }
 ```
 
-- `artworks` is the table, named after the file.
-- `byId` and `search` are names you choose. They become functions in your app.
-- `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by department, and `contains` ignores case, so `LAMP` finds "Lamp".
-- The index includes every column of the file, and anyone who can open the page can download it. When your own data has columns that must stay private, such as costs or emails, list the public ones: `select: { artworks: ["id", "title"] }`.
+List the searches you want in `indexes`. This config makes two searches for the table `artworks`. The table is named after the CSV file.
+
+- `byId` returns the artwork with the same `id`.
+- `search` returns the artworks whose title contains the search text. You can also filter by `department`, because it is in `filterBy`. Upper and lower case are treated as the same.
+
+`byId` and `search` are names you choose.
+
+With your own data, watch for columns that must stay private. By default, every column of the CSV is published. To publish only some of them, add a list to the config, such as `select: { artworks: ["id", "title"] }`.
 
 ## 4. Build the search files
 
@@ -79,7 +87,7 @@ export default {
 npx sdb build
 ```
 
-The build prints the type of each column.
+The build prints the type of each column it found in the CSV.
 
 ```text
 artworks.id  integer()
@@ -88,15 +96,15 @@ artworks.artist  text()
 artworks.department  text()
 ```
 
-The build created three things:
+It creates these files:
 
-- `public/sdb/` holds the search files, called the index. The browser reads them.
-- `src/sdb.generated.ts` holds the column types and the list of searches. Your app imports it, so commit it to Git.
-- `.sdb/` holds a copy of the source data that the build reads. Keep it out of Git, and do not publish it.
+- `public/sdb/`: the search files. Together they are called the index. You publish them with the page.
+- `src/sdb.generated.ts`: the code that your page uses to call the searches. Commit it to Git.
+- `.sdb/`: a copy of the source data for the build. Keep it out of Git, and do not publish it.
 
 ## 5. Search from Node.js
 
-Create `try.ts` to check the searches before you make the page. It reads the index from your disk.
+Before you make the page, check that the searches work. Create `try.ts`.
 
 ```ts
 // try.ts
@@ -116,6 +124,8 @@ console.log(sculptures.map((artwork) => artwork.title))
 console.log(await db.artworks.byId(79802))
 ```
 
+`files` is a function that reads a file from your disk. You do not need it in a browser.
+
 ```sh
 node try.ts
 ```
@@ -133,13 +143,11 @@ node try.ts
 ]
 ```
 
-Every search returns an array of rows, and an empty one when nothing matches. For a key without repeated values, take the first row: `const [artwork] = await db.artworks.byId(79802)`.
-
-An editor that supports TypeScript completes the names of the searches and columns, and marks a misspelled one.
+A search always returns an array. The array is empty when nothing matches.
 
 ## 6. Make the search page
 
-Create `index.html` with a search box, a department menu, and a list for the results.
+Create four files. The first is `index.html`, with a search box, a department menu, and a list for the results.
 
 ```html
 <!doctype html>
@@ -165,7 +173,7 @@ Create `index.html` with a search box, a department menu, and a list for the res
 </html>
 ```
 
-Create `src/search.ts`. It opens the index and calls `search` from your config. SDB works out which files to read from the search text.
+The second is `src/search.ts`. It calls `search` from your config. `contains` needs at least two characters, so the code does not search for a single one.
 
 ```ts
 // src/search.ts
@@ -178,7 +186,7 @@ export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 ```
 
-Create `src/main.ts`. It handles the form and the list of results, and calls `find` each time the form changes.
+The third is `src/main.ts`. It searches each time the search box or the menu changes, and shows the results.
 
 ```ts
 // src/main.ts
@@ -211,14 +219,12 @@ form.addEventListener("input", show)
 form.addEventListener("submit", (event) => event.preventDefault())
 ```
 
-Create `vite.config.ts`. With this setting, Vite answers a request for a missing file with 404, as static hosting does. By default it returns `index.html`, which a search cannot read.
+The fourth is `vite.config.ts`. It makes Vite answer with 404 when a file does not exist, as the server does after you publish.
 
 ```ts
 // vite.config.ts
 export default { appType: "mpa" }
 ```
-
-The client reads the index from the root of the site, where Vite serves the `public` folder. `contains` needs at least two characters, so `find` returns nothing for shorter text. The page shows the first 20 results. With more data, these can all be from one department. See [Filter](guide/tables.md#filter).
 
 Start the page.
 
@@ -226,11 +232,28 @@ Start the page.
 npm run dev
 ```
 
-Open the address it prints, which is usually `http://localhost:5173`, and type `LAMP`. Three artworks appear. If you choose Painting & Sculpture, only one of them is left.
+Open the address it prints, which is usually `http://localhost:5173`, and type `LAMP`. Three artworks appear. If you choose Painting & Sculpture, one is left.
 
-## 7. Check the results on every build
+## 7. Publish
 
-When the data changes, a search can stop returning what your visitors expect. Add `check` to the config to test the new index before it replaces the current one.
+```sh
+npm run build
+```
+
+The page and the index are now in `dist/`. Upload this folder to static hosting such as GitHub Pages or Cloudflare.
+
+If the address of your site has a path, as in `https://<user>.github.io/<repository>/`, change two things:
+
+- In `src/search.ts`, write `createClient(search, { from: import.meta.env.BASE_URL })`. Vite replaces `import.meta.env.BASE_URL` with the path of the site.
+- In `package.json`, change `vite build` to `vite build --base=/<repository>/`.
+
+To update the data, edit the CSV, run `npm run build` again, and upload `dist/` again.
+
+Your search page is complete. In the next two steps, you add a check that catches mistakes in the data, and switch to 160,000 artworks.
+
+## 8. Check the results before you publish
+
+After an update of the data, a search can stop finding an artwork that it should find. Write a search and the result you expect in `check`, and the build stops when the result is different.
 
 ```ts
 // sdb.config.ts
@@ -256,27 +279,29 @@ export default {
 }
 ```
 
-Delete the line of `Cat Lamp` from `artworks.csv` and run `npx sdb build`. The build stops with this error, and `public/sdb/` keeps the previous index.
+To try it, delete the Cat Lamp line from `artworks.csv` and run `npx sdb build`. The build stops with this error, and `public/sdb/` still has the previous index.
 
 ```text
 Error: Cat Lamp is missing
 ```
 
-Put the line back, add an artwork of your own, and build again. Reload the page to find the new artwork.
+Then put the line back.
 
-## 8. Search 160,000 artworks
+## 9. Switch to 160,000 artworks
 
-With six artworks, a page could also download the whole list and filter it in the browser. The full MoMA collection is too large for that, so use it to try the index. Download it as `moma.csv` (74 MB).
+Download the data of the whole MoMA collection (74 MB).
 
 ```sh
 curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
 ```
 
-This file has more columns, with other names. Import `views` in `sdb.config.ts`, and change `source` to make the table `artworks` from it with SQL.
+The columns of this file have different names. With `views()`, you can make a table with the names you need in SQL. Add this line to `sdb.config.ts`.
 
 ```ts
 import { views } from "static-db-builder/source/views"
 ```
+
+Replace `source` with this.
 
 ```ts
 source: views(csv({ moma: "./moma.csv" }), {
@@ -286,11 +311,15 @@ source: views(csv({ moma: "./moma.csv" }), {
 }),
 ```
 
+Build again. It takes about a minute.
+
 ```sh
 npx sdb build
 ```
 
-This build takes about a minute. `src/sdb.generated.ts` stays the same, so the page needs no change. Reload it and search for `lamp` or `starry night`. To see how much one search reads, create `measure.ts`.
+You do not change any file of the page. Reload it and search for `lamp` or `starry night`.
+
+To see how much one search reads, create `measure.ts`.
 
 ```ts
 // measure.ts
@@ -315,31 +344,14 @@ node measure.ts
 { artworks: 280, files: 7, bytes: 180772 }
 ```
 
-As a CSV, the four columns that the page uses are 14 MB, or 2.6 MB when compressed. This search read 0.18 MB and found 280 artworks. The index is larger than the CSV: all of its files together take 118 MB on the host.
+The search found 280 artworks by reading 7 files, 0.18 MB in total. Downloading the four columns of the page as a CSV would take 14 MB, or 2.6 MB when compressed.
 
-When you rebuilt the index, SDB did the following:
-
-- It split the index into 2,000 files, and each search reads only the ones it needs. The only setting you changed is `source`.
-- It generated the code that finds those files from the same config, so the app and the index always match.
-- It ran the check from step 7 on the new index.
-
-To move the index to cloud storage, change `host` in the config. To try another file format, change the search function. `sdb benchmark` compares the settings before and after a change on your own data. See [Compare search settings](guide/benchmark.md).
-
-## 9. Publish
-
-```sh
-npm run build
-```
-
-This builds the index, runs the check, and writes the whole site to `dist/`. Upload that folder to any static hosting, such as GitHub Pages or Cloudflare. If the site is not at the root of its domain, as with `https://<user>.github.io/<repository>/`, write `createClient(search, { from: "/<repository>/" })` and build the page with `vite build --base=/<repository>/`.
-
-To update the data later, change the CSV file, run `npm run build`, and upload `dist/` again.
+A search reads little because SDB splits the index into about 2,000 files and reads only the ones it needs for the search text. In return, the files you publish are larger than the CSV: 118 MB in total.
 
 ## Next steps
 
-- Add autocomplete, SQL, and similar artworks to this project: [Add more kinds of search](more-searches.md) continues from here.
-- Use your own table: [Choose an engine](guide/engines.md) shows which search fits your data, and [Configuration](reference/config.md) covers Parquet files and column types.
-- Sort, combine conditions, or use SQL: [Search a table](guide/tables.md).
-- Update the data without deploying the app: [Deploy and switch versions](guide/deploy.md) puts the index in cloud storage.
-- Rebuild and publish every week: [Update the data on a schedule](guide/schedule.md) has a GitHub Actions workflow for this page.
-- Use React, or make a search API on Cloudflare Workers or Node.js: [Search from your app](guide/apps.md).
+- Use your own data: choose the kinds of search in [Search a table](guide/tables.md).
+- Use React, or make a search API: [Search from your app](guide/apps.md).
+- Update the data every week: [Update the data on a schedule](guide/schedule.md).
+- Add suggestions while typing, or similar artworks: [Add more kinds of search](more-searches.md).
+- Fix an error: [Troubleshooting](troubleshooting.md).

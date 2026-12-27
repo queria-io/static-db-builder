@@ -1,7 +1,7 @@
 ---
 description: sdb benchmark で検索の設定の候補を比較する。
 sidebar:
-  order: 9
+  order: 10
 ---
 
 # 検索の設定を比較して選ぶ

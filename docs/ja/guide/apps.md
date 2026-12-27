@@ -1,7 +1,7 @@
 ---
 description: React のコンポーネントや、Cloudflare Workers・Node.js の検索 API から検索を呼び出す例。
 sidebar:
-  order: 7
+  order: 5
 ---
 
 # アプリから検索する

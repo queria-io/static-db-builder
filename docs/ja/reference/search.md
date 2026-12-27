@@ -28,7 +28,7 @@ sidebar:
 
 `exact`、`prefix`、`all`、`query` では `order` と `layout`、`covers` では `layout` を使えます。`prefix` では `normalize` も使えます。`contains` と `inverted` では、次の設定をすべて使えます。ただし、`select` と `position` を使えるのは `contains` だけです。
 
-- `filterBy` に指定した列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
+- `filterBy` には、文字列の列を 1 つ指定します。その列の値は、検索するときに `where` で渡せます。`where: { category: ["音響", "小物"] }` のように複数の値を渡すと、どれかに一致する行を返します。件数の多い語は `filterBy` の値ごとにファイルを分けるので、`where` を付けると読取量が減ります。
 - `contains` と `inverted` は、列の値を短い語に分けた転置インデックスを使います。分け方は `tokenize` で選びます。`"bigram"`（既定）は 2 文字ずつ、`"trigram"` は 3 文字ずつ、1 文字ずらしながら分けます。`trigram` は 1 語に一致する行が減る代わりに、語の種類が増え、`contains` の入力は 3 文字以上になります。
 - `contains` に `select` を指定すると、並べた列だけを返します。例: `contains("body", { select: ["id"] })`。インデックスには、語ごとの文の複製の代わりに語の出現位置を入れるので、容量が小さくなり、検索で語の辞書を読む必要もなくなります。アプリに必要なのが ID だけの場合や、文を別の場所から取得する場合に使います。検索では、入力の 2 文字ごと（`trigram` では 3 文字ごと）に約 1 語分のファイルを、同時に読みます。`select` に検索する列は指定できず、`filterBy`、`document`、`layout.dictionary` とは一緒に使えません。`preload` は使えません。
 - `select` と一緒に `position` を指定すると、最初に一致した位置より前の文字数を、指定した名前で結果に加えます。`contains("title", { select: ["id"], position: "at" })` では、入力で始まるタイトルの結果が `{ id: "001", at: 0 }` になります。文字数は `normalize` の変換後の文字で数えるので、元の文字列を切り出す位置には使えません。
@@ -53,6 +53,36 @@ sidebar:
   | `fileList` | `prefix` | 検索が最初に読むファイルの一覧。`"whole"` は 1 つにまとめ、`"paged"` は分ける |
 
   `contains` と `inverted` は、語の辞書と、語ごとの行を別のファイルに書きます。`inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel: 9 } } })` のように、`dictionary` と `postings` に分けて書きます。`filterBy` を使う場合、件数の多い語の行はその値ごとに分かれ、`buckets` はほかの行だけに効きます。
+
+## query() の条件
+
+[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)にない条件と、細かい動作です。
+
+| 条件 | 書き方 |
+|---|---|
+| 文字列を、大文字と小文字、全角と半角を区別して比較する | `{ contains: "Speaker", normalize: [] }` |
+| 条件に合うか、空欄 | `{ gte: 100, orNull: true }` |
+| リストに値が含まれる | `{ has: "音響" }` |
+| リストに、どれかの値が含まれる | `{ hasSome: ["音響", "映像"] }` |
+| リストに、すべての値が含まれる | `{ hasEvery: ["音響", "映像"] }` |
+
+- 空欄の行は、`null` と `orNull: true` 以外の条件には合いません。`{ not: "音響" }` も、空欄の行は返しません。
+- `orNull: true` は、空欄が「制限なし」や「不明」を表す列に使います。たとえば `{ max_age: { gte: 30, orNull: true } }` は、上限の年齢がない行も返します。
+- 複数の列で並べ替えるときは、`orderBy: [{ category: "asc" }, { price: "desc" }]` と書きます。空欄の行は、昇順でも降順でも最後になります。`orderBy` がなければ、設定の `order` の順に返します。
+- `limit` がなければ、条件に合う行をすべて返します。
+- 値のリストを持つ列に使える条件は、`has`、`hasSome`、`hasEvery`、`null`、`{ not: null }` です。並べ替えには使えません。
+- 値が `undefined` の条件はエラーになります。条件を付けないときは、その列を `where` に書かないでください。
+
+## sql() の動作
+
+[SQL で集計や結合をする](../guide/tables.md#sql-で集計や結合をする)の補足です。
+
+- 使える構文は、[Squirreling の README](https://github.com/hyparam/squirreling) にあります。
+- `${max}` のように埋め込んだ値は、SQL の文字列にはつながず、値として渡します。
+- 結果の型は SQL から決まりません。型が必要なときは `db.sql<型>` と書きます。
+- 件数と整数の合計は `number` で返します。2 の 53 乗を超える合計には誤差が出ます。
+- 並べ替えると、空欄の行は最後になります。
+- 絵文字などの U+FFFF を超える文字と、全角英数字などの U+E000 から U+FFFF の文字が混ざる列では、並び順が `query()` や DuckDB と違います。
 
 ## 複数の値をまとめて検索する
 

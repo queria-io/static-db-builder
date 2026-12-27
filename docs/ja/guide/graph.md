@@ -1,7 +1,7 @@
 ---
 description: exact() と many() で、頂点と辺のテーブルをたどる。
 sidebar:
-  order: 6
+  order: 12
 ---
 
 # グラフをたどる

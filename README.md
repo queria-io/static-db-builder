@@ -2,19 +2,19 @@
 
 English | [日本語](README.ja.md)
 
-SDB builds search indexes from CSV, Parquet, or [FDL](https://fdl.queria.io) tables, and generates the code your app uses to search them. The indexes are static files, so you can serve them from a static site or cloud storage without running a database server.
+SDB is a library that makes data such as CSV files searchable from websites and apps. It does not use a database server.
 
-To build a search page from an empty folder, follow [Getting started](https://sdb.staticdatabase.org/getting-started/).
+You build search files from your data and put them on your site. For each search, your app reads only the files it needs. Try it in the [demo that searches 160,000 artworks](https://sdb.staticdatabase.org).
 
 ```sh
 npm install static-db-builder
 ```
 
-The build needs Node.js 22.18 or later. The package also installs DuckDB, which SDB uses at build time. `static-db-builder/client` does not load DuckDB, so it stays out of your app bundle.
+You need Node.js 22.18 or later.
 
 ## Usage
 
-In `sdb.config.ts`, set the location of your data and define the searches you need.
+In the config file `sdb.config.ts`, write where the data is and which searches you want.
 
 ```ts
 // sdb.config.ts
@@ -35,9 +35,11 @@ export default {
 
 Run `npx sdb build`. It creates these:
 
-- `public/sdb/`: the search index, which you serve with your site. Add it to `.gitignore`.
-- `src/sdb.generated.ts`: the column types and the list of searches, which your app imports. Commit this file to Git.
-- `.sdb/`: a copy of the source data that the build reads, with every column. Add it to `.gitignore`, and do not deploy it.
+- `public/sdb/`: the search files, called the index. Publish them with your site. Keep them out of Git.
+- `src/sdb.generated.ts`: the code that your app uses to call the searches. Commit it to Git.
+- `.sdb/`: a copy of the source data for the build. Keep it out of Git, and do not publish it.
+
+In your app, call the searches by the names in the config.
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -48,18 +50,20 @@ const db = await createClient(search)
 await db.items.byId("001")
 await db.items.suggest("Water")
 await db.items.search("speaker", { where: { category: "audio" } })
-type Item = Rows["items"]
+type Item = Rows["items"] // the type of one row
 ```
+
+Every column of the data is published. [Getting started](https://sdb.staticdatabase.org/getting-started/) shows how to choose the columns, and builds a search page from an empty folder to a site you can publish.
 
 ## Use with an AI agent
 
-A skill tells agents such as Claude Code, Codex, and Cursor how to add a search with SDB. Install it in your project:
+A skill teaches agents such as Claude Code, Codex, and Cursor to use SDB. Run this in the folder of your project:
 
 ```sh
 npx skills add udus122/static-db-builder
 ```
 
-The docs are also in the npm package, under `node_modules/static-db-builder/docs/`, so an agent reads the ones for the version you use.
+The docs are also in the npm package, under `node_modules/static-db-builder/docs/`.
 
 ## Documentation
 

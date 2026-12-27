@@ -45,6 +45,18 @@ Options go in the second argument:
 - The copy in `snapshotDir` contains every row and column of the source, including those you do not publish. Keep it out of Git and out of what you deploy. Earlier copies are not deleted automatically.
 - To read another format, write a [source plugin](plugins.md#source-plugins).
 
+### Read FDL tables
+
+Pass the URL of a dataset published with [FDL](https://fdl.queria.io) to `fdl()`. Run `npm install -D @queria-io/fdl` first.
+
+```ts
+source: fdl(url, { schema: "sales" }),
+```
+
+- In `indexes`, write the names of the tables in the dataset.
+- When the tables are not in the schema `main`, write the `schema`.
+- SDB reads datasets published with FDL 2. It cannot read datasets published with FDL 0.x (`fdl-cli` on PyPI).
+
 ## Complete column names in the config
 
 After the first build, wrap the config in `defineConfig<Rows>()`. Your editor then completes table and column names and reports names that do not exist.
