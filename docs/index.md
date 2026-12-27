@@ -75,6 +75,16 @@ await db.items.search("speaker", { where: { category: "audio" } })
 
 [Getting started](getting-started.md) builds a search page with a config like this one, from an empty folder to a site you can publish.
 
+## Use with an AI agent
+
+A skill tells agents such as Claude Code, Codex, and Cursor how to add a search with SDB. Install it in your project:
+
+```sh
+npx skills add queria-io/static-db-builder
+```
+
+The docs are also in the npm package, under `node_modules/static-db-builder/docs/`, so an agent reads the ones for the version you use. [llms.txt](https://sdb.staticdatabase.org/llms.txt) lists every page of this site.
+
 ## Next steps
 
 - [Getting started](getting-started.md): build a search page from a CSV file
