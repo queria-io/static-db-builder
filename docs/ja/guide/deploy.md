@@ -47,6 +47,24 @@ eval "$(aws configure export-credentials --format env)"
 export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 ```
 
+- Amazon S3 のバケットに必要な権限は次のとおりです。`sdb versions prune` はファイルの削除もします。
+
+  Amazon S3 では、次のポリシーで `sdb deploy` と `prune` のすべての操作を許可できます。読むだけのアプリに必要なのは、`s3:GetObject` と `s3:ListBucket` です。
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-data" },
+      {
+        "Effect": "Allow",
+        "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+        "Resource": "arn:aws:s3:::my-data/*"
+      }
+    ]
+  }
+  ```
+
 - Cloud Run ジョブや Amazon ECS などでは、認証情報を設定する必要はありません。[実行している環境の権限](../reference/hosts.md#認証情報)を使います。
 - 1 つのバケットに複数のインデックスを置く場合は、`prefix: "items/"` のようにフォルダを分けます。
 - R2 で管轄区域を指定したバケットには、`jurisdiction: "eu"` のように書きます。
@@ -105,7 +123,7 @@ location /sdb/current/ {
 | `sdb deploy` | ビルド、アップロード、検査、切り替えを続けて行う |
 | `sdb versions upload` | ビルド、アップロード、検査を行う。使用中のバージョンは変わらない |
 | `sdb versions deploy <id>` | アップロード済みのバージョンに切り替える。前のバージョンに戻すときも使う |
-| `sdb versions compare <id> [<id>]` | 使用中のバージョンとほかのバージョン、または 2 つのバージョンの検索を比較する。何も変更しない |
+| `sdb versions compare <id> [<id>]` | 使用中のバージョンとほかのバージョン、または 2 つのバージョンの検索を比較する。[`check.compare`](check.md#使用中のバージョンと比較する) が必要。何も変更しない |
 | `sdb versions list` | アップロード済みのバージョンを、新しい順に表示する |
 | `sdb versions prune --keep <数>` | 新しい順に指定した数のバージョンと、使用中のバージョンを残して、ほかを消す |
 
@@ -114,6 +132,7 @@ location /sdb/current/ {
 - `check` に `compare` があると、使用中のバージョンと答えや読取量を比較します。上限を超えた場合は、新しいバージョンをアップロードしますが、切り替えません。[使用中のバージョンと比較する](check.md#使用中のバージョンと比較する)を参照してください。
 - ビルドを始めてから切り替えるまでの間に、別のデプロイが切り替えていた場合は、上書きせずに止まります。
 - `<id>` は `327de512-dd37` のような形です。後ろの 4 文字が同じバージョンは、同じアプリで読めます。
+- 前のバージョンに戻した後も、次の `sdb deploy` は今の元データを公開します。元データが直るまで、定期的なデプロイを止めてください。
 - `sdb deploy` は過去のバージョンを消しません。消すときは、デプロイの後に `sdb versions prune --keep 3` を実行します。[検索と列](#検索や列を変えたとき)の組み合わせごとに 3 つと、使用中のバージョンが残ります。
 - アプリは、クライアントを作ったときに使用中だったバージョンを読み続けます。`sdb deploy` の後に `prune` を実行する場合は、動いているアプリが読むファイルを消さないように、2 つ以上残してください。`engine/parquet` の検索は、必要なファイルが消されているとエラーになります。
 - 新しい順は、アップロードした時刻で決まります。前のバージョンに戻していた場合や、切り替えずに複数のバージョンをアップロードした場合は、直前まで使用中だったバージョンが残る数を `sdb versions list` で確認してください。

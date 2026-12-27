@@ -71,6 +71,7 @@ export default {
 - `artworks` is the table, named after the file.
 - `byId` and `search` are names you choose. They become functions in your app.
 - `exact` finds rows by a whole value, and `contains` by part of one. `filterBy` lets you narrow the search by department, and `contains` ignores case, so `LAMP` finds "Lamp".
+- The index includes every column of the file, and anyone who can open the page can download it. When your own data has columns that must stay private, such as costs or emails, list the public ones: `select: { artworks: ["id", "title"] }`.
 
 ## 4. Build the search files
 
@@ -217,7 +218,7 @@ Create `vite.config.ts`. With this setting, Vite answers a request for a missing
 export default { appType: "mpa" }
 ```
 
-The client reads the index from the root of the site, where Vite serves the `public` folder. `contains` needs at least two characters, so `find` returns nothing for shorter text. The page shows the first 20 results.
+The client reads the index from the root of the site, where Vite serves the `public` folder. `contains` needs at least two characters, so `find` returns nothing for shorter text. The page shows the first 20 results. With more data, these can all be from one department. See [Filter](guide/tables.md#filter).
 
 Start the page.
 

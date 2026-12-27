@@ -52,6 +52,25 @@ await db.items.search("speaker", { where: { category: "audio" } })
 
 You can pass values for the columns in `filterBy` as `where` when you search. With several values, as in `where: { category: ["audio", "accessories"] }`, rows that match any of them are returned. Files for common terms are split by the value of `filterBy`, so adding `where` reduces the amount read.
 
+When a common term is split this way, a search without `where` returns the rows of one category after another. With `limit`, all the results can then be from one category. To show a mix, leave out `limit`, sort the rows, and take the first ones. The search reads the same files either way.
+
+```ts
+const rows = await db.items.search("speaker")
+const first = rows.sort((a, b) => a.price - b.price).slice(0, 20)
+```
+
+To fill a menu with the categories, make a table of them with [`views()`](#make-tables-with-sql) and read it with `all()`.
+
+```ts
+source: views(csv({ items: "./items.csv" }), {
+  categories: "select distinct category from items",
+}),
+indexes: {
+  items: { search: contains("title", { filterBy: "category" }) },
+  categories: { all: all() },
+},
+```
+
 ## Search with any condition
 
 With `query()`, you choose the filter, order, number of rows, and columns when you call it.

@@ -10,7 +10,7 @@ sidebar:
 
 ## React
 
-クライアントは専用のモジュールで 1 回だけ作ります。すべてのコンポーネントが、クライアントと読み込み済みのファイルを共有します。
+クライアントは専用のモジュールで 1 回だけ作ります。すべてのコンポーネントが、クライアントと、`contains` の語の一覧などクライアントが保持するデータを共有します。`exact` と `contains` の行が入ったファイルは、検索のたびに読みます。ブラウザでは、通常はブラウザのキャッシュから読みます。
 
 ```ts
 // src/db.ts
@@ -131,7 +131,32 @@ npx cf dev
 
 ## Node.js の検索 API
 
-サーバーでは、[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でディスクのインデックスを読めます。サーバーの起動時にクライアントを 1 回作り、リクエストの処理の中で検索を呼び出します。インデックスを入れ替えたら、サーバーを再起動します。
+サーバーを再起動せずにデータを更新するには、バージョンを持つフォルダにインデックスを置きます。`sdb.config.ts` にも同じ `host` を書き、`sdb deploy` で公開します。
+
+```ts
+// server.ts
+import { createServer } from "node:http"
+import { createClient } from "static-db-builder/client"
+import { local } from "static-db-builder/host/local"
+import { search } from "./src/sdb.generated.ts"
+
+const host = local("/srv/sdb", { versioned: true })
+const memory = new Map()
+
+createServer(async (request, response) => {
+  try {
+    const { searchParams } = new URL(request.url ?? "/", "http://localhost")
+    const db = await createClient(search, { from: host, memory })
+    response.end(JSON.stringify(await db.items.byId(searchParams.get("id") ?? "")))
+  } catch (error) {
+    console.error(error)
+    response.writeHead(500).end()
+  }
+}).listen(3000)
+```
+
+- 切り替えてから 1 分以内に、サーバーは新しいバージョンを読み始めます。[前のバージョンに戻した](deploy.md#アップロードと切り替えを分ける)ときも同じです。時間は [`maxAge`](../reference/client.md#リクエストの間でバージョンを再利用する) で変えられます。
+- 更新のたびにサーバーを再起動するなら、通常のフォルダで十分です。[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` で読みます。
 
 ## AWS Lambda と Cloud Run の検索 API
 

@@ -29,6 +29,6 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 | `--save` | `benchmark`, `optimize` | Writes the results to `benchmarks/<name>.result.json` or `workloads/<name>.result.json` |
 | `--open` | `benchmark` | Opens the comparison in a browser |
 
-- `sdb versions list`, `sdb versions deploy`, and `sdb versions prune` do not read the source data, so you can go back to an earlier version without it. `sdb versions compare` does not read the rows of the source either, but needs the searches and `check` in the config.
+- `sdb versions list`, `sdb versions deploy`, and `sdb versions prune` do not read the source data, so you can go back to an earlier version without it. `sdb versions compare` does not read the rows of the source either, but needs the searches and `check.compare` in the config.
 - With a config that [declares columns in code](internals.md#declare-columns-in-code), only `sdb build` and `sdb check` are available, without `--update`.
 - For details, see [Check search results](../guide/check.md), [Compare search settings](../guide/benchmark.md), [Find better settings for your workload](../guide/optimize.md), and [Deploy and switch versions](../guide/deploy.md).

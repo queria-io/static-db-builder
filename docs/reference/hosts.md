@@ -43,6 +43,8 @@ These functions also take the options below:
 | `s3()` | Amazon ECS, and Amazon EKS with Pod Identity | The role of the task or the pod. AWS Lambda sets the environment variables for its execution role |
 | `gcs()` | Cloud Run and other places in Google Cloud with a metadata server | The service account |
 
+`s3()` does not read the instance profile of Amazon EC2, IAM roles for service accounts of Amazon EKS, or the profiles in `~/.aws`. Set the environment variables there, as in [Use cloud storage](../guide/deploy.md#use-cloud-storage). SDB does not renew temporary credentials that you put in environment variables.
+
 ## Limits
 
 | Setting | `local()` | `workersAssets()` | `objectStorage()` |

@@ -29,6 +29,6 @@ sidebar:
 | `--save` | `benchmark`、`optimize` | 結果を `benchmarks/<名前>.result.json` または `workloads/<名前>.result.json` に書く |
 | `--open` | `benchmark` | 比較の画面をブラウザで開く |
 
-- `sdb versions list`、`sdb versions deploy`、`sdb versions prune` は元データを読まないので、元データがなくても前のバージョンに戻せます。`sdb versions compare` も元データの行は読みませんが、設定に検索と `check` が必要です。
+- `sdb versions list`、`sdb versions deploy`、`sdb versions prune` は元データを読まないので、元データがなくても前のバージョンに戻せます。`sdb versions compare` も元データの行は読みませんが、設定に検索と `check.compare` が必要です。
 - [列をコードで宣言する](internals.md#コードで列を宣言する)設定で使えるのは、`sdb build` と `sdb check` だけです。`--update` は使えません。
 - 各コマンドの詳しい動作は、[検索結果を確認する](../guide/check.md)、[検索の設定を比較して選ぶ](../guide/benchmark.md)、[使い方に合う設定を探す](../guide/optimize.md)、[デプロイして切り替える](../guide/deploy.md)にあります。

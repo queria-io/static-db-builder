@@ -10,7 +10,7 @@ A search is an async function, so you can call it from any framework. The exampl
 
 ## React
 
-Create the client once, in a module of its own, so that every component shares it and the files it has read.
+Create the client once, in a module of its own, so that every component shares it and what it keeps, such as the term dictionary of `contains`. The files with the rows of `exact` and `contains` are read for each search. In a browser, they usually come from its cache.
 
 ```ts
 // src/db.ts
@@ -131,7 +131,32 @@ Open `/api/search?text=lamp` at the address it prints.
 
 ## Search API on Node.js
 
-On a server, `files` can read the index from the disk, as `try.ts` in [Getting started](../getting-started.md#5-search-from-nodejs) does. Create the client once when the server starts, and call the searches in your request handlers. Restart the server after you replace the index.
+To update the data without restarting the server, put the index in a folder with versions. Write the same `host` in `sdb.config.ts`, and run `sdb deploy` to publish.
+
+```ts
+// server.ts
+import { createServer } from "node:http"
+import { createClient } from "static-db-builder/client"
+import { local } from "static-db-builder/host/local"
+import { search } from "./src/sdb.generated.ts"
+
+const host = local("/srv/sdb", { versioned: true })
+const memory = new Map()
+
+createServer(async (request, response) => {
+  try {
+    const { searchParams } = new URL(request.url ?? "/", "http://localhost")
+    const db = await createClient(search, { from: host, memory })
+    response.end(JSON.stringify(await db.items.byId(searchParams.get("id") ?? "")))
+  } catch (error) {
+    console.error(error)
+    response.writeHead(500).end()
+  }
+}).listen(3000)
+```
+
+- The server starts to read a new version within one minute of the switch. The same applies when you [go back to an earlier version](deploy.md#upload-and-switch-separately). To change the time, set [`maxAge`](../reference/client.md#reuse-a-version-between-requests).
+- If you restart the server for each update anyway, a plain folder is enough. Read it with `files`, as `try.ts` in [Getting started](../getting-started.md#5-search-from-nodejs) does.
 
 ## Search API on AWS Lambda and Cloud Run
 

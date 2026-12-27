@@ -47,6 +47,24 @@ eval "$(aws configure export-credentials --format env)"
 export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 ```
 
+- The bucket permissions for Amazon S3 are below. `sdb versions prune` also deletes files.
+
+  For Amazon S3, this policy allows everything that `sdb deploy` and `prune` do. An app that only reads needs only `s3:GetObject` and `s3:ListBucket`.
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-data" },
+      {
+        "Effect": "Allow",
+        "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+        "Resource": "arn:aws:s3:::my-data/*"
+      }
+    ]
+  }
+  ```
+
 - In places such as Cloud Run jobs and Amazon ECS, you do not have to set credentials. SDB uses the [permissions of the place where it runs](../reference/hosts.md#credentials).
 - To put several indexes in one bucket, give each its own folder, as in `prefix: "items/"`.
 - For an R2 bucket with a jurisdiction, write `jurisdiction: "eu"`.
@@ -105,7 +123,7 @@ location /sdb/current/ {
 | `sdb deploy` | Builds, uploads, checks, and switches |
 | `sdb versions upload` | Builds, uploads, and checks. The version in use does not change |
 | `sdb versions deploy <id>` | Switches to an uploaded version. Also used to go back to an earlier version |
-| `sdb versions compare <id> [<id>]` | Compares the searches of the version in use with another version, or of two versions. Changes nothing |
+| `sdb versions compare <id> [<id>]` | Compares the searches of the version in use with another version, or of two versions. Needs [`check.compare`](check.md#compare-with-the-version-in-use). Changes nothing |
 | `sdb versions list` | Lists the uploaded versions, newest first |
 | `sdb versions prune --keep <n>` | Deletes earlier versions, except the newest `n` and the versions in use |
 
@@ -114,6 +132,7 @@ location /sdb/current/ {
 - When `check` has `compare`, SDB compares the answers and the amount read with the version in use. If a limit is exceeded, it uploads the new version but does not switch. See [Compare with the version in use](check.md#compare-with-the-version-in-use).
 - If another deploy switched versions after your build started, SDB stops without overwriting it.
 - `<id>` looks like `327de512-dd37`. Versions with the same last four characters can be read by the same app.
+- After you go back, the next `sdb deploy` publishes the current source data again. Stop scheduled deploys until the data is fixed.
 - `sdb deploy` does not delete earlier versions. To delete them, run `sdb versions prune --keep 3` after a deploy. It keeps 3 versions for each combination of [searches and columns](#when-you-change-searches-or-columns), and the versions in use.
 - An app keeps reading the version that was in use when it created its client. If you run `sdb deploy` and then `prune`, keep at least 2 versions, so that files that running apps still read are not deleted. The searches of `engine/parquet` throw when a file that they need was deleted.
 - "Newest" is by upload time. If you went back to an earlier version, or uploaded several versions before switching, check with `sdb versions list` that `n` includes the version that was in use until now.

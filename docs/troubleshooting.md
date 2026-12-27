@@ -24,6 +24,19 @@ The type of a column changed. A common cause is one unexpected value in a CSV, s
 
 To keep a column as text whatever it contains, set its type. See [Column types](reference/config.md#column-types).
 
+### cannot be read as CSV
+
+```text
+Error: items.csv, line 3002: Original Line: 9
+Expected Number of Columns: 2 Found: 1
+```
+
+A line has more or fewer columns than the others, or a quote (`"`) has no closing one. When the message has no line number, also check these:
+
+- The first line has the column names. Delete titles, notes, and empty lines above it.
+- Every line ends the same way. A file that was edited with several tools can have both CRLF and LF.
+- Values are separated by commas, not by tabs or semicolons.
+
 ### unknown column
 
 ```text
@@ -130,7 +143,7 @@ Pass `onRead` to `createClient` to see which files a search reads and how large 
 - Return only the columns that you show, with `select`.
 - Add `filterBy` for a column that you always filter by.
 - `query()` reads the whole table on the first call. For a fixed column, use `exact`, `prefix`, or `contains`.
-- Create the client once and reuse it. It keeps the files it has read.
+- Create the client once and reuse it. It keeps the manifest, the term dictionary of `contains`, and the tables of `query()` and `all()`.
 
 [`sdb optimize`](guide/optimize.md) tries other settings and measures them on your data.
 
