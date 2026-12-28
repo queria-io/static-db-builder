@@ -64,7 +64,7 @@ sidebar:
 | `static-db-builder/check` | 読み取りを数えて比較する関数。[読み取りを数えて比較する](scripts.md#読み取りを数えて比較する)を参照 |
 | `static-db-builder/audit` | インデックスのファイルを検査する関数。[インデックスのファイルを検査する](scripts.md#インデックスのファイルを検査する)を参照 |
 | `static-db-builder/plugin` | `separate`、`callOf`、`logicalOf` と、エンジンのプラグインの型。[エンジンのプラグイン](plugins.md#エンジンのプラグイン)を参照 |
-| `static-db-builder/engine/parquet/internals` | Parquet のエンジンの中の部品。リリースのたびに変わることがある。[仕組みと低水準の API](internals.md#低水準のテーブルの宣言)を参照 |
+| `static-db-builder/engine/parquet/internals` | Parquet のエンジンの中の部品。リリースのたびに変わることがある。[内部構造と低レベル API](internals.md#低水準のテーブルの宣言)を参照 |
 
 ## 型
 

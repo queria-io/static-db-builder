@@ -350,7 +350,7 @@ node measure.ts
 
 ## 次にすること
 
-- 自分のデータで作る: [完全一致・前方一致・部分一致](guide/tables.md)で検索の種類を選びます。
+- 自分のデータで作る: [文字列検索、条件検索、SQL](guide/tables.md)で検索の種類を選びます。
 - React から使う、検索の API を作る: [アプリへの組み込み](guide/apps.md)
 - 毎週、自動でデータを更新する: [GitHub Actions での定期更新](guide/schedule.md)
 - 入力の候補や、似た作品の検索を追加する: [オートコンプリート、SQL、ベクトル検索](more-searches.md)

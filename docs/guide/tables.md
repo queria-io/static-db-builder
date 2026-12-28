@@ -1,11 +1,11 @@
 ---
 description: Find rows of a table by ID, by the start or part of a name, or by conditions such as a price range.
 sidebar:
-  label: Exact, prefix, substring
+  label: String matching, filters, SQL
   order: 1
 ---
 
-# Exact, prefix, and substring search
+# String matching, filters, and SQL
 
 This guide shows how to find rows in a table, such as a list of products, addresses, or companies.
 
@@ -248,4 +248,4 @@ export default defineConfig({
 - To use another folder, write `dataFolder("./tables")`.
 - If you write `source` yourself, the `data` folder is not read. Write `indexes` too.
 
-To write a plugin like this one, see [Writing plugins](../reference/plugins.md#config-plugins).
+To write a plugin like this one, see [Plugin development](../reference/plugins.md#config-plugins).

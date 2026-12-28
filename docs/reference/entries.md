@@ -64,7 +64,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 | `static-db-builder/check` | Functions that count reads and compare them. See [Count and compare reads](scripts.md#count-and-compare-reads) |
 | `static-db-builder/audit` | Functions that check the files of an index. See [Check the files of an index](scripts.md#check-the-files-of-an-index) |
 | `static-db-builder/plugin` | `separate`, `callOf`, `logicalOf`, and the types of engine plugins. See [Engine plugins](plugins.md#engine-plugins) |
-| `static-db-builder/engine/parquet/internals` | Internal parts of the Parquet engine. They may change in any release. See [Internals and the low-level API](internals.md#low-level-table-declarations) |
+| `static-db-builder/engine/parquet/internals` | Internal parts of the Parquet engine. They may change in any release. See [Internals and low-level API](internals.md#low-level-table-declarations) |
 
 ## Types
 

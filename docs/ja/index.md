@@ -76,7 +76,7 @@ npx skills add udus122/static-db-builder
 ## 次に読むもの
 
 - [はじめに](getting-started.md): CSV から検索ページを作り、公開する
-- [完全一致・前方一致・部分一致](guide/tables.md): 検索の種類を選ぶ
+- [文字列検索、条件検索、SQL](guide/tables.md): 検索の種類を選ぶ
 - [アプリへの組み込み](guide/apps.md): React で使う、検索の API を作る
 - [デプロイとロールバック](guide/deploy.md): サイトや、Amazon S3 などのストレージに置く
 - [トラブルシューティング](troubleshooting.md): エラーを直す、検索結果に出ない原因を見つける

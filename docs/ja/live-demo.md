@@ -6,7 +6,7 @@ sidebar:
 
 # デモ
 
-ニューヨーク近代美術館（MoMA）の[所蔵作品](https://github.com/MuseumofModernArt/collection) 16 万件を検索できます。作品の題名は英語なので、`water lilies` や `chair` のように英語で入力してください。
+ニューヨーク近代美術館（MoMA）の[所蔵作品](https://github.com/MuseumofModernArt/collection) 16 万件を、題名で検索できます。題名は英語なので、`water lilies` や `chair` のように英語で入力してください。
 
 <iframe src="/demo/?lang=ja" title="作品を検索する" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
 
