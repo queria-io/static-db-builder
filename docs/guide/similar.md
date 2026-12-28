@@ -1,12 +1,16 @@
 ---
-description: Use inverted() to find names that are written slightly differently.
+description: Find names that are written slightly differently, the most similar first.
 sidebar:
   order: 4
 ---
 
 # Find similar strings
 
-`inverted("title")` gives you two functions: `terms` looks up terms, and `matches` looks up the rows that contain them. Your app decides which terms to read and how to score the rows. This example picks up to eight of the rarest terms and ranks rows by the total weight of the terms they contain.
+This guide shows how to find a name even when the user writes it slightly differently, such as "waterprof speakr" for "waterproof speaker". It uses `inverted()`.
+
+`inverted()` splits text into short terms and records them. A search looks for the rows that share terms with the input. The more terms a row shares, the more similar it is.
+
+Write `similar: inverted("title")` in `indexes.items` in the config, and search like this:
 
 ```ts
 // With similar: inverted("title") in indexes.items of sdb.config.ts
@@ -19,14 +23,33 @@ const ranked = hits
   .sort((a, b) => b.score - a.score)
 ```
 
-- `terms(text)` splits the input into terms and returns the ones that are in the index. `df` is the number of documents that contain the term, and `idf` is `ln(number of documents / df)`. Rarer terms have a larger `idf`.
-- `matches(terms)` returns the rows that contain any of the terms, as an array of `{ row, terms }`. `terms` lists the given terms that the row contains. Rows with the same values in every column are returned once.
-- If you set `filterBy`, you can filter with `matches(terms, { where: { category: "audio" } })`.
-- A common term makes `matches` read every row that contains it. Check `df` before you choose the terms.
-- `access` describes the size of a typical search and how the client reads. It never changes the results, so larger searches return the same rows.
+This code works in the following order.
 
-  | Setting | Description |
-  |---|---|
-  | `termsPerQuery` | Number of terms looked up in one search. Default: 8 |
-  | `unfilteredDf` | Largest `df` of the terms you read without `where`. A term with a larger `df` that is too big for one read is split into files by the value of `filterBy`. Default: 1. Only available with `filterBy` |
-  | `readAhead` | `true` makes `terms(text)` start reading the rows of the terms together with the dictionary, so that `matches` needs no further round trip. It applies to a text with at most `termsPerQuery` terms. To read ahead the terms that are split by the value of `filterBy`, pass the filter: `terms(text, { where })`. If no `matches` follows `terms`, the rows are read for nothing. Default: `false` |
+1. `terms()` splits the input into terms, and returns the ones that are in the data.
+2. The code picks up to eight terms, starting with those in the fewest rows.
+3. `matches()` returns the rows that contain any of the terms.
+4. The code adds up the weights (`idf`) of the shared terms, and sorts by the total. Rare terms weigh more.
+
+Your app decides which terms to use and how to sort.
+
+## Return values
+
+| Function | What it returns |
+|---|---|
+| `terms(text)` | An array of terms. `df` is the number of rows that contain the term. `idf` is its weight, `ln(number of all rows / df)` |
+| `matches(terms)` | An array of `{ row, terms }`. `terms` holds the terms you passed that are in the row. Rows with the same values in every column are returned once |
+
+- If you pass a term that is in many rows, `matches()` reads all of those rows. Look at `df` to choose the terms.
+- With `filterBy` in the config, you can filter with `matches(terms, { where: { category: "audio" } })`.
+
+## Tune the speed
+
+Describe how you search in `access`. It does not change the results.
+
+| Setting | Description |
+|---|---|
+| `termsPerQuery` | Number of terms in one search. Default: 8 |
+| `readAhead` | With `true`, `terms(text)` also starts to read the rows, so `matches()` waits less. It works when there are at most `termsPerQuery` terms. If you call `terms()` without `matches()`, the rows are read for nothing. Default: `false` |
+| `unfilteredDf` | Largest `df` of the terms that you search without `where`. A term with a larger `df` that is too big for one read is split into files by the value of `filterBy`. Default: 1. Only available with `filterBy` |
+
+When you use `readAhead` together with `filterBy`, pass the filter too, as in `terms(text, { where })`. The files split by the value of `filterBy` are then also read early.

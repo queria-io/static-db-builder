@@ -1,22 +1,28 @@
 ---
-description: Add autocomplete, SQL, and similar items to one index, and change an index without changing your app.
+description: Add suggestions while typing, SQL queries, and similar paintings to the page from Getting started.
 sidebar:
   order: 3
 ---
 
 # Add more kinds of search
 
-The page from [Getting started](getting-started.md) searches titles. In this tutorial, you add three more kinds of search to the same data: autocomplete, SQL, and similar paintings. Each one uses a different file format, but you add them all in `sdb.config.ts` and call them from the same `db`. At the end, you change the index for SQL without changing the code of the app.
+In this tutorial, you add three kinds of search to the page from [Getting started](getting-started.md).
+
+- Suggest titles while the user types
+- Search with conditions in SQL, such as department and year
+- Find paintings with a similar size and year
+
+At the end, you reduce how much the SQL search reads.
 
 ## 1. Add the searches to the config
 
-SQL runs on SQLite, which you install in the app. Start from the finished project of the first tutorial.
+Use the project as it is at the end of Getting started. The SQL search uses SQLite, so install it.
 
 ```sh
 npm install @journeyapps/wa-sqlite
 ```
 
-Replace `sdb.config.ts`.
+Replace `sdb.config.ts` with this.
 
 ```ts
 // sdb.config.ts
@@ -73,22 +79,25 @@ export default {
 }
 ```
 
-- The new searches go on a second table, `catalog`, with more columns. The title search stays on `artworks`, so the files that the page reads do not grow.
-- `suggest` finds titles by their start, whatever their case.
-- `sql` lets the app write the conditions. The two indexes are for queries by department and year, and by artist.
-- `similar` finds the paintings whose `features` are nearest. Here they are the height, the width, and the year. `ln` makes the difference between 10 and 20 cm count as much as between 1 and 2 m. To search by meaning, use an embedding of the text or the image as the column instead.
+This adds three searches.
 
-`sqlite()` and `nearest()` are experimental and can change in any release. They need a host that serves parts of a file. Cloudflare Workers static assets do not, so [use R2](guide/deploy.md#use-cloud-storage) there.
+- `suggest` searches by the start of the title. Upper and lower case are treated as the same.
+- `sql` searches with SQL. In `indexes`, write the columns of the conditions you use often. Here they are the department and year, and the artist.
+- `similar` finds the paintings whose `features` are close. Here they are the height, the width, and the year. `ln` is the logarithm. It makes the difference between 10 cm and 20 cm count the same as between 1 m and 2 m.
 
-Build the index again. The searches of the new tables are added to `src/sdb.generated.ts`.
+`suggest` and `sql` are on a new table, `catalog`, which has more columns. The title search still uses `artworks`, so the page does not read more than before.
+
+`sqlite()` and `nearest()` are experimental and may change in any release. They also need a place that can serve part of a file. GitHub Pages can. On Cloudflare Workers, [put the index in R2](guide/deploy.md#use-cloud-storage) and not in the static assets.
+
+Build the index again.
 
 ```sh
 npx sdb build
 ```
 
-## 2. Call them from the app
+## 2. Search from Node.js
 
-Create `open.ts`, which opens the index from your disk. `range` returns part of a file.
+First, create `open.ts`, which opens the index on your machine.
 
 ```ts
 // open.ts
@@ -107,7 +116,9 @@ export const db = await createClient(search, {
 })
 ```
 
-### Autocomplete
+`files` reads a whole file, and `range` reads part of a file. You need neither when you read from the URL of a site.
+
+### Suggestions
 
 ```ts
 // suggest.ts
@@ -160,6 +171,8 @@ node sql.ts
 
 ### Similar paintings
 
+This finds the paintings closest to "The Starry Night" by van Gogh.
+
 ```ts
 // similar.ts
 import { db } from "./open.ts"
@@ -182,11 +195,11 @@ node similar.ts
 ]
 ```
 
-These searches read Parquet, SQLite, and vector files, but in your code they are all typed functions of `db`. SDB builds the files together and switches them at the same time, so every search reads the same version of the data. The same calls work in the page, where `db` is created from the URL of the site.
+To find things with a similar meaning, put embeddings of text or images in the column, and search in the same way.
 
-## 3. Add autocomplete to the page
+## 3. Add suggestions to the page
 
-Replace `src/search.ts`. It adds `suggest`.
+Replace `src/search.ts` with this. It adds `suggest`.
 
 ```ts
 // src/search.ts
@@ -202,14 +215,14 @@ export const suggest = async (text: string) =>
   text.length < 2 ? [] : db.catalog.suggest(text)
 ```
 
-Give the search box a list of candidates in `index.html`.
+Change the search box in `index.html` like this.
 
 ```html
 <input name="text" type="search" list="titles" placeholder="lamp" aria-label="Title" />
 <datalist id="titles"></datalist>
 ```
 
-In `src/main.ts`, change the first line to import `suggest`, and add the rest at the end.
+In `src/main.ts`, change the first line to the first line below, and add the rest at the end.
 
 ```ts
 // src/main.ts
@@ -224,11 +237,13 @@ form.addEventListener("input", async () => {
 })
 ```
 
-Run `npm run dev` and type `starry`. The browser suggests the titles that start with it.
+Run `npm run dev`, and type `starry` in the search box. The titles that start with it appear as suggestions.
 
-## 4. Change the SQL index without changing the app
+## 4. Reduce how much the SQL search reads
 
-Suppose visitors begin to ask how many works each artist has in each department. The index on `artist` finds the rows, but SQLite then reads each row to get its department. For an artist with many works, that is a lot to read. An index that also holds the department should read less. Write a benchmark to check this. It contains the settings you want to change.
+Suppose you want to count the works of an artist in each department. The index has only the artist column, so SQLite reads the row of each work to find its department. For an artist with many works, this is a lot to read.
+
+If the index also has the department column, the search should read less. Compare it with the current settings, using `sdb benchmark`.
 
 ```ts
 // benchmarks/artist.bench.ts
@@ -274,24 +289,13 @@ indexes.catalog.sql
 + sqlite({ indexes: [["department", "year"], ["artist", "department"]] })
 ```
 
-Some columns are left out here. With the department in the index, the first search reads 170 KB instead of 1.9 MB, in 6.5 reads on average instead of 110. Both settings give the expected answer.
+Some columns are left out here. The first search now reads 170 KB instead of 1.9 MB, in 6.5 reads instead of 110.
 
-Copy the line with `+` into `sdb.config.ts` and run `npx sdb build`. SDB writes the new files. `sql.ts`, `open.ts`, and the page need no change, and `check` runs again on the new files.
-
-## When something changes
-
-| What changes | What you do | What SDB does |
-|---|---|---|
-| The data grows from 6 artworks to 160,000 | Run `sdb build` | Splits the title search again, from a few files to about 2,000 |
-| You need another kind of search | Add a line to `indexes` | Writes the files in the format of that search, and adds a typed function to `db` |
-| Visitors search in a different way | Compare settings with `sdb benchmark`, or let `sdb optimize` suggest them | Builds each setting, measures the files, bytes, and round trips, and shows the line to change |
-| You move to other storage | Change `host`, and the URL in the app | Fits the files to the limits of the new host, uploads them, and switches versions |
-
-SDB chooses the file names, decides how to split the files, and generates the code that finds them.
+Replace the code in `sdb.config.ts` with the `+` line, and run `npx sdb build`. You do not need to change `sql.ts` or the code of the page.
 
 ## Next steps
 
-- Choose among all kinds of search: [Choose an engine](guide/engines.md).
-- Compare settings for your own queries: [Compare search settings](guide/benchmark.md).
-- Let SDB find the settings: [Find better settings for your workload](guide/optimize.md).
-- Use the searches in React or in an API: [Search from your app](guide/apps.md).
+- [Choose an engine](guide/engines.md): see the other kinds of search
+- [Compare search settings](guide/benchmark.md): compare settings on your own data
+- [Find better settings for your workload](guide/optimize.md): let SDB look for faster or cheaper settings
+- [Search from your app](guide/apps.md): use React, or make a search API

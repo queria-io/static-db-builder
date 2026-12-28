@@ -6,7 +6,7 @@ sidebar:
 
 # Troubleshooting
 
-Search this page for the text of the error. When a build fails, the previous index and `sdb.generated.ts` stay as they were.
+Search this page for the text of the error you see. When a build fails, you can still use the previous index.
 
 ## Errors from sdb build
 
@@ -17,12 +17,12 @@ Error: The source no longer matches src/sdb.generated.ts:
   items.id: integer() -> text()
 ```
 
-The type of a column changed. A common cause is one unexpected value in a CSV, such as `A12` in a column of numbers. An empty value also changes the type, from `text()` to `nullable(text())`.
+The type of a column changed. In this example, the column `id` held integers, and now has a value that is not an integer. A single value such as `A12` turns the whole column into text. An empty value also changes the type, from `text()` to `nullable(text())`.
 
 - If the value is a mistake, fix the source data and build again.
-- If the change is correct, run `npx sdb build --update`, type-check your app, and release the app with the new index.
+- If the change is correct, run `npx sdb build --update`, check the types of your app, and publish the app with the new index.
 
-To keep a column as text whatever it contains, set its type. See [Column types](reference/config.md#column-types).
+To keep the type from changing with the values, set the [column type](reference/config.md#column-types) in the config.
 
 ### cannot be read as CSV
 
@@ -43,7 +43,7 @@ A line has more or fewer columns than the others, or a quote (`"`) has no closin
 Error: indexes.items.search: unknown column dept. Found: id, title, department
 ```
 
-The config names a column that is not in the table. Use one of the names after `Found`. Column names are case-sensitive.
+A column in the config is not in the table. The names you can use are shown after `Found`. Upper and lower case must match too.
 
 ### file size budget
 
@@ -51,23 +51,23 @@ The config names a column that is not in the table. Use one of the names after `
 Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase buckets or change the host.
 ```
 
-One file of the index is larger than the host accepts. Return fewer columns with `select`, or put the index in [cloud storage](guide/deploy.md#use-cloud-storage), where a file can be up to 1 GiB.
+One file of the index is larger than the place you put it allows. Reduce the columns in the results with `select`, or use [cloud storage](guide/deploy.md#use-cloud-storage), where a file can be up to 1 GiB.
 
 ### invalid byte estimate or no partition budget
 
-The index needs more files than `maxFiles` of the host allows. Remove searches that your app does not use, or put the index in [cloud storage](guide/deploy.md#use-cloud-storage), which has no limit on the number of files. [Limits](reference/hosts.md#limits) lists the limit of each host.
+The index has more files than the [limit](reference/hosts.md#limits) of the place you put it. Remove searches you do not use from the config, or use [cloud storage](guide/deploy.md#use-cloud-storage), which has no limit on the number of files.
 
 ### needs a package
 
-Some searches use a package that you install yourself, such as `pagefind()` and `sql()`. Run the command in the message.
+Some searches, such as `pagefind()` and `sql()`, need another package. Install it with the command in the message.
 
 ### Out of memory
 
-DuckDB may use 2 GiB during the build. For a large table, raise `buildMemoryBytes`, as in `limits: { buildMemoryBytes: 8 * 1024 ** 3 }`.
+The build can use up to 2 GiB of memory. For a large table, raise the limit in the config, as in `limits: { buildMemoryBytes: 8 * 1024 ** 3 }`.
 
 ## Errors in your app
 
-Most of these errors have a `code`, which stays the same when the message changes. See [Errors](reference/client.md#errors).
+To tell errors apart in the code of your app, use their `code`, because the text may change. [Errors](reference/client.md#errors) has a list.
 
 ### The content of … is not a file of the index
 
@@ -80,24 +80,24 @@ For other files of the index, the middle of the message is `parquet file invalid
 The server returned an HTML page instead of a file of the index. Open the URL of `manifest.json` in the browser to see what the server returns.
 
 - Single-page app servers return `index.html` for paths that do not exist. Return 404 for the folder of the index instead. For the Vite development server, set `appType: "mpa"` in `vite.config.ts`.
-- If the site is in a subfolder, add it to the URL, as in `from: "/<repository>/"`.
-- If the file does not exist on the server, run `sdb build` before you build the app, and check that `public/sdb/` is part of what you upload.
+- If the site is in a subfolder, write the folder, as in `from: "/<repository>/"`.
+- If the index is not on the server, run `sdb build` and then build the app. Also check that the files you upload include `public/sdb/`.
 
 ### missing index version
 
-There is no `manifest.json` at the URL in `from`. Check the URL. It is the folder that contains `sdb/`, not `sdb/` itself.
+There is no index at the URL in `from`. Check that it is the URL of the folder that contains `sdb/`. Do not include `sdb/` in the URL.
 
 ### missing current/….json
 
-The storage has no index for the settings of this app. Check the URL in `from`, including the `prefix` of the host. If the URL is right, the searches or columns changed after the last deploy, so run `sdb deploy`. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
+The storage has no index that this app can use. Check the URL in `from`. If you set `prefix` in `host`, the URL needs it too. If the URL is right, you changed searches or columns after the last deploy. Run `sdb deploy`. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
 
 ### 403 sdb/manifest.json
 
-The number is the HTTP status that the host returned. 403 usually means that the bucket is not public. Some storage services also return 403 for a file that does not exist when the reader may not list the bucket.
+403 means that the app has no permission to read the file. Check that the bucket is public. Some storage services also return 403 when a file does not exist, so check the URL in `from` too.
 
 ### Failed to fetch
 
-The browser blocked the request or could not connect. When the index is on another domain, allow `GET` and the `Range` header in the CORS settings of the storage. See [Use cloud storage](guide/deploy.md#use-cloud-storage).
+The browser could not connect, or blocked the request. If the index is on another domain than the page, allow `GET` and the `Range` header in the CORS settings of the storage. See [Use cloud storage](guide/deploy.md#use-cloud-storage).
 
 ### Missing index file
 
@@ -105,23 +105,23 @@ The browser blocked the request or could not connect. When the index is on anoth
 Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not complete, or the app uses a version that was deleted.
 ```
 
-The client was created before a deploy, and the files it knows are gone. Create the client again, for example by reloading the page. With cloud storage, keep at least two versions when you run `sdb versions prune`. If it also happens with a new client, some files were not uploaded.
+There was a deploy after the page was opened, and the earlier files are gone. Reload the page. With cloud storage, keep at least two versions when you use `sdb versions prune`. If the error stays after a reload, some files were not uploaded.
 
 ### incompatible index
 
-The index and `sdb.generated.ts` come from different settings. Run `npx sdb build`, and release the index and the app together.
+The index and `sdb.generated.ts` were built with different settings. Run `npx sdb build`, and publish the index and the app together.
 
 ### id expects an integer
 
-The app passed a value of another type, such as the string `"123"` from a URL for a column of integers. Convert it first, as in `Number(id)`. The error has the `code` `SDB_INVALID_ARGUMENT`. See [Errors](reference/client.md#errors).
+The app passed a value of another type, such as text, for a column of integers. Values from a URL are text, so convert them first, as in `Number(id)`.
 
 ### Pass range to createClient
 
-The config has a search that reads parts of a file, such as `sqlite()` or `nearest()`. If you wrote your own `files`, add `range`. `createClient(search, { from: url })` needs neither. See [Client](reference/client.md).
+`sqlite()` and `nearest()` read only part of a file. If you pass `files` to `createClient`, also pass `range`, a function that reads part of a file. `open.ts` in [Add more kinds of search](more-searches.md#2-search-from-nodejs) is an example. When you pass a URL as `from`, you need neither.
 
 ### The query read more than 4194304 bytes
 
-An SQL query stops when it reads more than 4 MiB, usually because no index of `sqlite()` starts with the columns of its conditions. Add such an index to `indexes`. If the query needs to read that much, pass `{ maxReadBytes }` as the third argument.
+An SQL search stops when it reads more than 4 MiB. In `indexes` of `sqlite()`, add an index that starts with the columns you use in `where`. If that is not enough, raise the limit by passing `{ maxReadBytes }` as the third argument of the search.
 
 ### contains requires at least 2 characters
 
@@ -129,24 +129,24 @@ An SQL query stops when it reads more than 4 MiB, usually because no index of `s
 
 ## A search does not find a row
 
-- `exact` finds only the value as it is written in the data, so `exact("title")` does not find "Lamp" when you search for `lamp`. `contains` and `prefix` ignore case, unless the config has `normalize: []`.
-- A value in `where` must be the same as the value in the data. If the value does not exist, you get no rows and no error.
-- If the page still shows earlier data, reload it. A client keeps the version that it opened. If that does not help, check that `manifest.json` is served with `Cache-Control: no-cache`.
-- With cloud storage, the deployed app keeps reading the index that was built for it after you change searches or columns. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
+- `exact` finds only the same value as in the data. Searching for `lamp` does not find "Lamp". To ignore case, use `contains` or `prefix` without `normalize: []` in the config.
+- Check that the value in `where` is the same as in the data. For a value that is not in the data, the results are empty and there is no error.
+- If you see the data from before an update, reload the page. If that does not help, check that `manifest.json` has `Cache-Control: no-cache`.
+- If you use cloud storage and changed searches or columns, deploy the app too. Until then, the app reads the previous index. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
 
-Add the rows that must always be found to [`check.expect`](guide/check.md). The build then stops when one of them is missing.
+Write the rows that must always be found in [`check.expect`](guide/check.md). The build then stops when one of them is no longer found.
 
 ## Searches are slow or read too much
 
-Pass `onRead` to `createClient` to see which files a search reads and how large they are.
+Check these in order.
 
-- Return only the columns that you show, with `select`.
-- Add `filterBy` for a column that you always filter by.
-- `query()` reads the whole table on the first call. For a fixed column, use `exact`, `prefix`, or `contains`.
-- Create the client once and reuse it. It keeps the manifest, the term dictionary of `contains`, and the tables of `query()` and `all()`.
+1. Do you call `createClient` only once? If you call it for each search, the same data is read again and again.
+2. Does `select` include columns that you do not show?
+3. Is the column that you always filter with `where` in `filterBy`?
+4. Do you use `query()` on a large table? It reads the whole table. When you know which column you search, use `exact`, `prefix`, or `contains`.
 
-[`sdb optimize`](guide/optimize.md) tries other settings and measures them on your data.
+Pass `onRead` to `createClient` to see which files a search read, and their sizes. You can also let [`sdb optimize`](guide/optimize.md) look for faster settings.
 
 ## Ask for help
 
-If the error is not here, open an [issue](https://github.com/udus122/static-db-builder/issues) with the text of the error, the version of SDB, and your `sdb.config.ts`.
+If you cannot solve the problem, open an [issue](https://github.com/udus122/static-db-builder/issues) with the text of the error, the version of SDB, and your `sdb.config.ts`.

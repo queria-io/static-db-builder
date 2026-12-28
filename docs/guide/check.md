@@ -1,19 +1,21 @@
 ---
-description: Check expected results with check.expect, and compare answers and reads with the previous index.
+description: Write the search results you expect in the config, and stop the build before wrong data is published.
 sidebar:
   order: 6
 ---
 
 # Check search results
 
-After `sdb build` creates a new index, it runs `check` from your config before switching to it. If `check` fails, the build stops and the previous index stays in place. Start with `expect`. Add the comparison when you have a list of real queries and want to notice every answer that changes. You can use both together:
+This guide shows how to check automatically that search results are still right after you update the data. Write the checks in `check` in the config. When something is wrong, the build stops and the previous index stays in place.
 
-- `expect`: write specific searches and the results you expect
-- `compare`: run a list of queries on the previous index and the new one, and compare the answers and the amount read
+There are two kinds of check. `expect` is enough to start with.
+
+- `expect`: write examples of a search and the results it must return
+- `compare`: run many queries on the previous index too, and find the results that changed
 
 ## Write expected results
 
-In `check.expect`, write a function that runs searches and checks the results.
+In `check.expect`, write a function that searches and checks the results.
 
 ```ts
 // sdb.config.ts
@@ -32,17 +34,18 @@ export default defineConfig<Rows>({
 })
 ```
 
-- The build stops if the function throws, returns `false`, or returns a promise that rejects. Always `await` your searches.
-- `db` works like the client in your app. `pagefind()` searches also run in Node.js, so no browser is needed.
-- With the generated `Database` type, the arguments and returned columns are type-checked. Run `tsc` separately for this. The type exists after the first `sdb build`.
-- The queries and assertions you write here are not included in the code generated for your app.
-- Only the conditions in the function are checked. SDB does not check that a browser can download or load the files.
+The build stops when the function throws an error or returns `false`. Always put `await` before a search.
 
-`sdb check` runs the same function on the index you already have. It does not read the source data or build an index. It fails if the config has no `check`.
+- `db` works like the client in your app.
+- The first `sdb build` creates the type `Database`. Run `tsc` to find type errors.
+- What you write here is not included in the code of your app.
+- Only the search results are checked. SDB does not check that a browser can read the files.
 
-## Full example
+`sdb check` runs the same checks on the index you already have, without building it again.
 
-This example uses a CSV of articles whose id, title, body, and kind are strings. Change the expected ID and the search input to match your articles.
+### Example for articles
+
+This example uses a CSV of articles with the text columns id, title, body, and kind.
 
 ```ts
 import assert from "node:assert/strict";
@@ -76,11 +79,9 @@ export default defineConfig<Rows>({
 });
 ```
 
-To compare different search settings, see [Compare search settings](benchmark.md).
-
 ## Compare with the version in use
 
-When the index is in [cloud storage or a folder on a server](deploy.md), write `inputs` and `answer` in `check.compare`. `sdb deploy` then runs the queries in `inputs` on the version in use and on the new index before the upload, and compares the answers and the amount read.
+When the index is in [cloud storage or a folder on a server](deploy.md), you can compare with the published index. In `check.compare`, write a file of queries, and a function that returns the results of a query.
 
 ```ts
 check: {
@@ -92,6 +93,10 @@ check: {
 },
 ```
 
+The file has one query per line, written as JSON, such as `"map"`.
+
+Before the upload, `sdb deploy` runs every query on both the version in use and the new index, and prints the differences.
+
 ```text
 compared with 327de512-dd37 (in use), 120 queries
   answers     6 changed
@@ -100,24 +105,27 @@ compared with 327de512-dd37 (in use), 120 queries
   round trips 372 -> 372
 ```
 
-Updated data changes some answers, so a changed answer alone does not stop the deploy. `sdb deploy` uploads the new version but does not switch, and ends with an error, in these cases:
+In this example, the results of 6 of the 120 queries changed. `reads` is the number of reads, `bytes` is the amount read, and `round trips` is the number of times a search waited for the network. Times are not compared, because they depend on the environment.
 
-- More answers changed than `maxChanged` allows. Without `maxChanged`, any number may change
-- An answer changed although the source data has the same version
-- The total number of reads or bytes grew by more than `maxGrowth`, which is 5% by default
-- A query with the same answer needed more round trips
+Updated data changes some results, so a change alone does not stop the deploy. In the following cases, `sdb deploy` only uploads the new version. It does not switch to it, and ends with an error.
 
-The version in use then stays as it is. To see each changed answer before and after, run `sdb versions compare <id>` with the ID of the new version. If the change is right, switch with `sdb versions deploy <id>`. You do not have to build again.
+- More results changed than `maxChanged` allows. Without `maxChanged`, any number may change
+- A result changed although the source data has the same version
+- The total number of reads or bytes grew by more than 5%. You can change this with `maxGrowth`
+- A query with the same result waited for the network more times
 
-- A query that throws on the new index stops the build before the upload.
-- `sdb versions upload` shows the same comparison and never switches. `sdb build` and `sdb check` run the queries on the new index only.
-- Nothing is compared on the first deploy, or after you change searches or columns, because the current config cannot read the earlier index. Protect these deploys with `expect`. To compare settings on the same data, use [`sdb benchmark`](benchmark.md).
-- SDB compares counts and not times, because times change with the network and the machine. The counts are the same each time for the same index.
-- The output of `sdb deploy` has no queries or answers. `sdb versions compare` prints them, so do not run it where others can read the log if they are private.
+When it did not switch, run `sdb versions compare <id>` with the ID of the new version. It prints each changed result, before and after. If the changes are right, switch with `sdb versions deploy <id>`.
+
+- If a query fails on the new index, the deploy stops before the upload.
+- Nothing is compared on the first deploy, or after you change searches or columns, because the current config cannot read the previous index. Use `expect` to check these deploys.
+- `sdb versions compare` prints the queries and the results. If they are private, do not run it where others can read the log. `sdb deploy` prints only the counts.
+- `sdb versions upload` prints the same comparison. `sdb build` and `sdb check` run the queries on the new index and only check that none of them fails.
+
+To compare settings on the same data, use [`sdb benchmark`](benchmark.md).
 
 ## Compare with an index that you choose
 
-Add `reference` when you deploy the index with your app, or to compare with an index other than the version in use. SDB then stops the build when any answer changes.
+If you publish the index together with your app, write the index to compare with in `reference`. The build then stops when any result changes.
 
 ```ts
 import { httpPublished } from "static-db-builder/config"
@@ -138,31 +146,33 @@ const check = {
 }
 ```
 
+`reference` takes one of these.
+
+| `reference` | The index to compare with |
+|---|---|
+| `httpPublished()` | The published index, read over HTTPS |
+| The path of a folder with `manifest.json` | An index on your machine. Its source data must have the same version |
+| A function | Returns the manifest and a function that reads files. The type is `Published` from `static-db-builder/build` |
+| `false` | None. The queries only run. Use it for the first build |
+
+The other settings of `compare` are:
+
 | Setting | Description |
 |---|---|
-| `inputs` | JSON Lines files with one query per line, such as the JSON string `"map"` |
-| `answer(db, q, prepared)` | Returns the answer to the query `q`. SDB calls it with a client for the previous index and a client for the new one |
-| `prepare(db)` | Optional. Called once for each index. Its return value becomes the third argument of `answer`. Use it to load values that every query needs, such as a list of cities |
-| `reference` | The index to compare with. See below. Default: [the version in use](#compare-with-the-version-in-use) |
-| `maxChanged` | Optional. The largest part of the answers that may differ from the version in use, from `0` to `1`. It cannot be used with a `reference` |
-| `maxGrowth` | Optional. How much the reads and bytes may grow, as a ratio. The default is `0.05` (5%). With a `reference`, it is not used when the Parquet engine is the only engine and chooses the file layout itself; in that case, neither may grow |
+| `inputs` | JSON Lines files with one query per line |
+| `answer(db, q, prepared)` | Returns the result of the query `q`. It is called once for the previous index and once for the new one |
+| `prepare(db)` | Optional. Reads values that every query needs, such as a list of cities. The value it returns becomes the third argument of `answer` |
+| `maxChanged` | Optional. The part of the results that may change, from `0` to `1`. It cannot be used with `reference` |
+| `maxGrowth` | Optional. How much the number of reads and the amount read may grow. Default: `0.05` (5%) |
 
-`reference` takes one of these:
+- Return the values that `prepare` reads. Do not keep them in a variable, because both indexes would then use the same values and the comparison would miss the differences.
+- If `answer` calls a search that uses several tables, also write that search in `queries` in the config.
+- Each query uses a new client, so data read by an earlier query is not reused. What `prepare` reads is not counted.
+- `maxGrowth` is not used when you set `reference`, all searches use `engine/parquet`, and you do not set how the files are split. The build then stops on any growth.
 
-- `httpPublished()`, which reads the published index over HTTPS.
-- A path to a folder that contains `manifest.json`. The source data must have the same version as in the new index. Use this to compare layouts of the same data.
-- A function that returns the manifest and a function to read files. The type is `Published` from `static-db-builder/build`.
-- `false`, which runs the queries on the new index only and compares nothing. Use it for the first build of an index that you deploy with your app.
+### What the server of the published index must do
 
-How the comparison works:
-
-- For each query, SDB counts the bytes read, the number of reads, and the number of round trips that had to wait for an earlier one. The first query of each file is also checked on its own for bytes and reads.
-- SDB creates a new client for each query, so nothing is cached between queries. Reads in `prepare` are not counted.
-- Return the results of `prepare` instead of storing them in a module variable. If both indexes used the same values, the comparison would miss the difference.
-- If `answer` uses `queries` that span tables, write `queries` in the build config too.
-- When `check` is left out or `false`, the previous index is not read.
-
-`httpPublished()` reads the manifest of the published index once over HTTPS, and then reads only the files it needs, all with the same ETag. The URL must start with `https:` and end with `/`, and the token cannot be empty. Your server must:
+The URL you pass to `httpPublished()` must start with `https:` and end with `/`. The second argument is a token and cannot be empty. The server must:
 
 - Require Bearer authentication
 - Return a strong ETag that is the same for every file of one release
@@ -170,11 +180,11 @@ How the comparison works:
 - Return 204 with the same ETag for a file that does not exist
 - Return 206 for requests with a `Range` header
 
-If a request fails, the build stops.
+If a file cannot be read, the build stops.
 
 ## Use both
 
-If `check` has both `expect` and `compare`, `expect` runs with a separate client. With a `reference`, it runs after the comparison passes. Otherwise, it runs before the comparison with the version in use. Reads in `expect` are not counted.
+You can write `expect` and `compare` in the same `check`. What `expect` reads is not counted in the comparison.
 
 ```ts
 check: {
