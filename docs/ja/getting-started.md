@@ -111,13 +111,34 @@ npm run build
 
 データを更新するときは、CSV を書き換えて `npm run build` をもう一度実行し、`dist/` を置き直します。
 
-これで、検索ページは完成です。[デモ](live-demo.md)は、同じ方法で約 1 万 8,000 件の作品を検索し、1 回の検索で読む量も表示します。
+## 5. 自分のアプリに組み込む
+
+すでにあるアプリに同じ検索を追加するときは、アプリのフォルダで次の作業をします。
+
+1. `npm install static-db-builder` を実行します。`package.json` に `"type": "module"` があることも確認します。
+2. データと `sdb.config.ts` を置き、`npx sdb build` を実行します。
+3. `package.json` で、アプリのビルドのコマンドの前に `sdb build &&` を追加します。
+4. `.gitignore` に `public/sdb/` と `.sdb/` を追加します。
+
+その後、アプリのコードから検索を呼び出します。
+
+```ts
+import { createClient } from "static-db-builder/client"
+import { search } from "./sdb.generated.ts"
+
+const db = await createClient(search)
+const artworks = await db.artworks.search("lamp")
+```
+
+React から使う方法と、Cloudflare Workers などで検索の API を作る方法は、[アプリへの組み込み](guide/apps.md)にあります。
+
+[デモ](live-demo.md)は、同じ方法で約 1 万 8,000 件の作品を検索し、1 回の検索で読む量も表示します。
 
 ## 次にすること
 
 - 自分のデータで作る: [文字列検索、条件検索、SQL](guide/tables.md)で検索の種類を選びます。
-- React から使う、検索の API を作る: [アプリへの組み込み](guide/apps.md)
 - 検索結果が期待と違うときにビルドを止める: [検索結果のテスト](guide/check.md)
+- 設定ごとの処理速度を比較する: [ベンチマーク](guide/benchmark.md)
 - 毎週、自動でデータを更新する: [GitHub Actions での定期更新](guide/schedule.md)
 - 入力の途中で候補を出す: [オートコンプリート](guide/tables.md#オートコンプリート)
 - エラーが出た: [トラブルシューティング](troubleshooting.md)

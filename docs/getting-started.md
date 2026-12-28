@@ -111,13 +111,34 @@ If the address of your site has a path, as in `https://<user>.github.io/<reposit
 
 To update the data, edit the CSV, run `npm run build` again, and upload `dist/` again.
 
-Your search page is complete. The [demo](live-demo.md) searches 160,000 artworks in the same way, and shows how much each search reads.
+## 5. Add SDB to your app
+
+To add the same search to an app you already have, do this in the folder of the app.
+
+1. Run `npm install static-db-builder`. Check that `package.json` has `"type": "module"`.
+2. Put your data and `sdb.config.ts` there, and run `npx sdb build`.
+3. In `package.json`, put `sdb build &&` before the build command of the app.
+4. Add `public/sdb/` and `.sdb/` to `.gitignore`.
+
+Then call the search from the code of the app.
+
+```ts
+import { createClient } from "static-db-builder/client"
+import { search } from "./sdb.generated.ts"
+
+const db = await createClient(search)
+const artworks = await db.artworks.search("lamp")
+```
+
+For React, and for a search API on Cloudflare Workers and other places, see [App integration](guide/apps.md).
+
+The [demo](live-demo.md) searches 160,000 artworks in the same way, and shows how much each search reads.
 
 ## Next steps
 
 - Use your own data: choose the kinds of search in [String matching, filters, and SQL](guide/tables.md).
-- Use React, or make a search API: [App integration](guide/apps.md).
 - Stop the build when the results are not what you expect: [Testing search results](guide/check.md).
+- Compare the speed of different settings: [Benchmarks](guide/benchmark.md).
 - Update the data every week: [Scheduled updates with GitHub Actions](guide/schedule.md).
 - Add suggestions while typing: [Autocomplete](guide/tables.md#autocomplete).
 - Fix an error: [Troubleshooting](troubleshooting.md).
