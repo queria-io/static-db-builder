@@ -42,7 +42,12 @@ await db.items.byId("001")
 
 ## HTTP で読む
 
-`from` に、`sdb/` フォルダがある場所の URL を渡します。
+`from` に、インデックスを置いた場所の URL を渡します。
+
+| インデックスを置いた場所 | 渡す URL |
+|---|---|
+| サイトと一緒に公開した | `sdb/` フォルダがある場所の URL |
+| `sdb deploy` でアップロードした | バケットか CDN の URL。`prefix` を設定したときは、末尾に付ける |
 
 ```ts
 import { createClient } from "static-db-builder/client"

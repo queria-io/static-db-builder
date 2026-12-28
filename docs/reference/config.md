@@ -17,7 +17,7 @@ These are the settings you write in `export default` of `sdb.config.ts`. `source
 | `host` | Where to put the index. See [Hosts](hosts.md) | `local("./public/sdb")` |
 | `output` | TypeScript file that `sdb build` creates and your app imports | `./src/sdb.generated.ts` |
 | `manifest` | Name of the file that lists the index. The app reads it first | `"manifest.json"` |
-| `limits` | `maxReadBytes`: the most bytes that one search reads. Raise it for tables with large rows, such as rows with a document or a geometry. `buildMemoryBytes`: the most memory the build uses. Raise it when the build stops because it runs out of memory | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
+| `limits` | `maxReadBytes`: the most bytes that one search reads. Raise it for tables with large rows, such as rows with a document or a geometry. `buildMemoryBytes`: the most memory that DuckDB uses in the build. Raise it when the build stops because it runs out of memory | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
 | `check` | Checks to run before the new index replaces the previous one. See [Check search results](../guide/check.md). `false` is the same as leaving it out | None |
 | `plugins` | Plugins that decide other settings for you, such as [`dataFolder()`](../guide/tables.md#search-every-file-in-a-folder). To write your own, see [Config plugins](plugins.md#config-plugins) | None |
 

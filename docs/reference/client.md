@@ -42,7 +42,12 @@ In the second argument of `createClient`, write where to read from, and other op
 
 ## Read over HTTP
 
-In `from`, pass the URL of the place that has the `sdb/` folder.
+In `from`, pass the URL of the place that has the index.
+
+| Where the index is | URL to pass |
+|---|---|
+| Published with your site | The URL of the place that has the `sdb/` folder |
+| Uploaded with `sdb deploy` | The URL of the bucket or the CDN. If you set `prefix`, add it to the end |
 
 ```ts
 import { createClient } from "static-db-builder/client"

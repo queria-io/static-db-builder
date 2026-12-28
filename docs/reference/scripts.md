@@ -122,7 +122,7 @@ enforce({ files, maxFile }, { maxFiles: 20_000, maxFile: 25 * 1024 ** 2 })
 | `enforce({ files, maxFile }, limits)` | Throws when the number of files or the largest file is over `limits`, whose type is `Limits` |
 | `compare(a, b)` | Throws when two inventories do not have the same files with the same content |
 
-- `inspect(name, data)` is a function that checks one file at a time. Throw for a file with a problem. If you return the name of a group, `parts` shows the size and number of files in each group. Return `null` for a file you do not want to count.
+- `inspect(name, data)` is a function that checks one file at a time. Throw for a file with a problem. If you return the name of a group, `parts` shows the size and number of files in each group. Return `null` to leave a file out of `parts`. It still counts in `files`, `bytes`, and `maxFile`.
 - `maxSkew` says how many times larger than the average the largest file of a group is. With several groups, it is the highest value.
 - After you call `finish()`, `inventory` also has the manifest. Call `compare()` before `finish()` on both, or after `finish()` on both.
 - In `expected`, write the size in bytes for each path. `scan()` throws when a file is missing or has another size. These files are not passed to `inspect`. Optional.

@@ -360,6 +360,8 @@ These are the round trips until the first search is done. Later searches read on
 | Included in the app | In a separate file | 2 |
 | Read from storage | In a separate file | 3 (including the check for the version in use) |
 
+When the index is published with the app and you do not pass `manifest` to `createClient`, the app reads `manifest.json` first, which adds one round trip to the first two rows.
+
 The numbers that SDB compared are in `engines.parquet.directoryCosts`: `inlineBytes` for the list in the manifest, `externalBytes` for a separate file, and `splitBytes` for several files. `chosen.reason` is the reason for the choice.
 
 In a comparison with an index you choose, SDB checks that no search takes more round trips. A search may have more reads only if they run in parallel and it reads fewer bytes.

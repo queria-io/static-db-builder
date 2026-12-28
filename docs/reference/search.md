@@ -88,7 +88,7 @@ To tell them apart, write `normalize: []`. The default is `["nfkc", "lowercase"]
 
 If you split one document into several rows, write the column that identifies the document in `document`.
 
-The first search with `contains` reads a list of terms. If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` at the same time as the exact match to reduce the wait.
+Before it reads rows, `contains` looks up the terms of the input in the files of the dictionary. If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` with the same input at the same time as the exact match. The dictionary is then already read, and the wait is shorter.
 
 ### Return only some columns
 

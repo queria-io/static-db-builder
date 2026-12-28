@@ -17,7 +17,7 @@ sidebar:
 | `host` | インデックスを置く場所。[デプロイ先](hosts.md)を参照 | `local("./public/sdb")` |
 | `output` | アプリが import する、`sdb build` が作る TypeScript のファイル | `./src/sdb.generated.ts` |
 | `manifest` | アプリが最初に読む、インデックスの一覧のファイルの名前 | `"manifest.json"` |
-| `limits` | `maxReadBytes`: 1 回の検索で読むバイト数の上限。文書や図形が入っていて、1 行が大きいテーブルでは増やす。`buildMemoryBytes`: ビルドで使うメモリの上限。メモリ不足でビルドが止まるときに増やす | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
+| `limits` | `maxReadBytes`: 1 回の検索で読むバイト数の上限。文書や図形が入っていて、1 行が大きいテーブルでは増やす。`buildMemoryBytes`: ビルドで DuckDB が使うメモリの上限。メモリ不足でビルドが止まるときに増やす | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
 | `check` | 新しいインデックスに置き換える前に実行する検査。[検索結果を確認する](../guide/check.md)を参照。`false` は省略と同じ | なし |
 | `plugins` | ほかの項目を自動で決めるプラグイン。[`dataFolder()`](../guide/tables.md#フォルダに置いたファイルをすべて検索する) など。自分で作る場合は[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
 
