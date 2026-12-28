@@ -1,7 +1,7 @@
 ---
 description: check.expect で期待する検索結果を確認し、前回のインデックスと答えや読取量を比較する。
 sidebar:
-  order: 8
+  order: 6
 ---
 
 # 検索結果を確認する

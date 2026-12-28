@@ -1,7 +1,7 @@
 ---
 description: Which search and file format to use for your data, with measured sizes and reads.
 sidebar:
-  order: 1
+  order: 9
 ---
 
 # Choose an engine

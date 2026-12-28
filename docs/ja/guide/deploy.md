@@ -1,7 +1,7 @@
 ---
 description: sdb deploy で、インデックスをクラウドのストレージやサーバーに置き、新しいバージョンに切り替える。
 sidebar:
-  order: 11
+  order: 7
 ---
 
 # デプロイして切り替える

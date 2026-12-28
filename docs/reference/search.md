@@ -28,7 +28,7 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
 
 `exact`, `prefix`, `all`, and `query` take `order` and `layout`, and `covers` takes `layout`. `prefix` also takes `normalize`. `contains` and `inverted` take all of the settings below, except that `select` and `position` are only for `contains`.
 
-- You can pass values for the columns in `filterBy` as `where` when you search. With several values, as in `where: { category: ["audio", "accessories"] }`, rows that match any of them are returned. Files for common terms are split by the value of `filterBy`, so adding `where` reduces the amount read.
+- `filterBy` takes one text column. You can pass values for it as `where` when you search. With several values, as in `where: { category: ["audio", "accessories"] }`, rows that match any of them are returned. Files for common terms are split by the value of `filterBy`, so adding `where` reduces the amount read.
 - `contains` and `inverted` use an inverted index, which splits column values into short terms. Choose how with `tokenize`. `"bigram"` (default) takes every 2 characters, and `"trigram"` every 3, moving one character at a time. With `trigram`, fewer rows match each term, but there are more different terms, and the input of `contains` must have at least 3 characters.
 - With `select`, `contains` returns only the columns you list, as in `contains("body", { select: ["id"] })`. The index then holds the positions of the terms instead of a copy of the text for each term, so it is smaller, and a search needs no term dictionary. Use it when the app needs only an ID, or gets the text elsewhere. A search reads the files of about one term for every 2 characters of the input, or every 3 with `trigram`, all at the same time. `select` cannot have the searched column, and cannot be used together with `filterBy`, `document`, or `layout.dictionary`. `preload` is not available.
 - With `select`, `position` adds a number to each result under the name you give: how many characters come before the first match. With `contains("title", { select: ["id"], position: "at" })`, a result is `{ id: "001", at: 0 }` when the title starts with the input. The characters are counted after `normalize`, so do not use the number to cut the original text.
@@ -53,6 +53,36 @@ Write these functions for each table in `indexes`. Unless noted, import them fro
   | `fileList` | `prefix` | The list of files that a search reads first. `"whole"` keeps it in one file, and `"paged"` splits it |
 
   `contains` and `inverted` write the term dictionary and the rows of each term to separate files. Set them separately under `dictionary` and `postings`, as in `inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel: 9 } } })`. With `filterBy`, the rows of common terms are split by its values, and `buckets` applies only to the other rows.
+
+## Conditions of query()
+
+These are the conditions and details that are not in [Search with any condition](../guide/tables.md#search-with-any-condition).
+
+| Condition | How to write it |
+|---|---|
+| Compare text with its case and character width | `{ contains: "Speaker", normalize: [] }` |
+| Match a condition, or empty | `{ gte: 100, orNull: true }` |
+| The list contains a value | `{ has: "audio" }` |
+| The list contains any of several values | `{ hasSome: ["audio", "video"] }` |
+| The list contains all of several values | `{ hasEvery: ["audio", "video"] }` |
+
+- Rows with an empty value match only `null` and conditions with `orNull: true`. `{ not: "audio" }` does not return them either.
+- Use `orNull: true` when an empty value means "no limit" or "unknown". For example, `{ max_age: { gte: 30, orNull: true } }` also returns the rows without a maximum age.
+- To sort by several columns, write `orderBy: [{ category: "asc" }, { price: "desc" }]`. Empty values come last in both ascending and descending order. Without `orderBy`, the rows come in the `order` of the config.
+- Without `limit`, every matching row is returned.
+- Columns that hold a list of values take `has`, `hasSome`, `hasEvery`, `null`, and `{ not: null }`. You cannot sort by them.
+- A condition whose value is `undefined` is an error. To leave out a condition, leave its column out of `where`.
+
+## Behavior of sql()
+
+These are details of [Aggregate and join with SQL](../guide/tables.md#aggregate-and-join-with-sql).
+
+- The syntax you can use is in the [README of Squirreling](https://github.com/hyparam/squirreling).
+- Embedded values such as `${max}` are passed as values. They are not joined into the SQL text.
+- The type of the result is not derived from the SQL. When you need it, write `db.sql<Type>`.
+- Counts and totals of integers are returned as `number`. Totals above 2^53 lose precision.
+- Empty values sort last.
+- In a column that mixes characters above U+FFFF, such as emoji, with characters from U+E000 to U+FFFF, such as full-width letters, the order differs from `query()` and DuckDB.
 
 ## Look up many values at once
 

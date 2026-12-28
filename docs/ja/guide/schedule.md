@@ -1,7 +1,7 @@
 ---
 description: GitHub Actions で、インデックスを定期的に作り直して公開する手順。
 sidebar:
-  order: 12
+  order: 8
 ---
 
 # データを定期的に更新する

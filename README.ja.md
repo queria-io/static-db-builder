@@ -2,19 +2,19 @@
 
 [English](README.md) | 日本語
 
-CSV、Parquet、[FDL](https://fdl.queria.io) のテーブルから検索用のインデックスを作り、アプリで検索するためのコードを生成するライブラリです。インデックスは静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて使えます。
+SDB は、CSV などのデータを、Web サイトやアプリから検索できるようにするライブラリです。データベースのサーバーは使いません。
 
-空のフォルダから検索ページを作る手順は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)にあります。
+データから検索用のファイルを作り、サイトと一緒に置きます。アプリは検索のたびに、必要なファイルだけを読みます。[16 万件の作品を検索するデモ](https://sdb.staticdatabase.org/ja/)で試せます。
 
 ```sh
 npm install static-db-builder
 ```
 
-ビルドには Node.js 22.18 以降が必要です。ビルドに使う DuckDB も一緒に入ります。`static-db-builder/client` は DuckDB を読み込まないので、アプリのバンドルには含まれません。
+Node.js 22.18 以降が必要です。
 
 ## 使い方
 
-`sdb.config.ts` に、元データの場所と、どの列をどう検索するかを書きます。
+設定ファイル `sdb.config.ts` に、データの場所と、作りたい検索を書きます。
 
 ```ts
 // sdb.config.ts
@@ -35,9 +35,11 @@ export default {
 
 `npx sdb build` を実行すると、次のものができます。
 
-- `public/sdb/`: 検索用のインデックス。サイトと一緒に配信します。Git には入れません
-- `src/sdb.generated.ts`: 列の型と検索の一覧。アプリから読み込みます。Git に入れます
-- `.sdb/`: ビルドが読む元データのコピー。すべての列を含みます。Git に入れず、公開もしません
+- `public/sdb/`: 検索用のファイル（インデックス）です。サイトと一緒に公開します。Git には入れません。
+- `src/sdb.generated.ts`: アプリから検索を呼び出すためのコードです。Git に入れます。
+- `.sdb/`: ビルドのときに使う、元データのコピーです。Git に入れず、公開もしません。
+
+アプリでは、設定に書いた名前で検索を呼び出します。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -48,18 +50,20 @@ const db = await createClient(search)
 await db.items.byId("001")
 await db.items.suggest("防水")
 await db.items.search("スピーカー", { where: { category: "音響" } })
-type Item = Rows["items"]
+type Item = Rows["items"] // 1 行の型
 ```
+
+データに含まれるすべての列が公開されます。公開する列を選ぶ方法は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)にあります。同じページで、空のフォルダから検索ページを作って公開する手順も説明しています。
 
 ## AI エージェントで使う
 
-Claude Code・Codex・Cursor などのエージェントに、SDB で検索を追加する手順を伝えるスキルがあります。プロジェクトのフォルダでインストールします。
+Claude Code、Codex、Cursor などのエージェントに SDB の使い方を教えるスキルがあります。プロジェクトのフォルダで次のコマンドを実行します。
 
 ```sh
 npx skills add udus122/static-db-builder
 ```
 
-英語のドキュメントは npm のパッケージにも入っています（`node_modules/static-db-builder/docs/`）。エージェントは、使っているバージョンの説明を読めます。
+英語のドキュメントは、npm のパッケージの `node_modules/static-db-builder/docs/` にも入っています。
 
 ## ドキュメント
 

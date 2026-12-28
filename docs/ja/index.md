@@ -1,49 +1,24 @@
 ---
 title: SDB – Static Database Builder
-description: テーブルのデータから検索用のファイルを作り、そのファイルを読む検索の関数をアプリ用に生成するライブラリ。
+description: データベースのサーバーを使わずに、CSV などのデータを Web サイトやアプリから検索できるようにするライブラリ。
 sidebar:
   label: 概要
   order: 1
 ---
 
-SDB（Static Database Builder）は、CSV、Parquet、FDL のテーブルから検索用のファイル（インデックス）を作り、そのファイルを読む検索の関数をアプリ用に生成するライブラリです。インデックスは静的なファイルなので、データベースのサーバーを動かさずに、静的サイトやクラウドのストレージに置いて検索できます。
-
-<picture>
-  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/overview-ja-narrow.svg">
-  <img src="https://sdb.staticdatabase.org/overview-ja.svg" alt="SDB は元データと sdb.config.ts を読み、静的ファイルのインデックスと型付きの検索関数を作る。アプリは検索関数を呼び出し、HTTP でインデックスを読む" width="644" height="290" style="width: 100%; height: auto">
-</picture>
+SDB は、データから検索用のファイルを作ります。そのファイルをサイトと一緒に置くと、アプリは検索のたびに必要なファイルだけを読み、結果を表示できます。
 
 ## 試す
 
-[MoMA の所蔵作品のデータ](https://github.com/MuseumofModernArt/collection)（CC0）、16 万件を題名で検索できます。インデックスはこのページと同じサイトから静的なファイルとして配信しているので、データベースのサーバーなしで動きます。検索ごとに読んだファイルの数とサイズを、検索欄の下に表示します。
+ニューヨーク近代美術館（MoMA）の[所蔵作品](https://github.com/MuseumofModernArt/collection) 16 万件を、題名で検索できます。検索欄の下に、読んだファイルの数とサイズが表示されます。
 
 <iframe src="/demo/?lang=ja" title="作品を検索する" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
 
-[デモだけを開く](https://sdb.staticdatabase.org/demo/?lang=ja)こともできます。[デモのソースコード](https://github.com/udus122/static-db-builder/tree/main/site/demo)も公開しています。
+[大きい画面で開く](https://sdb.staticdatabase.org/demo/?lang=ja) / [ソースコードを見る](https://github.com/udus122/static-db-builder/tree/main/site/demo)
 
-## SDB がすること
+## 使い方
 
-- 元データを読み、列の型を決めます。
-- 検索ごとに、1 回の検索で読む量が少なくなるようにファイルを分けて書きます。
-- 書いたファイルが、デプロイ先のファイル数とサイズの上限に収まるかを確認します。
-- 設定に書いた検索を新しいインデックスで実行し、期待と違えば前のインデックスを残します。
-- アプリから呼ぶ検索の関数と、列の型を TypeScript で生成します。
-- クラウドのストレージにインデックスを置き、新しいバージョンに切り替えます。前のバージョンにも戻せます。
-
-## どんなときに使うか
-
-SDB は、商品の一覧、住所のテーブル、法人の台帳、記事のように、運営側が更新するデータをアプリから検索するときに使います。データが変わったら、運営側がインデックスを作り直します。利用者がデータを変更することはできません。
-
-| したいこと | 使うもの |
-|---|---|
-| ときどき作り直すデータを、サイトや API から検索する | SDB |
-| 利用者が行を追加・変更する。変更を数秒以内に見せる | データベースのサーバー |
-| 利用者ごとに見せる行を変える | データベースのサーバーか、インデックスの手前に置く自分の API。インデックスをダウンロードできる人は、内容をすべて読めます |
-| 大きいテーブルを SQL で分析する。データセットをほかの人に配る | Parquet や Iceberg のテーブルを DuckDB などで読む。[FDL](https://fdl.queria.io) はテーブルをバージョンと説明付きで公開するツールで、SDB はそのテーブルからインデックスを作れます |
-
-## 例
-
-データの場所と検索を設定に書きます。
+設定ファイルに、データの場所と、作りたい検索を書きます。次の例は、`items.csv` を ID と商品名で検索できるようにします。商品名の検索は、分類で絞り込めます。
 
 ```ts
 // sdb.config.ts
@@ -61,7 +36,13 @@ export default {
 }
 ```
 
-`npx sdb build` を実行すると、設定に書いた名前の検索をアプリから呼び出せます。
+コマンドを実行すると、検索用のファイルと、検索を呼び出すためのコードができます。
+
+```sh
+npx sdb build
+```
+
+アプリでは、設定に書いた名前で検索を呼び出します。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -73,31 +54,45 @@ await db.items.byId("001")
 await db.items.search("スピーカー", { where: { category: "音響" } })
 ```
 
-[はじめに](getting-started.md)では、同じような設定で、空のフォルダから公開できる検索ページを作ります。
+実際に動くページを作る手順は、[はじめに](getting-started.md)にあります。
+
+## 向いているデータ
+
+商品の一覧、住所、会社の一覧、記事など、サイトを運営する人が更新するデータに向いています。データを更新したら、`npx sdb build` を実行してファイルを作り直します。
+
+次の場合は、データベースのサーバーを使ってください。
+
+- サイトの利用者がデータを書き込む。
+- 更新した内容を、数秒以内に検索結果に出す必要がある。
+- 利用者によって、見せるデータを変える。SDB で作ったファイルをサイトに置くと、誰でもすべての内容をダウンロードできます。
+
+## 仕組み
+
+<picture>
+  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/overview-ja-narrow.svg">
+  <img src="https://sdb.staticdatabase.org/overview-ja.svg" alt="SDB は元データと sdb.config.ts を読み、静的ファイルのインデックスと型付きの検索関数を作る。アプリは検索関数を呼び出し、HTTP でインデックスを読む" width="644" height="290" style="width: 100%; height: auto">
+</picture>
+
+SDB が作る検索用のファイルを「インデックス」と呼びます。インデックスは小さいファイルに分かれていて、検索のときは、SDB が生成したコードがその中から必要なファイルを選んで読みます。
+
+- インデックスは、サイトのフォルダのほか、Amazon S3、Google Cloud Storage、Cloudflare R2 にも置けます。前のバージョンに戻すこともできます。[デプロイして切り替える](guide/deploy.md)
+- 期待する検索結果を設定に書いておくと、結果が違うときに公開を止められます。[検索結果を確認する](guide/check.md)
+
+データベースのサーバーを使わずに検索する方法全般は、同じ開発者のサイト [staticdatabase.org](https://staticdatabase.org/ja/) で解説しています。
 
 ## AI エージェントで使う
 
-Claude Code・Codex・Cursor などのエージェントに、SDB で検索を追加する手順を伝えるスキルがあります。プロジェクトのフォルダでインストールします。
+Claude Code、Codex、Cursor などのエージェントに SDB の使い方を教えるスキルがあります。プロジェクトのフォルダで次のコマンドを実行します。
 
 ```sh
 npx skills add udus122/static-db-builder
 ```
 
-英語のドキュメントは npm のパッケージにも入っています（`node_modules/static-db-builder/docs/`）。エージェントは、使っているバージョンの説明を読めます。サイトの全ページの一覧は [llms.txt](https://sdb.staticdatabase.org/llms.txt) にあります。
+英語のドキュメントは、npm のパッケージの `node_modules/static-db-builder/docs/` にも入っています。全ページの一覧は [llms.txt](https://sdb.staticdatabase.org/llms.txt) にあります。
 
 ## 次に読むもの
 
-- [はじめに](getting-started.md): CSV から検索ページを作る
-- [検索の種類を増やす](more-searches.md): 補完、SQL、似たものの検索を追加し、アプリを変えずに SQL のインデックスを変える
-- [エンジンを選ぶ](guide/engines.md): データに合う検索とファイル形式の選び方
-- [テーブルを検索する](guide/tables.md): 絞り込み、自由な条件、SQL
-- [アプリから検索する](guide/apps.md): React、Cloudflare Workers、Node.js の例
-- [検索結果を確認する](guide/check.md): ビルドのたびに期待する結果を確認する
-- [デプロイして切り替える](guide/deploy.md): クラウドのストレージやサーバーに置く
-- [データを定期的に更新する](guide/schedule.md): GitHub Actions で作り直して公開する
-- [困ったとき](troubleshooting.md): エラーや、検索結果に出ない行の原因を調べる
-- [設計](design.md): 用語、対象の範囲、本体とプラグインの構成
-
-## staticdatabase.org との関係
-
-[staticdatabase.org](https://staticdatabase.org) は、静的データベース全般と、その[パターン](https://staticdatabase.org/ja/patterns/)を解説するサイトです。運営者は SDB の開発者と同じです。SDB は、静的データベースを作るツールの一つです。
+- [はじめに](getting-started.md): CSV から検索ページを作り、公開する
+- [テーブルを検索する](guide/tables.md): 検索の種類を選ぶ
+- [アプリから検索する](guide/apps.md): React で使う、検索の API を作る
+- [困ったとき](troubleshooting.md): エラーを直す、検索結果に出ない原因を見つける

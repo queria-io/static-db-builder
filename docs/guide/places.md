@@ -1,7 +1,7 @@
 ---
 description: Find the areas that contain a point, and the places nearest to it.
 sidebar:
-  order: 4
+  order: 3
 ---
 
 # Search by location
