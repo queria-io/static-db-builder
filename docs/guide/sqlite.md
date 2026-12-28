@@ -6,7 +6,7 @@ sidebar:
 
 # SQL search with SQLite
 
-With `sqlite()`, users can combine conditions freely on a large table, and each search reads only part of the data. For a small table, use [`query()` or `sql()`](tables.md#search-with-any-condition), which need no such setup.
+With `sqlite()`, users can combine conditions freely on a large table, and each search reads only part of the data. For a small table, use [`query()` or `sql()`](tables.md#search-with-any-condition), which need less setup.
 
 `sqlite()` is experimental and may change in any release.
 

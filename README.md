@@ -67,7 +67,7 @@ The docs are also in the npm package, under `node_modules/static-db-builder/docs
 
 ## Documentation
 
-- [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page.
+- [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page
 - Guides: [Engine comparison](docs/guide/engines.md), [String matching, filters, and SQL](docs/guide/tables.md), [Fuzzy search](docs/guide/similar.md), [Vector search](docs/guide/vector.md), [SQL search with SQLite](docs/guide/sqlite.md), [Geospatial search](docs/guide/places.md), [Full-text search](docs/guide/articles.md), [Graph traversal](docs/guide/graph.md), [App integration](docs/guide/apps.md), [Testing search results](docs/guide/check.md), [Benchmarks](docs/guide/benchmark.md), [Optimizing settings](docs/guide/optimize.md), [Deployment and rollback](docs/guide/deploy.md), [Scheduled updates with GitHub Actions](docs/guide/schedule.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client API](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Plugin development](docs/reference/plugins.md), [Build and check API](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and low-level API](docs/reference/internals.md), [Compatibility](docs/reference/compatibility.md)
