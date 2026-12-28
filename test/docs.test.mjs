@@ -59,7 +59,7 @@ const forConfig = /^\.\/(config|source\/\w+|host\/[\w-]+|preset\/[\w-]+|engine\/
 for (const [language, folder] of [["English", "docs"], ["Japanese", "docs/ja"]]) {
   const page = (path) => readFileSync(path, "utf8");
   // Only names written as code count, so that a common word in a sentence does not pass.
-  const code = globSync(`${folder}/{*,guide/*,reference/*}.md`)
+  const code = globSync(`${folder}/{*,guides/*,reference/*}.md`)
     .flatMap((path) => page(path).match(/```[\s\S]*?```|`[^`\n]+`/g) ?? [])
     .join("\n");
   const described = (name) => new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(code);

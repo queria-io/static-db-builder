@@ -18,8 +18,8 @@ sidebar:
 | `output` | アプリが import する、`sdb build` が作る TypeScript のファイル | `./src/sdb.generated.ts` |
 | `manifest` | アプリが最初に読む、インデックスの一覧のファイルの名前 | `"manifest.json"` |
 | `limits` | `maxReadBytes`: 1 回の検索で読むバイト数の上限。文書や図形が入っていて、1 行が大きいテーブルでは増やす。`buildMemoryBytes`: ビルドで DuckDB が使うメモリの上限。メモリ不足でビルドが止まるときに増やす | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
-| `check` | 新しいインデックスに置き換える前に実行する検査。[検索結果のテスト](../guide/check.md)を参照。`false` は省略と同じ | なし |
-| `plugins` | ほかの項目を自動で決めるプラグイン。[`dataFolder()`](../guide/tables.md#フォルダに置いたファイルをすべて検索する) など。自分で作る場合は[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
+| `check` | 新しいインデックスに置き換える前に実行する検査。[検索結果のテスト](../guides/check.md)を参照。`false` は省略と同じ | なし |
+| `plugins` | ほかの項目を自動で決めるプラグイン。[`dataFolder()`](../guides/tables.md#フォルダに置いたファイルをすべて検索する) など。自分で作る場合は[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
 
 ## 元データ
 
@@ -29,7 +29,7 @@ sidebar:
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
 | `folder("./data")` | `static-db-builder/source/folder` | フォルダの直下の CSV と Parquet。ファイル名をテーブルの名前にするので、半角の英数字と `_` だけを使う |
 | `fdl(url)` | `static-db-builder/source/fdl` | FDL のデータセットのテーブル。`npm install -D @queria-io/fdl` が必要 |
-| `views(source, { … })` | `static-db-builder/source/views` | ほかの元データから SQL で作ったテーブル。[SQL でテーブルを作る](../guide/tables.md#sql-でテーブルを作る)を参照 |
+| `views(source, { … })` | `static-db-builder/source/views` | ほかの元データから SQL で作ったテーブル。[SQL でテーブルを作る](../guides/tables.md#sql-でテーブルを作る)を参照 |
 
 2 つ目の引数で、次の項目を指定できます。
 
@@ -103,7 +103,7 @@ source: csv({ items: "./items.csv", shops: "./shops.csv" }, { types: { items: { 
 - 前回の型では読めない値がある
 - 空欄がなかった列に、空欄がある
 - 列が増えた、または減った
-- SDB の更新で、[日本語の検索](../guide/articles.md#日本語の表記の違いに対応する)などの規則のバージョンが変わった
+- SDB の更新で、[日本語の検索](../guides/articles.md#日本語の表記の違いに対応する)などの規則のバージョンが変わった
 
 変わってよいときは、`npx sdb build --update` を実行します。`sdb.generated.ts` も変わるので、アプリもデプロイしてください。
 
@@ -111,7 +111,7 @@ source: csv({ items: "./items.csv", shops: "./shops.csv" }, { types: { items: { 
 
 ### 空欄が入る日と入らない日がある列
 
-このような列があると、定期的な更新が途中で止まることがあります。[`views()`](../guide/tables.md#sql-でテーブルを作る) で空欄の行を除くか、`coalesce(price, '0')::integer as price` のように空欄をほかの値に置き換えてください。次の例は、空欄の行を除きます。
+このような列があると、定期的な更新が途中で止まることがあります。[`views()`](../guides/tables.md#sql-でテーブルを作る) で空欄の行を除くか、`coalesce(price, '0')::integer as price` のように空欄をほかの値に置き換えてください。次の例は、空欄の行を除きます。
 
 ```ts
 source: views(csv("./items.csv"), {
@@ -142,4 +142,4 @@ export default {
 - `local()` には、サイトとして公開するフォルダの中の、インデックスだけを入れるフォルダを書きます。ビルドのたびにフォルダの中身をすべて置き換えるので、ほかのファイルがあるとエラーで止まります。
 - `output` の場所に、SDB が作ったものではないファイルがあるときも、上書きせずに止まります。
 - サイトを `/<リポジトリ名>/` のようなサブフォルダで公開するときは、アプリの `createClient` に [`from`](client.md#http-で読む) を渡します。
-- ほかの場所に置く方法は、[デプロイ先](hosts.md)と[デプロイとロールバック](../guide/deploy.md)にあります。
+- ほかの場所に置く方法は、[デプロイ先](hosts.md)と[デプロイとロールバック](../guides/deploy.md)にあります。

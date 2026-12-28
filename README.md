@@ -6,6 +6,17 @@ SDB is a library that makes data such as CSV files searchable from websites and 
 
 You build search files from your data and put them on your site. For each search, your app reads only the files it needs. Try it in the [demo that searches 160,000 artworks](https://sdb.staticdatabase.org/live-demo/).
 
+To start with a page that searches sample data:
+
+```sh
+npx static-db-builder init my-search
+cd my-search
+npm install
+npm run dev
+```
+
+To add SDB to an existing project:
+
 ```sh
 npm install static-db-builder
 ```
@@ -68,7 +79,7 @@ The docs are also in the npm package, under `node_modules/static-db-builder/docs
 ## Documentation
 
 - [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page
-- Guides: [Engine comparison](docs/guide/engines.md), [String matching, filters, and SQL](docs/guide/tables.md), [Fuzzy search](docs/guide/similar.md), [Vector search](docs/guide/vector.md), [SQL search with SQLite](docs/guide/sqlite.md), [Geospatial search](docs/guide/places.md), [Full-text search](docs/guide/articles.md), [Graph traversal](docs/guide/graph.md), [App integration](docs/guide/apps.md), [Testing search results](docs/guide/check.md), [Benchmarks](docs/guide/benchmark.md), [Optimizing settings](docs/guide/optimize.md), [Deployment and rollback](docs/guide/deploy.md), [Scheduled updates with GitHub Actions](docs/guide/schedule.md)
+- Guides: [Engine comparison](docs/guides/engines.md), [String matching, filters, and SQL](docs/guides/tables.md), [Fuzzy search](docs/guides/similar.md), [Vector search](docs/guides/vector.md), [SQL search with SQLite](docs/guides/sqlite.md), [Geospatial search](docs/guides/places.md), [Full-text search](docs/guides/articles.md), [Graph traversal](docs/guides/graph.md), [App integration](docs/guides/apps.md), [Testing search results](docs/guides/check.md), [Benchmarks](docs/guides/benchmark.md), [Optimizing settings](docs/guides/optimize.md), [Deployment and rollback](docs/guides/deploy.md), [Scheduled updates with GitHub Actions](docs/guides/schedule.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client API](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Plugin development](docs/reference/plugins.md), [Build and check API](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and low-level API](docs/reference/internals.md), [Compatibility](docs/reference/compatibility.md)
 - [Design](docs/design.md)

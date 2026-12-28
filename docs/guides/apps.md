@@ -160,7 +160,44 @@ createServer(async (request, response) => {
 
 When you update the data with `sdb deploy`, the server starts to read the new data within one minute. You do not need to restart it. The same applies when you [go back to an earlier version](deploy.md#upload-and-switch-separately). To change the time, set [`maxAge`](../reference/client.md#reuse-a-version-between-requests).
 
-If you restart the server for each update, you can use a plain folder without `versioned`. Read the files with `files`, as `try.ts` in [Getting started](../getting-started.md#5-search-from-nodejs) does.
+If you restart the server for each update, you can use a plain folder without `versioned`. Pass `files`, a function that reads a file from the folder. The same code works in a script, for example to look at a result without opening the page.
+
+```ts
+// try.ts
+import { readFile } from "node:fs/promises"
+import { createClient } from "static-db-builder/client"
+import { search } from "./src/sdb.generated.ts"
+
+const files = (path: string) =>
+  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
+const db = await createClient(search, { files })
+
+const all = await db.artworks.search("lamp")
+const sculptures = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
+
+console.log(all.map((artwork) => artwork.title))
+console.log(sculptures.map((artwork) => artwork.title))
+console.log(await db.artworks.byId(79802))
+```
+
+```sh
+node try.ts
+```
+
+With the first six artworks, it prints this.
+
+```text
+[ 'Anywhere Lamp', 'Ceiling Lamp', 'Cat Lamp' ]
+[ 'Cat Lamp' ]
+[
+  {
+    id: 79802,
+    title: 'The Starry Night',
+    artist: 'Vincent van Gogh',
+    department: 'Painting & Sculpture'
+  }
+]
+```
 
 ## Search API on AWS Lambda and Cloud Run
 

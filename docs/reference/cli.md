@@ -10,6 +10,7 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 
 | Command | What it does |
 |---|---|
+| `sdb init <folder>` | Makes a search page with sample data in a new folder. Outside a project, run it with `npx static-db-builder init <folder>` |
 | `sdb build` | Builds the index and `sdb.generated.ts`. If the config has `check`, runs it before replacing the index |
 | `sdb check` | Runs only the checks in `check`, on the index you already have |
 | `sdb benchmark [name]` | Compares the settings in `benchmarks/<name>.bench.ts`. Without a name, runs every file |
@@ -31,4 +32,4 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 
 - `sdb versions list`, `sdb versions deploy`, and `sdb versions prune` work without the source data. `sdb versions compare` needs the searches and `check.compare` in the config.
 - With a config that [declares columns in code](internals.md#declare-columns-in-code), only `sdb build` and `sdb check` are available, without `--update`.
-- For details, see [Testing search results](../guide/check.md), [Benchmarks](../guide/benchmark.md), [Optimizing settings](../guide/optimize.md), and [Deployment and rollback](../guide/deploy.md).
+- For details, see [Testing search results](../guides/check.md), [Benchmarks](../guides/benchmark.md), [Optimizing settings](../guides/optimize.md), and [Deployment and rollback](../guides/deploy.md).

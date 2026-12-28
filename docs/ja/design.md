@@ -93,7 +93,7 @@ SDB は、検索のためのインデックスを作って配信し、条件に�
 | 小さいテーブルの全行を読み、条件や SQL で絞り込む、集計する | `engine/parquet` の `all()`、`query()`、`sql()` |
 | 関連の強い順に記事を返す検索 | `engine/pagefind` |
 | 地図などのタイルを、位置を指定して読む | `engine/pmtiles` |
-| グラフのつながりを数ステップたどる（[グラフ探索](guide/graph.md)を参照） | `engine/sstable` か `engine/parquet` の `exact()` と `many()` |
+| グラフのつながりを数ステップたどる（[グラフ探索](guides/graph.md)を参照） | `engine/sstable` か `engine/parquet` の `exact()` と `many()` |
 | ベクトル検索（試験中） | `engine/vector`。言葉の検索と組み合わせるハイブリッド検索も範囲に含めるが、まだない |
 | 大きなテーブルの SQL での分析 | 今は対象にしない。Parquet や Iceberg のテーブルを DuckDB などで読む。対象にするときは、エンジンとして追加する |
 | 地図の描画 | 範囲外。地図用のタイルと描画ライブラリを使う |

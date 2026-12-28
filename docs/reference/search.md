@@ -6,23 +6,23 @@ sidebar:
 
 # Search functions
 
-These are the functions you write for each table in `indexes` of the config. Import them from `static-db-builder/engine/parquet` unless the table shows another path. To decide which one to use, see [Engine comparison](../guide/engines.md).
+These are the functions you write for each table in `indexes` of the config. Import them from `static-db-builder/engine/parquet` unless the table shows another path. To decide which one to use, see [Engine comparison](../guides/engines.md).
 
 | Write this | What it returns |
 |---|---|
 | `exact("id")` | Rows whose column equals the input |
 | `prefix("title")` | Rows whose column starts with the input |
 | `contains("title")` | Rows whose column contains the input, which must have at least 2 characters |
-| `inverted("title")` | Rows with text similar to the input, with the terms that matched. See [Fuzzy search](../guide/similar.md) |
-| `covers("geometry")` | Areas that contain a latitude and longitude. See [Geospatial search](../guide/places.md) |
+| `inverted("title")` | Rows with text similar to the input, with the terms that matched. See [Fuzzy search](../guides/similar.md) |
+| `covers("geometry")` | Areas that contain a latitude and longitude. See [Geospatial search](../guides/places.md) |
 | `all()` | Every row |
-| `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guide/tables.md#search-with-any-condition) |
+| `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guides/tables.md#search-with-any-condition) |
 | `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input. For large tables that you update often. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
 | `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | Tiles, such as map tiles. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
 | `nearest("embedding")` from `static-db-builder/engine/vector` | Rows whose vector is nearest to the input, nearest first. Experimental. See [Find the nearest vectors](#find-the-nearest-vectors) |
 | `sqlite({ … })` from `static-db-builder/engine/sqlite` | Results of SQL. For large tables. Experimental. See [Query a table with SQL](#query-a-table-with-sql) |
 | `grid("height", { axes: ["y", "x"] })` from `static-db-builder/engine/zarr` | A range of values on a grid. Experimental. See [Read a range of an array](#read-a-range-of-an-array) |
-| `pagefind({ … })` from `static-db-builder/engine/pagefind` | Articles that match the words, most relevant first. See [Full-text search](../guide/articles.md) |
+| `pagefind({ … })` from `static-db-builder/engine/pagefind` | Articles that match the words, most relevant first. See [Full-text search](../guides/articles.md) |
 
 ## Common settings
 
@@ -102,7 +102,7 @@ With `position` as well, each result has the place where the text was first foun
 
 ### How files are split
 
-`layout` decides how the files of the index are split and compressed. The results do not change. You usually do not need it, because SDB decides from the limits of the host and the amount of data. Write it when [`sdb optimize`](../guide/optimize.md) suggests it.
+`layout` decides how the files of the index are split and compressed. The results do not change. You usually do not need it, because SDB decides from the limits of the host and the amount of data. Write it when [`sdb optimize`](../guides/optimize.md) suggests it.
 
 | Setting | Functions | Description |
 |---|---|---|
@@ -120,7 +120,7 @@ With `filterBy`, the files of terms found in many rows are split by the value of
 
 ## Conditions of query()
 
-The basic conditions are in [Search with any condition](../guide/tables.md#search-with-any-condition). These are the other conditions, and details.
+The basic conditions are in [Search with any condition](../guides/tables.md#search-with-any-condition). These are the other conditions, and details.
 
 | Condition | How to write it |
 |---|---|
@@ -139,7 +139,7 @@ The basic conditions are in [Search with any condition](../guide/tables.md#searc
 
 ## Behavior of sql()
 
-The basics are in [Aggregate and join with SQL](../guide/tables.md#aggregate-and-join-with-sql).
+The basics are in [Aggregate and join with SQL](../guides/tables.md#aggregate-and-join-with-sql).
 
 - The syntax you can use is in the [README of Squirreling](https://github.com/hyparam/squirreling).
 - A value such as `${max}` is treated as a value, not as part of the SQL. You can pass values that users enter as they are.
@@ -339,7 +339,7 @@ const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 
 ### Make positions from latitude and longitude
 
-If the table has only latitude and longitude, make the position columns with [`views()`](../guide/tables.md#make-tables-with-sql). This example starts at 20 degrees north and 122 degrees east, and makes cells of 0.01 degrees.
+If the table has only latitude and longitude, make the position columns with [`views()`](../guides/tables.md#make-tables-with-sql). This example starts at 20 degrees north and 122 degrees east, and makes cells of 0.01 degrees.
 
 ```ts
 // sdb.config.ts
@@ -404,6 +404,6 @@ const tile = await roads.getZxy(12, 3638, 1612)
 | `metadata` | Values that identify the format of the tiles, as in `{ spec: "my-tiles/1" }`. The build stops when the metadata of a PMTiles file is different. The app also does not read an index built with other values |
 
 - The files are copied as they are.
-- Each version has a copy of all the files. If they are large, [delete old versions](../guide/deploy.md) to store less.
+- Each version has a copy of all the files. If they are large, [delete old versions](../guides/deploy.md) to store less.
 - On a server, pass the same cache for all requests, as in `new PMTiles(source, cache)`, to read fewer times. The same cache also works after the version changes.
 - When you pass `files` to `createClient`, also pass `range`.

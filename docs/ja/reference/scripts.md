@@ -6,7 +6,7 @@ sidebar:
 
 # ビルドと検査の API
 
-ほかのスクリプトの中でビルドするときや、自分で検査を書くときに使う関数です。Node.js で実行します。普通は、`sdb build`、[`check`](../guide/check.md)、[`sdb benchmark`](../guide/benchmark.md) を使ってください。
+ほかのスクリプトの中でビルドするときや、自分で検査を書くときに使う関数です。Node.js で実行します。普通は、`sdb build`、[`check`](../guides/check.md)、[`sdb benchmark`](../guides/benchmark.md) を使ってください。
 
 ## スクリプトからビルドする
 

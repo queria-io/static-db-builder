@@ -10,6 +10,7 @@ sidebar:
 
 | コマンド | 動作 |
 |---|---|
+| `sdb init <フォルダ>` | 新しいフォルダに、サンプルのデータを検索できるページを作る。プロジェクトの外では `npx static-db-builder init <フォルダ>` で実行する |
 | `sdb build` | インデックスと `sdb.generated.ts` を作る。設定に `check` があると、新しいインデックスに置き換える前に検査する |
 | `sdb check` | 作ってあるインデックスで、`check` の検査だけを実行する |
 | `sdb benchmark [名前]` | `benchmarks/<名前>.bench.ts` に書いた設定を比較する。名前を省くと、すべてのファイルを実行する |
@@ -31,4 +32,4 @@ sidebar:
 
 - `sdb versions list`、`sdb versions deploy`、`sdb versions prune` は、元データがなくても実行できます。`sdb versions compare` には、設定の検索と `check.compare` が必要です。
 - [列をコードで宣言する](internals.md#コードで列を宣言する)設定で使えるのは、`sdb build` と `sdb check` だけです。`--update` は使えません。
-- 各コマンドの詳しい動作は、[検索結果のテスト](../guide/check.md)、[ベンチマーク](../guide/benchmark.md)、[設定の最適化](../guide/optimize.md)、[デプロイとロールバック](../guide/deploy.md)にあります。
+- 各コマンドの詳しい動作は、[検索結果のテスト](../guides/check.md)、[ベンチマーク](../guides/benchmark.md)、[設定の最適化](../guides/optimize.md)、[デプロイとロールバック](../guides/deploy.md)にあります。

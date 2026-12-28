@@ -57,7 +57,7 @@ const db = await createClient(search, { from: "https://data.example.com/" })
 
 - GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`from: "/<リポジトリ名>/"` にします。
 - Node.js などのサーバーで読むときは、`"/"` ではなく、`https://data.example.com/` のように `https://` から書きます。
-- Cloudflare Workers の静的アセットから読む場合は、`{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }` と書きます。Cloudflare の Vite プラグインを使うときは、このホスト名では 403 になります。[Cloudflare Workers の検索 API](../guide/apps.md#cloudflare-workers-の検索-api) の例のように、リクエストの URL を使ってください。
+- Cloudflare Workers の静的アセットから読む場合は、`{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }` と書きます。Cloudflare の Vite プラグインを使うときは、このホスト名では 403 になります。[Cloudflare Workers の検索 API](../guides/apps.md#cloudflare-workers-の検索-api) の例のように、リクエストの URL を使ってください。
 
 ## サーバーでクラウドのストレージから読む
 
@@ -71,7 +71,7 @@ const host = gcs({ bucket: "my-data" })
 const db = await createClient(search, { from: host })
 ```
 
-- ブラウザでは使わないでください。認証情報が、サイトを見る人に渡ってしまいます。[AWS Lambda と Cloud Run](../guide/apps.md#aws-lambda-と-cloud-run-の検索-api) など、サーバーの Node.js で使います。
+- ブラウザでは使わないでください。認証情報が、サイトを見る人に渡ってしまいます。[AWS Lambda と Cloud Run](../guides/apps.md#aws-lambda-と-cloud-run-の検索-api) など、サーバーの Node.js で使います。
 - 例の `host` は、リクエストを処理する関数の外で 1 回だけ作ります。取得した認証情報を、次のリクエストでも使えます。
 - 読み込みに失敗したときは、3 回まで試します。1 回につき 10 秒まで待ちます。それでも失敗すると、`SDB_READ_FAILED` のエラーになります。
 
@@ -90,7 +90,7 @@ const db = await createClient(search, { from: env.BUCKET })
 
 `db` は、作ったときのバージョンを読み続けます。データを更新したあとで新しいバージョンを読むには、`createClient` をもう一度呼びます。
 
-クラウドのストレージに置くときは、検索の設定や列を変えると、アプリのデプロイも必要です。[検索や列を変えたとき](../guide/deploy.md#検索や列を変えたとき)を参照してください。
+クラウドのストレージに置くときは、検索の設定や列を変えると、アプリのデプロイも必要です。[検索や列を変えたとき](../guides/deploy.md#検索や列を変えたとき)を参照してください。
 
 ## リクエストの間でバージョンを再利用する
 

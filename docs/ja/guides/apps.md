@@ -160,7 +160,44 @@ createServer(async (request, response) => {
 
 `sdb deploy` でデータを更新すると、サーバーは 1 分以内に新しいデータを読み始めます。再起動は必要ありません。[前のバージョンに戻した](deploy.md#アップロードと切り替えを分ける)ときも同じです。この時間は [`maxAge`](../reference/client.md#リクエストの間でバージョンを再利用する) で変えられます。
 
-データを更新するたびにサーバーを再起動する場合は、`versioned` を付けない普通のフォルダを使えます。[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でファイルを読みます。
+データを更新するたびにサーバーを再起動する場合は、`versioned` を付けない普通のフォルダを使えます。フォルダからファイルを読む関数を、`files` に渡します。ページを開かずに検索結果を見たいときも、同じコードをスクリプトとして実行できます。
+
+```ts
+// try.ts
+import { readFile } from "node:fs/promises"
+import { createClient } from "static-db-builder/client"
+import { search } from "./src/sdb.generated.ts"
+
+const files = (path: string) =>
+  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
+const db = await createClient(search, { files })
+
+const all = await db.artworks.search("lamp")
+const sculptures = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
+
+console.log(all.map((artwork) => artwork.title))
+console.log(sculptures.map((artwork) => artwork.title))
+console.log(await db.artworks.byId(79802))
+```
+
+```sh
+node try.ts
+```
+
+最初の 6 件のデータでは、次のように表示されます。
+
+```text
+[ 'Anywhere Lamp', 'Ceiling Lamp', 'Cat Lamp' ]
+[ 'Cat Lamp' ]
+[
+  {
+    id: 79802,
+    title: 'The Starry Night',
+    artist: 'Vincent van Gogh',
+    department: 'Painting & Sculpture'
+  }
+]
+```
 
 ## AWS Lambda と Cloud Run の検索 API
 

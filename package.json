@@ -30,7 +30,8 @@
     "dist",
     "docs/**/*.md",
     "!docs/ja",
-    "skills"
+    "skills",
+    "template"
   ],
   "imports": {
     "#sdb-inverted-build": {

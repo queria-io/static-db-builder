@@ -6,7 +6,7 @@ sidebar:
 
 # Build and check API
 
-Use these functions when you build as part of another script, or write your own checks. They run on Node.js. Usually, use `sdb build`, [`check`](../guide/check.md), and [`sdb benchmark`](../guide/benchmark.md) instead.
+Use these functions when you build as part of another script, or write your own checks. They run on Node.js. Usually, use `sdb build`, [`check`](../guides/check.md), and [`sdb benchmark`](../guides/benchmark.md) instead.
 
 ## Build from a script
 

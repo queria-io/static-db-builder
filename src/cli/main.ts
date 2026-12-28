@@ -11,6 +11,7 @@ import { buildProject, checkProject, isProject } from "../core/project.js";
 import { includedEngines, resolvePlace, resolveProject } from "../project.js";
 
 const usage = `Usage:
+  sdb init <folder>                 Make a search page with sample data in a new folder
   sdb build [--update]              Build the files
   sdb check                         Search the files again
   sdb benchmark [name] [--save] [--open]
@@ -202,6 +203,16 @@ async function main() {
   if (["--help", "-h"].includes(options.at(-1) ?? rest.at(-1) ?? "")) {
     const text = usageOf(rest[0] === "--help" || rest[0] === "-h" ? first : command);
     if (text !== usage) return console.log(text);
+  }
+  if (command === "init") {
+    if (options.length !== 1 || options[0].startsWith("-")) throw Error(wrongUsage(command, options));
+    const { init } = await import("./init.js");
+    console.log(`Made a search page in ${await init(options[0], await packageVersion())}
+
+To open it, run these commands:
+${options[0] === "." ? "" : `  cd ${/^[\w./-]+$/.test(options[0]) ? options[0] : JSON.stringify(options[0])}\n`}  npm install
+  npm run dev`);
+    return;
   }
   const uploads = command === "deploy" || command === "versions upload";
   const update = (command === "build" || uploads) && options[0] === "--update";

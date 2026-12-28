@@ -18,8 +18,8 @@ These are the settings you write in `export default` of `sdb.config.ts`. `source
 | `output` | TypeScript file that `sdb build` creates and your app imports | `./src/sdb.generated.ts` |
 | `manifest` | Name of the file that lists the index. The app reads it first | `"manifest.json"` |
 | `limits` | `maxReadBytes`: the most bytes that one search reads. Raise it for tables with large rows, such as rows with a document or a geometry. `buildMemoryBytes`: the most memory that DuckDB uses in the build. Raise it when the build stops because it runs out of memory | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
-| `check` | Checks to run before the new index replaces the previous one. See [Testing search results](../guide/check.md). `false` is the same as leaving it out | None |
-| `plugins` | Plugins that decide other settings for you, such as [`dataFolder()`](../guide/tables.md#search-every-file-in-a-folder). To write your own, see [Config plugins](plugins.md#config-plugins) | None |
+| `check` | Checks to run before the new index replaces the previous one. See [Testing search results](../guides/check.md). `false` is the same as leaving it out | None |
+| `plugins` | Plugins that decide other settings for you, such as [`dataFolder()`](../guides/tables.md#search-every-file-in-a-folder). To write your own, see [Config plugins](plugins.md#config-plugins) | None |
 
 ## Source data
 
@@ -29,7 +29,7 @@ These are the settings you write in `export default` of `sdb.config.ts`. `source
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
 | `folder("./data")` | `static-db-builder/source/folder` | CSV and Parquet files directly in the folder. File names become table names, so use only ASCII letters, digits, and `_` |
 | `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl` |
-| `views(source, { … })` | `static-db-builder/source/views` | Tables made with SQL from other source data. See [Make tables with SQL](../guide/tables.md#make-tables-with-sql) |
+| `views(source, { … })` | `static-db-builder/source/views` | Tables made with SQL from other source data. See [Make tables with SQL](../guides/tables.md#make-tables-with-sql) |
 
 Options go in the second argument:
 
@@ -103,7 +103,7 @@ From the second build on, SDB checks that it can read the data with the same typ
 - A value cannot be read with the previous type
 - A column that had no empty values now has one
 - A column was added or removed
-- An SDB update changed the version of a rule, such as [Japanese search](../guide/articles.md#match-japanese-spelling-variants)
+- An SDB update changed the version of a rule, such as [Japanese search](../guides/articles.md#match-japanese-spelling-variants)
 
 If the change is fine, run `npx sdb build --update`. `sdb.generated.ts` changes too, so deploy the app as well.
 
@@ -111,7 +111,7 @@ The previous types are in the comment in `sdb.generated.ts` that starts with `//
 
 ### Columns that are empty on some days
 
-A column like this can stop a scheduled update. Leave out the rows with empty values with [`views()`](../guide/tables.md#make-tables-with-sql), or replace them with another value, as in `coalesce(price, '0')::integer as price`. This example leaves them out.
+A column like this can stop a scheduled update. Leave out the rows with empty values with [`views()`](../guides/tables.md#make-tables-with-sql), or replace them with another value, as in `coalesce(price, '0')::integer as price`. This example leaves them out.
 
 ```ts
 source: views(csv("./items.csv"), {
@@ -142,4 +142,4 @@ export default {
 - In `local()`, write a folder that holds only the index, inside the folder you publish as your site. Each build replaces everything in the folder, so SDB stops with an error if it has other files.
 - SDB also stops, without overwriting it, if `output` is a file that SDB did not create.
 - When your site is in a subfolder such as `/<repository>/`, pass [`from`](client.md#read-over-http) to `createClient` in the app.
-- For other places, see [Hosts](hosts.md) and [Deployment and rollback](../guide/deploy.md).
+- For other places, see [Hosts](hosts.md) and [Deployment and rollback](../guides/deploy.md).

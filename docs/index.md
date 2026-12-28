@@ -6,7 +6,7 @@ sidebar:
   order: 1
 ---
 
-SDB splits your data into small search files. Your app reads only the files that a search needs.
+SDB splits your data into small search files. Your app reads only the files that a search needs. The search runs in the browser, or in Cloudflare Workers, so you do not need a search server.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-narrow.png">
@@ -76,9 +76,9 @@ npx skills add udus122/static-db-builder
 ## What to read next
 
 - [Getting started](getting-started.md): build a search page from a CSV and publish it
-- [String matching, filters, and SQL](guide/tables.md): choose the kinds of search
-- [App integration](guide/apps.md): use React, or make a search API
-- [Deployment and rollback](guide/deploy.md): use your site, or storage such as Amazon S3
+- [String matching, filters, and SQL](guides/tables.md): choose the kinds of search
+- [App integration](guides/apps.md): use React, or make a search API
+- [Deployment and rollback](guides/deploy.md): use your site, or storage such as Amazon S3
 - [Troubleshooting](troubleshooting.md): fix an error, or find why a row is missing from the results
 - [staticdatabase.org](https://staticdatabase.org): learn about other ways to search without a server (a site by the same developer)
 - [llms.txt](https://sdb.staticdatabase.org/llms.txt): the list of all pages
