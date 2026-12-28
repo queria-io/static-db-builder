@@ -82,13 +82,13 @@ Add a line to `artworks.csv`.
 1,Paper Lamp,Your Name,Architecture & Design
 ```
 
-Build the search files again, reload the page, and search for `lamp`. The new line appears.
+Keep the page running, open another terminal in `art-search`, and build the search files again. Then reload the page and search for `lamp`. The new line appears.
 
 ```sh
 npx sdb build
 ```
 
-To use your own CSV, put it in the project, and change `source`, the table name, and the column names in `sdb.config.ts`. Then change the names in `src/search.ts` and `src/main.ts` to match.
+To use your own CSV, put it in the project, and change `source`, the table name, and the column names in `sdb.config.ts`. Then change the names in `src/search.ts` and `src/main.ts` to match, and the choices of the menu in `index.html`.
 
 Watch for columns that must stay private. By default, every column of the CSV is published. To publish only some of them, add a list to the config, such as `select: { artworks: ["id", "title", "artist", "department"] }`.
 
@@ -183,7 +183,7 @@ Build again. It takes about a minute.
 npx sdb build
 ```
 
-You do not change any file of the page. Reload it and search for `lamp` or `starry night`.
+You do not change any file of the page. `npm run dev` also builds the index each time it starts. To open the page without a build, run `npx vite`. Reload the page and search for `lamp` or `starry night`.
 
 To see how much one search reads, open the Network tab in the developer tools of your browser, and paste `lamp` into the search box. The page reads 7 files, 0.18 MB in total, to search 160,000 artworks. Downloading the four columns of the page as a CSV would take 14 MB, or 2.6 MB when compressed.
 
