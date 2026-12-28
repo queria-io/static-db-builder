@@ -36,7 +36,7 @@ Put a GeoJSON `Polygon` or `MultiPolygon` in the shape column, as text. Coordina
 - If an area crosses the 180th meridian, split it there into a `MultiPolygon`.
 - Points beyond about ±85.05 degrees of latitude are not supported. The result is an empty array.
 - Coordinates are rounded to about 1 cm.
-- Areas are split along the same grid as map tiles, and one search reads one file. Set the size of the grid from 1 to 15, as in `covers("geometry", { level: 14 })`. The default is 15, where a cell is about 1 km square near Tokyo. A smaller number makes fewer files, and each search reads more.
+- Areas are split along the same grid as map tiles, and one search reads one file. Set the size of the grid from 1 to 15, as in `covers("geometry", { level: 14 })`. The default is 15, where a cell is about 1 km square near Tokyo. A smaller number makes larger cells, and each cell has more boundaries.
 
 ## Find the nearest places
 

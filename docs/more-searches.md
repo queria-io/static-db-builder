@@ -87,7 +87,7 @@ This adds three searches.
 
 `suggest` and `sql` are on a new table, `catalog`, which has more columns. The title search still uses `artworks`, so the page does not read more than before.
 
-`sqlite()` and `nearest()` are experimental and may change in any release. They also need a place that can serve part of a file. GitHub Pages can. On Cloudflare Workers, [put the index in R2](guide/deploy.md#use-cloud-storage) and not in the static assets.
+`sqlite()` and `nearest()` are experimental and may change in any release. They also need a place that can serve part of a file. GitHub Pages can, when you add `range: true` as in `host` above. On Cloudflare Workers, [put the index in R2](guide/deploy.md#use-cloud-storage) and not in the static assets.
 
 Build the index again.
 

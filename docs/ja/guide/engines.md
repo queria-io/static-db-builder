@@ -35,7 +35,9 @@ SDB には、検索の種類に合わせて、いくつかのファイル形式�
 | 意味や数値が近いもの | [`nearest()`](../reference/search.md#近いベクトルを検索する) | `vector`（試験中） |
 | 地図のタイル | [`pmtiles()`](../reference/search.md#pmtiles-のファイルからタイルを読む) | `pmtiles` |
 
-2 つ目のテーブルの検索は、Amazon S3、Google Cloud Storage、Cloudflare R2 で使えます。自分のサーバーでは、`local()` に `versioned: true` を付けたフォルダで使えます。対応していないところに置こうとすると、ビルドが止まります。
+2 つ目のテーブルの検索は、Amazon S3、Google Cloud Storage、Cloudflare R2 で使えます。自分のサーバーでは、`local()` に `versioned: true` を付けたフォルダで使えます。
+
+GitHub Pages のように、ファイルの一部を返せる静的ホスティングでも使えます。`host: { ...local(), range: true }` と書いてください。対応していないところに置こうとすると、ビルドが止まります。
 
 試験中のエンジンは、リリースのたびにファイル形式や使い方が変わることがあります。
 

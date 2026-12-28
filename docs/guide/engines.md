@@ -35,7 +35,9 @@ These need a place that can serve part of a file:
 | Things with a similar meaning or similar numbers | [`nearest()`](../reference/search.md#find-the-nearest-vectors) | `vector` (experimental) |
 | Map tiles | [`pmtiles()`](../reference/search.md#read-tiles-from-pmtiles-archives) | `pmtiles` |
 
-The searches in the second table work on Amazon S3, Google Cloud Storage, and Cloudflare R2. On your own server, they work in a folder with `versioned: true` in `local()`. The build stops if the place you chose does not support them.
+The searches in the second table work on Amazon S3, Google Cloud Storage, and Cloudflare R2. On your own server, they work in a folder with `versioned: true` in `local()`.
+
+They also work on static hosting that can serve part of a file, such as GitHub Pages. Write `host: { ...local(), range: true }`. The build stops if the place you chose does not support them.
 
 Experimental engines may change in any release, including the file format and how you use them.
 

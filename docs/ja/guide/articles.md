@@ -32,10 +32,12 @@ indexes: { articles: {
 } }
 ```
 
+公開しない列は、元データから除くか、設定の直下の [`select`](../reference/config.md) から外してください。`pagefind()` の `select` から外しても、`byId` などのほかの検索のファイルには入ります。
+
 | 設定 | 内容 |
 |---|---|
 | `fields` | 検索する列。空欄（NULL）のない、文字列の列を書く |
-| `select` | 検索結果に含める列。公開されるので、見せてはいけない列は書かない |
+| `select` | 検索結果に含める列 |
 | `filterBy` | 検索するときに `where` で絞り込む列 |
 | `language` | 文章の言語。日本語は `"ja"` か、[`japanese()`](#日本語の表記の違いに対応する) |
 | `ranking` | 結果の並べ方を調整する。省略できる。`{ pageLength: 0.5 }` のように、`termFrequency`、`termSimilarity`、`pageLength`、`termSaturation` を指定する。意味は [Pagefind の説明](https://pagefind.app/docs/ranking/)にある |

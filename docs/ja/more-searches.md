@@ -87,7 +87,7 @@ export default {
 
 `suggest` と `sql` は、列を増やした新しいテーブル `catalog` に付けました。題名の検索は前と同じ `artworks` を使うので、ページが読む量は増えません。
 
-`sqlite()` と `nearest()` は試験中で、リリースのたびに変わることがあります。また、ファイルの一部だけを読めるところに置く必要があります。GitHub Pages では使えます。Cloudflare Workers では、静的アセットではなく [R2 に置いてください](guide/deploy.md#クラウドのストレージに置く)。
+`sqlite()` と `nearest()` は試験中で、リリースのたびに変わることがあります。また、ファイルの一部だけを読めるところに置く必要があります。GitHub Pages では、上の設定の `host` のように `range: true` を付けると使えます。Cloudflare Workers では、静的アセットではなく [R2 に置いてください](guide/deploy.md#クラウドのストレージに置く)。
 
 インデックスを作り直します。
 

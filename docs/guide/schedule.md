@@ -115,7 +115,10 @@ GitHub sends you an email. Read the log of the step that stopped, and search for
 | The type of a column changed, and the new type is right | Run `npx sdb build --update` on your machine, check the app, and commit `sdb.generated.ts` |
 | SDB did not switch after a [comparison with the version in use](check.md#compare-with-the-version-in-use) | Check the changed results with `sdb versions compare <id>`. If they are right, run `sdb versions deploy <id>` |
 
-If you published wrong data, [go back to an earlier version](deploy.md#upload-and-switch-separately).
+If you published wrong data, what to do depends on where the index is.
+
+- In cloud storage: [go back to an earlier version](deploy.md#upload-and-switch-separately).
+- Published with the site: correct the data, and publish again.
 
 ## Notes on run times
 

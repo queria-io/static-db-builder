@@ -32,10 +32,12 @@ indexes: { articles: {
 } }
 ```
 
+To keep a column private, remove it from the source data, or leave it out of the top-level [`select`](../reference/config.md) of the config. If you only leave it out of `select` in `pagefind()`, it is still in the files of other searches such as `byId`.
+
 | Setting | Description |
 |---|---|
 | `fields` | Columns to search. They must be text columns without empty (NULL) values |
-| `select` | Columns to include in the results. They are published, so leave out private columns |
+| `select` | Columns to include in the results |
 | `filterBy` | Columns to filter with `where` when you search |
 | `language` | Language of the text. For Japanese, use `"ja"` or [`japanese()`](#match-japanese-spelling-variants) |
 | `ranking` | Adjusts the order of the results. Optional. Takes `termFrequency`, `termSimilarity`, `pageLength`, and `termSaturation`, as in `{ pageLength: 0.5 }`. The [Pagefind docs](https://pagefind.app/docs/ranking/) explain them |
