@@ -4,7 +4,7 @@ sidebar:
   order: 6
 ---
 
-# 困ったとき
+# トラブルシューティング
 
 表示されたエラーの文で、このページの中を検索してください。ビルドに失敗しても、前のインデックスはそのまま使えます。
 
@@ -117,7 +117,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### Pass range to createClient
 
-`sqlite()` や `nearest()` は、ファイルの一部だけを読みます。`createClient` に `files` を渡しているときは、一部を読む関数 `range` も渡してください。例は[検索の種類を増やす](more-searches.md#2-nodejs-から検索する)の `open.ts` にあります。`from` に URL を渡すときは、どちらも必要ありません。
+`sqlite()` や `nearest()` は、ファイルの一部だけを読みます。`createClient` に `files` を渡しているときは、一部を読む関数 `range` も渡してください。例は[オートコンプリート、SQL、ベクトル検索](more-searches.md#2-nodejs-から検索する)の `open.ts` にあります。`from` に URL を渡すときは、どちらも必要ありません。
 
 ### The query read more than 4194304 bytes
 

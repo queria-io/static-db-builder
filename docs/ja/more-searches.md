@@ -1,10 +1,11 @@
 ---
 description: はじめにで作ったページに、入力の候補、SQL での検索、似た絵の検索を追加する手順。
 sidebar:
+  label: SQL とベクトル検索
   order: 3
 ---
 
-# 検索の種類を増やす
+# オートコンプリート、SQL、ベクトル検索
 
 [はじめに](getting-started.md)で作ったページに、3 種類の検索を追加します。
 
@@ -295,7 +296,7 @@ indexes.catalog.sql
 
 ## 次にすること
 
-- [エンジンを選ぶ](guide/engines.md): ほかの検索の種類を見る
-- [検索の設定を比較して選ぶ](guide/benchmark.md): 自分のデータで設定を比較する
-- [使い方に合う設定を探す](guide/optimize.md): 速い設定や安い設定を SDB に探させる
-- [アプリから検索する](guide/apps.md): React で使う、検索の API を作る
+- [エンジンの比較](guide/engines.md): ほかの検索の種類を見る
+- [ベンチマーク](guide/benchmark.md): 自分のデータで設定を比較する
+- [設定の最適化](guide/optimize.md): 速い設定や安い設定を SDB に探させる
+- [アプリへの組み込み](guide/apps.md): React で使う、検索の API を作る

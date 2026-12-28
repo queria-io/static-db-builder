@@ -4,7 +4,7 @@ sidebar:
   order: 6
 ---
 
-# Writing plugins
+# Plugin development
 
 Write a plugin when you want to use a data format, a kind of search, or a storage that SDB does not support.
 

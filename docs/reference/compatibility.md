@@ -25,7 +25,7 @@ From 1.0, the parts in this table do not change within a major version. When the
 
 - The experimental engines `sstable`, `vector`, `sqlite`, and `zarr`, and the Pagefind engine
 - `static-db-builder/plugin`, `static-db-builder/build`, `static-db-builder/check`, and `static-db-builder/audit`, which are for writing plugins and scripts
-- `static-db-builder/engine/parquet/internals`, and the declarations in [Internals and the low-level API](internals.md)
+- `static-db-builder/engine/parquet/internals`, and the declarations in [Internals and low-level API](internals.md)
 - `static-db-builder/source/fdl`, because the `@queria-io/fdl` it uses is at 0.x
 - Names that you can import but this site does not mention
 - How the index is split into files, and the number and size of reads

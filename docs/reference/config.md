@@ -18,7 +18,7 @@ These are the settings you write in `export default` of `sdb.config.ts`. `source
 | `output` | TypeScript file that `sdb build` creates and your app imports | `./src/sdb.generated.ts` |
 | `manifest` | Name of the file that lists the index. The app reads it first | `"manifest.json"` |
 | `limits` | `maxReadBytes`: the most bytes that one search reads. Raise it for tables with large rows, such as rows with a document or a geometry. `buildMemoryBytes`: the most memory that DuckDB uses in the build. Raise it when the build stops because it runs out of memory | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
-| `check` | Checks to run before the new index replaces the previous one. See [Check search results](../guide/check.md). `false` is the same as leaving it out | None |
+| `check` | Checks to run before the new index replaces the previous one. See [Testing search results](../guide/check.md). `false` is the same as leaving it out | None |
 | `plugins` | Plugins that decide other settings for you, such as [`dataFolder()`](../guide/tables.md#search-every-file-in-a-folder). To write your own, see [Config plugins](plugins.md#config-plugins) | None |
 
 ## Source data
@@ -142,4 +142,4 @@ export default {
 - In `local()`, write a folder that holds only the index, inside the folder you publish as your site. Each build replaces everything in the folder, so SDB stops with an error if it has other files.
 - SDB also stops, without overwriting it, if `output` is a file that SDB did not create.
 - When your site is in a subfolder such as `/<repository>/`, pass [`from`](client.md#read-over-http) to `createClient` in the app.
-- For other places, see [Hosts](hosts.md) and [Deploy and switch versions](../guide/deploy.md).
+- For other places, see [Hosts](hosts.md) and [Deployment and rollback](../guide/deploy.md).

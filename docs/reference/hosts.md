@@ -32,7 +32,7 @@ These functions also take the options below:
 | `endpoint` | `s3()`, `gcs()` | URL of the storage API. Write it to use another service with the same API, or an emulator. Default: the public URL of the service |
 | `jurisdiction` | `r2()` | Write `"eu"` or `"fedramp"` for a bucket that you created in a jurisdiction |
 
-[Deploy and switch versions](../guide/deploy.md) explains how to prepare and use them.
+[Deployment and rollback](../guide/deploy.md) explains how to prepare and use them.
 
 ### Credentials
 

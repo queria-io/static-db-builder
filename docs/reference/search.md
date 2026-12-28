@@ -6,15 +6,15 @@ sidebar:
 
 # Search functions
 
-These are the functions you write for each table in `indexes` of the config. Import them from `static-db-builder/engine/parquet` unless the table shows another path. To decide which one to use, see [Choose an engine](../guide/engines.md).
+These are the functions you write for each table in `indexes` of the config. Import them from `static-db-builder/engine/parquet` unless the table shows another path. To decide which one to use, see [Engine comparison](../guide/engines.md).
 
 | Write this | What it returns |
 |---|---|
 | `exact("id")` | Rows whose column equals the input |
 | `prefix("title")` | Rows whose column starts with the input |
 | `contains("title")` | Rows whose column contains the input, which must have at least 2 characters |
-| `inverted("title")` | Rows with text similar to the input, with the terms that matched. See [Find similar strings](../guide/similar.md) |
-| `covers("geometry")` | Areas that contain a latitude and longitude. See [Search by location](../guide/places.md) |
+| `inverted("title")` | Rows with text similar to the input, with the terms that matched. See [Fuzzy search](../guide/similar.md) |
+| `covers("geometry")` | Areas that contain a latitude and longitude. See [Geospatial search](../guide/places.md) |
 | `all()` | Every row |
 | `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guide/tables.md#search-with-any-condition) |
 | `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input. For large tables that you update often. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
@@ -22,7 +22,7 @@ These are the functions you write for each table in `indexes` of the config. Imp
 | `nearest("embedding")` from `static-db-builder/engine/vector` | Rows whose vector is nearest to the input, nearest first. Experimental. See [Find the nearest vectors](#find-the-nearest-vectors) |
 | `sqlite({ … })` from `static-db-builder/engine/sqlite` | Results of SQL. For large tables. Experimental. See [Query a table with SQL](#query-a-table-with-sql) |
 | `grid("height", { axes: ["y", "x"] })` from `static-db-builder/engine/zarr` | A range of values on a grid. Experimental. See [Read a range of an array](#read-a-range-of-an-array) |
-| `pagefind({ … })` from `static-db-builder/engine/pagefind` | Articles that match the words, most relevant first. See [Search articles](../guide/articles.md) |
+| `pagefind({ … })` from `static-db-builder/engine/pagefind` | Articles that match the words, most relevant first. See [Full-text search](../guide/articles.md) |
 
 ## Common settings
 

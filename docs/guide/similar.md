@@ -4,7 +4,7 @@ sidebar:
   order: 4
 ---
 
-# Find similar strings
+# Fuzzy search
 
 This guide shows how to find a name even when the user writes it slightly differently, such as "waterprof speakr" for "waterproof speaker". It uses `inverted()`.
 

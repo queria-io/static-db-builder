@@ -1,10 +1,11 @@
 ---
 description: Add suggestions while typing, SQL queries, and similar paintings to the page from Getting started.
 sidebar:
+  label: SQL and vector search
   order: 3
 ---
 
-# Add more kinds of search
+# Autocomplete, SQL, and vector search
 
 In this tutorial, you add three kinds of search to the page from [Getting started](getting-started.md).
 
@@ -295,7 +296,7 @@ Replace the code in `sdb.config.ts` with the `+` line, and run `npx sdb build`. 
 
 ## Next steps
 
-- [Choose an engine](guide/engines.md): see the other kinds of search
-- [Compare search settings](guide/benchmark.md): compare settings on your own data
-- [Find better settings for your workload](guide/optimize.md): let SDB look for faster or cheaper settings
-- [Search from your app](guide/apps.md): use React, or make a search API
+- [Engine comparison](guide/engines.md): see the other kinds of search
+- [Benchmarks](guide/benchmark.md): compare settings on your own data
+- [Optimizing settings](guide/optimize.md): let SDB look for faster or cheaper settings
+- [App integration](guide/apps.md): use React, or make a search API

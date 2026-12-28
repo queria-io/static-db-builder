@@ -4,7 +4,7 @@ sidebar:
   order: 3
 ---
 
-# Client
+# Client API
 
 In your app, open the index with `createClient`, and search with the `db` it returns. The first argument is `search`, which `sdb build` generated.
 

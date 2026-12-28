@@ -4,7 +4,7 @@ sidebar:
   order: 8
 ---
 
-# import できるパス
+# エントリーポイント
 
 `static-db-builder` から import できるパスの一覧です。ここにないファイルは、リリースのたびに変わることがあるので、import しないでください。
 
@@ -14,14 +14,14 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[検索の設定を比較して選ぶ](../guide/benchmark.md)、[使い方に合う設定を探す](../guide/optimize.md)、[検索結果を確認する](../guide/check.md#指定したインデックスと比較する)を参照 |
+| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[ベンチマーク](../guide/benchmark.md)、[設定の最適化](../guide/optimize.md)、[検索結果のテスト](../guide/check.md#指定したインデックスと比較する)を参照 |
 | `static-db-builder/source/csv` | `csv`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/parquet` | `parquet`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/folder` | `folder`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/fdl` | `fdl`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/views` | `views`。[元データ](config.md#元データ)を参照 |
-| `static-db-builder/engine/parquet` | `exact`、`prefix`、`contains`、`inverted`、`covers`、`all`、`query`、`sql`。[検索の関数](search.md)を参照 |
-| `static-db-builder/engine/pagefind` | `pagefind`。[記事を検索する](../guide/articles.md)を参照 |
+| `static-db-builder/engine/parquet` | `exact`、`prefix`、`contains`、`inverted`、`covers`、`all`、`query`、`sql`。[検索関数](search.md)を参照 |
+| `static-db-builder/engine/pagefind` | `pagefind`。[全文検索](../guide/articles.md)を参照 |
 | `static-db-builder/engine/pagefind/japanese` | `japanese`。[日本語の表記の違いに対応する](../guide/articles.md#日本語の表記の違いに対応する)を参照 |
 | `static-db-builder/engine/sstable` | 1 つのファイルから検索する `exact`。[キー順に並べた 1 つのファイルから検索する](search.md#キー順に並べた-1-つのファイルから検索する)を参照 |
 | `static-db-builder/engine/pmtiles` | `pmtiles`。[PMTiles のファイルからタイルを読む](search.md#pmtiles-のファイルからタイルを読む)を参照 |
@@ -40,7 +40,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/client` | `createClient`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
+| `static-db-builder/client` | `createClient`、`loadManifest`、`SdbError`。[クライアント API](client.md)を参照 |
 
 次のパスは、`sdb.generated.ts` が import します。自分で import するのは、SQLite の `useWasm()` を呼ぶときと、[コードで列を宣言する](internals.md#コードで列を宣言する)ときだけです。どれを import しても、アプリに DuckDB は入りません。
 

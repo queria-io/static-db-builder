@@ -76,9 +76,9 @@ npx skills add udus122/static-db-builder
 ## What to read next
 
 - [Getting started](getting-started.md): build a search page from a CSV and publish it
-- [Search a table](guide/tables.md): choose the kinds of search
-- [Search from your app](guide/apps.md): use React, or make a search API
-- [Deploy and switch versions](guide/deploy.md): use your site, or storage such as Amazon S3
+- [Exact, prefix, and substring search](guide/tables.md): choose the kinds of search
+- [App integration](guide/apps.md): use React, or make a search API
+- [Deployment and rollback](guide/deploy.md): use your site, or storage such as Amazon S3
 - [Troubleshooting](troubleshooting.md): fix an error, or find why a row is missing from the results
 - [staticdatabase.org](https://staticdatabase.org): learn about other ways to search without a server (a site by the same developer)
 - [llms.txt](https://sdb.staticdatabase.org/llms.txt): the list of all pages

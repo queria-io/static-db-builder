@@ -4,7 +4,7 @@ sidebar:
   order: 9
 ---
 
-# Internals and the low-level API
+# Internals and low-level API
 
 You do not need this page for normal use of SDB. Read it when you need something that searches in `sdb.config.ts`, as in [Getting started](../getting-started.md), cannot do, or when you want to know how SDB works.
 

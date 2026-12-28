@@ -4,7 +4,7 @@ sidebar:
   order: 3
 ---
 
-# アプリから読む
+# クライアント API
 
 アプリでは、`createClient` でインデックスを開き、返ってきた `db` で検索します。1 つ目の引数には、`sdb build` が作った `search` を渡します。
 

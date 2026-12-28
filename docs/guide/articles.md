@@ -4,7 +4,7 @@ sidebar:
   order: 2
 ---
 
-# Search articles
+# Full-text search
 
 This guide shows how to search long text, such as blog posts and announcements, and show the most relevant results first. It uses `pagefind()`, which runs the full-text search library [Pagefind](https://pagefind.app/).
 
@@ -100,7 +100,7 @@ When you switch between `"ja"` and `japanese()`, publish the index and the app t
 
 ## Check the results
 
-If you write the results you expect in `check` in the config, every build checks them. No browser is needed. See [Check search results](check.md).
+If you write the results you expect in `check` in the config, every build checks them. No browser is needed. See [Testing search results](check.md).
 
 To see what changes when you search other columns or change the ranking, use [`sdb benchmark`](benchmark.md).
 
