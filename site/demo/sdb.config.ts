@@ -14,6 +14,7 @@ export default {
       select distinct lower(Title) as title_key, first(Title order by ObjectID::integer) as title
       from moma where Title is not null group by title_key`,
     // The Japanese demo. A work has one row for each author and translator.
+    // The category comes from the first class number, which is the main one.
     works: `
       select "作品ID"::integer as id,
         any_value(trim("作品名" || ' ' || coalesce("副題", ''))) as title,
