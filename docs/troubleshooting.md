@@ -134,7 +134,7 @@ An SQL search stops when it reads more than 4 MiB. In `indexes` of `sqlite()`, a
 - If you see the data from before an update, reload the page. If that does not help, check that `manifest.json` has `Cache-Control: no-cache`.
 - If you use cloud storage and changed searches or columns, deploy the app too. Until then, the app reads the previous index. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
 
-Write the rows that must always be found in [`check.expect`](guide/check.md). The build then stops when one of them is no longer found.
+Write the rows that a search must always return in [`check.expect`](guide/check.md), and every build tests them.
 
 ## Searches are slow or read too much
 

@@ -1,14 +1,14 @@
 ---
-description: Write the search results you expect in the config, and stop the build before wrong data is published.
+description: Test the search results in every build, and stop the build when they are not what you expect.
 sidebar:
   order: 8
 ---
 
 # Testing search results
 
-This guide shows how to check automatically that search results are still right after you update the data. Write the checks in `check` in the config. When something is wrong, the build stops and the previous index stays in place.
+When you change the config or the data, the results of a search can change, and so can their order. This guide shows how to test the results in every build. Write the tests in `check` in the config. When a test fails, the build stops and the previous index stays in place.
 
-There are two kinds of check. `expect` is enough to start with.
+There are two kinds of test. `expect` is enough to start with.
 
 - `expect`: write examples of a search and the results it must return
 - `compare`: run many queries on the previous index too, and find the results that changed
