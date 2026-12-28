@@ -54,3 +54,7 @@ strong {
   color: CanvasText;
   font-weight: 500;
 }
+a {
+  color: light-dark(#52525b, #a1a1aa);
+  font-size: 14px;
+}
