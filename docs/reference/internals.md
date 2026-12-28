@@ -300,7 +300,7 @@ When SDB needs more files than the place allows, it does this:
 - In a place that can serve part of a file, it puts rows in files of about 1 MiB on average, and makes a group of every 2,048 rows in the order of the values. The positions of the groups are recorded in the manifest. The app reads only the groups it needs, in one read. If you pass `files` to `createClient`, also pass `range`.
 - In other places, it reduces the number of files to the limit. If one search then reads more than the limit, the build stops.
 
-When you set up a [comparison with an index you choose](../guide/check.md#compare-with-an-index-that-you-choose), the new index replaces the previous one only if every result is the same, and the total and the 95th percentile of the amount read, the reads, and the round trips do not grow.
+When you set up a [comparison with an index you choose](../guides/check.md#compare-with-an-index-that-you-choose), the new index replaces the previous one only if every result is the same, and the total and the 95th percentile of the amount read, the reads, and the round trips do not grow.
 
 ### Hash of text
 
@@ -348,7 +348,7 @@ SDB makes a list with the first and last value of each file. The app reads the l
 | One separate file | A separate file reduces the first read |
 | Several files | Splitting reduces the first read by more than 1,000,000 bytes |
 
-The 1,000,000 bytes assume 50 ms for a round trip and 20,000,000 bytes sent in a second. To choose yourself, write `prefix("name", { layout: { fileList: "paged" } })`. You can also compare them with [`sdb optimize`](../guide/optimize.md).
+The 1,000,000 bytes assume 50 ms for a round trip and 20,000,000 bytes sent in a second. To choose yourself, write `prefix("name", { layout: { fileList: "paged" } })`. You can also compare them with [`sdb optimize`](../guides/optimize.md).
 
 With a smaller `layout.buckets`, input that matches many rows takes fewer reads, and other input reads more.
 

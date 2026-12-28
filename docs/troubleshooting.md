@@ -51,11 +51,11 @@ A column in the config is not in the table. The names you can use are shown afte
 Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase buckets or change the host.
 ```
 
-One file of the index is larger than the place you put it allows. Reduce the columns in the results with `select`, or use [cloud storage](guide/deploy.md#use-cloud-storage), where a file can be up to 1 GiB.
+One file of the index is larger than the place you put it allows. Reduce the columns in the results with `select`, or use [cloud storage](guides/deploy.md#use-cloud-storage), where a file can be up to 1 GiB.
 
 ### invalid byte estimate or no partition budget
 
-The index has more files than the [limit](reference/hosts.md#limits) of the place you put it. Remove searches you do not use from the config, or use [cloud storage](guide/deploy.md#use-cloud-storage), which has no limit on the number of files.
+The index has more files than the [limit](reference/hosts.md#limits) of the place you put it. Remove searches you do not use from the config, or use [cloud storage](guides/deploy.md#use-cloud-storage), which has no limit on the number of files.
 
 ### needs a package
 
@@ -89,7 +89,7 @@ There is no index at the URL in `from`. Check that it is the URL of the folder t
 
 ### missing current/….json
 
-The storage has no index that this app can use. Check the URL in `from`. If you set `prefix` in `host`, the URL needs it too. If the URL is right, you changed searches or columns after the last deploy. Run `sdb deploy`. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
+The storage has no index that this app can use. Check the URL in `from`. If you set `prefix` in `host`, the URL needs it too. If the URL is right, you changed searches or columns after the last deploy. Run `sdb deploy`. See [When you change searches or columns](guides/deploy.md#when-you-change-searches-or-columns).
 
 ### 403 sdb/manifest.json
 
@@ -97,7 +97,7 @@ The storage has no index that this app can use. Check the URL in `from`. If you 
 
 ### Failed to fetch
 
-The browser could not connect, or blocked the request. If the index is on another domain than the page, allow `GET` and the `Range` header in the CORS settings of the storage. See [Use cloud storage](guide/deploy.md#use-cloud-storage).
+The browser could not connect, or blocked the request. If the index is on another domain than the page, allow `GET` and the `Range` header in the CORS settings of the storage. See [Use cloud storage](guides/deploy.md#use-cloud-storage).
 
 ### Missing index file
 
@@ -117,7 +117,7 @@ The app passed a value of another type, such as text, for a column of integers. 
 
 ### Pass range to createClient
 
-`sqlite()` and `nearest()` read only part of a file. If you pass `files` to `createClient`, also pass `range`, a function that reads part of a file. `sql.ts` in [SQL search with SQLite](guide/sqlite.md#search-with-sql) is an example. When you pass a URL as `from`, you need neither.
+`sqlite()` and `nearest()` read only part of a file. If you pass `files` to `createClient`, also pass `range`, a function that reads part of a file. `sql.ts` in [SQL search with SQLite](guides/sqlite.md#search-with-sql) is an example. When you pass a URL as `from`, you need neither.
 
 ### The query read more than 4194304 bytes
 
@@ -132,9 +132,9 @@ An SQL search stops when it reads more than 4 MiB. In `indexes` of `sqlite()`, a
 - `exact` finds only the same value as in the data. Searching for `lamp` does not find "Lamp". To ignore case, use `contains` or `prefix` without `normalize: []` in the config.
 - Check that the value in `where` is the same as in the data. For a value that is not in the data, the results are empty and there is no error.
 - If you see the data from before an update, reload the page. If that does not help, check that `manifest.json` has `Cache-Control: no-cache`.
-- If you use cloud storage and changed searches or columns, deploy the app too. Until then, the app reads the previous index. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
+- If you use cloud storage and changed searches or columns, deploy the app too. Until then, the app reads the previous index. See [When you change searches or columns](guides/deploy.md#when-you-change-searches-or-columns).
 
-Write the rows that a search must always return in [`check.expect`](guide/check.md), and every build tests them.
+Write the rows that a search must always return in [`check.expect`](guides/check.md), and every build tests them.
 
 ## Searches are slow or read too much
 
@@ -145,7 +145,7 @@ Check these in order.
 3. Is the column that you always filter with `where` in `filterBy`?
 4. Do you use `query()` on a large table? It reads the whole table. When you know which column you search, use `exact`, `prefix`, or `contains`.
 
-Pass `onRead` to `createClient` to see which files a search read, and their sizes. You can also let [`sdb optimize`](guide/optimize.md) look for faster settings.
+Pass `onRead` to `createClient` to see which files a search read, and their sizes. You can also let [`sdb optimize`](guides/optimize.md) look for faster settings.
 
 ## Ask for help
 

@@ -130,15 +130,15 @@ const db = await createClient(search)
 const artworks = await db.artworks.search("lamp")
 ```
 
-For React, and for a search API on Cloudflare Workers and other places, see [App integration](guide/apps.md).
+For React, and for a search API on Cloudflare Workers and other places, see [App integration](guides/apps.md).
 
 The [demo](live-demo.md) searches 160,000 artworks in the same way, and shows how much each search reads.
 
 ## Next steps
 
-- Use your own data: choose the kinds of search in [String matching, filters, and SQL](guide/tables.md).
-- Stop the build when the results are not what you expect: [Testing search results](guide/check.md).
-- Compare the speed of different settings: [Benchmarks](guide/benchmark.md).
-- Update the data every week: [Scheduled updates with GitHub Actions](guide/schedule.md).
-- Add suggestions while typing: [Autocomplete](guide/tables.md#autocomplete).
+- Use your own data: choose the kinds of search in [String matching, filters, and SQL](guides/tables.md).
+- Stop the build when the results are not what you expect: [Testing search results](guides/check.md).
+- Compare the speed of different settings: [Benchmarks](guides/benchmark.md).
+- Update the data every week: [Scheduled updates with GitHub Actions](guides/schedule.md).
+- Add suggestions while typing: [Autocomplete](guides/tables.md#autocomplete).
 - Fix an error: [Troubleshooting](troubleshooting.md).

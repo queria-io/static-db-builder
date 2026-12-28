@@ -32,4 +32,4 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 
 - `sdb versions list`, `sdb versions deploy`, and `sdb versions prune` work without the source data. `sdb versions compare` needs the searches and `check.compare` in the config.
 - With a config that [declares columns in code](internals.md#declare-columns-in-code), only `sdb build` and `sdb check` are available, without `--update`.
-- For details, see [Testing search results](../guide/check.md), [Benchmarks](../guide/benchmark.md), [Optimizing settings](../guide/optimize.md), and [Deployment and rollback](../guide/deploy.md).
+- For details, see [Testing search results](../guides/check.md), [Benchmarks](../guides/benchmark.md), [Optimizing settings](../guides/optimize.md), and [Deployment and rollback](../guides/deploy.md).

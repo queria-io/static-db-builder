@@ -32,7 +32,7 @@ These functions also take the options below:
 | `endpoint` | `s3()`, `gcs()` | URL of the storage API. Write it to use another service with the same API, or an emulator. Default: the public URL of the service |
 | `jurisdiction` | `r2()` | Write `"eu"` or `"fedramp"` for a bucket that you created in a jurisdiction |
 
-[Deployment and rollback](../guide/deploy.md) explains how to prepare and use them.
+[Deployment and rollback](../guides/deploy.md) explains how to prepare and use them.
 
 ### Credentials
 
@@ -45,7 +45,7 @@ These functions also take the options below:
 
 On AWS Lambda, the environment variables of the execution role are set automatically, so there is nothing to prepare.
 
-`s3()` does not read the instance profile of Amazon EC2, IAM roles for service accounts of Amazon EKS, or the profiles in `~/.aws`. Set the environment variables there, as in [Use cloud storage](../guide/deploy.md#use-cloud-storage). SDB does not renew temporary credentials in environment variables, so set new ones before they expire.
+`s3()` does not read the instance profile of Amazon EC2, IAM roles for service accounts of Amazon EKS, or the profiles in `~/.aws`. Set the environment variables there, as in [Use cloud storage](../guides/deploy.md#use-cloud-storage). SDB does not renew temporary credentials in environment variables, so set new ones before they expire.
 
 ## Limits
 

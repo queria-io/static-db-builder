@@ -14,15 +14,15 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
-| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[ベンチマーク](../guide/benchmark.md)、[設定の最適化](../guide/optimize.md)、[検索結果のテスト](../guide/check.md#指定したインデックスと比較する)を参照 |
+| `static-db-builder/config` | `defineConfig`、`defineBenchmark`、`defineWorkload`、`httpPublished`。[設定](config.md)、[ベンチマーク](../guides/benchmark.md)、[設定の最適化](../guides/optimize.md)、[検索結果のテスト](../guides/check.md#指定したインデックスと比較する)を参照 |
 | `static-db-builder/source/csv` | `csv`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/parquet` | `parquet`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/folder` | `folder`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/fdl` | `fdl`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/source/views` | `views`。[元データ](config.md#元データ)を参照 |
 | `static-db-builder/engine/parquet` | `exact`、`prefix`、`contains`、`inverted`、`covers`、`all`、`query`、`sql`。[検索関数](search.md)を参照 |
-| `static-db-builder/engine/pagefind` | `pagefind`。[全文検索](../guide/articles.md)を参照 |
-| `static-db-builder/engine/pagefind/japanese` | `japanese`。[日本語の表記の違いに対応する](../guide/articles.md#日本語の表記の違いに対応する)を参照 |
+| `static-db-builder/engine/pagefind` | `pagefind`。[全文検索](../guides/articles.md)を参照 |
+| `static-db-builder/engine/pagefind/japanese` | `japanese`。[日本語の表記の違いに対応する](../guides/articles.md#日本語の表記の違いに対応する)を参照 |
 | `static-db-builder/engine/sstable` | 1 つのファイルから検索する `exact`。[キー順に並べた 1 つのファイルから検索する](search.md#キー順に並べた-1-つのファイルから検索する)を参照 |
 | `static-db-builder/engine/pmtiles` | `pmtiles`。[PMTiles のファイルからタイルを読む](search.md#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/sqlite` | `sqlite`。[SQL でテーブルを検索する](search.md#sql-でテーブルを検索する)を参照 |
@@ -34,7 +34,7 @@ sidebar:
 | `static-db-builder/host/gcs` | `gcs`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/r2` | `r2`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/object-storage` | `objectStorage`。[デプロイ先](hosts.md)を参照 |
-| `static-db-builder/preset/data-folder` | `dataFolder`。[フォルダに置いたファイルをすべて検索する](../guide/tables.md#フォルダに置いたファイルをすべて検索する)を参照 |
+| `static-db-builder/preset/data-folder` | `dataFolder`。[フォルダに置いたファイルをすべて検索する](../guides/tables.md#フォルダに置いたファイルをすべて検索する)を参照 |
 
 ## アプリで使うもの
 
@@ -85,7 +85,7 @@ sidebar:
 | `AlternativesInput`、`Alternative`、`SettingCode` | `static-db-builder/plugin` | `alternatives()` の引数、その返り値の 1 件、`callOf()` の返り値 |
 | `SeparateIndex`、`SearchIndex`、`Engine`、`EngineBuilder`、`OpenContext`、`WriteContext`、`Written` | `static-db-builder/plugin` | エンジンを構成するもの。[エンジンのプラグイン](plugins.md#項目)を参照 |
 | `ParquetSetting`、`ContainsSettings`、`InvertedSettings`、`PagefindSetting`、`PagefindSettings`、`JapaneseSettings`、`SstableSetting`、`PmtilesSetting`、`PmtilesOptions`、`SqliteSetting`、`SqliteOptions`、`VectorSetting`、`NearestOptions`、`ZarrSetting`、`GridOptions` | 検索の関数と同じパス | 検索の関数の返り値（`…Setting`）と、関数に渡す設定 |
-| `Query`、`Where`、`OrderBy`、`Term`、`TermMatch`、`TermAccess`、`Point` | `static-db-builder/engine/parquet/client` | [`query()`](../guide/tables.md#自由な条件で検索する) の引数とその一部、[`inverted()`](../guide/similar.md) の結果と `access`、[`covers()`](../guide/places.md) の引数 |
+| `Query`、`Where`、`OrderBy`、`Term`、`TermMatch`、`TermAccess`、`Point` | `static-db-builder/engine/parquet/client` | [`query()`](../guides/tables.md#自由な条件で検索する) の引数とその一部、[`inverted()`](../guides/similar.md) の結果と `access`、[`covers()`](../guides/places.md) の引数 |
 | `SqlValue` | `static-db-builder/engine/parquet/sql` | `db.sql` に埋め込める値 |
 | `PmtilesSource` | `static-db-builder/engine/pmtiles/client` | `pmtiles()` の検索の返り値。`new PMTiles()` に渡す |
 | `Sql`、`SqlOptions` | `static-db-builder/engine/sqlite/client` | `sqlite()` の検索を呼ぶ関数と、その 3 つ目の引数 |

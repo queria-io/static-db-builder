@@ -57,7 +57,7 @@ const db = await createClient(search, { from: "https://data.example.com/" })
 
 - For a site served at `/<repository>/`, such as GitHub Pages, write `from: "/<repository>/"`.
 - On a server, such as in Node.js, write the URL from `https://`, as in `https://data.example.com/`, not `"/"`.
-- To read from Cloudflare Workers static assets, write `{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }`. With the Cloudflare Vite plugin, this host name gives a 403 error. Use the URL of the request, as in the example in [Search API on Cloudflare Workers](../guide/apps.md#search-api-on-cloudflare-workers).
+- To read from Cloudflare Workers static assets, write `{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }`. With the Cloudflare Vite plugin, this host name gives a 403 error. Use the URL of the request, as in the example in [Search API on Cloudflare Workers](../guides/apps.md#search-api-on-cloudflare-workers).
 
 ## Read from cloud storage on a server
 
@@ -71,7 +71,7 @@ const host = gcs({ bucket: "my-data" })
 const db = await createClient(search, { from: host })
 ```
 
-- Do not use this in a browser. Visitors of the site would get your credentials. Use it on a server with Node.js, such as [AWS Lambda and Cloud Run](../guide/apps.md#search-api-on-aws-lambda-and-cloud-run).
+- Do not use this in a browser. Visitors of the site would get your credentials. Use it on a server with Node.js, such as [AWS Lambda and Cloud Run](../guides/apps.md#search-api-on-aws-lambda-and-cloud-run).
 - Create `host` in the example once, outside the function that handles requests. Later requests can then use the credentials it already got.
 - When a read fails, SDB tries up to three times, and waits up to 10 seconds each time. If it still fails, you get an `SDB_READ_FAILED` error.
 
@@ -90,7 +90,7 @@ const db = await createClient(search, { from: env.BUCKET })
 
 `db` keeps reading the version that was in use when you created it. To read a new version after you update the data, call `createClient` again.
 
-With cloud storage, you also need to deploy the app when you change the search settings or the columns. See [When you change searches or columns](../guide/deploy.md#when-you-change-searches-or-columns).
+With cloud storage, you also need to deploy the app when you change the search settings or the columns. See [When you change searches or columns](../guides/deploy.md#when-you-change-searches-or-columns).
 
 ## Reuse a version between requests
 

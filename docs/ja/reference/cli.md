@@ -32,4 +32,4 @@ sidebar:
 
 - `sdb versions list`、`sdb versions deploy`、`sdb versions prune` は、元データがなくても実行できます。`sdb versions compare` には、設定の検索と `check.compare` が必要です。
 - [列をコードで宣言する](internals.md#コードで列を宣言する)設定で使えるのは、`sdb build` と `sdb check` だけです。`--update` は使えません。
-- 各コマンドの詳しい動作は、[検索結果のテスト](../guide/check.md)、[ベンチマーク](../guide/benchmark.md)、[設定の最適化](../guide/optimize.md)、[デプロイとロールバック](../guide/deploy.md)にあります。
+- 各コマンドの詳しい動作は、[検索結果のテスト](../guides/check.md)、[ベンチマーク](../guides/benchmark.md)、[設定の最適化](../guides/optimize.md)、[デプロイとロールバック](../guides/deploy.md)にあります。

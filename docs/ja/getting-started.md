@@ -130,15 +130,15 @@ const db = await createClient(search)
 const artworks = await db.artworks.search("lamp")
 ```
 
-React から使う方法と、Cloudflare Workers などで検索の API を作る方法は、[アプリへの組み込み](guide/apps.md)にあります。
+React から使う方法と、Cloudflare Workers などで検索の API を作る方法は、[アプリへの組み込み](guides/apps.md)にあります。
 
 [デモ](live-demo.md)は、同じ方法で約 1 万 8,000 件の作品を検索し、1 回の検索で読む量も表示します。
 
 ## 次にすること
 
-- 自分のデータで作る: [文字列検索、条件検索、SQL](guide/tables.md)で検索の種類を選びます。
-- 検索結果が期待と違うときにビルドを止める: [検索結果のテスト](guide/check.md)
-- 設定ごとの処理速度を比較する: [ベンチマーク](guide/benchmark.md)
-- 毎週、自動でデータを更新する: [GitHub Actions での定期更新](guide/schedule.md)
-- 入力の途中で候補を出す: [オートコンプリート](guide/tables.md#オートコンプリート)
+- 自分のデータで作る: [文字列検索、条件検索、SQL](guides/tables.md)で検索の種類を選びます。
+- 検索結果が期待と違うときにビルドを止める: [検索結果のテスト](guides/check.md)
+- 設定ごとの処理速度を比較する: [ベンチマーク](guides/benchmark.md)
+- 毎週、自動でデータを更新する: [GitHub Actions での定期更新](guides/schedule.md)
+- 入力の途中で候補を出す: [オートコンプリート](guides/tables.md#オートコンプリート)
 - エラーが出た: [トラブルシューティング](troubleshooting.md)

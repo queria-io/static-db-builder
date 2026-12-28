@@ -6,23 +6,23 @@ sidebar:
 
 # 検索関数
 
-設定の `indexes` に、テーブルごとに書く関数の一覧です。パスを書いていないものは、`static-db-builder/engine/parquet` から import します。どれを使うか迷ったときは、[エンジンの比較](../guide/engines.md)を参照してください。
+設定の `indexes` に、テーブルごとに書く関数の一覧です。パスを書いていないものは、`static-db-builder/engine/parquet` から import します。どれを使うか迷ったときは、[エンジンの比較](../guides/engines.md)を参照してください。
 
 | 書き方 | 返すもの |
 |---|---|
 | `exact("id")` | 列の値が一致する行 |
 | `prefix("title")` | 列の値が入力で始まる行 |
 | `contains("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
-| `inverted("title")` | 入力と似た文字列を持つ行と、一致した言葉。[あいまい検索](../guide/similar.md)を参照 |
-| `covers("geometry")` | 指定した緯度と経度を含む区域。[地理空間検索](../guide/places.md)を参照 |
+| `inverted("title")` | 入力と似た文字列を持つ行と、一致した言葉。[あいまい検索](../guides/similar.md)を参照 |
+| `covers("geometry")` | 指定した緯度と経度を含む区域。[地理空間検索](../guides/places.md)を参照 |
 | `all()` | すべての行 |
-| `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)を参照 |
+| `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guides/tables.md#自由な条件で検索する)を参照 |
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行。大きいテーブルを頻繁に更新するときに使う。試験中。[キー順に並べた 1 つのファイルから検索する](#キー順に並べた-1-つのファイルから検索する)を参照 |
 | `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 地図などのタイル。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを検索する](#近いベクトルを検索する)を参照 |
 | `static-db-builder/engine/sqlite` の `sqlite({ … })` | SQL の結果。大きいテーブル向け。試験中。[SQL でテーブルを検索する](#sql-でテーブルを検索する)を参照 |
 | `static-db-builder/engine/zarr` の `grid("height", { axes: ["y", "x"] })` | 格子状に並んだ値のうち、指定した範囲。試験中。[配列の範囲を読む](#配列の範囲を読む)を参照 |
-| `static-db-builder/engine/pagefind` の `pagefind({ … })` | 言葉が一致する記事を、関連の強い順に。[全文検索](../guide/articles.md)を参照 |
+| `static-db-builder/engine/pagefind` の `pagefind({ … })` | 言葉が一致する記事を、関連の強い順に。[全文検索](../guides/articles.md)を参照 |
 
 ## 共通の設定
 
@@ -102,7 +102,7 @@ await db.items.search("スピーカー", { where: { category: ["音響", "小物
 
 ### ファイルの分け方
 
-`layout` は、インデックスのファイルの分け方と圧縮を決めます。検索結果は変わりません。普通は書かなくてかまいません。SDB が、置く場所の上限とデータの量から決めます。[`sdb optimize`](../guide/optimize.md) が提案したときに書いてください。
+`layout` は、インデックスのファイルの分け方と圧縮を決めます。検索結果は変わりません。普通は書かなくてかまいません。SDB が、置く場所の上限とデータの量から決めます。[`sdb optimize`](../guides/optimize.md) が提案したときに書いてください。
 
 | 項目 | 使える関数 | 内容 |
 |---|---|---|
@@ -120,7 +120,7 @@ inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel:
 
 ## query() の条件
 
-基本の条件は、[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)にあります。ここには、ほかの条件と細かい動作を書きます。
+基本の条件は、[自由な条件で検索する](../guides/tables.md#自由な条件で検索する)にあります。ここには、ほかの条件と細かい動作を書きます。
 
 | 条件 | 書き方 |
 |---|---|
@@ -139,7 +139,7 @@ inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel:
 
 ## sql() の動作
 
-基本の使い方は、[SQL で集計や結合をする](../guide/tables.md#sql-で集計や結合をする)にあります。
+基本の使い方は、[SQL で集計や結合をする](../guides/tables.md#sql-で集計や結合をする)にあります。
 
 - 使える構文は、[Squirreling の README](https://github.com/hyparam/squirreling) にあります。
 - `${max}` のように書いた値は、SQL の一部ではなく値として扱います。利用者が入力した値も、そのまま渡せます。
@@ -339,7 +339,7 @@ const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 
 ### 緯度と経度から位置を作る
 
-テーブルに緯度と経度しかないときは、[`views()`](../guide/tables.md#sql-でテーブルを作る) で位置の列を作ります。次の例は、北緯 20 度、東経 122 度を起点に、0.01 度ごとのマスに分けます。
+テーブルに緯度と経度しかないときは、[`views()`](../guides/tables.md#sql-でテーブルを作る) で位置の列を作ります。次の例は、北緯 20 度、東経 122 度を起点に、0.01 度ごとのマスに分けます。
 
 ```ts
 // sdb.config.ts
@@ -404,6 +404,6 @@ const tile = await roads.getZxy(12, 3638, 1612)
 | `metadata` | タイルの形式を確認するための項目。`{ spec: "my-tiles/1" }` のように書く。PMTiles のメタデータの値が違うと、ビルドが止まる。アプリも、違う値で作ったインデックスを読まない |
 
 - ファイルは変換せずにコピーします。
-- 1 つのバージョンに、すべてのファイルが入ります。ファイルが大きいときは、[古いバージョンを消して](../guide/deploy.md)、保存する量を減らしてください。
+- 1 つのバージョンに、すべてのファイルが入ります。ファイルが大きいときは、[古いバージョンを消して](../guides/deploy.md)、保存する量を減らしてください。
 - サーバーでは、`new PMTiles(source, cache)` のように、リクエストの間で同じキャッシュを渡すと、読む回数が減ります。バージョンが変わっても、同じキャッシュを使えます。
 - `createClient` に `files` を渡すときは、`range` も渡します。

@@ -14,15 +14,15 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Benchmarks](../guide/benchmark.md), [Optimizing settings](../guide/optimize.md), and [Testing search results](../guide/check.md#compare-with-an-index-that-you-choose) |
+| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Benchmarks](../guides/benchmark.md), [Optimizing settings](../guides/optimize.md), and [Testing search results](../guides/check.md#compare-with-an-index-that-you-choose) |
 | `static-db-builder/source/csv` | `csv`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/parquet` | `parquet`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/folder` | `folder`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/fdl` | `fdl`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/views` | `views`. See [Source data](config.md#source-data) |
 | `static-db-builder/engine/parquet` | `exact`, `prefix`, `contains`, `inverted`, `covers`, `all`, `query`, and `sql`. See [Search functions](search.md) |
-| `static-db-builder/engine/pagefind` | `pagefind`. See [Full-text search](../guide/articles.md) |
-| `static-db-builder/engine/pagefind/japanese` | `japanese`. See [Match Japanese spelling variants](../guide/articles.md#match-japanese-spelling-variants) |
+| `static-db-builder/engine/pagefind` | `pagefind`. See [Full-text search](../guides/articles.md) |
+| `static-db-builder/engine/pagefind/japanese` | `japanese`. See [Match Japanese spelling variants](../guides/articles.md#match-japanese-spelling-variants) |
 | `static-db-builder/engine/sstable` | `exact` that searches in one file. See [Look up keys in one sorted file](search.md#look-up-keys-in-one-sorted-file) |
 | `static-db-builder/engine/pmtiles` | `pmtiles`. See [Read tiles from PMTiles archives](search.md#read-tiles-from-pmtiles-archives) |
 | `static-db-builder/engine/sqlite` | `sqlite`. See [Query a table with SQL](search.md#query-a-table-with-sql) |
@@ -34,7 +34,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 | `static-db-builder/host/gcs` | `gcs`. See [Hosts](hosts.md) |
 | `static-db-builder/host/r2` | `r2`. See [Hosts](hosts.md) |
 | `static-db-builder/host/object-storage` | `objectStorage`. See [Hosts](hosts.md) |
-| `static-db-builder/preset/data-folder` | `dataFolder`. See [Search every file in a folder](../guide/tables.md#search-every-file-in-a-folder) |
+| `static-db-builder/preset/data-folder` | `dataFolder`. See [Search every file in a folder](../guides/tables.md#search-every-file-in-a-folder) |
 
 ## For the app
 
@@ -85,7 +85,7 @@ The arguments and results of the functions already have types, so you usually do
 | `AlternativesInput`, `Alternative`, `SettingCode` | `static-db-builder/plugin` | The argument of `alternatives()`, one item of its result, and the result of `callOf()` |
 | `SeparateIndex`, `SearchIndex`, `Engine`, `EngineBuilder`, `OpenContext`, `WriteContext`, `Written` | `static-db-builder/plugin` | The parts of an engine. See [Engine plugins](plugins.md#fields) |
 | `ParquetSetting`, `ContainsSettings`, `InvertedSettings`, `PagefindSetting`, `PagefindSettings`, `JapaneseSettings`, `SstableSetting`, `PmtilesSetting`, `PmtilesOptions`, `SqliteSetting`, `SqliteOptions`, `VectorSetting`, `NearestOptions`, `ZarrSetting`, `GridOptions` | The path of the search function | What the search functions return (`…Setting`), and the options they take |
-| `Query`, `Where`, `OrderBy`, `Term`, `TermMatch`, `TermAccess`, `Point` | `static-db-builder/engine/parquet/client` | The argument of [`query()`](../guide/tables.md#search-with-any-condition) and its parts, the results and `access` of [`inverted()`](../guide/similar.md), and the argument of [`covers()`](../guide/places.md) |
+| `Query`, `Where`, `OrderBy`, `Term`, `TermMatch`, `TermAccess`, `Point` | `static-db-builder/engine/parquet/client` | The argument of [`query()`](../guides/tables.md#search-with-any-condition) and its parts, the results and `access` of [`inverted()`](../guides/similar.md), and the argument of [`covers()`](../guides/places.md) |
 | `SqlValue` | `static-db-builder/engine/parquet/sql` | A value you can embed in `db.sql` |
 | `PmtilesSource` | `static-db-builder/engine/pmtiles/client` | What a `pmtiles()` search returns. Pass it to `new PMTiles()` |
 | `Sql`, `SqlOptions` | `static-db-builder/engine/sqlite/client` | The function that a `sqlite()` search gives you, and its third argument |
