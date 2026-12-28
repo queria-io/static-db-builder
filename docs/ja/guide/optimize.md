@@ -1,7 +1,7 @@
 ---
 description: 検索の頻度や更新の回数を書いておくと、sdb optimize が、速い設定や安い設定を探して提案する。
 sidebar:
-  order: 11
+  order: 13
 ---
 
 # 設定の最適化

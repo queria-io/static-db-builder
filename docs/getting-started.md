@@ -353,5 +353,5 @@ A search reads little because SDB splits the index into about 2,000 files and re
 - Use your own data: choose the kinds of search in [String matching, filters, and SQL](guide/tables.md).
 - Use React, or make a search API: [App integration](guide/apps.md).
 - Update the data every week: [Scheduled updates with GitHub Actions](guide/schedule.md).
-- Add suggestions while typing, or similar artworks: [Autocomplete, SQL, and vector search](more-searches.md).
+- Add suggestions while typing: [Autocomplete](guide/tables.md#autocomplete).
 - Fix an error: [Troubleshooting](troubleshooting.md).

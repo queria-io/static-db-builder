@@ -1,7 +1,7 @@
 ---
 description: Write the search results you expect in the config, and stop the build before wrong data is published.
 sidebar:
-  order: 6
+  order: 8
 ---
 
 # Testing search results

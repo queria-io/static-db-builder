@@ -1,7 +1,7 @@
 ---
 description: Try several search settings, and compare how many queries find the right results and how much they read.
 sidebar:
-  order: 10
+  order: 12
 ---
 
 # Benchmarks

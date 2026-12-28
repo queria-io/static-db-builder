@@ -1,7 +1,7 @@
 ---
 description: React のページや、Cloudflare Workers、Node.js、AWS Lambda、Cloud Run で動く API から検索を呼び出す方法。
 sidebar:
-  order: 5
+  order: 7
 ---
 
 # アプリへの組み込み

@@ -117,7 +117,7 @@ The app passed a value of another type, such as text, for a column of integers. 
 
 ### Pass range to createClient
 
-`sqlite()` and `nearest()` read only part of a file. If you pass `files` to `createClient`, also pass `range`, a function that reads part of a file. `open.ts` in [Autocomplete, SQL, and vector search](more-searches.md#2-search-from-nodejs) is an example. When you pass a URL as `from`, you need neither.
+`sqlite()` and `nearest()` read only part of a file. If you pass `files` to `createClient`, also pass `range`, a function that reads part of a file. `sql.ts` in [SQL search with SQLite](guide/sqlite.md#search-with-sql) is an example. When you pass a URL as `from`, you need neither.
 
 ### The query read more than 4194304 bytes
 
