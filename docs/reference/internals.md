@@ -6,19 +6,17 @@ sidebar:
 
 # Internals and the low-level API
 
-Read this page when writing searches in `sdb.config.ts`, as in [Getting started](../getting-started.md), is not enough. It covers:
+You do not need this page for normal use of SDB. Read it when you need something that searches in `sdb.config.ts`, as in [Getting started](../getting-started.md), cannot do, or when you want to know how SDB works.
 
-- Declaring columns and searches in code, and sharing the declarations between the build and the app
-- Low-level table declarations, where you write search conditions as functions
-- How SDB splits the index files and how the app reads them
-
-Most settings on this page override values that SDB chooses by itself. Without them, SDB still splits files to fit the limits of the host.
+- [Declare columns in code](#declare-columns-in-code): use the same declarations in the build and the app, without `sdb.generated.ts`
+- [Low-level table declarations](#low-level-table-declarations): write search conditions as functions
+- [How files are split](#how-files-are-split): the rules for splitting files, and the order in which the app reads them
 
 ## Declare columns in code
 
-Declare columns in code when you want to share column types between the build and the app without a generated file, or when you write search conditions as functions.
+Usually, `sdb build` finds the column types and creates `sdb.generated.ts`. If you write the column types yourself, the build and the app can use the same declarations without this file.
 
-Write the columns and searches in `search-spec.ts`, and share it between the build and the app.
+Write the columns and searches in `search-spec.ts`.
 
 ```ts
 import { integer, table, text } from "static-db-builder"
@@ -53,7 +51,7 @@ export default {
 }
 ```
 
-Put `dist/data`, created by `sdb build`, on your site. In the browser, call it like this:
+When you run `sdb build`, the index is created in `dist/data`. Put it on your site, and call it in the app like this:
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -72,18 +70,32 @@ const rows = await db.catalog.byId(42)       // passing a string is a type error
 const list = await db.catalog.all()
 ```
 
-- `integer()` and `real()` are number, `bigint()` is a signed 64-bit bigint, `text()` is string, and `boolean()` is boolean. `date()` is a Date at midnight UTC, and `timestamp()` is a Date with millisecond precision. The build rejects values with finer precision. `bytes()` is a Uint8Array, from a BLOB column. A `bytes()` column cannot be a search key, a `where` condition, or a sort key.
-- `struct({ name: text(), size: integer() })` is an object, from a STRUCT column. Structs can hold lists and other structs, and lists can hold structs. The fields of a struct are nullable. A `struct()` column cannot be a search key, a `where` condition, or a sort key.
-- The generated file keeps the column order of the last build. A source that only reorders its columns gives the same generated file, so deployed apps keep following new versions of the index.
-- `nullable(list(nullable(text())))` is `(string | null)[] | null`. If the key of an exact or prefix search can be NULL, remove those rows from the input.
-- The build checks every column of the input table. If a column was added or removed, has a different type, or has a NULL that is not allowed, convert the input or fix the declaration, and run the build again. Convert unsupported types before the build.
-- To try a number of partitions, set it on the search, as in `exact("id", { layout: { buckets: 16 } })`. If you declare columns in code, add `tables: { byId: { layout: { buckets: 16 } } }` to the build config. A warning and `engines.parquet.bucketOverrides.byId` show the default and the value you set. The file count and read size are checked as usual. For a prefix search, `buckets` is the number of files that the sorted rows are split into. Fewer files mean fewer reads for prefixes that match many rows, and more bytes for the others.
+### Column types
 
-The [examples based on three services](https://github.com/udus122/static-db-builder/tree/main/examples) also show area conditions and arrays.
+| Function | Value in your app | Notes |
+|---|---|---|
+| `text()` | `string` | |
+| `integer()`, `real()` | `number` | |
+| `bigint()` | `bigint` | Signed 64-bit |
+| `boolean()` | `boolean` | |
+| `date()` | `Date` | Midnight UTC |
+| `timestamp()` | `Date` | Up to milliseconds. The build stops at a more precise value |
+| `bytes()` | `Uint8Array` | A BLOB column. You cannot search, filter, or sort by it |
+| `struct({ name: text(), size: integer() })` | An object | A STRUCT column. Its fields can be `null`. You cannot search, filter, or sort by it |
+| `list(text())` | An array | Can be combined with `struct()` |
+| `nullable(text())` | `string` or `null` | A column with empty values |
+
+- Declare every column of the source data. The build stops if a column or a type is different, or if a column without `nullable()` has an empty value.
+- If the column you search with `exact()` or `prefix()` has empty values, remove those rows from the source data.
+- Write a `layout` that `sdb optimize` suggests in the build config, as in `tables: { byId: { layout: { buckets: 16 } } }`.
+
+For examples with area conditions and arrays, see the [examples based on three services](https://github.com/udus122/static-db-builder/tree/main/examples).
 
 ## Low-level table declarations
 
-The functions below come from `static-db-builder/engine/parquet/internals`. This entry exposes the parts the Parquet engine is built from, and they can change in any release. Open table declarations that use them with `createTableClient`. For ordinary searches, use the engine declarations above and `createClient`. Index names of the Parquet engine are also used as the names of physical tables, so make them unique across groups.
+Use these to write search conditions as functions. This example returns the rows with the same name that are also in the categories you pass.
+
+`static-db-builder/engine/parquet/internals`, which it uses, holds the internal parts of the Parquet engine. They may change in any release.
 
 ```ts
 import { exact } from "static-db-builder/engine/parquet/client"
@@ -105,6 +117,8 @@ export const destination: Destination = {
 }
 ```
 
+The name of each search, such as `byLabel`, must be different across all tables.
+
 ### Prefix search example
 
 ```ts
@@ -120,7 +134,7 @@ const rows = await db.suggest("Wa");
 
 ### Open an index
 
-Run the build only at build time. A Worker shares the search declarations and the host from the config, and creates its client with `createTableClient`.
+In the app, open the index with `createTableClient`, not `createClient`. Pass the same `indexes`, `auxiliary`, and `destination` as in the build.
 
 ```ts
 import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals"
@@ -131,13 +145,13 @@ const rows = await db.byLabel({ value: "sample", categories: new Set(["guide"]) 
 const categories = await db.categories.all<{ category: string }>()
 ```
 
-`files` takes a path relative to the host and returns the file as an ArrayBuffer. It returns null when there is no such file and throws when the request fails. SDB does not request a partition without rows, so a search throws `Missing index file` when `files` returns null. The planner decompresses files that are read whole. For partial reads, add `range(path, offset, length)`.
-
-The client opens the manifest once and uses that version for its searches. In a Worker, create a client for each request. To reuse a manifest, pass the resolved value of `loadManifest({ destination }, { files })` as `manifest`. The build records the columns of the tables in the manifest, and the client checks them when it reads files. SDB does not guarantee that the TypeScript row types match the data. To compare columns with the previous version, set up a [comparison](../guide/check.md#compare-with-an-index-that-you-choose).
+- `files` and `range` are the same as in the [options of `createClient`](client.md#options).
+- On Cloudflare Workers, create it for each request. To read the manifest fewer times, pass the result of `loadManifest({ destination }, { files })` as `manifest`.
+- You write row types such as `Item` yourself. SDB does not check that they match the data.
 
 ### Replace the planner
 
-By default, the planner handles partitioning by key hash, partitioning by group value, and row groups in key order with byte-range reads. To change this, pass the same `planner` to both the build and the reader.
+The planner decides which file each row goes into, and which files a search reads. To change it, pass the same `planner` to both the build and the app. This example splits the rows into 16 files.
 
 ```ts
 import { readPlanner, type Planner } from "static-db-builder/engine/parquet/internals"
@@ -152,13 +166,18 @@ export const planner: Planner = {
 }
 ```
 
-You can also replace `planner.open`, which decides what to read, and `planner.verify`, which checks the plan against the manifest. To change how files are written, set `planner: { ...planner, write }` in the build only. The default is `defaultPlanner.write` from `static-db-builder/engine/parquet/internals`. A replacement can change the layout of Parquet files that follow the same table and manifest contract.
+| Field | Description | Where to pass it |
+|---|---|---|
+| `plan` | Decides how to split the files | Build and app |
+| `open` | Decides which files a search reads | Build and app |
+| `verify` | Checks that the plan matches the manifest | Build and app |
+| `write` | Writes the files. Default: `defaultPlanner.write` | Build only |
+
+You can change how the Parquet files are split. You cannot change the format of the files or the manifest.
 
 ## Build
 
-Builds run on Node.js 22.18 or later. If you install SDB from a Git commit, choose a commit you can access. `prepare` creates `dist` during installation.
-
-Node.js reads the build config. Keep the search declarations you share with a Worker in a separate file, as in the example above, and import them from the build config.
+The app also uses the search declarations, so write them in a separate file, and import them in `sdb.config.ts`.
 
 ```ts
 // sdb.config.ts
@@ -177,15 +196,15 @@ export default {
 
 ### sdb build and build()
 
-Run it in the directory that contains `sdb.config.ts`, which must be TypeScript that your version of Node.js can read. If you use imports without extensions, for example, add `tsx` to your project. SDB loads it automatically when it is installed.
+Run this in the folder that has `sdb.config.ts`. If you use TypeScript that Node.js cannot read as it is, such as imports without extensions, install `tsx`. SDB then uses it automatically.
 
 ```sh
 npx sdb build
 ```
 
-This passes the default export of the config to `build(config)`. On success, it prints the number of files and bytes. If a check fails, it keeps the previous output and exits with an error. For configs that declare columns in code, upload the output yourself. `sdb deploy` does not support them.
+If it fails, the previous index stays. `sdb deploy` does not work with a config that declares columns in code, so upload the files yourself.
 
-You can run the same build from a script.
+From a script, run it like this.
 
 ```ts
 import { build } from "static-db-builder/engine/parquet/internals"
@@ -194,15 +213,20 @@ import config from "./sdb.config.ts"
 await build(config)
 ```
 
-- `fdl(url)` reads the latest version of an FDL v2 dataset through its Iceberg catalog. `fdl(url, { version })` reads one version: a number such as `2.0.1`, the highest version compatible with a range such as `^2`, or a commit ID. With a range, an incompatible change to the dataset does not reach the index until you change the range. Install FDL.js with `npm install -D @queria-io/fdl`. The build stops if the version has expired or was withdrawn. If the destination pins a version, it must be the same one.
-- To read a local DuckDB database, set `source` to `{ catalog: "./items.db", version: "local" }`.
-- `table` is the input table shared by all indexes. The document count of an inverted index is the number of distinct document IDs. To use the row count of another table, name it in `documents`. Pass existing output tables in `auxiliary`.
-- Every build checks the host limits and the column types. For Workers, the limit is 95,000 files including the manifest, with 25 MiB per file. The build reads the types and hashes of the output files and records them in the manifest. It does not stop because the index grew or the partitions are uneven.
-- The CI of SDB itself checks every row and that builds are reproducible (`CI=true SDB_CI_REPRODUCE=1`). A normal build generates the index once.
+These settings are available in this config.
+
+| Setting | Description |
+|---|---|
+| `source` | [Source data](config.md#source-data). To read a local DuckDB database, write `{ catalog: "./items.db", version: "local" }`. When you change the database, change `version` too |
+| `table` | The table that the searches use |
+| `auxiliary` | Other tables that the app uses |
+| `documents` | For `inverted()`, the table whose rows are counted as documents. By default, SDB counts the different values of the column that identifies the document |
+
+With a version range such as `^2` in `fdl()`, SDB keeps using a compatible version until you change the range, even after an incompatible change to the dataset. The build stops if the version was withdrawn or has expired.
 
 ### Use the same searches for CSV and Parquet
 
-This example is for a CSV with the header `id,title,category`. To keep leading zeros in IDs, CSV columns are read as text by default, and empty values become NULL. Declare columns that allow missing values as `nullable(text())`.
+When you declare columns in code, every column of a CSV is read as text. Leading zeros in IDs such as `001` are kept. Declare columns with empty values as `nullable(text())`. This example reads a CSV with the columns `id,title,category`.
 
 ```ts
 // sdb.config.ts
@@ -226,7 +250,7 @@ export default {
 } as const
 ```
 
-For a Parquet file with the same three text columns, change the source to `import { parquet as input } from "static-db-builder/source/parquet"` and `input("./items.parquet")`. Numbers, dates, and other types keep their Parquet types. You call the searches in the same way after `sdb build`. In the browser, share only the declarations of the indexes and the destination, and leave out the imports for the build.
+To read Parquet, change `source` to `input("./items.parquet")`, and add `import { parquet as input } from "static-db-builder/source/parquet"`. You call the searches in the same way for both.
 
 ```ts
 await db.items.byId("001")
@@ -234,14 +258,15 @@ await db.items.suggest("Water")
 await db.items.search("speaker", { where: { category: "audio" } })
 ```
 
-- The [`select`](search.md#common-settings) of `contains` in the config is a function of its own here. Import `containsSelect` from the same path as `contains`, and write `containsSelect(items.title, [items.id])`. The columns to return are the second argument, and `normalize`, `tokenize`, `position`, and `order` go in the third.
-- With `csv("./items.csv", { types: { price: "BIGINT" } })`, DuckDB converts only `price` to an integer. Declare it as `price: bigint()` in the searches. Other columns stay text. The types apply to every input file. When the tables have names, write them by table. The build stops if a column is missing or a value cannot be converted.
-- `csv(["a.csv", "b.csv"])` reads several files in order. The build stops if their column names, order, or types differ. For several tables, write `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` and `table: "items"`, and use the other tables in `auxiliary` or `documents`.
-- Do not change local files while they are being read. SDB saves the Parquet it read, and a list that includes the file order, in `.sdb/sources/`. The SHA-256 of the list becomes the version of the input. For CSV, the converted contents are used. The same contents are reused, but the index is generated every time.
-- The copy of the input includes rows that you do not publish. Keep `.sdb/` out of Git and out of what you deploy. You can change the location with `csv(path, { snapshotDir: "../private-inputs" })`. Earlier copies are not deleted automatically.
-- To read other formats, see [Source plugins](plugins.md#source-plugins).
+- To read a CSV column as a number, for example, write its DuckDB type, as in `csv("./items.csv", { types: { price: "BIGINT" } })`, and declare it as `price: bigint()`.
+- For [`select`](search.md#return-only-some-columns) of `contains`, import `containsSelect` from the same path as `contains`, and write `containsSelect(items.title, [items.id])`. Write `normalize`, `tokenize`, `position`, and `order` in the third argument.
+- If you have several tables, write `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` and `table: "items"`. You can use the other tables in `auxiliary` and `documents`.
+- Do not change the files of the source data during the build.
+- A copy of the source data stays in `.sdb/sources/`. It includes rows you do not publish, so do not put `.sdb/` in Git or deploy it.
 
-### Parquet input with your own version
+### Point to Parquet files directly
+
+You can also write a list of Parquet files and a version, without a source function. When you change the contents of the files, change `version` too.
 
 ```ts
 const source = { files: ["./part-b.parquet", "./part-a.parquet"], version: "v1" }
@@ -251,65 +276,101 @@ const indexes = {
 await build({ source, indexes, destination, outDir: "./dist" })
 ```
 
-SDB reads files with the same column names, order, and types in the order of the array. Give each path separately. An empty array or mixed types is an error. `schema`, `table`, `documents`, and `auxiliary` are for catalog input. With direct input, if you leave out `columns`, the types are recorded from the output. Pass `columns` to compare them with the types you expect.
-
-The key of an exact search is text. Other columns keep any type that DuckDB can read and write as Parquet. Nested values such as LIST are not expanded. Rows with the same key come back in the order of the files, and then in the order within each file. If you set `order`, it comes first, and ties keep the input order. For a catalog, the order is the one in which the rows were read, and it is not guaranteed to stay the same when the data is updated.
+- All files must have the same column names, order, and types.
+- If you write the column types in `columns`, the build stops when the files have other types.
+- You cannot use `schema`, `table`, `documents`, or `auxiliary`.
+- The column you search with `exact` must be text.
+- Rows with the same value come in the order of the files you wrote, and then in the order within each file. If you write `order`, it comes first.
 
 ## How files are split
 
+SDB splits the rows into files so that one search reads little, and the number of files stays within the limit of the place you put them. This section explains the rules. Many of the values are targets that SDB chose, and they may change in any release.
+
 ### Exact search
 
-If you leave out `rows` for an exact search, SDB uses the total size of the input Parquet files. For a catalog, it compresses a sample of up to the first 65,536 rows with Zstd and estimates the total size from it. If the first rows are unusually wide or narrow, so is the estimate.
+A hash of the value you search decides which file a row goes into. The app does the same calculation, and reads that one file.
 
-In the automatic layout, the read limit for one key is `max(64 KiB, size of the rows with that key alone)`. The target average size of a partition is a quarter of 64 KiB or half of the file size limit, whichever is smaller. The values 64 KiB and a quarter may change.
+- One search reads at most 64 KiB. Change this with `limits.maxReadBytes` in `sdb.config.ts` (`destination.limits` when you declare columns in code). If the rows of one value are larger than this, their size is the limit for that value.
+- The target average size of a file is a quarter of the limit. The number of files is a power of 2.
+- SDB estimates the total size from the size of the files for Parquet, and from the compressed size of up to the first 65,536 rows for other source data. You can also write the number of rows in `rows`.
+- When a file is over the limit, the values with many rows move to files of their own. Their numbers are recorded in `large` of the manifest. If the file is still over the limit, the build stops.
 
-The number of partitions is rounded up to a power of 2. The files left after the manifest and the fixed outputs are shared among the automatic indexes.
+When SDB needs more files than the place allows, it does this:
 
-- Within the file limit, partitions are read whole. If a partition exceeds the read limit, SDB checks each of its keys: a key whose rows alone, written as ordinary Zstd Parquet with a footer, exceed the limit moves to its own file. The rest is rewritten to the original partition with Parquet V2 encodings, or V1 when only one key is left. If it still exceeds the limit, the key with the most rows also moves to its own file if it is at least a quarter of the limit, estimated from its share of the rows, and so on until the rest fits. If no key is that large, the partitions are too few and the build stops. The manifest records only the number of the separate file in `large[table][key]`.
-- Beyond the file limit, on a host without byte ranges, SDB uses as many partitions as fit and reads them whole. The build stops if the read limit cannot be met. On a host with byte ranges, SDB packs rows into Parquet files of about 1 MiB on average, sorted by key, with row groups of 2,048 rows. The manifest records the smallest and largest key, offset, and length of each group, and the footer needed to decode it. After the manifest is loaded, the matching groups are read as one continuous range. That range may exceed the limit if every row has the same key. If it contains other keys, the build stops.
+- In a place that can serve part of a file, it puts rows in files of about 1 MiB on average, and makes a group of every 2,048 rows in the order of the values. The positions of the groups are recorded in the manifest. The app reads only the groups it needs, in one read. If you pass `files` to `createClient`, also pass `range`.
+- In other places, it reduces the number of files to the limit. If one search then reads more than the limit, the build stops.
 
-You can change 64 KiB with `limits.maxReadBytes` in `sdb.config.ts` (`destination.limits` in the low-level API). `maxFiles` and `maxFile` of the host still apply after keys are separated. The limit for one key does not apply to a whole API call that looks up several keys.
+When you set up a [comparison with an index you choose](../guide/check.md#compare-with-an-index-that-you-choose), the new index replaces the previous one only if every result is the same, and the total and the 95th percentile of the amount read, the reads, and the round trips do not grow.
 
-With an automatic layout and a [comparison](../guide/check.md#compare-with-an-index-that-you-choose), SDB switches only if every answer is the same, and the total and p95 of bytes, reads, and round trips are each no larger than in the previous version. p95 is the value at the rank of 95% of the count, rounded up, in ascending order. Times are recorded but not used.
+### Hash of text
 
-For partial reads, pass `range` in the second argument of `createClient`. The planner finds the range for a key in the manifest.
+Text values are split into files with the [bucket transform of Iceberg](https://iceberg.apache.org/spec/#bucket-transform-details). For 17 files, the manifest records `"hash": "bucket[17]"`. Codes made only of digits are treated as text too, so their leading zeros are kept.
 
-### Partitioning text keys
+### contains and inverted
 
-Exact searches, term dictionaries, posting tables, and tables split by a filter column use the [Iceberg bucket transform for strings](https://iceberg.apache.org/spec/#bucket-transform-details). For example, the manifest records `"hash": "bucket[17]"` for a table with 17 partitions. Codes made only of digits are text too, so they keep their leading zeros.
+`contains` and `inverted` create two kinds of files: the list of terms (the dictionary), and the rows of each term (the posting table). Both are split into files by the hash of the term. Below, B is the target amount for one read (64 KiB by default).
 
-### Automatic layout of inverted indexes
+| Files | Target average size of a file |
+|---|---|
+| Dictionary | B ÷ (2 × `termsPerQuery`). B ÷ 8 for `contains`, and when `termsPerQuery` is 1 |
+| Posting table | B ÷ 8 |
 
-For `contains` and `inverted`, SDB plans the term dictionary and the posting table separately. The posting table holds the rows for each term. Both are hash tables keyed by term. The client finds the partition from the manifest written by the build.
-
-- SDB compresses up to the first 65,536 rows of each table with Zstd to estimate its size. With B as the target read size (64 KiB by default), the target average partition is B / (2 × `termsPerQuery`) for the dictionary and B / 8 for the posting table. `contains`, and `inverted` with `termsPerQuery` 1, use B / 8 for both. The dictionary looks up every term made from the input, so it may read more keys than `termsPerQuery`.
-- In the posting table, a key whose row count times the average row width exceeds B / 4 gets its own file, starting with the keys with the most rows, as long as files are left. The manifest records the keys and file numbers in `large`.
-- Searches with several terms read whole files. If there are not enough files, the number of partitions is reduced to a power of 2 that fits. B is a target for the layout. The file count and file size limits of the host are always met. A comparison with the previous version checks every answer, the totals, and p95, and also the read budget of the first query of each group.
-- `contains` with `select` has one row for each term, made of lists. It uses Parquet V2 encodings, and compares the number of places instead of the row count to choose the terms that get their own file.
-- A term is large if its postings, written alone as Zstd Parquet, exceed B. To skip small terms, SDB chooses which terms to try from the JSON size of the rows and the number of columns. This estimate is not a strict upper bound.
-- Among large terms, those with a document count of at most `unfilteredDf` may be read without a filter, so each is kept in a single file. Those above `unfilteredDf` are split by `bucket[N]` of the `filterBy` value. `contains` works as if `unfilteredDf` were 1. NULL has its own partition. The column value is checked again after reading, so a hash collision never returns rows outside the filter.
-- The number of partitions comes from the average size of the large terms, written one by one as a trial, and the read budget. It also accounts for the number needed to fit the largest term within the file size limit. It is a power of 2, capped by the number of distinct column values and by the files available per term after setting aside the one for NULL. The actual number and size of the files are checked afterwards.
-- A partition without rows has no file. The manifest records these partitions in `empty`, one bit for each partition in base64. The client returns no rows for them without a request, and throws when any other file is missing.
-- The manifest records, in `filtered`, the terms to read by filter value with their group numbers, and in `allocation`, the number of files used by each table. The manifest itself is not counted.
+- Terms with many rows move to files of their own, starting with the most rows. These are the terms whose rows are larger than B ÷ 4. Their numbers are recorded in `large` of the manifest.
+- Terms whose own file is larger than B are split further by the value of `filterBy`. Terms with at most `unfilteredDf` documents are not split, because a search may read them without a filter. `contains` works as if `unfilteredDf` were 1.
+- The numbers of the files to read with a filter are recorded in `filtered` of the manifest. Rows with an empty value have a file of their own. The value of the column is checked again after reading, so you never get rows that do not match the filter.
+- If there are not enough files, SDB splits into fewer. One read may then be larger than B, but the limits of the place are always kept.
+- A file without rows is not created. It is recorded in `empty` of the manifest, and the app returns no rows without a read.
+- The number of files of each table is recorded in `allocation` of the manifest.
+- `contains` with `select` puts each term in one row, with the positions of the term instead of the rows.
 
 ### Check the file budget
 
-See `fileBudget` in the return value of `build(config)` or in the `SDB audit` line of the build log.
+To see how many files the build used, look at `fileBudget` in the return value of `build(config)`, or in the `SDB audit` line of the build log.
 
-- `limit` combines the limits of the host and the config. `used` is the total number of files written by the plugins, plus the manifest. `engines.parquet.allocation` has the number of files of each Parquet table, and `engines.parquet.directories` the number of external range lists.
-- Remaining files are given first to the tables that need the fewest. The order in the config does not matter.
-- `constrained` lists only the tables whose partitions were reduced by the limit. `requested` is the number of partitions without the limit, and `planned` the number used. The actual number of files differs when there are empty partitions or separate files.
-- `queries` is the number of queries run by the check. A search that reads several tables counts once per input.
+| Field | Description |
+|---|---|
+| `limit` | The most files allowed |
+| `used` | Number of files used, including the manifest |
+| `constrained` | Tables that were split into fewer files because of the limit. `requested` is the number without the limit, and `planned` is the number used |
+| `queries` | Number of queries that the check ran |
 
-### Range lists for prefix search
+Files are given first to the tables that need the fewest. The order in the config does not matter. The number for each table is in `engines.parquet.allocation`, and the number of file lists for prefix search is in `engines.parquet.directories`.
 
-The input is one table. For a catalog, it is `labels` in the schema you set. For Parquet input, SDB reads the files as a table with that name. The text column `label` cannot be NULL. The planner chooses the number of files from the estimated compressed size and the files left. Rows are sorted by key and, for the same key, by `order`, and consecutive rows go into the same file. To make the order of ties fixed, end `order` with a unique column.
+### Prefix search
 
-A prefix search uses a range list, which holds the smallest and largest key of each file. The planner compares keeping the list in `bounds` of the manifest, putting it in a separate file, and splitting it. If a separate file does not reduce the first transfer, the list stays in the manifest as long as it fits the host limits.
+Rows are sorted by the column you search, and rows next to each other go into the same file. Rows with the same value are sorted by `order`. To always get the same order, end `order` with a column whose values are all different. The column you search cannot have empty values.
 
-With static assets, the client decides which lists to load early from `directories` in the manifest of the same deployment. The example above bundles the manifest, and loads the first page only if there is an external range list. If you pass only `{ files }`, the client loads the manifest first, which adds one round trip.
+SDB makes a list with the first and last value of each file. The app reads the list, and then only the files that match the input. SDB chooses one of three places for the list.
 
-If you declare columns in code, or use object storage that `sdb deploy` does not support, pass a function that saves files to `publish` of the checked build result. The function must throw when it fails. Use a separate root and a single publisher for each database.
+| Where | When |
+|---|---|
+| In the manifest | The list is small, and a separate file would not reduce the first read |
+| One separate file | A separate file reduces the first read |
+| Several files | Splitting reduces the first read by more than 1,000,000 bytes |
+
+The 1,000,000 bytes assume 50 ms for a round trip and 20,000,000 bytes sent in a second. To choose yourself, write `prefix("name", { layout: { fileList: "paged" } })`. You can also compare them with [`sdb optimize`](../guide/optimize.md).
+
+With a smaller `layout.buckets`, input that matches many rows takes fewer reads, and other input reads more.
+
+These are the round trips until the first search is done. Later searches read only the files with rows. When the list is in several files, a search may take one more round trip to read the part it needs.
+
+| Manifest | List | Round trips |
+|---|---|---|
+| Included in the app | In the manifest | 1 |
+| Included in the app | In a separate file | 2 |
+| Read from storage | In a separate file | 3 (including the check for the version in use) |
+
+When the index is published with the app and you do not pass `manifest` to `createClient`, the app reads `manifest.json` first, which adds one round trip to the first two rows.
+
+The numbers that SDB compared are in `engines.parquet.directoryCosts`: `inlineBytes` for the list in the manifest, `externalBytes` for a separate file, and `splitBytes` for several files. `chosen.reason` is the reason for the choice.
+
+In a comparison with an index you choose, SDB checks that no search takes more round trips. A search may have more reads only if they run in parallel and it reads fewer bytes.
+
+If a short input finds many rows and you show only the first few, you can read less by making a table with the ranks in advance. Write `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }`, and call `db.ranked.get(key)` in the app. For a table where you use all the rows, write the column to sort by, as in `all("code")`. Import both from `static-db-builder/engine/parquet/internals`.
+
+### Write your own upload
+
+When `sdb deploy` does not support your storage, or when you declare columns in code, pass a function that saves a file to `publish` of the build result.
 
 ```ts
 import { objectStorage } from "static-db-builder/host/object-storage"
@@ -325,35 +386,26 @@ const db = await createClient({
 }, { files });
 ```
 
-`publish` writes every file to `builds/<revision>/`, and then records the version and the files to load early in `current.json`. With `buildProject()`, it writes `current/<number>.json` instead. The client reads this file once at startup, and then loads the manifest and the first pages of the same version in parallel. If the list of files to load early does not match the manifest, the client warns, ignores the extra ones, and reads the missing ones during the search. A damaged range list or a version mismatch is an error. With `pin: { version }`, which reads a pinned version directly, `current.json` is not used.
+- The function must throw when it fails.
+- Use one folder for each index, and do not publish from two places at the same time.
+- `publish` saves all the files to `builds/<revision>/`, and then writes the version in use to `current.json`. When you build with `buildProject()`, it writes `current/<number>.json`.
+- The app reads `current.json` once at the start, and then reads the files of that version. To read a fixed version, write `pin: { version }`.
 
-The smallest and largest keys of each Parquet file come from the key column as written. Whether to split the range list depends on the transfer time saved on the first search and the time of one more round trip. `engines.parquet.metadata.directories.labels.pages` in the manifest holds the first file number and size of each page and, only when the list is split, its smallest and largest key. Beyond the first page, the client loads only the pages that overlap the prefix and are not loaded yet, in parallel. Each client caches the pages and retries a page that failed to load the next time. With `memory` and a loaded manifest, clients share the pages, and even the first page is read only when a search needs it.
+### Compression
 
-A comparison for prefix search checks that no search takes more round trips. More reads are allowed only if they run in parallel within an existing round trip and the total bytes of that search become smaller. The same size, or a saving in another search, does not count.
-
-With a bundled manifest, the first search takes one round trip if the range list is in the manifest, and normally two if it is external. With object storage, it normally takes three, including `current.json`. After that, searches only load data. If the range list is split and a matching page is not loaded yet, that adds one round trip. The order is kept even when the same key spans files. An empty prefix returns an empty array.
-
-When the range list is external, SDB compares reading the whole list with reading the first page and one more. The estimate for splitting includes the largest extra page and the growth of the manifest. SDB splits the list if the bytes saved exceed 1,000,000 and the files fit within the limit. In a tie, it uses one file. The file size limit of the host takes priority. This estimate does not cover the time for broad prefixes that span many pages, or for clients that stay open.
-
-The 1,000,000 bytes assume 50 ms for one round trip and a transfer of 20,000,000 bytes per second. To decide with your other operations in mind, set it on the search, as in `prefix("name", { layout: { fileList: "paged" } })`. `"whole"` keeps the list in one file. `"paged"` splits it when that makes the first read smaller. The file count and file size limits win over both. `sdb optimize` measures and compares the two.
-
-`engines.parquet.directoryCosts.labels` shows `inlineBytes` in the manifest, `externalBytes` for the external list and its reference, `wholeBytes` for the external list alone, the estimate `splitBytes` for splitting, `indexBytes` for the growth of the top-level index, and the reason in `chosen.reason`. If you override the values, `baseline` keeps the default decision.
-
-When a short input has many matches, reading every row to show only the first few increases the amount read. If your app can compute ranks in advance, declare a helper table as `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` and read it with `db.ranked.get(key)`. For a helper table where you use every row, set the order with `all("code")`. Import both from `static-db-builder/engine/parquet/internals`.
-
-### Compression by table
-
-The default Zstd level is 9 for posting tables that have a filter column and for tables split by a filter column, and 3 for the others. To save storage, for example, set this on the search:
+Files are compressed with zstd. The level is 9 for posting tables with `filterBy`, and 3 for the others. To store less, raise the level.
 
 ```ts
 byId: exact("id", { layout: { zstdLevel: 9 } })
 ```
 
-If you declare columns in code, add `tables: { labels: { layout: { zstdLevel: 9 } } }` to the build config.
-
-The value is an integer from 1 to 22. `zstd` in the manifest records the default and the value used for each table. Setting it for a table that uses Snappy for partial reads is an error.
+- Write an integer from 1 to 22. The value used is recorded in `zstd` of the manifest.
+- When you declare columns in code, write `tables: { labels: { layout: { zstdLevel: 9 } } }` in the build config.
+- You cannot set it for a table whose files are read in parts.
 
 ### Format numbers
+
+The file formats have numbers. An app opens an index only when it knows the numbers.
 
 | Where | What it covers |
 |---|---|
@@ -362,11 +414,14 @@ The value is an integer from 1 to 22. `zstd` in the manifest records the default
 | `format` in `current/<number>.json` | The file that names the version in use |
 | `format` in `versions/<number>/<revision>.json` | The record of an uploaded version |
 
-- A client opens an index only when these numbers are the ones it knows. When you update SDB to a version that changes one of them, build the index again and deploy it together with the app.
-- A client ignores fields that it does not know, so SDB can add fields without changing a number.
-- The number of the searches in `current/<number>.json` depends on the format numbers. After an update that changes them, `sdb deploy` stops until `sdb build` has written the generated code again. It then writes another file, and the deployed app keeps reading its own version.
-- `sdb versions prune` never deletes a version that any file in `current/` names, whichever version of SDB wrote it. `sdb versions deploy` does not switch to a version from an earlier format. Use the version of SDB that uploaded it.
-- When several projects deploy to the same folder of a bucket, update SDB in all of them together. An earlier SDB may not read the files in `current/` that a later one writes, and then its `sdb deploy` and `sdb versions` commands stop with an error. Deployed apps are not affected.
+When an update of SDB changes a number, do this:
+
+1. Run `npx sdb build`. Until you do, `sdb deploy` stops with an error.
+2. Deploy the index and the app. Until then, the deployed app keeps reading the previous version.
+
+- To go back to a version in an earlier format, run `sdb versions deploy` with the SDB that uploaded it.
+- `sdb versions prune` does not delete a version that a deployed app uses, even if you deployed that app with an earlier SDB.
+- When several projects deploy to the same folder of a bucket, update SDB in all of them at the same time. In a project that you did not update, `sdb deploy` and `sdb versions` may fail. Deployed apps keep working.
 
 ### File layout
 
@@ -377,6 +432,6 @@ manifest.json
 
 - `<build>` is the first 16 characters of `revision` in the manifest. With `sdb deploy`, the folder is `builds/<revision>/` instead, and holds the manifest too.
 - The Parquet engine names its files `0.parquet`, `1.parquet`, and so on. `all()` and `query()` write one file, `<table>/<search>.parquet`.
-- The pages of an external range list are `list.0.json`, `list.1.json`, and so on, in the folder of the prefix search.
+- When the list of files for a prefix search is in separate files, they are `list.0.json`, `list.1.json`, and so on, in the folder of the search.
 - `contains` and `inverted` have the folders `terms`, `rare`, and `hot` under the folder of the search. With `tokenize: "trigram"` or a `normalize` that is not empty, these are one folder deeper, in a folder named after those settings. `contains` with `select` has only `rare`, in a folder whose name starts with `places`.
-- Names of tables, and names of searches of one table, must differ in more than case, because some file systems ignore it.
+- Two tables, or two searches of one table, cannot have names that differ only in case. On file systems that ignore case, they would be the same file.

@@ -6,20 +6,20 @@ sidebar:
 
 # Configuration
 
-These are the settings in the default export of `sdb.config.ts`. Only `source` and `indexes` are required. `sdb build` stops at a setting that does not exist, also in `source`, `host` and the search functions.
+These are the settings you write in `export default` of `sdb.config.ts`. `source` and `indexes` are required, and you can leave out the others. `sdb build` stops with an error if you write a setting that does not exist.
 
 | Setting | Description | Default |
 |---|---|---|
-| `source` | Source data. See [Source data](#source-data) | None. Optional if a plugin sets it |
-| `indexes` | Searches for each table. See [Search functions](search.md) | None. Optional if a plugin sets it |
-| `queries` | Searches that span tables, such as `sql()` | None |
-| `select` | Columns to publish, by table | Every column |
+| `source` | Source data. See [Source data](#source-data) | Required, unless a plugin sets it |
+| `indexes` | Searches for each table. See [Search functions](search.md) | Required, unless a plugin sets it |
+| `queries` | Searches that use several tables, such as `sql()` | None |
+| `select` | Columns to put in the index, for each table | All columns |
 | `host` | Where to put the index. See [Hosts](hosts.md) | `local("./public/sdb")` |
-| `output` | TypeScript file generated for your app | `./src/sdb.generated.ts` |
-| `manifest` | Name of the file that describes the index | `"manifest.json"` |
-| `limits` | `maxReadBytes`: the most bytes that one lookup may read. Raise it when single rows are larger, such as rows that hold a document or a geometry. `buildMemoryBytes`: the most memory that DuckDB may use during the build. Raise it when a large table stops the build with an out-of-memory error | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
-| `check` | Checks to run before switching to the new index. See [Check search results](../guide/check.md). `false` is the same as leaving it out | None |
-| `plugins` | Plugins that fill in settings, such as [`dataFolder()`](../guide/tables.md#search-every-file-in-a-folder). To write your own, see [Config plugins](plugins.md#config-plugins) | None |
+| `output` | TypeScript file that `sdb build` creates and your app imports | `./src/sdb.generated.ts` |
+| `manifest` | Name of the file that lists the index. The app reads it first | `"manifest.json"` |
+| `limits` | `maxReadBytes`: the most bytes that one search reads. Raise it for tables with large rows, such as rows with a document or a geometry. `buildMemoryBytes`: the most memory that DuckDB uses in the build. Raise it when the build stops because it runs out of memory | `{ maxReadBytes: 65536, buildMemoryBytes: 2147483648 }` |
+| `check` | Checks to run before the new index replaces the previous one. See [Check search results](../guide/check.md). `false` is the same as leaving it out | None |
+| `plugins` | Plugins that decide other settings for you, such as [`dataFolder()`](../guide/tables.md#search-every-file-in-a-folder). To write your own, see [Config plugins](plugins.md#config-plugins) | None |
 
 ## Source data
 
@@ -29,20 +29,21 @@ These are the settings in the default export of `sdb.config.ts`. Only `source` a
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet |
 | `folder("./data")` | `static-db-builder/source/folder` | CSV and Parquet files directly in the folder. File names become table names, so use only ASCII letters, digits, and `_` |
 | `fdl(url)` | `static-db-builder/source/fdl` | Tables of an FDL dataset. Requires `npm install -D @queria-io/fdl` |
-| `views(source, { … })` | `static-db-builder/source/views` | Tables made with SQL from another source. See [Make tables with SQL](../guide/tables.md#make-tables-with-sql) |
+| `views(source, { … })` | `static-db-builder/source/views` | Tables made with SQL from other source data. See [Make tables with SQL](../guide/tables.md#make-tables-with-sql) |
 
 Options go in the second argument:
 
 | Option | Functions | Description |
 |---|---|---|
 | `types` | `csv()` | DuckDB types of columns, as in `{ types: { code: "INTEGER" } }`. When the input names its tables, as in `csv({ items: … })`, write them by table: `{ types: { items: { code: "INTEGER" } } }`. See [Column types](#column-types) |
-| `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for the copy of the source that the build reads. Default: `.sdb/sources`. It must be outside the folder of the index |
+| `snapshotDir` | `csv()`, `parquet()`, `folder()` | Folder for a copy of the source data. The build reads this copy. It must be outside the folder of the index. Default: `.sdb/sources` |
 | `version` | `fdl()` | Version to read: a number (`2.0.1`), a compatible range (`^2`), or a commit ID. Default: the latest version |
 | `schema` | `fdl()` | Schema that holds the tables. Default: `main` |
 
 - `csv()` and `parquet()` also take a list of files for one table, as in `csv(["a.csv", "b.csv"])`. The files must have the same columns in the same order. Write each path. Patterns such as `*.csv` are not supported.
-- The first line of a CSV must have the column names, and values are separated by commas. Every line must have the same number of columns and the same line ending. Otherwise the build stops. Lines that start with `#` are rows. Only `"` encloses a value, so a `'` stays in it.
-- The copy in `snapshotDir` contains every row and column of the source, including those you do not publish. Keep it out of Git and out of what you deploy. Earlier copies are not deleted automatically.
+- In a CSV, write the column names in the first line, and separate values with commas. Every line must have the same number of columns and the same line ending. Otherwise the build stops.
+- The quote around a CSV value is `"`. A `'` is read as part of the value. A line that starts with `#` is read as data, not as a comment.
+- The copy in `snapshotDir` has all of the source data, including columns you do not publish. Do not put it in Git or deploy it. Earlier copies are not deleted automatically.
 - To read another format, write a [source plugin](plugins.md#source-plugins).
 
 ### Read FDL tables
@@ -59,7 +60,7 @@ source: fdl(url, { schema: "sales" }),
 
 ## Complete column names in the config
 
-After the first build, wrap the config in `defineConfig<Rows>()`. Your editor then completes table and column names and reports names that do not exist.
+When you wrap the config in `defineConfig<Rows>()`, your editor completes the names of tables and columns, and shows an error for a column that does not exist. `sdb build` creates the type `Rows`, so build once before you write this.
 
 ```ts
 // sdb.config.ts
@@ -74,14 +75,20 @@ export default defineConfig<Rows>({
 })
 ```
 
-- Completion shows the columns from the last build. When the columns of the source data change, update the types with `npx sdb build --update`. If you use a new column before that, the type error mentions `RunSdbBuild`.
-- Until the generated file exists, the `import type` line shows an error. `sdb build` still runs, and the error goes away when it finishes.
-- `order` can hold a DuckDB expression, so its column names are checked at build time.
-- The build gives the same result without `defineConfig`.
+- When you change the columns of the source data, update the types with `npx sdb build --update`. If you write a new column before that, the error mentions `RunSdbBuild`.
+- Until `sdb.generated.ts` exists, the `import type` line shows an error. Run `npx sdb build` anyway, and the error goes away.
+- Your editor cannot check the column names in `order`. The build checks them.
+- Without `defineConfig`, you get the same index.
 
 ## Column types
 
-SDB takes types from the source data. Parquet files and catalogs keep their types. For CSV, a column becomes a number, boolean, or date only if every value can be turned back into its original text. Empty values become `null` and do not affect the type. Columns with values such as `000042` or `1.10`, or integers that do not fit in 32 bits, stay text, and SDB shows the reason. To choose a type, write the DuckDB type name.
+SDB decides the type of each column from the source data.
+
+- For Parquet and FDL, it uses the types of the source data.
+- For CSV, a column of only numbers becomes a number, only dates a date, and only true or false a boolean. If a value could not be written back in the same way, such as `000042` or `1.10`, or an integer does not fit in 32 bits, the whole column becomes text, and SDB shows the reason.
+- Empty values in a CSV become `null`.
+
+To choose a type yourself, write the name of the DuckDB type.
 
 ```ts
 source: csv("./items.csv", { types: { code: "INTEGER" } })
@@ -89,16 +96,22 @@ source: csv("./items.csv", { types: { code: "INTEGER" } })
 source: csv({ items: "./items.csv", shops: "./shops.csv" }, { types: { items: { code: "INTEGER" } } })
 ```
 
-From the second build on, SDB checks that the data can still be read with the types in `sdb.generated.ts`. It reads them from the comment that starts with `// sdb:`, so you can run a formatter on the file, but keep that line. The build stops and keeps the previous index when:
+### When a type changes
+
+From the second build on, SDB checks that it can read the data with the same types as before. In these cases, the build stops and the previous index stays:
 
 - A value cannot be read with the previous type
 - A column that had no empty values now has one
 - A column was added or removed
 - An SDB update changed the version of a rule, such as [Japanese search](../guide/articles.md#match-japanese-spelling-variants)
 
-To accept the change, run `npx sdb build --update`. The generated code changes, so deploy the app as well.
+If the change is fine, run `npx sdb build --update`. `sdb.generated.ts` changes too, so deploy the app as well.
 
-If a column can be empty on some days, decide what to do with those rows, so that a scheduled update does not stop. For example, leave them out with [`views()`](../guide/tables.md#make-tables-with-sql), or replace the empty value with `coalesce(price, '0')::integer as price`:
+The previous types are in the comment in `sdb.generated.ts` that starts with `// sdb:`. You can run a formatter on the file, but do not delete this line.
+
+### Columns that are empty on some days
+
+A column like this can stop a scheduled update. Leave out the rows with empty values with [`views()`](../guide/tables.md#make-tables-with-sql), or replace them with another value, as in `coalesce(price, '0')::integer as price`. This example leaves them out.
 
 ```ts
 source: views(csv("./items.csv"), {
@@ -106,7 +119,9 @@ source: views(csv("./items.csv"), {
 })
 ```
 
-The index includes every column of the source data. If some columns must stay private, list the public ones in `select`.
+### Choose the columns to publish
+
+By default, all columns of the source data go in the index, and anyone who visits the site can read them. If there are columns you do not publish, write only the ones you publish in `select`.
 
 ```ts
 select: { items: ["id", "title", "category"] }
@@ -122,10 +137,9 @@ export default {
 }
 ```
 
-`host` says where the index goes. Import `local()` from `static-db-builder/host/local`.
+`host` is where the index goes, and `output` is where the file that your app imports goes. Import `local()` from `static-db-builder/host/local`.
 
-- Give `local()` a folder used only for the index, inside the folder that is served as your site. Each build replaces the whole folder, so SDB stops with an error if it contains other files.
-- The app reads the index from the root of the site. For a site served at `/<repository>/`, such as GitHub Pages, write `from: "/<repository>/"`.
-- Other places are listed in [Hosts](hosts.md).
-
-If `output` points to a file that SDB did not generate, SDB stops without overwriting it. For cloud storage, see [Deploy and switch versions](../guide/deploy.md).
+- In `local()`, write a folder that holds only the index, inside the folder you publish as your site. Each build replaces everything in the folder, so SDB stops with an error if it has other files.
+- SDB also stops, without overwriting it, if `output` is a file that SDB did not create.
+- When your site is in a subfolder such as `/<repository>/`, pass [`from`](client.md#read-over-http) to `createClient` in the app.
+- For other places, see [Hosts](hosts.md) and [Deploy and switch versions](../guide/deploy.md).
