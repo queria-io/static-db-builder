@@ -13,13 +13,7 @@ SDB は、データを小さい検索用のファイルに分けます。アプ�
   <img src="https://sdb.staticdatabase.org/concept-ja.png" alt="データから sdb build で検索用のファイルを作り、静的ホスティングに置く。アプリは、多数のファイルのうち検索に必要なものだけを読む。" width="644" height="221" style="width: 100%; height: auto">
 </picture>
 
-## 試す
-
-ニューヨーク近代美術館（MoMA）の[所蔵作品](https://github.com/MuseumofModernArt/collection) 16 万件を、題名で検索できます。
-
-<iframe src="/demo/?lang=ja" title="作品を検索する" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
-
-[大きい画面で開く](https://sdb.staticdatabase.org/demo/?lang=ja) / [ソースコードを見る](https://github.com/udus122/static-db-builder/tree/main/site/demo)
+[デモ](live-demo.md)で、16 万件のデータの検索を試せます。
 
 ## 使い方
 

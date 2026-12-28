@@ -13,13 +13,7 @@ SDB splits your data into small search files. Your app reads only the files that
   <img src="https://sdb.staticdatabase.org/concept.png" alt="sdb build makes search files from your data, and you put them on static hosting. Out of many files, your app reads only the ones a search needs." width="644" height="221" style="width: 100%; height: auto">
 </picture>
 
-## Try it
-
-Search the titles of 160,000 artworks from the [collection of The Museum of Modern Art](https://github.com/MuseumofModernArt/collection) (MoMA).
-
-<iframe src="/demo/" title="Search artworks" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
-
-[Open the demo on its own page](https://sdb.staticdatabase.org/demo/) / [Read the source](https://github.com/udus122/static-db-builder/tree/main/site/demo)
+Try the [demo](live-demo.md), which searches 160,000 rows.
 
 ## How to use it
 
