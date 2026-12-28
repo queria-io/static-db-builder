@@ -1,20 +1,20 @@
 ---
-description: Describe what your app does with the index, and let sdb optimize measure other settings and suggest the best ones.
+description: Describe how often your app searches and updates, and sdb optimize looks for faster or cheaper settings.
 sidebar:
   order: 11
 ---
 
 # Find better settings for your workload
 
-`sdb optimize` takes a description of what your app does with the index, measures other settings that return the same results, and suggests the ones with the best numbers. It never edits `sdb.config.ts`, the published index, or `sdb.generated.ts`.
+`sdb optimize` looks for settings that are faster or cheaper and return the same results. It builds the index with several settings, measures them, and suggests the best one. It does not change the config file itself.
 
-`sdb build` splits files by rules that look at the data and the host. The rules do not know how often each search runs, how often you upload a new version, or what the host charges. `sdb optimize` uses these numbers to choose between settings when the rules alone cannot tell which one is better.
+For most sites, the settings that `sdb build` chooses are enough. Use `sdb optimize` when you have many searches or updates and want to reduce waiting time or cost. `sdb build` looks only at the data and where you put the index to decide how to split the files. `sdb optimize` also uses how often you search, how often you update, and the prices.
 
-[`sdb benchmark`](benchmark.md) compares candidates that you write, and they may return different results. `sdb optimize` creates the candidates itself and accepts only those whose results are the same for every query.
+To compare settings you write yourself, or settings that change the results, use [`sdb benchmark`](benchmark.md).
 
 ## Write a workload
 
-Write it in `workloads/<name>.workload.ts`.
+In `workloads/<name>.workload.ts`, write how your app searches. In this example, for every four times the app opens a company page by ID, it suggests names once.
 
 ```ts
 // workloads/app.workload.ts
@@ -42,15 +42,15 @@ export default defineWorkload({
 
 | Setting | Description |
 |---|---|
-| `operations` | What the app does, by name. `run` takes `db` and one query, and returns an array of values that identify the results, in order. `queries` lists the queries to run. `share` says how often the app does this compared with the other operations. Default: 1 |
-| `usage` | `searchesPerMonth` is the number of operations in a month. `updatesPerMonth` is how often you upload a new version. `versionsKept` is the number of versions that stay on the host. Default: 1 |
-| `network` | `latencyMs` is the time of one round trip, and `bytesPerSecond` the transfer speed. Default: 50 and 20,000,000 |
-| `prices` | What the host charges for one request (`read`), one file written (`write`), and one byte stored for a month (`storedByte`), in any currency. `free` holds the amounts in a month that cost nothing: `reads`, `writes`, and `storedBytes` |
-| `pick` | The metric to make as small as possible (`minimize`), and the limits that must hold (`require`). `"current"` means the value of the current settings. Default: `{ minimize: "response" }` |
+| `operations` | What the app does. Write the searches in `run`, real queries in `queries`, and how often it happens compared with the others in `share`. `run` returns an array of values such as IDs. Default of `share`: 1 |
+| `usage` | The number of operations in a month (`searchesPerMonth`) and of updates (`updatesPerMonth`). `versionsKept` is the number of versions you keep. Default: 1 |
+| `prices` | The prices of the storage: one read (`read`), writing one file (`write`), and storing one byte for a month (`storedByte`), in any currency. In `free`, write what is free each month, as `reads`, `writes`, and `storedBytes` |
+| `pick` | The metric to make small (`minimize`) and the conditions to keep (`require`). By default, it makes the time (`response`) small |
+| `network` | The speed of the network: the time of one round trip (`latencyMs`) and the amount sent in one second (`bytesPerSecond`). Default: 50 and 20,000,000 |
 
-- One operation may call several searches. Write them all in `run`.
-- Use real queries where you can. The numbers describe these queries, so queries that differ from what users send give suggestions that do not fit.
-- Look up the prices of your host and enter them. SDB does not include price lists.
+- In `queries`, write queries that users really enter. With other queries, the suggestion may not fit.
+- When one operation calls several searches, write them all in `run`.
+- Look up the prices of the service you use. SDB does not include them.
 
 ## Run it
 
@@ -81,54 +81,64 @@ indexes.companies.suggest
 + prefix("name", { layout: { fileList: "paged" } })
 ```
 
-This example is a table of 300,000 rows with `exact("id")` and `prefix("name")`, where four of five operations open a row by ID. With the current settings, every new client reads the list of files of the prefix search, also when it only opens a row. Splitting that list into pages makes opening a row faster and a prefix search slower, and the shares decide which matters more.
+This is a table of 300,000 rows with `exact("id")` and `prefix("name")`. The row with `*` is the suggested settings.
 
-After you edit `sdb.config.ts`, run `sdb build`. The build runs `check` from the config, which `sdb optimize` does not.
+With these settings, opening a page by ID gets faster and suggesting names gets slower. Opening by ID happens four times as often, so the overall wait goes from 75.1 ms to 67.4 ms.
+
+To use the suggestion, replace the code with the `+` line and run `npx sdb build`. The waiting times that `sdb optimize` shows are estimates, so first check that it is also faster in your real environment.
+
+A large table takes a long time, because SDB builds the whole index for each of the settings it tries.
 
 ## What it tries
 
-Each engine offers settings that should keep the results. SDB builds every one from the same rows, runs every query, and drops a candidate if any result differs from the current settings or any query fails.
+SDB drops settings that return any different result, or that fail with an error.
 
-| Candidate | Offered when | Pros and cons |
-|---|---|---|
-| `<file>-<count>` | A file is split by key hash, as for `exact()` | Half the partitions mean fewer files and larger reads. Twice the partitions mean the opposite. The count stays between half and four times the count that the rules chose |
-| `<file>-paged` | The file list of a `prefix()` search is in one file | A new client reads less. A prefix search takes one more round trip |
-| `<file>-whole` | The file list of a `prefix()` search is split into pages | A prefix search takes one round trip less. A new client reads more |
-| `<table>_<search>-sstable` | The search is `exact()` of `engine/parquet` without `order`, and the host can serve byte ranges | One file instead of thousands, so an update writes few files. A new client takes one more round trip |
-| `<table>_<search>-parquet` | The search is `exact()` of `engine/sstable` | The opposite of the row above |
-| `<table>_<search>-ahead` | The search is `inverted()` without `access.readAhead` | A search of a short text takes one round trip less. A call of `terms()` that no search follows reads rows for nothing |
-| `combined` | Changes to two or more searches each improve the metric | The best change of each search, built together |
+| Name | What changes | Better | Worse |
+|---|---|---|---|
+| `<file>-<count>` | Split the files of `exact()` and similar searches into fewer | Fewer files | Each search reads more |
+| `<file>-<count>` | Split them into more | Each search reads less | More files |
+| `<file>-paged` | Split the list of files that `prefix()` uses | A new client reads less | `prefix()` takes one more round trip |
+| `<file>-whole` | Put a split list back in one file | `prefix()` takes one round trip less | A new client reads more |
+| `<table>_<search>-sstable` | Change `exact()` of `engine/parquet` to `engine/sstable` | An update writes fewer files | A new client takes one more round trip |
+| `<table>_<search>-parquet` | Change `exact()` of `engine/sstable` to `engine/parquet` | A new client takes one round trip less | An update writes more files |
+| `<table>_<search>-ahead` | Add `access.readAhead` to `inverted()` | Searches with short input take one round trip less | If only `terms()` is called, rows are read for nothing |
+| `combined` | Put together the best change of each search | | |
 
-- The best candidate becomes the starting point of the next round, up to three rounds. This finds, for example, a quarter of the partitions after half of them was an improvement.
-- A candidate must improve the metric in `minimize` by at least 2%. Smaller improvements are ignored, to avoid adding settings that you have to maintain.
-- Every candidate is a whole build. For large tables, expect the run to take as long as that many builds. SDB prints the name of the candidate it is building, and its numbers when it has measured it.
-- A candidate that does not fit the limits of the host is shown as not built, with the reason.
+- SDB also tries more changes on top of the best settings, up to three rounds.
+- It suggests only settings that improve the metric by at least 2%.
+- The number of files it splits into stays between half and four times the number `sdb build` chose.
+- `-sstable` is tried for searches without `order`, when the index is in a place that can serve part of a file.
+- Settings that exceed the limits of the place are shown with the reason they could not be built.
 
 ## Metrics
 
-Smaller is better for every metric. Numbers weighted by share are the mean of each operation over its queries, multiplied by the share of the operation.
+Smaller is better for every metric.
 
 | Metric | Description |
 |---|---|
-| `response` | `wait` plus `compute`: the estimated time of an operation, weighted by share. The default metric to minimize |
-| `compute` | Time the search code ran on the machine that runs `sdb optimize`, with the files on its disk, weighted by share. Each query runs three times and the shortest run counts |
-| `wait` | Estimated time an operation waits for the host, weighted by share. For one query it is round trips × `latencyMs` + bytes ÷ `bytesPerSecond` |
-| `maxWait` | Estimated wait of the slowest query |
-| `bytes` | Bytes an operation reads, weighted by share |
-| `maxBytes` | Bytes read by the query that reads the most |
-| `trips` | Round trips that had to wait for an earlier one, plus one, weighted by share |
-| `reads` | Files and ranges an operation reads, weighted by share |
-| `files`, `size` | Number of files and total size of the index |
-| `requests` | Reads in a month: `searchesPerMonth` × `reads`. Needs `usage.searchesPerMonth` |
-| `writes` | Files written in a month: `updatesPerMonth` × `files`, because every version has its own folder. Needs `usage.updatesPerMonth` |
-| `cost` | `requests`, `writes`, and `size` × `versionsKept`, each minus its free amount and multiplied by its price. Needs `prices` |
+| `response` | Estimated time of one operation: `wait` plus `compute` |
+| `wait` | Estimated time spent waiting for the network: round trips × `latencyMs` + amount read ÷ `bytesPerSecond` |
+| `compute` | Time the search code ran. Measured three times on the machine that runs `sdb optimize`, using the shortest |
+| `maxWait` | `wait` of the slowest query |
+| `bytes` | Amount read in one operation |
+| `maxBytes` | Amount read by the query that reads the most |
+| `reads` | Number of reads in one operation |
+| `trips` | Number of network round trips in one operation |
+| `files`, `size` | Number of files in the index, and their total size |
+| `requests` | Number of reads in a month. Needs `usage.searchesPerMonth` |
+| `writes` | Number of files written in a month. Every update writes all files. Needs `usage.updatesPerMonth` |
+| `cost` | Estimated cost of a month: `requests`, `writes`, and the stored size, minus the free amounts, multiplied by the prices. Needs `prices` |
 
-- Bytes, reads, and round trips are measured as in `sdb benchmark`: for the first search of a new client, without the `manifest.json` read when the client is created. This fits an app that creates a client for each request, such as a Worker. An app that keeps one client reads less from the second search on.
-- `compute` is measured, so it differs a little from run to run and from machine to machine. It shows which settings make the search code work more, such as decompressing more rows, and not the time on your host. When two candidates differ by a few percent in `response`, run again or minimize `wait`.
-- The first table of the output has a Response and a Compute column before Wait. The example above leaves them out.
-- `wait` is an estimate from two numbers. It leaves out the time to decompress and filter, which is in `compute`, and it uses one latency for every read. On some hosts the first read of a file is much slower than later ones. Measure the suggested settings on your host before you rely on the difference.
-- `cost` is an estimate. It leaves out egress fees, minimum charges, and the cost of the app itself.
+`response`, `wait`, `compute`, `bytes`, `reads`, and `trips` are the average of each operation, multiplied by its part of the total `share` and added up.
+
+Keep these points in mind when you read the numbers.
+
+- They are for the first search of a new client, without reading `manifest.json`. An app that keeps using one client reads less from the second search on.
+- `wait` assumes that every read takes the same time. With some services, the first read of a file takes longer.
+- `compute` changes a little with each run. When `response` differs by only a few percent, run it again, or compare with `minimize: "wait"`.
+- `cost` does not include data transfer, minimum charges, or the cost of the app.
+- The real output also has the columns Response and Compute to the left of Wait.
 
 ## Result files
 
-`workloads/<name>.result.json`, written with `--save`, holds the metrics and the changes of every candidate, the chosen one, the version of the source data, and hashes of the workload and the results. It has no dates, no run times, and neither `response` nor `compute`, so the same data and settings give the same file. Commit it to see in Git how the suggestion changes as the data grows.
+With `--save`, SDB writes the metrics of each of the settings and the one it picked to `workloads/<name>.result.json`. Commit it to see in Git how the suggestion changes as the data grows. The file has no dates, `response`, or `compute`, so the same data and settings give the same contents.

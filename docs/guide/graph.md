@@ -1,14 +1,16 @@
 ---
-description: Follow the links in a table of nodes and links with exact() and many().
+description: Put links, such as companies and their shareholders, in a table and follow them step by step.
 sidebar:
   order: 12
 ---
 
 # Traverse a graph
 
-This guide shows how to follow the links of a graph, such as companies and their shareholders, or pages and their references. SDB has no separate engine for graphs. A table with one row for each link and an `exact()` search on the node that the link starts from is enough for graphs where the answer is a few steps away.
+This guide shows how to follow links, such as companies and their shareholders, or pages and the pages they link to. Data like this is called a graph.
 
-Put one row for each link in a table, with the node it starts from and the node it leads to. When a link works in both directions, add a row for each direction.
+Prepare a table with one row for each link. The `source` column holds where the link starts, and the `target` column holds where it leads. To follow links in both directions, add a row for each direction.
+
+Write `exact()` in the config, so that you can search by `source`.
 
 ```ts
 // sdb.config.ts
@@ -16,6 +18,8 @@ import { exact } from "static-db-builder/engine/sstable"
 
 indexes: { links: { from: exact("source") } },
 ```
+
+The app looks up where the links lead, one step at a time.
 
 ```ts
 const step = async (seen: Set<string>, frontier: string[]) => {
@@ -33,10 +37,22 @@ const neighbors = await db.links.from("a")  // the links that start from one nod
 const near = await within("a", 2)           // every node within two steps
 ```
 
-- Looking up the links of one node is one read. `many()` looks up the links of every node of a step together, so each step takes one round trip, regardless of how many nodes it has.
-- To find the shortest path between two nodes, search from both ends in turn until the two sides meet, and keep the node that each node was reached from.
-- The examples use `exact()` of `engine/sstable`, which is experimental. It keeps all links in one file and has no limit on the number of links of one node. `exact()` of `engine/parquet` works the same way when every node has few links.
-- The number of nodes grows quickly with each step when some nodes have many links. Stop after a fixed number of steps, or leave out such nodes.
-- This does not fit graphs where a path has hundreds of steps, such as a road network, because each step is a round trip. Store such a graph so that nodes near each other are read together. [Routes](https://github.com/queria-io/routes) does this with tiles served by `engine/pmtiles`.
+`many()` looks up several values together. However many there are in a step, you wait only once.
 
-In a graph of about 100,000 links between companies and their shareholders, the links of one node were one read of 23 to 50 KiB. Every node within two steps of a company, about 2,000 nodes, took two round trips and 371 KiB. The shortest path between two companies took two or three round trips.
+- When some items have many links, the number of items grows quickly with each step. Stop after a fixed number of steps, or leave out the items with many links.
+- To find the shortest path between two items, follow the links from both ends in turn, and stop when they reach the same item. Record where each item was reached from.
+- `engine/sstable` in the example is experimental. It keeps all links in one file, even when there are many. When each item has few links, `exact()` of `engine/parquet` works the same way.
+
+## Example of the amount read
+
+These were measured on about 100,000 links between companies and their shareholders.
+
+| Search | Amount read |
+|---|---|
+| Links of one company | 23 to 50 KiB in one read |
+| Everything within two steps of a company (about 2,000 items) | 371 KiB in two steps |
+| Shortest path between two companies | Two or three steps |
+
+## Data that does not fit
+
+This does not suit data where a path has hundreds of steps, such as a road network, because you wait at every step. For routes on roads, use [Routes](https://github.com/queria-io/routes), which reads nearby roads together. It uses `engine/pmtiles` of SDB.

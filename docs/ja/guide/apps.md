@@ -1,16 +1,18 @@
 ---
-description: React のコンポーネントや、Cloudflare Workers・Node.js の検索 API から検索を呼び出す例。
+description: React のページや、Cloudflare Workers、Node.js、AWS Lambda、Cloud Run で動く API から検索を呼び出す方法。
 sidebar:
   order: 5
 ---
 
 # アプリから検索する
 
-検索は非同期の関数なので、どのフレームワークからでも呼び出せます。例では、[はじめに](../getting-started.md)で作ったプロジェクトを使います。
+React のページから検索する方法と、検索の API を作る方法を説明します。例では、[はじめに](../getting-started.md)で作ったプロジェクトを使います。
+
+ブラウザだけで検索するサイトに、API は必要ありません。API を作るのは、モバイルアプリやほかのサイトからも検索したいときや、データをダウンロードされたくないときです。
 
 ## React
 
-クライアントは専用のモジュールで 1 回だけ作ります。すべてのコンポーネントが、クライアントと、`contains` の語の一覧などクライアントが保持するデータを共有します。`exact` と `contains` の行が入ったファイルは、検索のたびに読みます。ブラウザでは、通常はブラウザのキャッシュから読みます。
+クライアントを、専用のファイルで 1 回だけ作ります。クライアントは読んだデータの一部を覚えているので、すべてのコンポーネントで同じものを使います。
 
 ```ts
 // src/db.ts
@@ -55,12 +57,13 @@ export const Search = () => {
 }
 ```
 
-- `current` は、前の入力の結果が後から届いたときに、その結果を捨てるためのものです。
-- `src/db.ts` はブラウザでインデックスを読みます。サーバーで描画するときは、`useEffect` の中のようにブラウザだけで検索を呼び出し、`db.ts` もそこで `import("./db.ts")` を使って読み込みます。
+`current` は、前の入力の結果が遅れて届いたときに、その結果を表示しないための変数です。
+
+ページをサーバーで描画するフレームワークでは、検索をブラウザだけで実行してください。`src/db.ts` は、`useEffect` の中で `import("./db.ts")` と書いて読み込みます。
 
 ## Cloudflare Workers の検索 API
 
-モバイルアプリやほかのサイトから使えるように、インデックスの前に API を置けます。次の Worker は、ページとインデックスを静的アセットとして配信し、`/api/search` に応答します。
+次の Worker は、ページとインデックスを配信し、`/api/search` で検索結果を返します。
 
 ```sh
 npm install -D cf @cloudflare/vite-plugin@2
@@ -110,28 +113,28 @@ import { cloudflare } from "@cloudflare/vite-plugin"
 export default { plugins: [cloudflare()] }
 ```
 
-`.gitignore` に `.cloudflare/` を追加し、インデックスを作って、ローカルで Worker を動かします。
+`.gitignore` に `.cloudflare/` を追加してから、インデックスを作り、手元で Worker を動かします。
 
 ```sh
 npx sdb build
 npx cf dev
 ```
 
-表示されたアドレスの `/api/search?text=lamp` を開きます。
+表示されたアドレスの `/api/search?text=lamp` を開くと、検索結果が表示されます。
 
 ```text
 [{"id":1962,"title":"Anywhere Lamp","artist":"Greta Von Nessen","department":"Architecture & Design"}, …]
 ```
 
-`npx cf deploy` は、ページと Worker をビルドして公開します。インデックスを最新にするため、その前に `npx sdb build` を実行します。
+公開するときは、`npx sdb build` でインデックスを作り直してから、`npx cf deploy` を実行します。
 
-- インデックスは静的アセットに含まれるので、誰でもダウンロードできます。公開したくないときは R2 のバケットに置き、[バインディングで読みます](../reference/client.md#cloudflare-workers-で-r2-から読む)。
-- Cloudflare には、静的アセットの数とサイズに上限があります。`host: workersAssets()` を設定すると、インデックスが上限に収まらないときにビルドが止まります。有料プランの上限を使うので、無料プランでは `{ ...workersAssets(), maxFiles: 20_000 }` と書きます。[上限](../reference/hosts.md#上限)を参照してください。
-- この Worker は、リクエストのたびに `manifest.json` を読みます。1 回だけ読む方法は[リクエストの間でバージョンを再利用する](../reference/client.md#リクエストの間でバージョンを再利用する)にあります。
+- この例では、インデックスを誰でもダウンロードできます。公開したくないときは、R2 のバケットに置いて [Worker から読みます](../reference/client.md#cloudflare-workers-で-r2-から読む)。
+- Cloudflare には、一緒に公開できるファイルの数とサイズに上限があります。`sdb.config.ts` に `host: workersAssets()` と書くと、上限を超えるときにビルドが止まります。これは有料プランの上限です。無料プランでは `{ ...workersAssets(), maxFiles: 20_000 }` と書きます。[上限](../reference/hosts.md#上限)
+- この Worker は、リクエストのたびに `manifest.json` も読みます。毎回読まないようにする方法は、[リクエストの間でバージョンを再利用する](../reference/client.md#リクエストの間でバージョンを再利用する)にあります。
 
 ## Node.js の検索 API
 
-サーバーを再起動せずにデータを更新するには、バージョンを持つフォルダにインデックスを置きます。`sdb.config.ts` にも同じ `host` を書き、`sdb deploy` で公開します。
+次のサーバーは、`/srv/sdb` に置いたインデックスを検索します。`sdb.config.ts` にも同じ `host` を書き、`sdb deploy` でインデックスを置きます。
 
 ```ts
 // server.ts
@@ -155,14 +158,15 @@ createServer(async (request, response) => {
 }).listen(3000)
 ```
 
-- 切り替えてから 1 分以内に、サーバーは新しいバージョンを読み始めます。[前のバージョンに戻した](deploy.md#アップロードと切り替えを分ける)ときも同じです。時間は [`maxAge`](../reference/client.md#リクエストの間でバージョンを再利用する) で変えられます。
-- 更新のたびにサーバーを再起動するなら、通常のフォルダで十分です。[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` で読みます。
+`sdb deploy` でデータを更新すると、サーバーは 1 分以内に新しいデータを読み始めます。再起動は必要ありません。[前のバージョンに戻した](deploy.md#アップロードと切り替えを分ける)ときも同じです。この時間は [`maxAge`](../reference/client.md#リクエストの間でバージョンを再利用する) で変えられます。
+
+データを更新するたびにサーバーを再起動する場合は、`versioned` を付けない普通のフォルダを使えます。[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でファイルを読みます。
 
 ## AWS Lambda と Cloud Run の検索 API
 
-[`sdb deploy`](deploy.md) でインデックスをクラウドのストレージに置き、関数から検索します。関数は自分の権限でバケットを読むので、バケットを公開する必要も、認証情報を保存する必要もありません。
+[`sdb deploy`](deploy.md) でインデックスをクラウドのストレージに置き、関数から検索します。関数は自分の権限でバケットを読むので、バケットは非公開のまま使えます。認証情報を保存する必要もありません。
 
-例は、[クラウドのストレージに置く](deploy.md#クラウドのストレージに置く)の設定を使います。`from` には、`sdb.config.ts` と同じデプロイ先を渡します。次のファイルはインデックスを開きます。バージョンを切り替えると、1 分以内に新しいバージョンを読み始めます。
+`sdb.config.ts` は、[クラウドのストレージに置く](deploy.md#クラウドのストレージに置く)の例を使います。次のファイルは、設定と同じバケットのインデックスを開きます。データを更新すると、1 分以内に新しいデータを読み始めます。
 
 ```ts
 // db.ts
@@ -175,7 +179,9 @@ const memory = new Map()
 export const open = () => createClient(search, { from: host, memory })
 ```
 
-Google Cloud Storage では `s3()` の代わりに `gcs()` を使います。続いて、関数の中で検索を呼び出します。
+Google Cloud Storage では、`s3()` の代わりに `gcs()` を使います。
+
+次に、関数から検索を呼び出します。AWS Lambda では次のように書きます。
 
 ```ts
 // AWS Lambda（関数 URL）
@@ -187,6 +193,8 @@ export async function handler(event: { queryStringParameters?: { id?: string } }
   return { statusCode: 200, body: JSON.stringify(rows) }
 }
 ```
+
+Cloud Run では次のように書きます。
 
 ```ts
 // Cloud Run
@@ -205,14 +213,13 @@ createServer(async (request, response) => {
 }).listen(Number(process.env.PORT ?? 8080))
 ```
 
-関数に、バケットを読む権限を付けます。
+最後に、バケットを読む権限を付けます。
 
 | 関数 | 権限 |
 |---|---|
 | AWS Lambda | 実行ロールに、ファイルの `s3:GetObject` とバケットの `s3:ListBucket` |
 | Cloud Run | サービスアカウントに、バケットの Storage オブジェクト閲覧者（`roles/storage.objectViewer`） |
 
-- esbuild でコードを 1 つのファイルにまとめる場合は、`esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs` のように DuckDB を外します。DuckDB はビルドだけで使うので、関数には必要ありません。`pagefind()` を使う場合は、`--external:pagefind` も付けます。
-- `s3:ListBucket` がないと、S3 は存在しないファイルにも 403 を返します。SDB は、ファイルがないのか権限がないのかを区別できません。
-- 関数とバケットは同じリージョンに置いてください。検索のたびに、1 回以上の読み込みを待つためです。
-- AWS Lambda と Cloud Run の例は、Amazon S3 と Google Cloud Storage の非公開のバケットを使って、実際のサービスで動かしました。
+- 関数とバケットは、同じリージョンに置いてください。離れていると、検索のたびにファイルを待つ時間が長くなります。
+- `s3:ListBucket` がないと、S3 は存在しないファイルにも 403 を返します。このとき SDB は、ファイルがないのか、権限がないのかを判定できません。
+- esbuild でコードを 1 つのファイルにまとめるときは、ビルドだけで使う DuckDB を外します。`esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs` のように書きます。`pagefind()` を使う場合は、`--external:pagefind` も付けます。

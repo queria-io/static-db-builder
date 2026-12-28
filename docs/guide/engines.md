@@ -1,98 +1,112 @@
 ---
-description: Which search and file format to use for your data, with measured sizes and reads.
+description: A list to choose the right function for what you want to search, with measurements on a large table.
 sidebar:
   order: 9
 ---
 
 # Choose an engine
 
-An engine decides the file format of an index and how your app reads it. You choose one by importing its search function in `sdb.config.ts`. One table can have searches from several engines.
+SDB has several file formats for different kinds of search. A file format and the way to read it are together called an engine. When you import a search function in `sdb.config.ts`, SDB uses the engine of that function.
 
-Start with `static-db-builder/engine/parquet`. It covers most table searches and works on every host. Use another engine when this table points to it.
+If you are not sure, use `static-db-builder/engine/parquet`. It supports many kinds of search and works wherever you put the index.
 
-| What you search by | Write this | Engine | Where the index can go |
-|---|---|---|---|
-| An ID or a code | `exact()` | `parquet` | Any host |
-| The start or part of a name | `prefix()`, `contains()` | `parquet` | Any host |
-| A name that may be spelled differently | [`inverted()`](similar.md) | `parquet` | Any host |
-| A point, to find the area around it | [`covers()`](places.md) | `parquet` | Any host |
-| A point, to find the places nearest to it | [`exact()` with cells](places.md#find-the-nearest-places) | `parquet` | Any host |
-| Any condition, on a table small enough to download | [`query()`, `sql()`](tables.md#search-with-any-condition) | `parquet` | Any host |
-| Words in articles | [`pagefind()`](articles.md) | `pagefind` | Any host |
-| An ID, in a large table that you deploy often | [`exact()`](../reference/search.md#look-up-keys-in-one-sorted-file) | `sstable` (experimental) | Cloud storage |
-| Any condition, on a table too large to download | [`sqlite()`](../reference/search.md#query-a-table-with-sql) | `sqlite` (experimental) | Cloud storage |
-| Similar meaning or similar numbers | [`nearest()`](../reference/search.md#find-the-nearest-vectors) | `vector` (experimental) | Cloud storage |
-| A range of cells on a grid | [`grid()`](../reference/search.md#read-a-range-of-an-array) | `zarr` (experimental) | Any host |
-| The position of a map tile | [`pmtiles()`](../reference/search.md#read-tiles-from-pmtiles-archives) | `pmtiles` | Cloud storage |
-| Links between things | [`exact()` and `many()`](graph.md) | `parquet` or `sstable` | Depends on the engine |
+## Choose by what you search for
 
-- "Cloud storage" means a host that serves part of a file, such as `s3()`, `gcs()`, or `r2()`. A folder on a server with `versioned: true` also works. The build stops when the host cannot do this.
-- Experimental engines can change in any release, including their file format.
-- To compare engines on your own data, see [Compare search settings](benchmark.md).
+These work wherever you put the index:
 
-## Static database patterns
-
-Static databases follow [eight patterns](https://staticdatabase.org/patterns/), grouped by how you search the data. These functions build each of them.
-
-| Pattern | Functions | Limits |
+| What you search for | Function | Engine |
 |---|---|---|
-| Table | `exact()`, `prefix()`, `contains()`, `query()`, `sql()` | `query()` and `sql()` read whole tables, so they suit small ones |
-| Database file | `sqlite()` (experimental) | A query reads one table, and totals over a large table stop at the read limit |
-| Key-value | `exact()` of the Parquet engine, or of the sstable engine (experimental) | |
-| Full-text search | `pagefind()` for articles, `contains()` and `inverted()` for short text such as names | No search that combines words and vectors |
-| Vector | `nearest()` (experimental) | Compares every vector, so the app downloads all of them |
-| Spatial | `covers()` for areas, `pmtiles()` for tiles | No search for features that overlap an area you choose. For the nearest places, [look up cells](places.md#find-the-nearest-places) |
-| Array | `grid()` (experimental) | Built from a table with one row for each cell |
-| Graph | `exact()` and `many()` | For answers a few steps away. For routes on roads, use [Routes](https://github.com/queria-io/routes) |
+| An ID or a code | [`exact()`](tables.md) | `parquet` |
+| The start or part of a name | [`prefix()`, `contains()`](tables.md) | `parquet` |
+| A name written slightly differently | [`inverted()`](similar.md) | `parquet` |
+| Any condition, such as a price range (small tables) | [`query()`, `sql()`](tables.md#search-with-any-condition) | `parquet` |
+| The area that contains a point | [`covers()`](places.md) | `parquet` |
+| Places near a point | [`exact()` with cells](places.md#find-the-nearest-places) | `parquet` |
+| Things linked to each other | [`exact()` and `many()`](graph.md) | `parquet` or `sstable` |
+| Words in articles | [`pagefind()`](articles.md) | `pagefind` |
+| A range of data on a grid | [`grid()`](../reference/search.md#read-a-range-of-an-array) | `zarr` (experimental) |
 
-To combine patterns, add several searches to one table. SDB builds and switches their files together, so every search uses the same version of the data.
+These need a place that can serve part of a file:
 
-## Look up rows by ID
+| What you search for | Function | Engine |
+|---|---|---|
+| An ID or a code (large tables that you update often) | [`exact()`](../reference/search.md#look-up-keys-in-one-sorted-file) | `sstable` (experimental) |
+| Any condition (large tables) | [`sqlite()`](../reference/search.md#query-a-table-with-sql) | `sqlite` (experimental) |
+| Things with a similar meaning or similar numbers | [`nearest()`](../reference/search.md#find-the-nearest-vectors) | `vector` (experimental) |
+| Map tiles | [`pmtiles()`](../reference/search.md#read-tiles-from-pmtiles-archives) | `pmtiles` |
 
-`exact()` of the Parquet engine splits the rows into many small files and reads one of them for each search. `exact()` of the sstable engine writes one file and reads part of it.
+The searches in the second table work on Amazon S3, Google Cloud Storage, and Cloudflare R2. On your own server, they work in a folder with `versioned: true` in `local()`.
 
-Both return the same rows. The sstable engine writes far fewer files, which matters when the storage service charges for each write and you deploy often. [Design](../design.md) has the measurements.
+They also work on static hosting that can serve part of a file, such as GitHub Pages. Write `host: { ...local(), range: true }`. The build stops if the place you chose does not support them.
 
-## Search with any condition
+Experimental engines may change in any release, including the file format and how you use them.
 
-There are three ways to let your app choose the conditions when it searches.
+One table can have searches from different engines. Their files are switched together, so all searches use the same data.
+
+## Two ways to search by ID
+
+Both the Parquet and the sstable engine have `exact()`. They return the same rows, but build the files differently.
+
+- Parquet splits the rows into many small files, and reads one of them.
+- sstable puts the rows in one file, and reads part of it.
+
+Many storage services charge for each file you write. If you update a large table often, sstable costs less because it writes fewer files. [Design](../design.md) has the measurements.
+
+## Three ways to search with any condition
 
 | | `query()` | `sql()` | `sqlite()` |
 |---|---|---|---|
-| How you write the condition | Object, checked by TypeScript | SQL | SQL |
-| What the first search reads | The whole table | The whole tables | The parts of the file that the query needs |
-| Join tables | No | Yes | No |
-| Extra package in your app | None | `squirreling` | `@journeyapps/wa-sqlite` |
+| How you write conditions | An object | SQL | SQL |
+| What the first search reads | The whole table | The whole of each table it uses | Only the parts it needs |
+| Joining tables | No | Yes | No |
+| Package to add | None | `squirreling` | `@journeyapps/wa-sqlite` |
 
-Use `query()` while the table is small. When the table is too large to download, use `sqlite()` and add an index for the conditions you expect.
+Use `query()` for a small table. When the table is too large to download, use `sqlite()`, and add SQLite indexes for the conditions you use often.
 
-### SQLite and Parquet on a large table
+### Measurements on a large table
 
-These numbers are from a table of 5.82 million companies with 8 columns, measured in Node.js with the files on the same machine. The SQLite file has two indexes.
+We put a table of 5.82 million companies with 8 columns in a SQLite file, and searched it from Node.js. The file was on the same machine and had two SQLite indexes.
 
-| | SQLite | Parquet (zstd) |
-|---|---|---|
-| File size | 745 MB | 93 MB |
-| Count the rows of every prefecture | Stops at the limit of 4 MiB, because no index helps | Reads about 1 MB |
-
-| Query on the SQLite file | Reads | Amount |
+| Query | Reads | Amount read |
 |---|---|---|
 | One company by its number | 4 | 64 KiB |
 | First 20 companies of one city and one type | 9 | 144 KiB |
-| Count of the companies of one city and one type (about 78,000 rows) | 15 | 1.4 MiB |
-| 20 newest companies of one city, with no index for the order | Stops at the limit of 4 MiB | |
+| Count of the companies of one city and one type (about 78,000) | 15 | 1.4 MiB |
+| 20 newest companies of one city (no index fits the order) | Stops at the limit of 4 MiB | |
 
-The first query also opens the file, which adds 3 reads and 48 KiB.
+The first search also opens the file, which takes 3 more reads and 48 KiB.
 
-The time of a query is mostly the number of reads. On Cloudflare Workers with the file in R2, one read took about 25 ms. A client keeps what it has read, so a server that keeps one client, or passes [`memory`](../reference/client.md#reuse-a-version-between-requests) to `createClient`, answers a repeated query without reading.
+The number of reads decides most of the time. From Cloudflare Workers, one read of a file in R2 took about 25 ms. The client remembers the parts it has read, so running the same search again reads nothing. On a server, keep using one client, or pass [`memory`](../reference/client.md#reuse-a-version-between-requests) to `createClient`.
 
-SQLite returns a few rows from a large file with little reading, as long as an index matches the condition. Parquet is smaller and better for totals over the whole table. For that kind of analysis, read Parquet or Iceberg tables with a tool such as DuckDB instead of building an index.
+A Parquet file of the same table (compressed with zstd) differs like this:
+
+| | SQLite | Parquet |
+|---|---|---|
+| File size | 745 MB | 93 MB |
+| Count by prefecture | No index fits, so it stops at the limit of 4 MiB | Reads about 1 MB |
+
+SQLite suits getting a few rows, and Parquet suits totals over the whole table. If you mostly calculate totals, do not use SDB. Read Parquet or Iceberg tables directly with a tool such as DuckDB.
+
+## Static database patterns
+
+[staticdatabase.org](https://staticdatabase.org/patterns/) explains static databases in eight patterns. These are the SDB functions for each.
+
+| Pattern | Functions | What they cannot do |
+|---|---|---|
+| Table | `exact()`, `prefix()`, `contains()`, `query()`, `sql()` | `query()` and `sql()` do not suit large tables |
+| Database file | `sqlite()` (experimental) | Join tables, or calculate totals over a large table |
+| Key-value | `exact()` | |
+| Full-text search | `pagefind()` for articles, `contains()` and `inverted()` for short text | Combine words and vectors in one search |
+| Vector | `nearest()` (experimental) | Read only part of the data. The app downloads and compares all vectors |
+| Spatial | `covers()` for areas, `pmtiles()` for tiles | Find what overlaps a range you choose |
+| Array | `grid()` (experimental) | Build from anything but a table. Use one row for each point |
+| Graph | `exact()` and `many()` | Follow links for hundreds of steps. For routes on roads, use [Routes](https://github.com/queria-io/routes) |
 
 ## Configs of real APIs
 
-The source code of these APIs is public, so you can read each `sdb.config.ts`.
+The source code of these APIs is public, so you can use each `sdb.config.ts` as an example.
 
-| API | What it searches | Engine | Host |
+| API | What it searches | Engine | Where the index is |
 |---|---|---|---|
 | [Company Resolver](https://github.com/queria-io/company-resolver/blob/main/worker/sdb.config.ts) | Companies by name, similar name, and corporate number | `parquet` | Workers static assets or R2 |
 | [Geocoder](https://github.com/queria-io/geocoder/blob/main/worker/sdb.config.ts) | Parcels, towns, and house numbers by area code | `sstable` | R2 |

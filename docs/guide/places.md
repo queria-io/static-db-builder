@@ -1,16 +1,19 @@
 ---
-description: Find the areas that contain a point, and the places nearest to it.
+description: Use a latitude and longitude to find the areas that contain a point, or the places near it.
 sidebar:
   order: 3
 ---
 
 # Search by location
 
-This guide shows how to find the [areas that contain a point](#find-the-area-of-a-point), and the [places nearest to it](#find-the-nearest-places).
+This guide explains two searches that use a latitude and longitude.
+
+- [Find the area of a point](#find-the-area-of-a-point): look up which city a point is in
+- [Find the nearest places](#find-the-nearest-places): list the shops near the user
 
 ## Find the area of a point
 
-`covers()` takes a latitude and longitude and returns the rows of the areas that contain that point. For example, you can look up the city of a point from city boundaries.
+Add `covers()` to the column that holds the shapes of the areas. Pass a latitude and longitude, and you get the rows of the areas that contain the point.
 
 ```ts
 import { covers } from "static-db-builder/engine/parquet"
@@ -22,14 +25,29 @@ indexes: { areas: { at: covers("geometry") } }
 const rows = await db.areas.at({ latitude: 35.6812, longitude: 139.7671 })
 ```
 
-- The column holds a GeoJSON `Polygon` or `MultiPolygon` as a string. Coordinates are WGS 84, longitude first. With the DuckDB `spatial` extension, `ST_AsGeoJSON(geometry)::VARCHAR` creates this value.
-- The returned rows do not include the shape column. The result is an empty array when no area contains the point, and several rows when areas overlap. A point on a border shared by two areas belongs to only one of them. Rows whose shape is NULL, and empty areas without coordinates, are left out of the index.
-- Areas are cut along the same grid as map tiles, and one search reads one file. Set the grid level from 1 to 15, as in `covers("geometry", { level: 14 })`. The default is 15, where a cell is about 1 km square near Tokyo. A lower level cuts areas into fewer pieces but puts more boundaries in each cell.
-- Coordinates are rounded to about 1 cm. Split areas that cross the 180th meridian into a `MultiPolygon` at 180 degrees. Points beyond about ±85.05 degrees of latitude are not supported and return an empty array.
+For a point outside every area, the result is an empty array. Where areas overlap, you get several rows. The results do not include the shape column.
+
+Put a GeoJSON `Polygon` or `MultiPolygon` in the shape column, as text. Coordinates are WGS 84, longitude first. With the DuckDB `spatial` extension, you can make this value with `ST_AsGeoJSON(geometry)::VARCHAR`.
+
+### Details
+
+- A point on the border of two areas belongs to only one of them.
+- Rows with an empty shape, and areas without coordinates, cannot be found.
+- If an area crosses the 180th meridian, split it there into a `MultiPolygon`.
+- Points beyond about ±85.05 degrees of latitude are not supported. The result is an empty array.
+- Coordinates are rounded to about 1 cm.
+- Areas are split along the same grid as map tiles, and one search reads one file. Set the size of the grid from 1 to 15, as in `covers("geometry", { level: 14 })`. The default is 15, where a cell is about 1 km square near Tokyo. A smaller number makes larger cells, and each cell has more boundaries.
 
 ## Find the nearest places
 
-To list the shops near a visitor, group them into cells of 0.1 degrees and look up the cells around the point. SDB has no search function for this, so the app chooses the cells. The config makes a table of the shops with the name of their cell, and a small table of the cells.
+SDB has no function that searches by distance. You can do it like this:
+
+1. Divide the map into cells of 0.1 degrees, and give each shop the name of its cell.
+2. When you search, read only the shops in the cells near the point, calculate the distances, and sort.
+
+If you have few shops, and all the rows together are only a few hundred KB, it is simpler to read them all with [`all()`](../reference/search.md) and sort them.
+
+The config makes a table of the shops with the names of their cells, and a table that lists the cells.
 
 ```ts
 // sdb.config.ts
@@ -52,7 +70,7 @@ export default {
 }
 ```
 
-The app reads the table of cells once, works out which cells can hold the 20 nearest shops, and reads only those.
+The app first reads the list of cells. Then it picks the cells that can hold the 20 nearest shops, and reads only the shops in them.
 
 ```ts
 // src/nearby.ts
@@ -91,8 +109,8 @@ export const nearby = async (lat: number, lon: number, limit = 20) => {
 }
 ```
 
+The results are correct even when every shop is far away. With 30,000 shops in Japan, the median search read 9 files and 150 KB, and the largest read 27 files and 290 KB.
+
+- If some rows have no latitude or longitude, leave them out with `where lat is not null`.
+- With larger cells, a search reads fewer files and more rows. For cells of 0.2 degrees, change `* 10` in the config to `* 5`. The app does not change.
 - This code runs in a browser. To try it in Node.js, pass `files` to `createClient`, as `try.ts` in [Getting started](../getting-started.md#5-search-from-nodejs) does.
-- The result is exact, also for a point far from every shop. With 30,000 shops in Japan, a call read 9 files and 150 KB at the median, and at most 27 files and 290 KB.
-- Rows without a latitude or longitude are not in any cell. Leave them out with `where lat is not null`.
-- With larger cells, a call reads fewer files but more rows. Change `* 10` in the config, as in `* 5` for cells of 0.2 degrees. The app does not change.
-- If all rows are only a few hundred kilobytes, it is simpler to read them with [`all()`](../reference/search.md) and sort them.

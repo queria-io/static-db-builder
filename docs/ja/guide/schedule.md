@@ -1,20 +1,25 @@
 ---
-description: GitHub Actions で、インデックスを定期的に作り直して公開する手順。
+description: GitHub Actions で、データのダウンロードから公開までを毎週や毎日、自動で実行する手順。
 sidebar:
   order: 8
 ---
 
 # データを定期的に更新する
 
-元データが毎日や毎月変わるときは、ダウンロード、インデックスのビルド、公開を定期的に実行するジョブを作ります。このガイドでは GitHub Actions を使います。ほかの CI サービスでも、同じコマンドを使えます。
+元のデータが毎日や毎月変わるときは、ダウンロード、ビルド、公開を自動で実行できます。このガイドでは GitHub Actions を使います。ほかの CI サービスでも、同じコマンドを使えます。
 
-途中で失敗するとジョブが止まり、公開中のデータはそのまま残ります。`sdb build` は、列の型が変わったときや、[`check`](check.md) に書いた検索の結果が期待と違うときに失敗します。このとき、新しいデータは公開されません。自動で更新する前に、期待する結果を 1 つ以上書いてください。
+## 始める前に
 
-`sdb.config.ts`、`src/sdb.generated.ts`、`package-lock.json` をコミットします。ジョブは、新しいデータを `sdb.generated.ts` にある列の型と比較します。
+- `sdb.config.ts` の [`check`](check.md) に、期待する検索結果を 1 つ以上書きます。間違ったデータが届いたときに、公開する前に止まります。列の型が変わったときも、ビルドが止まります。止まっている間、公開中のデータは変わりません。
+- `sdb.config.ts`、`src/sdb.generated.ts`、`package-lock.json` をコミットします。
 
 ## サイトと一緒に公開する
 
-次のワークフローは、[はじめに](../getting-started.md)で作ったページを、GitHub Pages で毎週月曜に更新します。`.github/workflows/publish.yml` に保存します。リポジトリの設定の Pages で、公開元を GitHub Actions にします。
+[はじめに](../getting-started.md)で作ったページを、毎週月曜に更新して GitHub Pages で公開する例です。
+
+1. 次の内容を `.github/workflows/publish.yml` に保存します。
+2. リポジトリの設定の Pages で、公開元を GitHub Actions にします。
+3. `src/search.ts` に `from: import.meta.env.BASE_URL` と書きます。サイトのアドレスが `https://<ユーザー名>.github.io/<リポジトリ名>/` になるためです。
 
 ```yaml
 name: Publish
@@ -56,13 +61,12 @@ jobs:
         uses: actions/deploy-pages@v5
 ```
 
-- サイトのアドレスは `https://<ユーザー名>.github.io/<リポジトリ名>/` なので、`src/search.ts` には `from: import.meta.env.BASE_URL` と書きます。Vite が `--base` の値に置き換えます。
-- `--fail` を付けると、サーバーがエラーを返したときに `curl` がジョブを止めます。付けないと、エラーのページをデータとして保存します。
-- `workflow_dispatch` があると、Actions のページのボタンからいつでも実行できます。
+- `workflow_dispatch` を書いておくと、Actions のページのボタンからも実行できます。
+- `curl` には `--fail` を付けてください。付けないと、サーバーがエラーを返したときに、エラーのページをデータとして保存します。
 
 ## インデックスだけを更新する
 
-インデックスを[クラウドのストレージ](deploy.md#クラウドのストレージに置く)に置いているときは、ジョブで `sdb deploy` を実行します。アプリのビルドとデプロイは必要ありません。次の例は Amazon S3 を使います。`.github/workflows/update-index.yml` に保存します。
+インデックスを[クラウドのストレージ](deploy.md#クラウドのストレージに置く)に置いている場合は、アプリをデプロイせずに、データだけを更新できます。Amazon S3 を毎日更新する例です。`.github/workflows/update-index.yml` に保存します。
 
 ```yaml
 name: Update the index
@@ -97,20 +101,27 @@ jobs:
       - run: npx sdb versions prune --keep 3
 ```
 
-- `configure-aws-credentials` は、`s3()` が読む[環境変数](../reference/hosts.md#クラウドのストレージ)を設定します。`AWS_ROLE` は、[リポジトリを信頼する](https://docs.github.com/ja/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) IAM ロールの ARN です。ほかのサービスでは、認証情報を [secret](https://docs.github.com/ja/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) に入れて `env` で渡します。
-- `concurrency` は、2 つの実行が同時にデプロイしたり、バージョンを削除したりするのを防ぎます。
-- 検索や列を変えたときは、ローカルで `sdb build` を実行して `sdb.generated.ts` をコミットし、アプリもデプロイします。[検索や列を変えたとき](deploy.md#検索や列を変えたとき)を参照してください。
+- `AWS_ROLE` には、[リポジトリからの利用を許可した](https://docs.github.com/ja/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) IAM ロールの ARN を入れます。ほかのサービスでは、認証情報を [secret](https://docs.github.com/ja/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) に入れ、`env` で[環境変数](../reference/hosts.md#クラウドのストレージ)に渡します。
+- `concurrency` は、2 つの実行が重ならないようにする設定です。
+- 検索や列を変えたときは、手元で `sdb build` を実行し、`sdb.generated.ts` をコミットして、アプリもデプロイします。[検索や列を変えたとき](deploy.md#検索や列を変えたとき)
 
 ## 実行が失敗したとき
 
-定期実行が失敗すると、GitHub からメールが届きます。止まったステップのログを読み、エラーを[困ったとき](../troubleshooting.md)で調べます。
+失敗すると、GitHub からメールが届きます。止まったステップのログを読み、エラーの文を[困ったとき](../troubleshooting.md)で検索してください。
 
-- データが間違っているときは、配布元で直るのを待つか、ビルドの前のステップで直します。
-- 列の型が変わり、新しい型が正しいときは、ローカルで `npx sdb build --update` を実行し、アプリを確認してから `sdb.generated.ts` をコミットします。
-- [使用中のバージョンとの比較](check.md#使用中のバージョンと比較する)で `sdb deploy` が切り替えなかったときは、変わった答えを `sdb versions compare <id>` で確認します。問題がなければ `sdb versions deploy <id>` を実行します。
-- 間違ったデータをクラウドのストレージに公開したときは、`sdb versions list` と `sdb versions deploy <id>` で前のバージョンに戻します。
+| 原因 | 直し方 |
+|---|---|
+| データが間違っている | 配布元で直るのを待つ。または、ビルドの前にデータを直すステップを追加する |
+| 列の型が変わり、新しい型が正しい | 手元で `npx sdb build --update` を実行し、アプリを確認してから `sdb.generated.ts` をコミットする |
+| [使用中のバージョンとの比較](check.md#使用中のバージョンと比較する)で、切り替わらなかった | `sdb versions compare <id>` で変わった結果を確認する。問題がなければ `sdb versions deploy <id>` を実行する |
 
-## スケジュールの注意
+間違ったデータを公開してしまったときの対処は、インデックスを置いた場所によって違います。
 
-- `cron` の時刻は UTC です。GitHub が混んでいると、開始が遅れることがあります。毎時 0 分は混みやすいので、ほかの分を選びます。
+- クラウドのストレージ: [前のバージョンに戻します](deploy.md#アップロードと切り替えを分ける)。
+- サイトと一緒に公開している場合: データを直して、もう一度公開します。
+
+## 実行時刻の注意
+
+- `cron` の時刻は UTC です。
+- GitHub が混んでいると、開始が遅れます。毎時 0 分は混みやすいので、ほかの分にしてください。
 - 公開リポジトリで 60 日間活動がないと、GitHub は定期実行を止めます。Actions のページで、もう一度有効にできます。
