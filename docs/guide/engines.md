@@ -1,7 +1,7 @@
 ---
 description: A list to choose the right function for what you want to search, with measurements on a large table.
 sidebar:
-  order: 9
+  order: 11
 ---
 
 # Engine comparison

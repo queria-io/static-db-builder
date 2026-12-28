@@ -1,7 +1,7 @@
 ---
 description: GitHub Actions で、データのダウンロードから公開までを毎週や毎日、自動で実行する手順。
 sidebar:
-  order: 8
+  order: 10
 ---
 
 # GitHub Actions での定期更新

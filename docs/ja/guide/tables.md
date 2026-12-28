@@ -23,6 +23,8 @@ sidebar:
 - 表記が少し違う名前: [あいまい検索](similar.md)
 - 緯度と経度: [地理空間検索](places.md)
 - 記事などの長い文章: [全文検索](articles.md)
+- 埋め込みなどのベクトル: [ベクトル検索](vector.md)
+- 大きいテーブルを自由な条件で検索: [SQLite での SQL 検索](sqlite.md)
 - そのほか: [エンジンの比較](engines.md)
 
 検索は、`sdb.config.ts` の `indexes` にテーブルごとに書きます。1 つのテーブルに、いくつでも書けます。
@@ -53,6 +55,33 @@ await db.items.search("スピーカー", { where: { category: "音響" } })
 `prefix` と `contains` は、大文字と小文字、全角と半角を区別しません。`exact` は、データとまったく同じ値だけを見つけます。
 
 検索を増やすと、その分だけファイルが増えます。使わない検索は消してください。それぞれの検索で使える設定は、[検索関数](../reference/search.md)にあります。
+
+## オートコンプリート
+
+入力の途中で題名の候補を出すには、文字が変わるたびに `prefix()` で検索します。候補の表示には、HTML の `<datalist>` を使えます。
+
+```html
+<input type="search" list="titles" aria-label="題名" />
+<datalist id="titles"></datalist>
+```
+
+```ts
+import { db } from "./db.ts"
+
+const input = document.querySelector<HTMLInputElement>("input[list=titles]")
+const titles = document.querySelector("#titles")
+
+input?.addEventListener("input", async () => {
+  const text = input.value
+  const items = text ? await db.items.suggest(text) : []
+  // 検索している間に入力が変わったら、結果を捨てる
+  if (input.value !== text) return
+  const options = [...new Set(items.map(({ title }) => title))].slice(0, 8).map((title) => new Option(title))
+  titles?.replaceChildren(...options)
+})
+```
+
+`db.ts` は、`createClient(search)` が返すクライアントを export するファイルです。
 
 ## 絞り込む
 

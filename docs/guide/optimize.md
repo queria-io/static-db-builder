@@ -1,7 +1,7 @@
 ---
 description: Describe how often your app searches and updates, and sdb optimize looks for faster or cheaper settings.
 sidebar:
-  order: 11
+  order: 13
 ---
 
 # Optimizing settings

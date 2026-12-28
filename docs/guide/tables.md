@@ -24,6 +24,8 @@ Other pages explain these searches:
 - Names that are written slightly differently: [Fuzzy search](similar.md)
 - Latitude and longitude: [Geospatial search](places.md)
 - Long text such as articles: [Full-text search](articles.md)
+- Vectors such as embeddings: [Vector search](vector.md)
+- Any condition on a large table: [SQL search with SQLite](sqlite.md)
 - Everything else: [Engine comparison](engines.md)
 
 Write the searches for each table in `indexes` in `sdb.config.ts`. A table can have any number of them.
@@ -54,6 +56,33 @@ await db.items.search("speaker", { where: { category: "audio" } })
 `prefix` and `contains` treat upper and lower case as the same, and full-width and half-width characters too. `exact` finds only the same value as in the data.
 
 Each search adds files, so remove the ones you do not use. [Search functions](../reference/search.md) lists the settings of each search.
+
+## Autocomplete
+
+To suggest titles while the user types, search with `prefix()` each time the text changes. In HTML, `<datalist>` shows the suggestions.
+
+```html
+<input type="search" list="titles" aria-label="Title" />
+<datalist id="titles"></datalist>
+```
+
+```ts
+import { db } from "./db.ts"
+
+const input = document.querySelector<HTMLInputElement>("input[list=titles]")
+const titles = document.querySelector("#titles")
+
+input?.addEventListener("input", async () => {
+  const text = input.value
+  const items = text ? await db.items.suggest(text) : []
+  // Drop the result when the text has changed during the search
+  if (input.value !== text) return
+  const options = [...new Set(items.map(({ title }) => title))].slice(0, 8).map((title) => new Option(title))
+  titles?.replaceChildren(...options)
+})
+```
+
+`db.ts` exports the client that `createClient(search)` returns.
 
 ## Filter
 

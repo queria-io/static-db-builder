@@ -1,7 +1,7 @@
 ---
 description: Call the searches from a React page, or from an API on Cloudflare Workers, Node.js, AWS Lambda, or Cloud Run.
 sidebar:
-  order: 5
+  order: 7
 ---
 
 # App integration

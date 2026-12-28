@@ -249,11 +249,11 @@ If the address of your site has a path, as in `https://<user>.github.io/<reposit
 
 To update the data, edit the CSV, run `npm run build` again, and upload `dist/` again.
 
-Your search page is complete. In the next two steps, you add a check that catches mistakes in the data, and switch to 160,000 artworks.
+Your search page is complete. In the next two steps, you add a test for the search results, and switch to 160,000 artworks.
 
-## 8. Check the results before you publish
+## 8. Test the search results
 
-After an update of the data, a search can stop finding an artwork that it should find. Write a search and the result you expect in `check`, and the build stops when the result is different.
+When you change the config or the data, the results of a search can change, and so can their order. Write a search and the result you expect in `check`, and SDB tests it in every build. If the result is different, the build stops and the previous index stays in place.
 
 ```ts
 // sdb.config.ts
@@ -279,13 +279,13 @@ export default {
 }
 ```
 
-To try it, delete the Cat Lamp line from `artworks.csv` and run `npx sdb build`. The build stops with this error, and `public/sdb/` still has the previous index.
+To try it, change `contains("title"` to `contains("artist"` in the config, and run `npx sdb build`. The search now looks at the names of the artists, so the test fails and the build stops.
 
 ```text
 Error: Cat Lamp is missing
 ```
 
-Then put the line back.
+Then change it back to `title`.
 
 ## 9. Switch to 160,000 artworks
 
@@ -353,5 +353,5 @@ A search reads little because SDB splits the index into about 2,000 files and re
 - Use your own data: choose the kinds of search in [String matching, filters, and SQL](guide/tables.md).
 - Use React, or make a search API: [App integration](guide/apps.md).
 - Update the data every week: [Scheduled updates with GitHub Actions](guide/schedule.md).
-- Add suggestions while typing, or similar artworks: [Autocomplete, SQL, and vector search](more-searches.md).
+- Add suggestions while typing: [Autocomplete](guide/tables.md#autocomplete).
 - Fix an error: [Troubleshooting](troubleshooting.md).

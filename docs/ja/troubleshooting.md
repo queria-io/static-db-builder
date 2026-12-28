@@ -117,7 +117,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### Pass range to createClient
 
-`sqlite()` や `nearest()` は、ファイルの一部だけを読みます。`createClient` に `files` を渡しているときは、一部を読む関数 `range` も渡してください。例は[オートコンプリート、SQL、ベクトル検索](more-searches.md#2-nodejs-から検索する)の `open.ts` にあります。`from` に URL を渡すときは、どちらも必要ありません。
+`sqlite()` や `nearest()` は、ファイルの一部だけを読みます。`createClient` に `files` を渡しているときは、一部を読む関数 `range` も渡してください。例は [SQLite での SQL 検索](guide/sqlite.md#sql-で検索する)の `sql.ts` にあります。`from` に URL を渡すときは、どちらも必要ありません。
 
 ### The query read more than 4194304 bytes
 
@@ -134,7 +134,7 @@ SQL の検索は、読む量が 4 MiB を超えると止まります。`sqlite()
 - 更新する前のデータが表示されるときは、ページを読み込み直してください。それでも変わらないときは、`manifest.json` に `Cache-Control: no-cache` が付いているか確認します。
 - クラウドのストレージを使っていて、検索や列を変えたときは、アプリもデプロイしてください。デプロイするまで、アプリは前のインデックスを読みます。[検索や列を変えたとき](guide/deploy.md#検索や列を変えたとき)
 
-必ず見つかってほしい行を [`check.expect`](guide/check.md) に書いておくと、見つからなくなったときにビルドが止まります。
+検索結果に必ず含まれる行を [`check.expect`](guide/check.md) に書くと、ビルドのたびにテストできます。
 
 ## 検索が遅い、読む量が多い
 

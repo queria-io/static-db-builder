@@ -1,7 +1,7 @@
 ---
 description: Search 160,000 artworks without a database server.
 sidebar:
-  order: 1.5
+  order: 8
 ---
 
 # Demo

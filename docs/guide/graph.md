@@ -1,7 +1,7 @@
 ---
 description: Put links, such as companies and their shareholders, in a table and follow them step by step.
 sidebar:
-  order: 12
+  order: 14
 ---
 
 # Graph traversal

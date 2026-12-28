@@ -67,8 +67,8 @@ npx skills add udus122/static-db-builder
 
 ## ドキュメント
 
-- [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)。続きは[オートコンプリート、SQL、ベクトル検索](docs/ja/more-searches.md)
-- ガイド: [エンジンの比較](docs/ja/guide/engines.md)、[文字列検索、条件検索、SQL](docs/ja/guide/tables.md)、[あいまい検索](docs/ja/guide/similar.md)、[地理空間検索](docs/ja/guide/places.md)、[全文検索](docs/ja/guide/articles.md)、[グラフ探索](docs/ja/guide/graph.md)、[アプリへの組み込み](docs/ja/guide/apps.md)、[検索結果のテスト](docs/ja/guide/check.md)、[ベンチマーク](docs/ja/guide/benchmark.md)、[設定の最適化](docs/ja/guide/optimize.md)、[デプロイとロールバック](docs/ja/guide/deploy.md)、[GitHub Actions での定期更新](docs/ja/guide/schedule.md)
+- [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)
+- ガイド: [エンジンの比較](docs/ja/guide/engines.md)、[文字列検索、条件検索、SQL](docs/ja/guide/tables.md)、[あいまい検索](docs/ja/guide/similar.md)、[ベクトル検索](docs/ja/guide/vector.md)、[SQLite での SQL 検索](docs/ja/guide/sqlite.md)、[地理空間検索](docs/ja/guide/places.md)、[全文検索](docs/ja/guide/articles.md)、[グラフ探索](docs/ja/guide/graph.md)、[アプリへの組み込み](docs/ja/guide/apps.md)、[検索結果のテスト](docs/ja/guide/check.md)、[ベンチマーク](docs/ja/guide/benchmark.md)、[設定の最適化](docs/ja/guide/optimize.md)、[デプロイとロールバック](docs/ja/guide/deploy.md)、[GitHub Actions での定期更新](docs/ja/guide/schedule.md)
 - [トラブルシューティング](docs/ja/troubleshooting.md)
 - リファレンス: [設定](docs/ja/reference/config.md)、[検索関数](docs/ja/reference/search.md)、[クライアント API](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[プラグイン開発](docs/ja/reference/plugins.md)、[ビルドと検査の API](docs/ja/reference/scripts.md)、[エントリーポイント](docs/ja/reference/entries.md)、[内部構造と低レベル API](docs/ja/reference/internals.md)、[互換性](docs/ja/reference/compatibility.md)
 - [設計](docs/ja/design.md)

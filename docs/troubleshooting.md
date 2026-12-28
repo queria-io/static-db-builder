@@ -117,7 +117,7 @@ The app passed a value of another type, such as text, for a column of integers. 
 
 ### Pass range to createClient
 
-`sqlite()` and `nearest()` read only part of a file. If you pass `files` to `createClient`, also pass `range`, a function that reads part of a file. `open.ts` in [Autocomplete, SQL, and vector search](more-searches.md#2-search-from-nodejs) is an example. When you pass a URL as `from`, you need neither.
+`sqlite()` and `nearest()` read only part of a file. If you pass `files` to `createClient`, also pass `range`, a function that reads part of a file. `sql.ts` in [SQL search with SQLite](guide/sqlite.md#search-with-sql) is an example. When you pass a URL as `from`, you need neither.
 
 ### The query read more than 4194304 bytes
 
@@ -134,7 +134,7 @@ An SQL search stops when it reads more than 4 MiB. In `indexes` of `sqlite()`, a
 - If you see the data from before an update, reload the page. If that does not help, check that `manifest.json` has `Cache-Control: no-cache`.
 - If you use cloud storage and changed searches or columns, deploy the app too. Until then, the app reads the previous index. See [When you change searches or columns](guide/deploy.md#when-you-change-searches-or-columns).
 
-Write the rows that must always be found in [`check.expect`](guide/check.md). The build then stops when one of them is no longer found.
+Write the rows that a search must always return in [`check.expect`](guide/check.md), and every build tests them.
 
 ## Searches are slow or read too much
 

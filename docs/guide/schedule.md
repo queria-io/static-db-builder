@@ -2,7 +2,7 @@
 description: Use GitHub Actions to download the data, build the index, and publish it every week or every day.
 sidebar:
   label: Scheduled updates
-  order: 8
+  order: 10
 ---
 
 # Scheduled updates with GitHub Actions
