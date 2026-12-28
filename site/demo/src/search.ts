@@ -20,8 +20,20 @@ const db = await createClient(search, {
   },
 })
 
-export const find = async (text: string, department: string) =>
-  text.length < 2 ? [] : db.artworks.search(text, department ? { where: { department } } : {})
+type Item = { title: string; details: string[] }
 
-export const suggest = async (text: string) =>
-  text.length < 2 ? [] : (await db.titles.suggest(text.toLowerCase())).slice(0, 8)
+export const artworks = {
+  find: async (text: string, department: string): Promise<Item[]> =>
+    (await db.artworks.search(text, department ? { where: { department } } : {})).map(
+      ({ title, artist, department }) => ({ title, details: [artist, department] }),
+    ),
+  suggest: (text: string) => db.titles.suggest(text.toLowerCase()),
+}
+
+export const works = {
+  find: async (text: string, category: string): Promise<Item[]> =>
+    (await db.works.search(text, category ? { where: { category } } : {})).map(
+      ({ title, author, category, spelling }) => ({ title, details: [author, category, spelling] }),
+    ),
+  suggest: (text: string) => db.work_titles.suggest(text.toLowerCase()),
+}

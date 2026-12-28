@@ -13,7 +13,7 @@ SDB は、データを小さい検索用のファイルに分けます。アプ�
   <img src="https://sdb.staticdatabase.org/concept-ja.png" alt="データから sdb build で検索用のファイルを作り、静的ホスティングに置く。アプリは、多数のファイルのうち検索に必要なものだけを読む。" width="644" height="221" style="width: 100%; height: auto">
 </picture>
 
-[デモ](live-demo.md)で、16 万件のデータの検索を試せます。
+[デモ](live-demo.md)で、青空文庫の約 1 万 8,000 作品の検索を試せます。
 
 ## 使い方
 
