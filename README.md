@@ -4,7 +4,7 @@ English | [日本語](README.ja.md)
 
 SDB is a library that makes data such as CSV files searchable from websites and apps. It does not use a database server.
 
-You build search files from your data and put them on your site. For each search, your app reads only the files it needs. Try it in the [demo that searches 160,000 artworks](https://sdb.staticdatabase.org).
+You build search files from your data and put them on your site. For each search, your app reads only the files it needs. Try it in the [demo that searches 160,000 artworks](https://sdb.staticdatabase.org/live-demo/).
 
 ```sh
 npm install static-db-builder
@@ -67,10 +67,10 @@ The docs are also in the npm package, under `node_modules/static-db-builder/docs
 
 ## Documentation
 
-- [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page. [Add more kinds of search](docs/more-searches.md) continues from it
-- Guides: [Choose an engine](docs/guide/engines.md), [Search a table](docs/guide/tables.md), [Find similar strings](docs/guide/similar.md), [Search by location](docs/guide/places.md), [Search articles](docs/guide/articles.md), [Traverse a graph](docs/guide/graph.md), [Search from your app](docs/guide/apps.md), [Check search results](docs/guide/check.md), [Compare search settings](docs/guide/benchmark.md), [Find better settings for your workload](docs/guide/optimize.md), [Deploy and switch versions](docs/guide/deploy.md), [Update the data on a schedule](docs/guide/schedule.md)
+- [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page. [Autocomplete, SQL, and vector search](docs/more-searches.md) continues from it
+- Guides: [Engine comparison](docs/guide/engines.md), [String matching, filters, and SQL](docs/guide/tables.md), [Fuzzy search](docs/guide/similar.md), [Geospatial search](docs/guide/places.md), [Full-text search](docs/guide/articles.md), [Graph traversal](docs/guide/graph.md), [App integration](docs/guide/apps.md), [Testing search results](docs/guide/check.md), [Benchmarks](docs/guide/benchmark.md), [Optimizing settings](docs/guide/optimize.md), [Deployment and rollback](docs/guide/deploy.md), [Scheduled updates with GitHub Actions](docs/guide/schedule.md)
 - [Troubleshooting](docs/troubleshooting.md)
-- Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Writing plugins](docs/reference/plugins.md), [Build and check from scripts](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and the low-level API](docs/reference/internals.md), [Compatibility](docs/reference/compatibility.md)
+- Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client API](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Plugin development](docs/reference/plugins.md), [Build and check API](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and low-level API](docs/reference/internals.md), [Compatibility](docs/reference/compatibility.md)
 - [Design](docs/design.md)
 
 There are also [examples based on three services](examples/README.md).

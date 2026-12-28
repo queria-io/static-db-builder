@@ -25,7 +25,7 @@ SDB のバージョンが 0.x の間は、更新すると、書き直しやビ�
 
 - 試験中のエンジンの `sstable`、`vector`、`sqlite`、`zarr` と、Pagefind のエンジン
 - プラグインやスクリプトを書くための `static-db-builder/plugin`、`static-db-builder/build`、`static-db-builder/check`、`static-db-builder/audit`
-- `static-db-builder/engine/parquet/internals` と、[内部の仕組みと低レベル API](internals.md) の宣言
+- `static-db-builder/engine/parquet/internals` と、[内部構造と低レベル API](internals.md) の宣言
 - `static-db-builder/source/fdl`。使っている `@queria-io/fdl` が 0.x のため
 - import できても、このサイトで説明していない名前
 - インデックスのファイルの分け方と、読み取りの回数と量

@@ -14,14 +14,14 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Compare search settings](../guide/benchmark.md), [Find better settings for your workload](../guide/optimize.md), and [Check search results](../guide/check.md#compare-with-an-index-that-you-choose) |
+| `static-db-builder/config` | `defineConfig`, `defineBenchmark`, `defineWorkload`, and `httpPublished`. See [Configuration](config.md), [Benchmarks](../guide/benchmark.md), [Optimizing settings](../guide/optimize.md), and [Testing search results](../guide/check.md#compare-with-an-index-that-you-choose) |
 | `static-db-builder/source/csv` | `csv`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/parquet` | `parquet`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/folder` | `folder`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/fdl` | `fdl`. See [Source data](config.md#source-data) |
 | `static-db-builder/source/views` | `views`. See [Source data](config.md#source-data) |
 | `static-db-builder/engine/parquet` | `exact`, `prefix`, `contains`, `inverted`, `covers`, `all`, `query`, and `sql`. See [Search functions](search.md) |
-| `static-db-builder/engine/pagefind` | `pagefind`. See [Search articles](../guide/articles.md) |
+| `static-db-builder/engine/pagefind` | `pagefind`. See [Full-text search](../guide/articles.md) |
 | `static-db-builder/engine/pagefind/japanese` | `japanese`. See [Match Japanese spelling variants](../guide/articles.md#match-japanese-spelling-variants) |
 | `static-db-builder/engine/sstable` | `exact` that searches in one file. See [Look up keys in one sorted file](search.md#look-up-keys-in-one-sorted-file) |
 | `static-db-builder/engine/pmtiles` | `pmtiles`. See [Read tiles from PMTiles archives](search.md#read-tiles-from-pmtiles-archives) |
@@ -40,7 +40,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
-| `static-db-builder/client` | `createClient`, `loadManifest`, and `SdbError`. See [Client](client.md) |
+| `static-db-builder/client` | `createClient`, `loadManifest`, and `SdbError`. See [Client API](client.md) |
 
 `sdb.generated.ts` imports the paths below. You import them yourself only to call `useWasm()` of SQLite, or when you [declare columns in code](internals.md#declare-columns-in-code). None of them adds DuckDB to your app.
 
@@ -64,7 +64,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 | `static-db-builder/check` | Functions that count reads and compare them. See [Count and compare reads](scripts.md#count-and-compare-reads) |
 | `static-db-builder/audit` | Functions that check the files of an index. See [Check the files of an index](scripts.md#check-the-files-of-an-index) |
 | `static-db-builder/plugin` | `separate`, `callOf`, `logicalOf`, and the types of engine plugins. See [Engine plugins](plugins.md#engine-plugins) |
-| `static-db-builder/engine/parquet/internals` | Internal parts of the Parquet engine. They may change in any release. See [Internals and the low-level API](internals.md#low-level-table-declarations) |
+| `static-db-builder/engine/parquet/internals` | Internal parts of the Parquet engine. They may change in any release. See [Internals and low-level API](internals.md#low-level-table-declarations) |
 
 ## Types
 

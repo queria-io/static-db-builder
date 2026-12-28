@@ -4,7 +4,7 @@ sidebar:
   order: 5
 ---
 
-# Search from your app
+# App integration
 
 This guide shows how to search from a React page, and how to make a search API. The examples use the project from [Getting started](../getting-started.md).
 

@@ -1,10 +1,11 @@
 ---
 description: Find rows of a table by ID, by the start or part of a name, or by conditions such as a price range.
 sidebar:
+  label: String matching, filters, SQL
   order: 1
 ---
 
-# Search a table
+# String matching, filters, and SQL
 
 This guide shows how to find rows in a table, such as a list of products, addresses, or companies.
 
@@ -20,10 +21,10 @@ This guide shows how to find rows in a table, such as a list of products, addres
 
 Other pages explain these searches:
 
-- Names that are written slightly differently: [Find similar strings](similar.md)
-- Latitude and longitude: [Search by location](places.md)
-- Long text such as articles: [Search articles](articles.md)
-- Everything else: [Choose an engine](engines.md)
+- Names that are written slightly differently: [Fuzzy search](similar.md)
+- Latitude and longitude: [Geospatial search](places.md)
+- Long text such as articles: [Full-text search](articles.md)
+- Everything else: [Engine comparison](engines.md)
 
 Write the searches for each table in `indexes` in `sdb.config.ts`. A table can have any number of them.
 
@@ -231,7 +232,7 @@ export default defineConfig({
 })
 ```
 
-After `npx sdb deploy`, you can search `data/items.csv` with `db.items.query({ where: { category: "audio" } })`. [Deploy and switch versions](deploy.md) explains how to prepare the bucket.
+After `npx sdb deploy`, you can search `data/items.csv` with `db.items.query({ where: { category: "audio" } })`. [Deployment and rollback](deploy.md) explains how to prepare the bucket.
 
 - Every table gets `query()`. It reads the whole table, so the build stops when a file is larger than 10 MiB.
 - For a large file, write other searches in `indexes`. In this example, `items` has only `byId`, and the other tables have `query()`.
@@ -247,4 +248,4 @@ export default defineConfig({
 - To use another folder, write `dataFolder("./tables")`.
 - If you write `source` yourself, the `data` folder is not read. Write `indexes` too.
 
-To write a plugin like this one, see [Writing plugins](../reference/plugins.md#config-plugins).
+To write a plugin like this one, see [Plugin development](../reference/plugins.md#config-plugins).

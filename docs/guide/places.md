@@ -4,7 +4,7 @@ sidebar:
   order: 3
 ---
 
-# Search by location
+# Geospatial search
 
 This guide explains two searches that use a latitude and longitude.
 

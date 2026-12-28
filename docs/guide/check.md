@@ -4,7 +4,7 @@ sidebar:
   order: 6
 ---
 
-# Check search results
+# Testing search results
 
 This guide shows how to check automatically that search results are still right after you update the data. Write the checks in `check` in the config. When something is wrong, the build stops and the previous index stays in place.
 

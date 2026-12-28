@@ -4,7 +4,7 @@ sidebar:
   order: 10
 ---
 
-# Compare search settings
+# Benchmarks
 
 Should the search include the body text? Would another kind of search be better? `sdb benchmark` helps you decide. It runs the current settings and the ones you want to try on the same data and the same queries, and shows how many found the right results and how much they read.
 

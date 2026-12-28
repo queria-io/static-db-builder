@@ -4,7 +4,7 @@ sidebar:
   order: 9
 ---
 
-# Choose an engine
+# Engine comparison
 
 SDB has several file formats for different kinds of search. A file format and the way to read it are together called an engine. When you import a search function in `sdb.config.ts`, SDB uses the engine of that function.
 

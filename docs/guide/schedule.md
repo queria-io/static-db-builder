@@ -1,10 +1,11 @@
 ---
 description: Use GitHub Actions to download the data, build the index, and publish it every week or every day.
 sidebar:
+  label: Scheduled updates
   order: 8
 ---
 
-# Update the data on a schedule
+# Scheduled updates with GitHub Actions
 
 When the source data changes every day or every month, you can run the download, the build, and the publishing automatically. This guide uses GitHub Actions. The same commands work in other CI services.
 

@@ -4,17 +4,17 @@ sidebar:
   order: 2
 ---
 
-# 検索の関数
+# 検索関数
 
-設定の `indexes` に、テーブルごとに書く関数の一覧です。パスを書いていないものは、`static-db-builder/engine/parquet` から import します。どれを使うか迷ったときは、[エンジンを選ぶ](../guide/engines.md)を参照してください。
+設定の `indexes` に、テーブルごとに書く関数の一覧です。パスを書いていないものは、`static-db-builder/engine/parquet` から import します。どれを使うか迷ったときは、[エンジンの比較](../guide/engines.md)を参照してください。
 
 | 書き方 | 返すもの |
 |---|---|
 | `exact("id")` | 列の値が一致する行 |
 | `prefix("title")` | 列の値が入力で始まる行 |
 | `contains("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
-| `inverted("title")` | 入力と似た文字列を持つ行と、一致した言葉。[似た文字列を検索する](../guide/similar.md)を参照 |
-| `covers("geometry")` | 指定した緯度と経度を含む区域。[位置で検索する](../guide/places.md)を参照 |
+| `inverted("title")` | 入力と似た文字列を持つ行と、一致した言葉。[あいまい検索](../guide/similar.md)を参照 |
+| `covers("geometry")` | 指定した緯度と経度を含む区域。[地理空間検索](../guide/places.md)を参照 |
 | `all()` | すべての行 |
 | `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guide/tables.md#自由な条件で検索する)を参照 |
 | `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行。大きいテーブルを頻繁に更新するときに使う。試験中。[キー順に並べた 1 つのファイルから検索する](#キー順に並べた-1-つのファイルから検索する)を参照 |
@@ -22,7 +22,7 @@ sidebar:
 | `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを検索する](#近いベクトルを検索する)を参照 |
 | `static-db-builder/engine/sqlite` の `sqlite({ … })` | SQL の結果。大きいテーブル向け。試験中。[SQL でテーブルを検索する](#sql-でテーブルを検索する)を参照 |
 | `static-db-builder/engine/zarr` の `grid("height", { axes: ["y", "x"] })` | 格子状に並んだ値のうち、指定した範囲。試験中。[配列の範囲を読む](#配列の範囲を読む)を参照 |
-| `static-db-builder/engine/pagefind` の `pagefind({ … })` | 言葉が一致する記事を、関連の強い順に。[記事を検索する](../guide/articles.md)を参照 |
+| `static-db-builder/engine/pagefind` の `pagefind({ … })` | 言葉が一致する記事を、関連の強い順に。[全文検索](../guide/articles.md)を参照 |
 
 ## 共通の設定
 

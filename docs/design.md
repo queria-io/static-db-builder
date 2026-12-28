@@ -93,7 +93,7 @@ SDB creates and serves indexes for search, and returns the data that matches the
 | Reading all rows of a small table to filter or aggregate with conditions or SQL | `all()`, `query()`, and `sql()` of `engine/parquet` |
 | Finding articles, most relevant first | `engine/pagefind` |
 | Reading tiles, such as map tiles, by position | `engine/pmtiles` |
-| Following the connections of a graph a few steps (see [Traverse a graph](guide/graph.md)) | `exact()` and `many()` of `engine/sstable` or `engine/parquet` |
+| Following the connections of a graph a few steps (see [Graph traversal](guide/graph.md)) | `exact()` and `many()` of `engine/sstable` or `engine/parquet` |
 | Vector search (experimental) | `engine/vector`. Hybrid search, which combines it with word search, is in scope but does not exist yet |
 | SQL analysis of large tables | Not covered now. Read Parquet or Iceberg tables with a tool such as DuckDB. If SDB covers it, it will be as an engine |
 | Drawing maps | Out of scope. Use map tiles and a map rendering library |

@@ -4,7 +4,7 @@ sidebar:
   order: 12
 ---
 
-# Traverse a graph
+# Graph traversal
 
 This guide shows how to follow links, such as companies and their shareholders, or pages and the pages they link to. Data like this is called a graph.
 

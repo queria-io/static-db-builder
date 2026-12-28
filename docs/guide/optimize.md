@@ -4,7 +4,7 @@ sidebar:
   order: 11
 ---
 
-# Find better settings for your workload
+# Optimizing settings
 
 `sdb optimize` looks for settings that are faster or cheaper and return the same results. It builds the index with several settings, measures them, and suggests the best one. It does not change the config file itself.
 

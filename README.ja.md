@@ -4,7 +4,7 @@
 
 SDB は、CSV などのデータを、Web サイトやアプリから検索できるようにするライブラリです。データベースのサーバーは使いません。
 
-データから検索用のファイルを作り、サイトと一緒に置きます。アプリは検索のたびに、必要なファイルだけを読みます。[16 万件の作品を検索するデモ](https://sdb.staticdatabase.org/ja/)で試せます。
+データから検索用のファイルを作り、サイトと一緒に置きます。アプリは検索のたびに、必要なファイルだけを読みます。[16 万件の作品を検索するデモ](https://sdb.staticdatabase.org/ja/live-demo/)で試せます。
 
 ```sh
 npm install static-db-builder
@@ -67,10 +67,10 @@ npx skills add udus122/static-db-builder
 
 ## ドキュメント
 
-- [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)。続きは[検索の種類を増やす](docs/ja/more-searches.md)
-- ガイド: [エンジンを選ぶ](docs/ja/guide/engines.md)、[テーブルを検索する](docs/ja/guide/tables.md)、[似た文字列を検索する](docs/ja/guide/similar.md)、[位置で検索する](docs/ja/guide/places.md)、[記事を検索する](docs/ja/guide/articles.md)、[グラフをたどる](docs/ja/guide/graph.md)、[アプリから検索する](docs/ja/guide/apps.md)、[検索結果を確認する](docs/ja/guide/check.md)、[検索の設定を比較して選ぶ](docs/ja/guide/benchmark.md)、[使い方に合う設定を探す](docs/ja/guide/optimize.md)、[デプロイして切り替える](docs/ja/guide/deploy.md)、[データを定期的に更新する](docs/ja/guide/schedule.md)
-- [困ったとき](docs/ja/troubleshooting.md)
-- リファレンス: [設定](docs/ja/reference/config.md)、[検索の関数](docs/ja/reference/search.md)、[アプリから読む](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[プラグインを作る](docs/ja/reference/plugins.md)、[スクリプトからビルドと検査をする](docs/ja/reference/scripts.md)、[import できるパス](docs/ja/reference/entries.md)、[仕組みと低水準の API](docs/ja/reference/internals.md)、[互換性](docs/ja/reference/compatibility.md)
+- [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)。続きは[オートコンプリート、SQL、ベクトル検索](docs/ja/more-searches.md)
+- ガイド: [エンジンの比較](docs/ja/guide/engines.md)、[文字列検索、条件検索、SQL](docs/ja/guide/tables.md)、[あいまい検索](docs/ja/guide/similar.md)、[地理空間検索](docs/ja/guide/places.md)、[全文検索](docs/ja/guide/articles.md)、[グラフ探索](docs/ja/guide/graph.md)、[アプリへの組み込み](docs/ja/guide/apps.md)、[検索結果のテスト](docs/ja/guide/check.md)、[ベンチマーク](docs/ja/guide/benchmark.md)、[設定の最適化](docs/ja/guide/optimize.md)、[デプロイとロールバック](docs/ja/guide/deploy.md)、[GitHub Actions での定期更新](docs/ja/guide/schedule.md)
+- [トラブルシューティング](docs/ja/troubleshooting.md)
+- リファレンス: [設定](docs/ja/reference/config.md)、[検索関数](docs/ja/reference/search.md)、[クライアント API](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[プラグイン開発](docs/ja/reference/plugins.md)、[ビルドと検査の API](docs/ja/reference/scripts.md)、[エントリーポイント](docs/ja/reference/entries.md)、[内部構造と低レベル API](docs/ja/reference/internals.md)、[互換性](docs/ja/reference/compatibility.md)
 - [設計](docs/ja/design.md)
 
 [3 つのサービスの例](examples/README.ja.md)もあります。

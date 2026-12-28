@@ -4,7 +4,7 @@ sidebar:
   order: 7
 ---
 
-# Deploy and switch versions
+# Deployment and rollback
 
 There are two ways to publish the index.
 
