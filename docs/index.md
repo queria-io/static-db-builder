@@ -6,7 +6,7 @@ sidebar:
   order: 1
 ---
 
-SDB splits your data into small search files. Your app reads only the files that a search needs.
+SDB splits your data into small search files. Your app reads only the files that a search needs. The search runs in the browser, or in Cloudflare Workers, so you do not need a search server.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-narrow.png">

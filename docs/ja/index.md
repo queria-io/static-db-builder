@@ -6,7 +6,7 @@ sidebar:
   order: 1
 ---
 
-SDB は、データを小さい検索用のファイルに分けます。アプリは、検索に必要なファイルだけを読みます。
+SDB は、データを小さい検索用のファイルに分けます。アプリは、検索に必要なファイルだけを読みます。検索はブラウザや Cloudflare Workers の中で動くので、検索用のサーバーは必要ありません。
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-ja-narrow.png">

@@ -98,50 +98,7 @@ npx sdb build
 - `src/sdb.generated.ts`: ページのプログラムから検索を呼び出すためのコードです。Git に入れます。
 - `.sdb/`: ビルドのときに使う、元データのコピーです。Git に入れず、公開もしません。
 
-## 4. Node.js から検索する
-
-ブラウザを使わずに検索することもできます。検索の結果を確認するときに便利です。追加した行を消して `npx sdb build` を実行し、`try.ts` を作ります。
-
-```ts
-// try.ts
-import { readFile } from "node:fs/promises"
-import { createClient } from "static-db-builder/client"
-import { search } from "./src/sdb.generated.ts"
-
-const files = (path: string) =>
-  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
-const db = await createClient(search, { files })
-
-const all = await db.artworks.search("lamp")
-const sculptures = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
-
-console.log(all.map((artwork) => artwork.title))
-console.log(sculptures.map((artwork) => artwork.title))
-console.log(await db.artworks.byId(79802))
-```
-
-`files` は、手元のフォルダからファイルを読むための関数です。ブラウザで検索するときは必要ありません。
-
-```sh
-node try.ts
-```
-
-```text
-[ 'Anywhere Lamp', 'Ceiling Lamp', 'Cat Lamp' ]
-[ 'Cat Lamp' ]
-[
-  {
-    id: 79802,
-    title: 'The Starry Night',
-    artist: 'Vincent van Gogh',
-    department: 'Painting & Sculpture'
-  }
-]
-```
-
-検索の結果は、いつも配列です。見つからなければ、空の配列になります。
-
-## 5. 公開する
+## 4. 公開する
 
 ```sh
 npm run build
@@ -158,7 +115,7 @@ npm run build
 
 ここまでで、検索ページは完成です。続きでは、検索結果のテストを追加し、データを 16 万件に増やします。
 
-## 6. 検索結果をテストする
+## 5. 検索結果をテストする
 
 設定やデータを変えると、検索結果の内容や順番も変わることがあります。`check` に検索と期待する結果を書くと、ビルドのたびにテストできます。結果が違うときはビルドが止まり、前に作ったインデックスが残ります。
 
@@ -194,7 +151,7 @@ Error: Cat Lamp が見つかりません
 
 確認できたら、`title` に戻します。
 
-## 7. 16 万件に増やす
+## 6. 16 万件に増やす
 
 MoMA の全所蔵作品のデータ（74 MB）をダウンロードします。
 
@@ -228,32 +185,7 @@ npx sdb build
 
 ページのファイルは、どれも変更しません。ページを読み込み直して、`lamp` や `starry night` を検索してください。
 
-1 回の検索で読むファイルの量は、次の `measure.ts` で確認できます。
-
-```ts
-// measure.ts
-import { readFile } from "node:fs/promises"
-import { createClient } from "static-db-builder/client"
-import { search } from "./src/sdb.generated.ts"
-
-const files = (path: string) =>
-  readFile(`public/${path}`).then((data) => new Uint8Array(data).buffer, () => null)
-const reads: number[] = []
-const db = await createClient(search, { files, onRead: (_path, bytes) => reads.push(bytes) })
-
-const artworks = await db.artworks.search("lamp")
-console.log({ artworks: artworks.length, files: reads.length, bytes: reads.reduce((a, b) => a + b, 0) })
-```
-
-```sh
-node measure.ts
-```
-
-```text
-{ artworks: 280, files: 7, bytes: 180772 }
-```
-
-280 件を見つけるために読んだのは、7 個のファイル、合計 0.18 MB です。ページで使う 4 つの列を CSV のままダウンロードすると、14 MB（圧縮しても 2.6 MB）になります。
+1 回の検索で読む量は、ブラウザの開発者ツールの「ネットワーク」タブで確認できます。タブを開いてから、検索欄に `lamp` を貼り付けます。16 万件を検索するために読むのは、7 個のファイル、合計 0.18 MB です。ページで使う 4 つの列を CSV のままダウンロードすると、14 MB（圧縮しても 2.6 MB）になります。
 
 検索で読む量が少ないのは、SDB がインデックスを約 2,000 個のファイルに分け、検索語に応じて必要なファイルだけを読むからです。その代わり、公開先に置くファイルは合計 118 MB と、元の CSV より大きくなります。
 

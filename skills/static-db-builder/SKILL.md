@@ -42,7 +42,7 @@ The index has every column by default. Before a build, look for columns that mus
 4. Import `search` from the generated `sdb.generated.ts` in the app, and pass it to `createClient` from `static-db-builder/client`. Create the client once and reuse it.
 5. Add `check.expect` with one or two searches whose results the user knows, and build again. A later build then stops before it replaces a good index with a wrong one.
 6. Add the output folder and `.sdb/` to `.gitignore`. Commit `sdb.generated.ts`. Never deploy `.sdb/`, because it has a copy of every column.
-7. To try a search without a browser, pass `files` to `createClient`, as in `try.ts` of `docs/getting-started.md`. `createClient(search)` alone works only in a browser. Then run the app, search for a value that is in the data, and confirm the result.
+7. To try a search without a browser, pass `files` to `createClient`, as in `try.ts` of `docs/guide/apps.md`. `createClient(search)` alone works only in a browser. Then run the app, search for a value that is in the data, and confirm the result.
 
 ## Rules
 

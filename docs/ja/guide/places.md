@@ -113,4 +113,4 @@ export const nearby = async (lat: number, lon: number, limit = 20) => {
 
 - 緯度か経度が空欄の行があるときは、`where lat is not null` で除いてください。
 - マス目を大きくすると、読むファイルの数は減り、読む行は増えます。0.2 度ごとにするには、設定の `* 10` を `* 5` に変えます。アプリは変えません。
-- このコードはブラウザで動きます。Node.js で試すときは、[はじめに](../getting-started.md#4-nodejs-から検索する)の `try.ts` のように、`createClient` に `files` を渡します。
+- このコードはブラウザで動きます。Node.js で試すときは、[Node.js の検索 API](apps.md#nodejs-の検索-api)の `try.ts` のように、`createClient` に `files` を渡します。
