@@ -6,11 +6,11 @@ sidebar:
 
 # Entry points
 
-These are all the paths you can import from `static-db-builder`. Other files in the package are not part of the API.
+These are all the paths you can import from `static-db-builder`. Do not import other files of the package, because they may change in any release.
 
 ## For the config
 
-Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import them in your app, except for the hosts that you pass as [`from`](client.md#read-from-cloud-storage-on-a-server) on a server.
+Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import them in your app. The exception is what you pass as [`from`](client.md#read-from-cloud-storage-on-a-server) on a server, such as `r2()` and `s3()`.
 
 | Import from | What it has |
 |---|---|
@@ -23,7 +23,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 | `static-db-builder/engine/parquet` | `exact`, `prefix`, `contains`, `inverted`, `covers`, `all`, `query`, and `sql`. See [Search functions](search.md) |
 | `static-db-builder/engine/pagefind` | `pagefind`. See [Search articles](../guide/articles.md) |
 | `static-db-builder/engine/pagefind/japanese` | `japanese`. See [Match Japanese spelling variants](../guide/articles.md#match-japanese-spelling-variants) |
-| `static-db-builder/engine/sstable` | `exact` for one sorted file. See [Look up keys in one sorted file](search.md#look-up-keys-in-one-sorted-file) |
+| `static-db-builder/engine/sstable` | `exact` that searches in one file. See [Look up keys in one sorted file](search.md#look-up-keys-in-one-sorted-file) |
 | `static-db-builder/engine/pmtiles` | `pmtiles`. See [Read tiles from PMTiles archives](search.md#read-tiles-from-pmtiles-archives) |
 | `static-db-builder/engine/sqlite` | `sqlite`. See [Query a table with SQL](search.md#query-a-table-with-sql) |
 | `static-db-builder/engine/vector` | `nearest`. See [Find the nearest vectors](search.md#find-the-nearest-vectors) |
@@ -42,16 +42,16 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 |---|---|
 | `static-db-builder/client` | `createClient`, `loadManifest`, and `SdbError`. See [Client](client.md) |
 
-The generated file imports the paths below. Except for `useWasm()`, you import from them yourself only when you [declare columns in code](internals.md#declare-columns-in-code). None of them loads DuckDB.
+`sdb.generated.ts` imports the paths below. You import them yourself only to call `useWasm()` of SQLite, or when you [declare columns in code](internals.md#declare-columns-in-code). None of them adds DuckDB to your app.
 
 | Import from | What it has |
 |---|---|
 | `static-db-builder` | `table` and the column types, such as `text()` and `integer()` |
-| `static-db-builder/engine/parquet/client` | The searches of the Parquet engine, declared on columns |
-| `static-db-builder/engine/parquet/sql` | The `sql()` search. A separate path, so that only apps with `sql()` load [Squirreling](https://github.com/hyparam/squirreling) |
+| `static-db-builder/engine/parquet/client` | The searches of the Parquet engine, for when you declare columns in code |
+| `static-db-builder/engine/parquet/sql` | The `sql()` search. It adds [Squirreling](https://github.com/hyparam/squirreling) to your app |
 | `static-db-builder/engine/pagefind/client` | The Pagefind search |
 | `static-db-builder/engine/pmtiles/client` | The PMTiles search |
-| `static-db-builder/engine/sstable/client` | The search in one sorted file |
+| `static-db-builder/engine/sstable/client` | `exact` that searches in one file |
 | `static-db-builder/engine/sqlite/client` | The SQLite search, and `useWasm()`, which you call in your app |
 | `static-db-builder/engine/vector/client` | The search for the nearest vectors |
 | `static-db-builder/engine/zarr/client` | The search that reads a range of an array |
@@ -64,11 +64,11 @@ The generated file imports the paths below. Except for `useWasm()`, you import f
 | `static-db-builder/check` | Functions that count reads and compare them. See [Count and compare reads](scripts.md#count-and-compare-reads) |
 | `static-db-builder/audit` | Functions that check the files of an index. See [Check the files of an index](scripts.md#check-the-files-of-an-index) |
 | `static-db-builder/plugin` | `separate`, `callOf`, `logicalOf`, and the types of engine plugins. See [Engine plugins](plugins.md#engine-plugins) |
-| `static-db-builder/engine/parquet/internals` | The parts the Parquet engine is built from. They can change in any release. See [Internals and the low-level API](internals.md#low-level-table-declarations) |
+| `static-db-builder/engine/parquet/internals` | Internal parts of the Parquet engine. They may change in any release. See [Internals and the low-level API](internals.md#low-level-table-declarations) |
 
 ## Types
 
-You rarely need to import these, because the functions above already type their arguments and results.
+The arguments and results of the functions already have types, so you usually do not need to import these.
 
 | Type | Import from | What it describes |
 |---|---|---|
@@ -79,7 +79,7 @@ You rarely need to import these, because the functions above already type their 
 | `InferRow` | `static-db-builder` | The row of a declared table, as in `InferRow<typeof articles>` |
 | `Table`, `Column`, `LogicalSchema`, `LogicalColumn` | `static-db-builder` | A declared table, one of its columns, and the column types as plain data, such as `{ id: { kind: "integer", nullable: false } }` |
 | `Check`, `SearchCheck`, `Published` | `static-db-builder/build` | `check` in the config, its comparison part, and what a `reference` function returns |
-| `Source`, `SourcePlugin`, `SourceSnapshot`, `SourceTable` | `static-db-builder/build` | `source` in the low-level API, a [source plugin](plugins.md#source-plugins), what `snapshot()` returns, and one of its tables |
+| `Source`, `SourcePlugin`, `SourceSnapshot`, `SourceTable` | `static-db-builder/build` | `source` when you declare columns in code, a [source plugin](plugins.md#source-plugins), what `snapshot()` returns, and one of its tables |
 | `EngineBuild` | `static-db-builder/build` | An `Engine` together with its `EngineBuilder` |
 | `PluginSettings`, `PluginInput`, `PluginOutput` | `static-db-builder/plugin` | The argument of `validate()`, and the argument and result of `compile()` |
 | `AlternativesInput`, `Alternative`, `SettingCode` | `static-db-builder/plugin` | The argument of `alternatives()`, one item of its result, and the result of `callOf()` |
@@ -92,4 +92,4 @@ You rarely need to import these, because the functions above already type their 
 | `Hit` | `static-db-builder/engine/vector/client` | One result of a `nearest()` search |
 | `Read`, `Window` | `static-db-builder/engine/zarr/client` | The function that a `grid()` search gives you, and its result |
 
-The paths also export a few names that these pages do not mention, such as `enginePlugin`. SDB uses them itself, and they can change in any release. [Compatibility](compatibility.md) says what stays the same.
+The paths also have a few names that this site does not explain, such as `enginePlugin`. SDB uses them internally, and they may change in any release. For what we promise not to change, see [Compatibility](compatibility.md).

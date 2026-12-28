@@ -1,14 +1,14 @@
 ---
-description: Plugins for the places that hold the index, and their limits.
+description: The places where you can put the index, and their limits.
 sidebar:
   order: 5
 ---
 
 # Hosts
 
-`host` takes a plugin for the place that holds the files. SDB splits the files to fit the limits of the host.
+In `host` of the config, write where to put the index. SDB splits the files so that they stay within the limits of that place on the number and size of files.
 
-| Place | Plugin | How to publish |
+| Place | How to write it | How to publish |
 |---|---|---|
 | Your app's public folder, such as on GitHub Pages | `local("./public/sdb")` (default) | Deploy with your app |
 | Cloudflare Workers static assets | `workersAssets({ directory: "./public/sdb" })` | Deploy with your app |
@@ -28,39 +28,38 @@ These functions also take the options below:
 
 | Option | Functions | Description |
 |---|---|---|
-| `prefix` | All | Folder inside the bucket or container, as in `"items/"`. It must end with `/`. Default: the root |
-| `endpoint` | `s3()`, `gcs()` | URL of the storage API, for compatible services, emulators, and private endpoints. Default: the public endpoint of the service |
-| `jurisdiction` | `r2()` | `"eu"` or `"fedramp"`, for a bucket created in a jurisdiction |
+| `prefix` | All | Folder inside the bucket, as in `"items/"`. It must end with `/`. By default, the index goes to the top of the bucket |
+| `endpoint` | `s3()`, `gcs()` | URL of the storage API. Write it to use another service with the same API, or an emulator. Default: the public URL of the service |
+| `jurisdiction` | `r2()` | Write `"eu"` or `"fedramp"` for a bucket that you created in a jurisdiction |
 
 [Deploy and switch versions](../guide/deploy.md) explains how to prepare and use them.
 
 ### Credentials
 
-`sdb deploy`, `sdb versions`, and [apps that read from the host](client.md#read-from-cloud-storage-on-a-server) use the environment variables in the table above. When they are not set, SDB uses the permissions of the place where it runs, and renews them before they expire:
+`sdb deploy`, `sdb versions`, and [apps that read from the host](client.md#read-from-cloud-storage-on-a-server) use the environment variables in the table above. When they are not set, SDB uses the permissions attached to these environments, and renews them before they expire:
 
 | Function | Where | Permissions |
 |---|---|---|
-| `s3()` | Amazon ECS, and Amazon EKS with Pod Identity | The role of the task or the pod. AWS Lambda sets the environment variables for its execution role |
+| `s3()` | Amazon ECS, and Amazon EKS with Pod Identity | The role of the task or the pod |
 | `gcs()` | Cloud Run and other places in Google Cloud with a metadata server | The service account |
 
-`s3()` does not read the instance profile of Amazon EC2, IAM roles for service accounts of Amazon EKS, or the profiles in `~/.aws`. Set the environment variables there, as in [Use cloud storage](../guide/deploy.md#use-cloud-storage). SDB does not renew temporary credentials that you put in environment variables.
+On AWS Lambda, the environment variables of the execution role are set automatically, so there is nothing to prepare.
+
+`s3()` does not read the instance profile of Amazon EC2, IAM roles for service accounts of Amazon EKS, or the profiles in `~/.aws`. Set the environment variables there, as in [Use cloud storage](../guide/deploy.md#use-cloud-storage). SDB does not renew temporary credentials in environment variables, so set new ones before they expire.
 
 ## Limits
 
-| Setting | `local()` | `workersAssets()` | `objectStorage()` |
-| --- | --- | --- | --- |
-| `delivery` | `"bundled"` (deployed with the app) | `"bundled"` | `"versioned"` (the version in use can be switched) |
-| `maxFiles` | 95,000 | 100,000, of which `reserveFiles` keeps 5,000 for other files | `null` (no limit) |
-| `maxFile` | 25 MiB | 25 MiB | 5 TiB − 5 GiB |
-| `range` | `false` | `false` | `true` |
+| Description | Setting | `local()` | `workersAssets()` | `s3()`, `gcs()`, `r2()`, and `local()` with `versioned: true` |
+| --- | --- | --- | --- | --- |
+| How the index is published | `delivery` | `"bundled"` (with the app) | `"bundled"` | `"versioned"` (apart from the app, and you can switch the version in use) |
+| Most files | `maxFiles` | 95,000 | 100,000. 5,000 of them (`reserveFiles`) are kept for the other files of your app | `null` (no limit) |
+| Largest file | `maxFile` | 25 MiB | 25 MiB | 1 GiB |
+| Can serve part of a file | `range` | `false` | `false` | `true` |
 
-- `s3()`, `gcs()`, and `r2()` have the same limits as `objectStorage()`, except that `maxFile` is 1 GiB.
-- With `versioned: true`, `local()` has `delivery` `"versioned"`, `maxFiles` `null`, `maxFile` 1 GiB, and `range` `true`.
-- Without it, the limits of `local()` match Cloudflare Workers static assets. If your static hosting has lower limits, override them, as in `{ ...local(), maxFiles: 10_000 }`.
-- `objectStorage()` from `static-db-builder/host/object-storage` only describes object storage. It cannot upload, so `sdb deploy` does not work with it.
-- The defaults come from the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), the [static assets limits](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), and the [R2 limits](https://developers.cloudflare.com/r2/platform/limits/). If your plan or upload method has a lower limit, override it, as in `{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }`.
-- `maxFiles` covers one version. Keep track of the total, including earlier versions, on the host yourself.
+- The limits of `local()` are those of Cloudflare Workers static assets. If the service you use has lower limits, change them, as in `{ ...local(), maxFiles: 10_000 }`.
+- On static hosting that can serve part of a file, such as GitHub Pages, you can write `{ ...local(), range: true }`. Searches such as `sqlite()` and `nearest()` then work.
+- Use `objectStorage()` from `static-db-builder/host/object-storage` when you upload the files yourself. Its `maxFile` is 5 TiB − 5 GiB, and the rest is the same as `s3()`. It does not work with `sdb deploy`.
+- The values above come from the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), the [static assets limits](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), and the [R2 limits](https://developers.cloudflare.com/r2/platform/limits/). If your plan or upload method has a lower limit, change it, as in `{ ...objectStorage(), maxFile: 100 * 1024 ** 2 }`.
+- `maxFiles` is the number of files in one version. SDB does not check the total with earlier versions.
 
-The limits that were applied appear in `limits` of the build result.
-
-If you declare columns in code, write the same value in `destination.host`. To use another place, see [Host plugins](plugins.md#host-plugins).
+To put the index in a place that is not in the table, write a [host plugin](plugins.md#host-plugins). When you [declare columns in code](internals.md#declare-columns-in-code), write the value of `host` in `destination.host`.

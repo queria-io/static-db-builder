@@ -6,11 +6,11 @@ sidebar:
 
 # import できるパス
 
-`static-db-builder` から import できるパスの一覧です。パッケージの中のほかのファイルは、API に含まれません。
+`static-db-builder` から import できるパスの一覧です。ここにないファイルは、リリースのたびに変わることがあるので、import しないでください。
 
 ## 設定で使うもの
 
-`sdb.config.ts`、`benchmarks/`、`workloads/` で import します。アプリでは import しないでください。ただし、サーバーで [`from`](client.md#サーバーでクラウドのストレージから読む) に渡すデプロイ先は、アプリでも import します。
+`sdb.config.ts`、`benchmarks/`、`workloads/` で import します。アプリでは import しないでください。例外は、サーバーで [`from`](client.md#サーバーでクラウドのストレージから読む) に渡す `r2()` や `s3()` などです。
 
 | パス | 入っているもの |
 |---|---|
@@ -23,7 +23,7 @@ sidebar:
 | `static-db-builder/engine/parquet` | `exact`、`prefix`、`contains`、`inverted`、`covers`、`all`、`query`、`sql`。[検索の関数](search.md)を参照 |
 | `static-db-builder/engine/pagefind` | `pagefind`。[記事を検索する](../guide/articles.md)を参照 |
 | `static-db-builder/engine/pagefind/japanese` | `japanese`。[日本語の表記の違いに対応する](../guide/articles.md#日本語の表記の違いに対応する)を参照 |
-| `static-db-builder/engine/sstable` | キー順に並べた 1 つのファイルから検索する `exact`。[キー順に並べた 1 つのファイルから検索する](search.md#キー順に並べた-1-つのファイルから検索する)を参照 |
+| `static-db-builder/engine/sstable` | 1 つのファイルから検索する `exact`。[キー順に並べた 1 つのファイルから検索する](search.md#キー順に並べた-1-つのファイルから検索する)を参照 |
 | `static-db-builder/engine/pmtiles` | `pmtiles`。[PMTiles のファイルからタイルを読む](search.md#pmtiles-のファイルからタイルを読む)を参照 |
 | `static-db-builder/engine/sqlite` | `sqlite`。[SQL でテーブルを検索する](search.md#sql-でテーブルを検索する)を参照 |
 | `static-db-builder/engine/vector` | `nearest`。[近いベクトルを検索する](search.md#近いベクトルを検索する)を参照 |
@@ -42,16 +42,16 @@ sidebar:
 |---|---|
 | `static-db-builder/client` | `createClient`、`loadManifest`、`SdbError`。[アプリから読む](client.md)を参照 |
 
-次のパスは、生成されたファイルが import します。`useWasm()` を除いて、自分で import するのは、[コードで列を宣言する](internals.md#コードで列を宣言する)場合だけです。どれも DuckDB を読み込みません。
+次のパスは、`sdb.generated.ts` が import します。自分で import するのは、SQLite の `useWasm()` を呼ぶときと、[コードで列を宣言する](internals.md#コードで列を宣言する)ときだけです。どれを import しても、アプリに DuckDB は入りません。
 
 | パス | 入っているもの |
 |---|---|
 | `static-db-builder` | `table` と、`text()` や `integer()` などの列の型 |
-| `static-db-builder/engine/parquet/client` | 列に対して宣言する、Parquet のエンジンの検索 |
-| `static-db-builder/engine/parquet/sql` | `sql()` の検索。`sql()` を使うアプリだけが [Squirreling](https://github.com/hyparam/squirreling) を読み込むように、パスを分けている |
+| `static-db-builder/engine/parquet/client` | Parquet のエンジンの検索。列をコードで宣言するときに使う |
+| `static-db-builder/engine/parquet/sql` | `sql()` の検索。import すると、アプリに [Squirreling](https://github.com/hyparam/squirreling) が入る |
 | `static-db-builder/engine/pagefind/client` | Pagefind の検索 |
 | `static-db-builder/engine/pmtiles/client` | PMTiles の検索 |
-| `static-db-builder/engine/sstable/client` | キー順に並べた 1 つのファイルを読む検索 |
+| `static-db-builder/engine/sstable/client` | 1 つのファイルから検索する `exact` |
 | `static-db-builder/engine/sqlite/client` | SQLite の検索と、アプリで呼ぶ `useWasm()` |
 | `static-db-builder/engine/vector/client` | 近いベクトルの検索 |
 | `static-db-builder/engine/zarr/client` | 配列の範囲を読む検索 |
@@ -64,11 +64,11 @@ sidebar:
 | `static-db-builder/check` | 読み取りを数えて比較する関数。[読み取りを数えて比較する](scripts.md#読み取りを数えて比較する)を参照 |
 | `static-db-builder/audit` | インデックスのファイルを検査する関数。[インデックスのファイルを検査する](scripts.md#インデックスのファイルを検査する)を参照 |
 | `static-db-builder/plugin` | `separate`、`callOf`、`logicalOf` と、エンジンのプラグインの型。[エンジンのプラグイン](plugins.md#エンジンのプラグイン)を参照 |
-| `static-db-builder/engine/parquet/internals` | Parquet のエンジンを作っている部品。どのリリースでも変わることがある。[仕組みと低水準の API](internals.md#低水準のテーブルの宣言)を参照 |
+| `static-db-builder/engine/parquet/internals` | Parquet のエンジンの中の部品。リリースのたびに変わることがある。[仕組みと低水準の API](internals.md#低水準のテーブルの宣言)を参照 |
 
 ## 型
 
-上の関数は引数と返り値に型が付いているので、型を import する必要はほとんどありません。
+関数の引数と返り値には型が付いているので、普通は型を import する必要はありません。
 
 | 型 | パス | 表すもの |
 |---|---|---|
@@ -79,7 +79,7 @@ sidebar:
 | `InferRow` | `static-db-builder` | 宣言したテーブルの行。`InferRow<typeof articles>` のように書く |
 | `Table`、`Column`、`LogicalSchema`、`LogicalColumn` | `static-db-builder` | 宣言したテーブル、テーブルの列、`{ id: { kind: "integer", nullable: false } }` のようにデータで表した列の型 |
 | `Check`、`SearchCheck`、`Published` | `static-db-builder/build` | 設定の `check`、そのうち比較の部分、`reference` に書く関数の返り値 |
-| `Source`、`SourcePlugin`、`SourceSnapshot`、`SourceTable` | `static-db-builder/build` | 低水準の API の `source`、[元データを読むプラグイン](plugins.md#元データを読むプラグイン)、`snapshot()` の返り値、その中の 1 つのテーブル |
+| `Source`、`SourcePlugin`、`SourceSnapshot`、`SourceTable` | `static-db-builder/build` | 列をコードで宣言するときの `source`、[元データを読むプラグイン](plugins.md#元データを読むプラグイン)、`snapshot()` の返り値、その中の 1 つのテーブル |
 | `EngineBuild` | `static-db-builder/build` | `Engine` と `EngineBuilder` の組 |
 | `PluginSettings`、`PluginInput`、`PluginOutput` | `static-db-builder/plugin` | `validate()` の引数、`compile()` の引数と返り値 |
 | `AlternativesInput`、`Alternative`、`SettingCode` | `static-db-builder/plugin` | `alternatives()` の引数、その返り値の 1 件、`callOf()` の返り値 |
@@ -92,4 +92,4 @@ sidebar:
 | `Hit` | `static-db-builder/engine/vector/client` | `nearest()` の検索結果の 1 件 |
 | `Read`、`Window` | `static-db-builder/engine/zarr/client` | `grid()` の検索を呼ぶ関数と、その返り値 |
 
-これらのパスは、`enginePlugin` のように、このサイトで説明していない名前もいくつか export しています。SDB の内部で使うもので、どのリリースでも変わることがあります。変わらないものは[互換性](compatibility.md)にまとめています。
+これらのパスには、`enginePlugin` のように、このサイトで説明していない名前もあります。SDB の中で使うもので、リリースのたびに変わることがあります。変えないと約束しているものは、[互換性](compatibility.md)にあります。

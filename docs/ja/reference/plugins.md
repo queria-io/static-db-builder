@@ -6,20 +6,27 @@ sidebar:
 
 # プラグインを作る
 
-SDB の部品は、元データを読む source、インデックスを作って読む engine、インデックスを置く host の 3 種類です。ほかに、設定の一部を決めるプラグインがあります。どれも決まった形のオブジェクトなので、自分で作れます。
+SDB が対応していないデータの形式、検索、ストレージを使いたいときは、プラグインを作ります。
+
+| 作りたいもの | プラグイン |
+|---|---|
+| 設定の一部を自動で書く | [設定を決めるプラグイン](#設定を決めるプラグイン) |
+| 別の形式のデータを読む | [元データを読むプラグイン](#元データを読むプラグイン) |
+| 別の方法で検索する | [エンジンのプラグイン](#エンジンのプラグイン) |
+| 別のストレージに置く | [デプロイ先のプラグイン](#デプロイ先のプラグイン) |
 
 ## 設定を決めるプラグイン
 
-`plugins` に入れるプラグインは、`name` と、設定の一部を返す `config()` を持つオブジェクトです。型は `static-db-builder/config` の `ConfigPlugin` です。`config()` は、`sdb.config.ts` に書かれた設定を受け取ります。
+`name` と `config()` を持つオブジェクトを作り、設定の `plugins` に書きます。`config()` は、`sdb.config.ts` に書かれた設定を受け取り、追加する設定を返します。型は、`static-db-builder/config` の `ConfigPlugin` です。
 
 - `sdb.config.ts` に書いた設定は、プラグインの設定より優先されます。
 - 2 つのプラグインが同じ設定を返したときは、エラーになります。
-- `indexes`、`queries`、`select` では、この 2 つの規則を中の項目ごとに当てはめます。たとえば、2 つのプラグインが `indexes` に別々のテーブルの検索を追加できます。
-- 元データを調べて `indexes` を決める場合は、`indexes` に関数を書きます。`sdb versions list` と `sdb versions deploy` はこの関数を呼ばないので、元データがなくても前のバージョンに戻せます。
+- `indexes`、`queries`、`select` では、中の項目ごとに確認します。2 つのプラグインが、別々のテーブルの検索を `indexes` に追加できます。
+- 元データの列などを見て検索を決めるときは、`indexes` に関数を書きます。`sdb versions list` と `sdb versions deploy` は、この関数を呼びません。
 
 ## 元データを読むプラグイン
 
-別の形式の元データを読む場合は、`static-db-builder/build` の `SourcePlugin` を実装します。次の例は、JSON Lines のファイルを読みます。
+元データを DuckDB のテーブルとして返す `snapshot()` を書きます。型は、`static-db-builder/build` の `SourcePlugin` です。次の例は、JSON Lines のファイルを読みます。
 
 ```ts
 // jsonl.ts
@@ -37,7 +44,9 @@ export const jsonl = (path: string): SourcePlugin => ({
 })
 ```
 
-設定には `source: jsonl("./items.jsonl")` と書きます。`snapshot()` はビルドごとに 1 回呼ばれます。接続 `db` から読める DuckDB のリレーションとしてテーブルを返し、すべてのテーブルを同じバージョンのデータにします。SDB は返された SQL を実行するので、信頼できるプラグインだけを使ってください。
+設定には `source: jsonl("./items.jsonl")` と書きます。
+
+`snapshot()` は、ビルドのたびに 1 回呼ばれます。複数のテーブルを返すときは、同じ時点のデータにしてください。SDB はプラグインが返した SQL を実行するので、信頼できるプラグインだけを使ってください。
 
 `snapshot()` は次の項目を受け取ります。
 
@@ -53,49 +62,50 @@ export const jsonl = (path: string): SourcePlugin => ({
 |---|---|
 | `version` | ハッシュやバージョンの ID のように、データの内容を識別する文字列 |
 | `createdAt` | このバージョンが作られた日時。省略できる。[manifest](client.md#manifest) の `sourceCreatedAt` になる |
-| `primary` | 主となるテーブルの名前。`tables` に含まれている必要がある。`table` が渡されたときは、その値を使う |
-| `tables` | 名前ごとのテーブル。次の表を参照 |
+| `primary` | 主となるテーブルの名前。`tables` にある名前にする。`table` を受け取ったときは、その値にする |
+| `tables` | テーブルの名前と、その内容 |
 
-それぞれのテーブルは、次の項目を持ちます。
+`tables` の中のテーブルには、次の項目を書きます。
 
 | 項目 | 内容 |
 |---|---|
-| `relation` | SQL の `FROM` の後に書くもの。テーブルの名前や `read_json()` の呼び出しなど。削除された行と列名の変更は、返す前に反映する |
+| `relation` | SQL の `FROM` の後に書くもの。テーブルの名前や `read_json()` の呼び出しなど。削除された行や、名前の変わった列があるときは、反映した結果を返す |
 | `schema` | 列の情報。`describeSource(db, relation)` の返り値を渡す |
 | `untyped` | 元の文字のまま読んだ列の名前。[CSV](config.md#列の型) と同じように、SDB が値から型を決める。省略できる |
-| `stored` | ビューではなく、データベースに保存されたテーブルなら `true`。SDB が複数のスレッドで読む。省略できる |
+| `stored` | データベースに保存したテーブルなら `true`、ビューなら書かない。`true` のとき、SDB は複数のスレッドで読む。省略できる |
 | `bytes` | テーブルのサイズ（バイト数）。ファイルの数の見積もりに使う。省略できる |
 
-型には `unnamed` と `reusableFiles` もあります。付属の元データの関数が使う項目なので、指定しないでください。
+型には `unnamed` と `reusableFiles` もありますが、SDB の中で使うものなので、書かないでください。
 
 ## エンジンのプラグイン
 
-`exact()` や `query()` は、Parquet のエンジンの関数です。エンジンは、インデックスのファイルを作り、アプリから読むプラグインです。ファイルの形式、分け方、読み方、検索の設定はエンジンが決めます。SDB は元データの列の型を決め、エンジンが作ったファイルの数と容量を検査し、アプリ用のコードを生成します。
+エンジンは、インデックスのファイルを作り、アプリでそれを読んで検索します。`exact()` や `query()` は、Parquet のエンジンの関数です。
 
-別の形式で保存するエンジンは、`static-db-builder/plugin` の `EnginePlugin` に合わせて作ります。設定に書く関数は、`plugin` とプラグイン独自の設定を持つオブジェクトを返します。
+エンジンと SDB は、次のように分担します。
+
+| エンジンがすること | SDB がすること |
+|---|---|
+| ファイルを書く、読む | 元データの列の型を決める |
+| ファイルの形式と分け方を決める | ファイルの数とサイズが上限に収まるかを確認する |
+| 検索の設定を決める | アプリが使うコードを作る |
+
+エンジンの型は、`static-db-builder/plugin` の `EnginePlugin` です。`name` と、次の関数を持ちます。
 
 | 関数 | 内容 |
 |---|---|
-| `validate(settings)` | 元データを読む前に、設定の誤りを調べる。省略できる |
-| `compile(input)` | テーブルの列と設定から、ビルドで使うインデックスの宣言と、生成するコードを返す |
-| `alternatives(input)` | 同じ結果を返すはずのほかの設定を返す。`sdb optimize` がビルドして測る。省略できる |
+| `compile(input)` | テーブルの列と設定を受け取り、ファイルの書き方と読み方、アプリが使うコードを返す |
+| `validate(settings)` | 元データを読む前に、設定の誤りを見つける。省略できる |
+| `alternatives(input)` | `sdb optimize` が試す、ほかの設定を返す。省略できる |
 
-- インデックスの宣言は、`engine`、ファイルを書く `write`、アプリで検索の関数を返す `bind` を持つオブジェクトです。型は `SeparateIndex` です。`engine` には `separate("名前")` の返り値を指定します。
-- ファイルの形式を変えて以前のインデックスを読めなくする場合は、`separate("名前", 2)` のように番号を上げます。番号の違うインデックスをアプリが開くと、エラーになります。
-- 生成するコードで使う関数は、`input.use("モジュール", "関数名")` で読み込みます。返り値が、コードに書く名前です。別のプラグインが同じ名前の関数を読み込む場合は、SDB が `exact2` のような別名を付けます。
-- `write` には、1 ファイルのサイズ、1 回の読取量、残りのファイル数の上限、範囲を指定して読めるデプロイ先かどうかを `limits` で渡します。Parquet のテーブルは最後に書き、残ったファイル数の範囲で分割数を決めます。合計がデプロイ先の上限を超えると、ビルドを止めます。
-- `bind` には、ファイル全体を読む `files(path)` を渡します。アプリが `createClient` に `range` を渡した場合は、ファイルの一部を読む `range(path, offset, length)` も渡します。どちらで読んだ量も `onRead` と検索の検査で数えます。
-- 設定に書く関数の返り値に `code: callOf("モジュール", "関数名", 引数)` を追加すると、`sdb benchmark` が `sdb.config.ts` に書くコードを表示できます。`callOf` は `static-db-builder/plugin` から読み込みます。`code` がない場合は、ベンチマークのファイルから写すように表示します。
-- `alternatives` には、設定のすべての検索、出発点の設定でビルダーが `details` として返した値、デプロイ先の上限を渡します。候補には、`name`、利点と欠点を 1 行で書いた `about`、置き換える検索を表す `searches` を持たせます。`of` には、候補が属する検索を `"indexes.items.byId"` のように書きます。同じ検索の候補どうしは、組み合わせません。インデックスのファイルが 1 バイトも変わらず、クライアントの読み方だけが変わる候補（`access` の設定など）には、`sameFiles: true` を付けます。SDB は、ビルド済みのファイルでその候補を測り、もう一度ビルドしません。結果が 1 件でも違う候補は SDB が外すので、結果を変えない設定だけを返してください。
-- ほかのエンジンが検索を置き換えられるようにするには、設定に書く関数の返り値に `returns` を追加します。`returns` は、検索が返すものを表す `"exact:id"` のような文字列です。同じ文字列を持つ 2 つの設定は、同じ呼び出しに同じ行を返さなければなりません。各エンジンの `alternatives` は、すべてのエンジンの設定を受け取るので、対応できる `returns` を持つ検索に自分の検索を候補として出せます。
-- 設定で列名を補完できるようにするには、検索の関数を `<K extends string>` とし、列名の引数を `NoInfer<K>`、返り値を `SearchSetting<K>` にします。
-- `check` の検索は Node.js で実行します。ブラウザ用のライブラリを使うエンジンは、`baseURL` が渡されないときに Node.js で動かす方法も用意してください。
-- ファイルは、ビルドのフォルダの中の `<engine の名前>/<表>/` に置きます。[ファイルの配置](internals.md#ファイルの配置)を参照してください。`manifest.json` の `engines` には、engine の名前ごとに形式の番号とプラグインが書いた情報を記録します。
-- 複数のテーブルのファイルをまとめて配置する場合は、`Engine` と `EngineBuilder` を実装します。Parquet のエンジンはこの方法で作っています。
+設定に書く検索の関数は、`plugin` に自分のエンジンを入れたオブジェクトを返します。
+
+まず、次の例を読んでください。項目の説明は、そのあとにあります。
 
 ### 例
 
-テーブルの行数をテキストのファイルに保存するエンジンです。アプリがビルド用のコードを読み込まないように、ファイルを 2 つに分けます。1 つ目はアプリで使います。
+テーブルの行数をテキストのファイルに保存し、アプリで読むエンジンです。ビルドのコードがアプリに入らないように、2 つのファイルに分けます。
+
+1 つ目は、アプリで使うファイルです。
 
 ```ts
 // count-client.ts
@@ -114,7 +124,7 @@ export const count = <Id extends string>(logical: LogicalSchema, id: Id) => ({
 })
 ```
 
-2 つ目は設定で使います。`write()` を追加し、1 つ目を呼ぶコードを生成します。
+2 つ目は、設定で使うファイルです。`write()` でファイルを書き、1 つ目のファイルを呼ぶコードを作ります。
 
 ```ts
 // count.ts
@@ -147,6 +157,8 @@ const plugin: EnginePlugin = {
 export const count = (): SearchSetting => ({ plugin, code: callOf("./count.ts", "count") })
 ```
 
+設定には、ほかの検索と並べて書けます。
+
 ```ts
 // sdb.config.ts
 import { exact } from "static-db-builder/engine/parquet"
@@ -159,13 +171,52 @@ indexes: { items: { byId: exact("id"), total: count() } }
 await db.items.total() // 2
 ```
 
-`use()` と `callOf()` に渡したモジュールのパスは、そのままファイルに書かれます。`use()` のパスは生成されるファイルのフォルダから、`callOf()` のパスは設定ファイルのフォルダから始めます。公開したパッケージの場合は、パッケージの名前を書きます。
+`use()` のパスは、`sdb.generated.ts` があるフォルダを起点に書きます。`callOf()` のパスは、設定ファイルがあるフォルダを起点に書きます。npm で公開したエンジンでは、どちらにもパッケージの名前を書きます。
 
-1 つのテーブルに、別のエンジンの検索を並べて書けます。
+### ファイルの形式を変える
 
-```ts
-indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
-```
+前のインデックスを読めなくなる変更をしたら、`separate("count", 2)` のように番号を上げます。アプリは、番号の違うインデックスを開くとエラーを出します。
+
+### ファイルの数とサイズを上限に収める
+
+`write` は、`limits` で次の値を受け取ります。1 ファイルのサイズの上限、1 回に読む量の上限、使えるファイルの数、ファイルの一部を読める場所かどうかです。合計が置く場所の上限を超えると、ビルドが止まります。Parquet のテーブルは最後に書くので、残ったファイルの数に合わせて分けます。
+
+### ファイルの一部を読む
+
+`bind` は、ファイル全体を読む `files(path)` を受け取ります。アプリがファイルの一部を読めるときは、`range(path, offset, length)` も受け取ります。どちらで読んだ量も、`onRead` と[検索結果の確認](../guide/check.md)で数えます。
+
+### check に対応する
+
+`check` の検索は、Node.js で実行します。ブラウザ用のライブラリを使うエンジンでは、Node.js でも動くようにしてください。Node.js では `baseURL` が渡されません。
+
+### 設定の列名を補完する
+
+利用者が設定を書くときに列名を補完できるようにするには、検索の関数を次の形にします。
+
+- 型引数を `<K extends string>` にする
+- 列名の引数の型を `NoInfer<K>` にする
+- 返り値の型を `SearchSetting<K>` にする
+
+### sdb benchmark にコードを表示する
+
+検索の関数の返り値に `code: callOf("モジュール", "関数名", 引数)` を追加すると、`sdb benchmark` が、設定に書くコードを表示します。追加しないと、「ベンチマークのファイルからコピーしてください」という案内を表示します。
+
+### sdb optimize に対応する
+
+`alternatives` で、試してほしい設定の一覧を返します。`alternatives` は、設定にあるすべての検索、ビルドのときに `details` として返した値、置く場所の上限を受け取ります。
+
+| 項目 | 内容 |
+|---|---|
+| `name` | 設定の名前 |
+| `about` | 利点と欠点を 1 行で書いた説明 |
+| `searches` | 置き換える検索 |
+| `of` | どの検索の設定か。`"indexes.items.byId"` のように書く。同じ検索の設定どうしは、組み合わせて試さない |
+| `sameFiles` | ファイルの内容が変わらず、読み方だけが変わる設定では `true`。ビルドをせずに測る |
+
+検索結果が変わらない設定だけを返してください。結果が 1 件でも違う設定は、SDB が候補から外します。
+
+ほかのエンジンの検索の代わりに、自分のエンジンを提案することもできます。検索の関数の返り値にある `returns` を見て、同じ結果を返せるかを判断します。`returns` は、`"exact:id"` のように、何を返すかを表す文字列です。同じ `returns` を持つ検索は、同じ入力に同じ行を返さなければなりません。自分の検索の返り値にも `returns` を追加すると、ほかのエンジンが代わりを提案できます。
+
 
 ### 項目
 
@@ -175,60 +226,60 @@ indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
 |---|---|
 | `tables` | このプラグインの検索。テーブルごとに `{ schema, searches }` の形で入る。`schema` には、`{ id: { kind: "integer", nullable: false } }` のように全列の型が入る |
 | `queries` | 設定の `queries` に書かれた、このプラグインの検索 |
-| `use(module, name)` | 生成するファイルで `name` を import し、コードに書く名前を返す |
-| `reference(table, column)` | 宣言したテーブルを指すコードを返す。`column` を渡すと、その列を指すコードを返す |
+| `use(module, name)` | `sdb.generated.ts` に `name` の import を追加し、コードに書く名前を返す。ほかのエンジンと名前が重なると、`exact2` のような別の名前になる |
+| `reference(table, column)` | テーブルを表すコードを返す。`column` を渡すと、その列を表すコードを返す |
 
 返り値の項目は次のとおりです。
 
 | 項目 | 内容 |
 |---|---|
-| `indexes` | テーブルごとのインデックスの宣言 |
-| `queries` | `queries` の検索の宣言。名前ごとに、`engine` と、検索を返す `client()` を持つ。自分で作った `Engine` が必要。省略できる |
-| `code` | 同じ宣言を表すコード。`{ indexes, queries }` の形で返す |
-| `rules` | 結果を左右する規則のバージョン。`{ japanese: 1 }` のように名前ごとに番号を書く。番号が変わると、`sdb build --update` を実行するまで次のビルドが止まる。省略できる |
-| `builder` | `EngineBuilder`。省略できる。省略すると、SDB が宣言ごとに `write()` を呼ぶ |
+| `indexes` | テーブルごとの `SeparateIndex` |
+| `queries` | `queries` に書かれた検索。名前ごとに、`engine` と、検索を返す `client()` を書く。[`Engine`](#engine-と-enginebuilder) を自分で作る必要がある。省略できる |
+| `code` | `indexes` と `queries` を作るコード。`{ indexes, queries }` の形で返す |
+| `rules` | 検索結果に関わる規則の番号。`{ japanese: 1 }` のように書く。番号を変えると、利用者が `sdb build --update` を実行するまでビルドが止まる。省略できる |
+| `builder` | [`EngineBuilder`](#engine-と-enginebuilder)。省略すると、SDB が `SeparateIndex` ごとに `write()` を呼ぶ |
 
 `SeparateIndex` の項目は次のとおりです。
 
 | 項目 | 内容 |
 |---|---|
 | `engine` | `separate()` の返り値 |
-| `logical` | テーブルの列の型。生成するコードでは、`static-db-builder/plugin` の `logicalOf(table)` で取り出せる |
-| `contract` | ファイルの内容を左右する設定。JSON で表せるデータで書く。違う設定で作られたアプリは、ファイルを読まずにエラーにする。省略できる |
-| `write({ db, rows, out, limits })` | DuckDB の接続 `db` でリレーション `rows` を読み、フォルダ `out` に 1 つ以上のファイルを書く。ファイル名に使えるのは、半角の英数字と `_`、`.`、`-`。オブジェクトを返すと、SDB が manifest に入れる |
-| `bind({ files, range, baseURL, remember, layout })` | 検索の関数を名前ごとに持つオブジェクトを返す。`layout` は `write()` が返した値。`remember(key, load)` は、`load` をクライアントごとに 1 回だけ呼ぶ。アプリが [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡した場合は、バージョンごとに 1 回だけ呼ぶ |
-| `verify(published, next)` | [前回のインデックスとの比較](../guide/check.md#指定したインデックスと比較する)の前に、公開中のインデックスと新しいインデックスで `write()` が返した値を比較する。比較できない組み合わせなら例外を投げる。省略できる |
+| `logical` | テーブルの列の型。アプリが使うコードでは、`static-db-builder/plugin` の `logicalOf(table)` で取得する |
+| `contract` | 変えるとファイルの内容が変わる設定。JSON で表せる値で書く。アプリの設定と違うときは、ファイルを読まずにエラーになる。省略できる |
+| `write({ db, rows, out, limits })` | DuckDB の接続 `db` で、テーブル `rows` の行を読み、フォルダ `out` に 1 つ以上のファイルを書く。ファイル名に使えるのは、半角の英数字と `_`、`.`、`-`。オブジェクトを返すと、manifest に入る |
+| `bind({ files, range, baseURL, remember, layout })` | 検索の名前と関数のオブジェクトを返す。`layout` は `write()` が返した値。一度読んだ値を使い続けるときは、`remember(key, load)` を使う。`load` は、クライアントごとに 1 回だけ呼ばれる。アプリが [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡したときは、バージョンごとに 1 回だけ呼ばれる |
+| `verify(published, next)` | [前回のインデックスとの比較](../guide/check.md#指定したインデックスと比較する)の前に、2 つのインデックスで `write()` が返した値を受け取る。比較できないときは例外を投げる。省略できる |
 
 ### Engine と EngineBuilder
 
-複数のテーブルでファイルを共有するエンジンや、`queries` に書く検索を持つエンジンでは、この 2 つを実装します。多くのエンジンでは必要ありません。
+複数のテーブルを同じファイルに入れるときや、設定の `queries` に書く検索を作るときは、この 2 つを作ります。多くのエンジンでは必要ありません。
 
-`Engine` はアプリで動きます。それぞれの宣言の `engine` に、`separate()` の返り値の代わりに指定します。
+`Engine` は、アプリで動きます。`SeparateIndex` の `engine` に、`separate()` の返り値の代わりに書きます。
 
 | 項目 | 内容 |
 |---|---|
 | `name`、`format` | 半角の英小文字、数字、`-` で書いたエンジンの名前と、ファイルの形式の番号 |
 | `open(indexes, context, queries)` | エンジンのすべての検索をまとめて開き、`{ indexes, queries }` の形で返す |
 
-`context` の型は `OpenContext` です。`bind()` と同じ `files`、`range`、`baseURL`、`remember` があり、パスはエンジンのフォルダから始まります。ほかに次の項目があります。
+`context` の型は `OpenContext` です。`files`、`range`、`baseURL`、`remember` は、`bind()` で受け取るものと同じです。パスは、エンジンのフォルダを起点に書きます。ほかに、次の項目があります。
 
 | 項目 | 内容 |
 |---|---|
 | `destination` | インデックスのデプロイ先とフォルダ |
 | `metadata` | ビルドで `metadata()` が返した値の Promise |
 | `ready` | 通信をせずに `metadata` を使えるかどうか |
-| `preload` | ビルドが `preload` として返した名前の `Set`。クライアントが読んでいないときは入らない |
+| `preload` | ビルドで `preload` として返した名前の `Set`。クライアントが読んでいないときは `undefined` |
 | `shared` | アプリが `memory` を渡したかどうか |
 
-`EngineBuilder` はビルドで動きます。`compile()` から `builder` として返します。
+`EngineBuilder` は、ビルドで動きます。`compile()` の返り値の `builder` に書きます。
 
 | 項目 | 内容 |
 |---|---|
-| `start(setup)` | `db`、`destination`、`version`、`limits`、`sourceBytes` を受け取り、ファイルを書く関数を返す。2 回の結果が同じかを調べるために、SDB がその関数を 2 回呼ぶことがある |
-| `adjustsFiles` | ほかのエンジンが残したファイル数に合わせて分け方を決めるエンジンでは `true`。ほかのエンジンの後に書く。省略できる |
-| `verify(metadata, destination, candidate)` | 宣言が既存のインデックスと合わなければ例外を投げる。省略できる |
-| `startup(metadata, destination)` | クライアントが最初の検索の前に読むパスか、`null` を返す。比較で読取量に数える。省略できる |
-| `compare(before, after, sentinels, growth)` | エンジンがこれだけのときに、比較で許す増加の条件を置き換える。`false` を返すと既定の条件を使う。省略できる |
+| `start(setup)` | `db`、`destination`、`version`、`limits`、`sourceBytes` を受け取り、ファイルを書く関数を返す。SDB は、同じ結果になるかを確認するために、その関数を 2 回呼ぶことがある |
+| `adjustsFiles` | 残りのファイルの数に合わせて分け方を変えるエンジンでは `true`。ほかのエンジンの後に書く。省略できる |
+| `verify(metadata, destination, candidate)` | 設定が既存のインデックスと合わないときに、例外を投げる。省略できる |
+| `startup(metadata, destination)` | アプリが最初の検索の前に読むファイルのパスを返す。ないときは `null` を返す。前のインデックスと比較するときに、読む量に含める。省略できる |
+| `compare(before, after, sentinels, growth)` | 前のインデックスと比較するときの条件を変える。エンジンが 1 つだけのときに使われる。`false` を返すと、既定の条件を使う。省略できる |
 
 `start()` が返す関数は、`WriteContext` を受け取ります。
 
@@ -236,42 +287,48 @@ indexes: { articles: { byId: exact("id"), search: pagefind({ /* … */ }) } }
 |---|---|
 | `out` | エンジンのファイルを書くフォルダ |
 | `temp` | 作業用のファイルを置くフォルダ。ビルドの後に SDB が削除する |
-| `rows(table)` | テーブルの行を読むリレーションの名前を返す |
-| `copied` | すでにビルドの中にコピーされているリレーション。もう一度コピーする必要がない |
+| `rows(table)` | SQL の `FROM` に書く、テーブルの名前を返す |
+| `copied` | SDB がすでにコピーしたテーブル。もう一度コピーする必要はない |
 | `usedFiles` | `limits.maxFiles` のうち、すでに使ったファイルの数 |
 | `verify` | 書いた行をすべて検査するかどうか |
 
-返り値の型は `Written` です。必須の項目は `metadata` だけです。
+この関数は、`Written` 型のオブジェクトを返します。`metadata` のほかは省略できます。
 
 | 項目 | 内容 |
 |---|---|
 | `metadata()` | manifest に入れるオブジェクトを返す。`inspect` がすべてのファイルを調べた後に呼ばれる |
-| `inspect(path, data)` | ファイルを検査し、集計するグループの名前を返す |
-| `expected` | `inspect` で調べないファイル。パスごとにサイズをバイト数で書く |
+| `inspect(path, data)` | ファイルを確認し、集計するグループの名前を返す |
+| `expected` | `inspect` で確認しないファイル。パスごとのサイズをバイト数で書く |
 | `count` | 書いたファイルの数 |
 | `preload` | `open()` に `preload` として渡す名前 |
-| `constrained` | 上限のために、ファイルを予定より減らしたテーブル。名前ごとに `{ requested, planned }` を書く。ビルドが警告を表示する |
+| `constrained` | 上限のために、ファイルの数を予定より減らしたテーブル。`{ requested, planned }` を書くと、ビルドが警告を表示する |
 | `details`、`checked` | ビルドの結果に追加するオブジェクト |
-| `verifyMs` | 行の検査にかかった時間（ミリ秒） |
+| `verifyMs` | 行の確認にかかった時間（ミリ秒） |
 
 ## デプロイ先のプラグイン
 
-ほかのデプロイ先を使う場合は、`HostPlugin` 型のオブジェクトを `host` に書きます。型は `static-db-builder/config` から読み込めます。
+設定の `host` に、`HostPlugin` 型のオブジェクトを書きます。型は `static-db-builder/config` にあります。
 
 | 項目 | 内容 |
 |---|---|
 | `delivery`、`maxFiles`、`maxFile`、`range` | 必須。[上限](hosts.md#上限)を参照 |
-| `reserveFiles` | `maxFiles` のうち、ほかのファイルのために残す数。省略できる |
+| `reserveFiles` | `maxFiles` のうち、サイトのほかのファイルのために残す数。省略できる |
 | `directory` | ビルドがインデックスを書くローカルのフォルダ。省略できる。既定は `./public/sdb`、`delivery` が `"versioned"` のときは `./.sdb/build/data` |
-| `storage(use)` | デプロイ先のファイルの読み書き、一覧の取得、削除をする関数を返す。`sdb deploy`、`sdb versions` と、アプリの `from` に渡すときに必要。ない場合、SDB はファイルを作るだけになる。`createClient` から開くとき、`use` は `"search"` になる。このときは、デプロイのときより早く読み込みを諦める |
+| `storage(use)` | ファイルを読む、書く、一覧にする、削除する関数を返す。`sdb deploy`、`sdb versions`、アプリの `from` で使うときに必要。アプリで使うとき、`use` は `"search"` になる。検索を長く待たせないように、読み取りのタイムアウトをデプロイのときより短くする |
 
-`storage()` は `Storage` 型のオブジェクトを返します。パスはインデックスの一番上の階層から始まり、区切りは `/` です。
+`storage()` は `Storage` 型のオブジェクトを返します。パスはインデックスのフォルダを起点にし、`/` で区切ります。
 
 | 関数 | 内容 |
 |---|---|
-| `read(path, range)` | `{ data, etag }` を返す。ファイルがなければ `null` を返す。`data` は `ArrayBuffer`。`range` は `{ offset, length }` で、渡されなければファイル全体を返す |
-| `write(path, data, { type, cache, expected })` | ファイルを書いて `true` を返す。`type` は Content-Type、`cache` は `Cache-Control` の値。`expected` が ETag なら、ファイルの ETag が同じ場合だけ書く。`null` なら、ファイルがない場合だけ書く。条件に合わなければ、何も書かずに `false` を返す |
+| `read(path, range)` | `{ data, etag }` を返す。`data` は `ArrayBuffer`。ファイルがなければ `null` を返す。`range`（`{ offset, length }`）を受け取ったときは、その部分だけを返す |
+| `write(path, data, { type, cache, expected })` | ファイルを書いて `true` を返す。`type` は `Content-Type`、`cache` は `Cache-Control` の値。`expected` の条件に合わないときは、何も書かずに `false` を返す |
 | `list(prefix)` | フォルダ `prefix` の下にあるすべてのファイルを `{ path, bytes }[]` の形で返す |
 | `remove(path)` | ファイルを削除する。ファイルがなければ何もしない |
 
-`sdb deploy` は、`expected` を付けた `write()` でバージョンを切り替えます。デプロイ先の側で、比較と書き込みを 1 つの操作として行う必要があります。先に調べてから書く方法では、同時に実行した 2 つのデプロイが互いに上書きすることがあります。
+`expected` は、2 つのデプロイを同時に実行したときに、互いの結果を上書きしないための条件です。
+
+- ETag のとき: ファイルの ETag が同じ場合だけ書きます。
+- `null` のとき: ファイルがない場合だけ書きます。
+- 渡されないとき: いつも書きます。
+
+ETag の比較と書き込みは、ストレージの条件付き書き込みの機能を使って、1 回の操作で行ってください。先に ETag を読み、あとから書く方法では、その間に別のデプロイが書いた内容を上書きすることがあります。
