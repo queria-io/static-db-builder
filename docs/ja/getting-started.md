@@ -10,8 +10,6 @@ sidebar:
 
 ![完成したページ。検索欄に LAMP と入力し、該当する 3 つの作品と作者が表示されている](../getting-started.png)
 
-最初は 6 件のデータで作ります。ページが完成したら、ページを変えずにデータを 16 万件に増やします。
-
 始める前に、Node.js 22.18 以降をインストールしてください。
 
 ## 1. プロジェクトを作る
@@ -113,86 +111,13 @@ npm run build
 
 データを更新するときは、CSV を書き換えて `npm run build` をもう一度実行し、`dist/` を置き直します。
 
-ここまでで、検索ページは完成です。続きでは、検索結果のテストを追加し、データを 16 万件に増やします。
-
-## 5. 検索結果をテストする
-
-設定やデータを変えると、検索結果の内容や順番も変わることがあります。`check` に検索と期待する結果を書くと、ビルドのたびにテストできます。結果が違うときはビルドが止まり、前に作ったインデックスが残ります。
-
-```ts
-// sdb.config.ts
-import assert from "node:assert/strict"
-import { csv } from "static-db-builder/source/csv"
-import { contains, exact } from "static-db-builder/engine/parquet"
-import type { Database } from "./src/sdb.generated.ts"
-
-export default {
-  source: csv("./artworks.csv"),
-  indexes: {
-    artworks: {
-      byId: exact("id"),
-      search: contains("title", { filterBy: "department" }),
-    },
-  },
-  check: {
-    async expect(db: Database) {
-      const artworks = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
-      assert(artworks.some((artwork) => artwork.title === "Cat Lamp"), "Cat Lamp が見つかりません")
-    },
-  },
-}
-```
-
-試しに、設定の `contains("title"` を `contains("artist"` に変えて、`npx sdb build` を実行します。題名ではなく作者の名前を検索するようになるので、テストが失敗し、ビルドが止まります。
-
-```text
-Error: Cat Lamp が見つかりません
-```
-
-確認できたら、`title` に戻します。
-
-## 6. 16 万件に増やす
-
-MoMA の全所蔵作品のデータ（74 MB）をダウンロードします。
-
-```sh
-curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
-```
-
-大きいファイルなので、`.gitignore` に `moma.csv` を追加して、Git に入れないようにします。
-
-このファイルは、列の名前がこれまでの CSV と違います。`views()` を使うと、SQL で列の名前を変えたテーブルを作れます。`sdb.config.ts` に次の行を追加します。
-
-```ts
-import { views } from "static-db-builder/source/views"
-```
-
-`source` を次のように書き換えます。
-
-```ts
-source: views(csv({ moma: "./moma.csv" }), {
-  artworks: `
-    select ObjectID::integer as id, Title as title, coalesce(Artist, '') as artist, Department as department
-    from moma where Title is not null`,
-}),
-```
-
-もう一度ビルドします。1 分ほどかかります。
-
-```sh
-npx sdb build
-```
-
-ページのファイルは、どれも変更しません。`npm run dev` は、起動するたびにインデックスも作り直します。ビルドせずにページを開くときは、`npx vite` を実行します。ページを読み込み直して、`lamp` や `starry night` を検索してください。
-
-1 回の検索で読む量は、ブラウザの開発者ツールの「ネットワーク」タブで確認できます。タブを開いてから、検索欄に `lamp` を貼り付けます。16 万件を検索するために読むのは、7 個のファイル、合計 0.18 MB です。ページで使う 4 つの列を CSV のままダウンロードすると、14 MB（圧縮しても 2.6 MB）になります。
-
-検索で読む量が少ないのは、SDB がインデックスを約 2,000 個のファイルに分け、検索語に応じて必要なファイルだけを読むからです。その代わり、公開先に置くファイルは合計 118 MB と、元の CSV より大きくなります。
+これで、検索ページは完成です。[デモ](live-demo.md)は、同じ方法で約 1 万 8,000 件の作品を検索し、1 回の検索で読む量も表示します。
 
 ## 次にすること
 
 - 自分のデータで作る: [文字列検索、条件検索、SQL](guide/tables.md)で検索の種類を選びます。
 - React から使う、検索の API を作る: [アプリへの組み込み](guide/apps.md)
+- 検索結果が期待と違うときにビルドを止める: [検索結果のテスト](guide/check.md)
 - 毎週、自動でデータを更新する: [GitHub Actions での定期更新](guide/schedule.md)
 - 入力の途中で候補を出す: [オートコンプリート](guide/tables.md#オートコンプリート)
 - エラーが出た: [トラブルシューティング](troubleshooting.md)

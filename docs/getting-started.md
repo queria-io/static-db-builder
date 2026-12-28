@@ -10,8 +10,6 @@ In this tutorial, you build a page that searches museum artworks by title, and g
 
 ![The finished page: a search box with LAMP, a department menu, and three matching artworks with their artists](getting-started.png)
 
-You start with six artworks. Once the page works, you switch to 160,000 artworks without changing the page.
-
 Install Node.js 22.18 or later before you start.
 
 ## 1. Create a project
@@ -113,86 +111,13 @@ If the address of your site has a path, as in `https://<user>.github.io/<reposit
 
 To update the data, edit the CSV, run `npm run build` again, and upload `dist/` again.
 
-Your search page is complete. In the next two steps, you add a test for the search results, and switch to 160,000 artworks.
-
-## 5. Test the search results
-
-When you change the config or the data, the results of a search can change, and so can their order. Write a search and the result you expect in `check`, and SDB tests it in every build. If the result is different, the build stops and the previous index stays in place.
-
-```ts
-// sdb.config.ts
-import assert from "node:assert/strict"
-import { csv } from "static-db-builder/source/csv"
-import { contains, exact } from "static-db-builder/engine/parquet"
-import type { Database } from "./src/sdb.generated.ts"
-
-export default {
-  source: csv("./artworks.csv"),
-  indexes: {
-    artworks: {
-      byId: exact("id"),
-      search: contains("title", { filterBy: "department" }),
-    },
-  },
-  check: {
-    async expect(db: Database) {
-      const artworks = await db.artworks.search("lamp", { where: { department: "Painting & Sculpture" } })
-      assert(artworks.some((artwork) => artwork.title === "Cat Lamp"), "Cat Lamp is missing")
-    },
-  },
-}
-```
-
-To try it, change `contains("title"` to `contains("artist"` in the config, and run `npx sdb build`. The search now looks at the names of the artists, so the test fails and the build stops.
-
-```text
-Error: Cat Lamp is missing
-```
-
-Then change it back to `title`.
-
-## 6. Switch to 160,000 artworks
-
-Download the data of the whole MoMA collection (74 MB).
-
-```sh
-curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
-```
-
-Add `moma.csv` to `.gitignore`, because the file is too large for Git.
-
-The columns of this file have different names. With `views()`, you can make a table with the names you need in SQL. Add this line to `sdb.config.ts`.
-
-```ts
-import { views } from "static-db-builder/source/views"
-```
-
-Replace `source` with this.
-
-```ts
-source: views(csv({ moma: "./moma.csv" }), {
-  artworks: `
-    select ObjectID::integer as id, Title as title, coalesce(Artist, '') as artist, Department as department
-    from moma where Title is not null`,
-}),
-```
-
-Build again. It takes about a minute.
-
-```sh
-npx sdb build
-```
-
-You do not change any file of the page. `npm run dev` also builds the index each time it starts. To open the page without a build, run `npx vite`. Reload the page and search for `lamp` or `starry night`.
-
-To see how much one search reads, open the Network tab in the developer tools of your browser, and paste `lamp` into the search box. The page reads 7 files, 0.18 MB in total, to search 160,000 artworks. Downloading the four columns of the page as a CSV would take 14 MB, or 2.6 MB when compressed.
-
-A search reads little because SDB splits the index into about 2,000 files and reads only the ones it needs for the search text. In return, the files you publish are larger than the CSV: 118 MB in total.
+Your search page is complete. The [demo](live-demo.md) searches 160,000 artworks in the same way, and shows how much each search reads.
 
 ## Next steps
 
 - Use your own data: choose the kinds of search in [String matching, filters, and SQL](guide/tables.md).
 - Use React, or make a search API: [App integration](guide/apps.md).
+- Stop the build when the results are not what you expect: [Testing search results](guide/check.md).
 - Update the data every week: [Scheduled updates with GitHub Actions](guide/schedule.md).
 - Add suggestions while typing: [Autocomplete](guide/tables.md#autocomplete).
 - Fix an error: [Troubleshooting](troubleshooting.md).
