@@ -125,7 +125,7 @@ An SQL search stops when it reads more than 4 MiB. In `indexes` of `sqlite()`, a
 
 ### contains requires at least 2 characters
 
-`contains()` cannot search for one character. Skip the search until the user has typed two, as in the [tutorial](getting-started.md#6-make-the-search-page), or use `prefix()`.
+`contains()` cannot search for one character. Skip the search until the user has typed two, as in the [tutorial](getting-started.md#2-look-at-the-config), or use `prefix()`.
 
 ## A search does not find a row
 

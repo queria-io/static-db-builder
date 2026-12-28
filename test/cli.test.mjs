@@ -36,19 +36,19 @@ test("sdb build uses the current project's config and preserves output on failed
   assert.notEqual(run("build", "--unknown").status, 0);
   const help = run("--help");
   assert.deepEqual([help.status, help.stderr], [0, ""]);
-  assert.match(help.stdout, /^Usage:\n  sdb build/);
+  assert.match(help.stdout, /^Usage:\n  sdb init/);
   const helpOfBuild = run("build", "--help");
   assert.deepEqual([helpOfBuild.status, helpOfBuild.stderr], [0, ""]);
   assert.match(helpOfBuild.stdout, /^Usage:\n  sdb build [^\n]+\n$/);
   for (const [args, message] of [
-    [["biuld"], /^Error: Unknown command biuld\n\nUsage:\n  sdb build/],
+    [["biuld"], /^Error: Unknown command biuld\n\nUsage:\n  sdb init/],
     [["biuld", "--help"], /^Error: Unknown command biuld\n/],
     [["build", "--verbose"], /^Error: sdb build cannot be called with --verbose\n\nUsage:\n  sdb build [^\n]+\n$/],
     [["versions"], /^Error: sdb versions needs a command\n/],
     [["versions", "lst"], /^Error: Unknown command versions lst\n/],
     [["versions", "deploy", "4ca14d35"], /^Error: 4ca14d35 is not the ID of a version\. sdb versions list /],
     [["versions", "deploy"], /^Error: sdb versions deploy needs more arguments\n/],
-    [[], /^Usage:\n  sdb build/],
+    [[], /^Usage:\n  sdb init/],
   ]) {
     const wrong = run(...args);
     assert.equal(wrong.status, 1);

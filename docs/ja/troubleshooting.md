@@ -125,7 +125,7 @@ SQL の検索は、読む量が 4 MiB を超えると止まります。`sqlite()
 
 ### contains requires at least 2 characters
 
-`contains()` は 1 文字では検索できません。[チュートリアル](getting-started.md#6-検索ページを作る)のように 2 文字入力されるまで検索しないか、`prefix()` を使います。
+`contains()` は 1 文字では検索できません。[チュートリアル](getting-started.md#2-設定を見る)のように 2 文字入力されるまで検索しないか、`prefix()` を使います。
 
 ## 行が検索結果に出ない
 

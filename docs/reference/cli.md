@@ -10,6 +10,7 @@ Run `npx sdb <command>` in the folder that contains `sdb.config.ts`.
 
 | Command | What it does |
 |---|---|
+| `sdb init <folder>` | Makes a search page with sample data in a new folder. Outside a project, run it with `npx static-db-builder init <folder>` |
 | `sdb build` | Builds the index and `sdb.generated.ts`. If the config has `check`, runs it before replacing the index |
 | `sdb check` | Runs only the checks in `check`, on the index you already have |
 | `sdb benchmark [name]` | Compares the settings in `benchmarks/<name>.bench.ts`. Without a name, runs every file |

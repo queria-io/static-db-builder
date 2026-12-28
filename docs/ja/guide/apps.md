@@ -160,7 +160,7 @@ createServer(async (request, response) => {
 
 `sdb deploy` でデータを更新すると、サーバーは 1 分以内に新しいデータを読み始めます。再起動は必要ありません。[前のバージョンに戻した](deploy.md#アップロードと切り替えを分ける)ときも同じです。この時間は [`maxAge`](../reference/client.md#リクエストの間でバージョンを再利用する) で変えられます。
 
-データを更新するたびにサーバーを再起動する場合は、`versioned` を付けない普通のフォルダを使えます。[はじめに](../getting-started.md#5-nodejs-から検索する)の `try.ts` のように、`files` でファイルを読みます。
+データを更新するたびにサーバーを再起動する場合は、`versioned` を付けない普通のフォルダを使えます。[はじめに](../getting-started.md#4-nodejs-から検索する)の `try.ts` のように、`files` でファイルを読みます。
 
 ## AWS Lambda と Cloud Run の検索 API
 

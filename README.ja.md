@@ -6,6 +6,17 @@ SDB は、CSV などのデータを、Web サイトやアプリから検索で�
 
 データから検索用のファイルを作り、サイトと一緒に置きます。アプリは検索のたびに、必要なファイルだけを読みます。[青空文庫の作品を検索するデモ](https://sdb.staticdatabase.org/ja/live-demo/)で試せます。
 
+サンプルのデータを検索できるページから始めるときは、次のコマンドを実行します。
+
+```sh
+npx static-db-builder init my-search
+cd my-search
+npm install
+npm run dev
+```
+
+今のプロジェクトに追加するときは、インストールします。
+
 ```sh
 npm install static-db-builder
 ```

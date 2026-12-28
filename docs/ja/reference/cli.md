@@ -10,6 +10,7 @@ sidebar:
 
 | コマンド | 動作 |
 |---|---|
+| `sdb init <フォルダ>` | 新しいフォルダに、サンプルのデータを検索できるページを作る。プロジェクトの外では `npx static-db-builder init <フォルダ>` で実行する |
 | `sdb build` | インデックスと `sdb.generated.ts` を作る。設定に `check` があると、新しいインデックスに置き換える前に検査する |
 | `sdb check` | 作ってあるインデックスで、`check` の検査だけを実行する |
 | `sdb benchmark [名前]` | `benchmarks/<名前>.bench.ts` に書いた設定を比較する。名前を省くと、すべてのファイルを実行する |

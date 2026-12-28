@@ -160,7 +160,7 @@ createServer(async (request, response) => {
 
 When you update the data with `sdb deploy`, the server starts to read the new data within one minute. You do not need to restart it. The same applies when you [go back to an earlier version](deploy.md#upload-and-switch-separately). To change the time, set [`maxAge`](../reference/client.md#reuse-a-version-between-requests).
 
-If you restart the server for each update, you can use a plain folder without `versioned`. Read the files with `files`, as `try.ts` in [Getting started](../getting-started.md#5-search-from-nodejs) does.
+If you restart the server for each update, you can use a plain folder without `versioned`. Read the files with `files`, as `try.ts` in [Getting started](../getting-started.md#4-search-from-nodejs) does.
 
 ## Search API on AWS Lambda and Cloud Run
 

@@ -6,6 +6,17 @@ SDB is a library that makes data such as CSV files searchable from websites and 
 
 You build search files from your data and put them on your site. For each search, your app reads only the files it needs. Try it in the [demo that searches 160,000 artworks](https://sdb.staticdatabase.org/live-demo/).
 
+To start with a page that searches sample data:
+
+```sh
+npx static-db-builder init my-search
+cd my-search
+npm install
+npm run dev
+```
+
+To add SDB to an existing project:
+
 ```sh
 npm install static-db-builder
 ```

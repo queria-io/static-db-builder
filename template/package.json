@@ -1,0 +1,13 @@
+{
+  "name": "",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "sdb build && vite",
+    "build": "sdb build && vite build"
+  },
+  "dependencies": {
+    "static-db-builder": "",
+    "vite": "^8.4.6"
+  }
+}

@@ -113,4 +113,4 @@ The results are correct even when every shop is far away. With 30,000 shops in J
 
 - If some rows have no latitude or longitude, leave them out with `where lat is not null`.
 - With larger cells, a search reads fewer files and more rows. For cells of 0.2 degrees, change `* 10` in the config to `* 5`. The app does not change.
-- This code runs in a browser. To try it in Node.js, pass `files` to `createClient`, as `try.ts` in [Getting started](../getting-started.md#5-search-from-nodejs) does.
+- This code runs in a browser. To try it in Node.js, pass `files` to `createClient`, as `try.ts` in [Getting started](../getting-started.md#4-search-from-nodejs) does.

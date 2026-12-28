@@ -38,7 +38,7 @@ The index has every column by default. Before a build, look for columns that mus
 
 1. Look at the data: the columns, the types, the number of rows, and a few values. IDs with leading zeros must stay text.
 2. Ask what the users type, and choose one function for each kind of input. Start with `static-db-builder/engine/parquet`: `exact` for an ID, `prefix` for autocomplete, `contains` for part of a name, `covers` for the area that contains a point. For the places nearest to a point, copy the example in `docs/guide/places.md`. Use `pagefind` for words in long text.
-3. Write `sdb.config.ts`, and run `npx sdb build`. The project needs `"type": "module"` in `package.json`, and a browser app needs a bundler such as Vite. For a new project, follow `docs/getting-started.md`.
+3. Write `sdb.config.ts`, and run `npx sdb build`. The project needs `"type": "module"` in `package.json`, and a browser app needs a bundler such as Vite. For a new project, run `npx static-db-builder init <folder>` and change the data and the config. `docs/getting-started.md` explains the files.
 4. Import `search` from the generated `sdb.generated.ts` in the app, and pass it to `createClient` from `static-db-builder/client`. Create the client once and reuse it.
 5. Add `check.expect` with one or two searches whose results the user knows, and build again. A later build then stops before it replaces a good index with a wrong one.
 6. Add the output folder and `.sdb/` to `.gitignore`. Commit `sdb.generated.ts`. Never deploy `.sdb/`, because it has a copy of every column.
