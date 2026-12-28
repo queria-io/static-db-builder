@@ -8,6 +8,11 @@ sidebar:
 
 SDB builds search files from your data. You put them on your site, and for each search your app reads only the files it needs.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/server-and-sdb-narrow.png">
+  <img src="https://sdb.staticdatabase.org/server-and-sdb.png" alt="With a database server, the app searches the database through an API server, so you keep servers running. With SDB, npx sdb build makes search files from your data. You put them on your site, and the app reads only the files it needs. A search of 160,000 artworks reads 10 files (about 200 KB) out of about 2,000 (116 MB)." width="644" height="436" style="width: 100%; height: auto">
+</picture>
+
 ## Try it
 
 Search the titles of 160,000 artworks from the [collection of The Museum of Modern Art](https://github.com/MuseumofModernArt/collection) (MoMA). The number and size of the files that each search reads are shown below the search box.

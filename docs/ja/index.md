@@ -8,6 +8,11 @@ sidebar:
 
 SDB は、データから検索用のファイルを作ります。そのファイルをサイトと一緒に置くと、アプリは検索のたびに必要なファイルだけを読み、結果を表示できます。
 
+<picture>
+  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/server-and-sdb-ja-narrow.png">
+  <img src="https://sdb.staticdatabase.org/server-and-sdb-ja.png" alt="データベースのサーバーを使う検索では、アプリが API サーバーを通してデータベースを検索するので、サーバーを動かし続ける。SDB を使う検索では、npx sdb build で元データから検索用のファイルを作ってサイトと一緒に置き、アプリが必要なファイルだけを読む。作品 16 万件の検索では、約 2,000 個（116 MB）のファイルから 10 個（約 200 KB）を読む。" width="644" height="436" style="width: 100%; height: auto">
+</picture>
+
 ## 試す
 
 ニューヨーク近代美術館（MoMA）の[所蔵作品](https://github.com/MuseumofModernArt/collection) 16 万件を、題名で検索できます。検索欄の下に、読んだファイルの数とサイズが表示されます。
