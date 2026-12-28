@@ -9,9 +9,13 @@ sidebar:
 SDB は、データから検索用のファイルを作ります。そのファイルをサイトと一緒に置くと、アプリは検索のたびに必要なファイルだけを読み、結果を表示できます。
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/server-and-sdb-ja-narrow.png">
-  <img src="https://sdb.staticdatabase.org/server-and-sdb-ja.png" alt="データベースのサーバーを使う検索では、アプリが API サーバーを通してデータベースを検索するので、サーバーを動かし続ける。SDB を使う検索では、npx sdb build で元データから検索用のファイルを作ってサイトと一緒に置き、アプリが必要なファイルだけを読む。作品 16 万件の検索では、約 2,000 個（116 MB）のファイルから 10 個（約 200 KB）を読む。" width="644" height="436" style="width: 100%; height: auto">
+  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-ja-narrow.png">
+  <img src="https://sdb.staticdatabase.org/concept-ja.png" alt="データから sdb build で検索用のファイルを作り、静的ホスティングに置く。アプリは、多数のファイルのうち検索に必要なものだけを読む。" width="644" height="221" style="width: 100%; height: auto">
 </picture>
+
+- データベースや API のサーバーを用意しなくても、検索できます。
+- 検索用のファイルは、GitHub Pages や Amazon S3 など、ファイルを配信できる場所に置けます。
+- 検索を呼び出す TypeScript のコードが、型付きで生成されます。
 
 ## 試す
 

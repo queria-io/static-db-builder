@@ -9,9 +9,13 @@ sidebar:
 SDB builds search files from your data. You put them on your site, and for each search your app reads only the files it needs.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/server-and-sdb-narrow.png">
-  <img src="https://sdb.staticdatabase.org/server-and-sdb.png" alt="With a database server, the app searches the database through an API server, so you keep servers running. With SDB, npx sdb build makes search files from your data. You put them on your site, and the app reads only the files it needs. A search of 160,000 artworks reads 10 files (about 200 KB) out of about 2,000 (116 MB)." width="644" height="436" style="width: 100%; height: auto">
+  <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-narrow.png">
+  <img src="https://sdb.staticdatabase.org/concept.png" alt="sdb build makes search files from your data, and you put them on static hosting. Out of many files, your app reads only the ones a search needs." width="644" height="221" style="width: 100%; height: auto">
 </picture>
+
+- You can search without setting up a database or an API server.
+- You can put the search files anywhere that serves files, such as GitHub Pages or Amazon S3.
+- SDB generates typed TypeScript code that calls the searches.
 
 ## Try it
 
