@@ -385,3 +385,25 @@ test("the Parquet engine writes the same files when it sorts a table of large ro
   await build(searches);
   assert.deepEqual(await files(), whole);
 });
+
+test("chooses Zstandard compression per search without changing returned rows", async (t) => {
+  for (const zstdLevel of [null, 0, -1, 1.5, 20, "3"])
+    assert.throws(() => exact("id", { zstdLevel }), /zstdLevel/);
+  assert.match(exact("id", { zstdLevel: 9 }).code.text, /zstdLevel.*9/);
+  const { build, connect } = await setup(
+    t,
+    "select i::int as id, repeat('tag' || (i % 123), 6) as label from range(10000) t(i)",
+  );
+  await build({ fast: exact("id", { zstdLevel: 1 }), dense: exact("id", { zstdLevel: 19 }) });
+  const reads = [];
+  const { db } = await connect(reads);
+  const keys = [0, 5000, 9999];
+  const first = await db.items.fast.many(keys);
+  const bytes = () => reads.filter(([path]) => path.endsWith("data.sst")).reduce((n, r) => n + r[2], 0);
+  const fast = bytes();
+  reads.length = 0;
+  assert.equal(first.length, keys.length);
+  assert.deepEqual(await db.items.dense.many(keys), first);
+  assert.ok(fast > 0 && bytes() > 0);
+  assert.notEqual(bytes(), fast);
+});

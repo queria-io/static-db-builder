@@ -12,7 +12,7 @@ import {
 } from "../../../core/plugin.js";
 import * as client from "./client.js";
 
-export type SstableSetting<K = string> = { column: string } & SearchSetting<K>;
+export type SstableSetting<K = string> = { column: string; zstdLevel?: number } & SearchSetting<K>;
 
 const module = "static-db-builder/engine/sstable/client";
 /** For tools that work with plugins directly, such as sdb optimize. */
@@ -24,12 +24,16 @@ export const enginePlugin: EnginePlugin = { name: "sstable", validate, compile, 
  */
 export const exact = <K extends string>(
   column: NoInfer<K>,
-  ...none: never[]
+  options: { zstdLevel?: number } = {},
 ): SstableSetting<K> => {
-  checkSettings("exact() of static-db-builder/engine/sstable", none[0], []);
+  checkSettings("exact() of static-db-builder/engine/sstable", options, ["zstdLevel"]);
+  const { zstdLevel } = options;
+  if (zstdLevel !== undefined && (!Number.isInteger(zstdLevel) || zstdLevel < 1 || zstdLevel > 19))
+    throw Error("sstable exact(): zstdLevel must be an integer from 1 to 19");
   return {
     plugin: enginePlugin,
-    code: callOf("static-db-builder/engine/sstable", "exact", column),
+    code: callOf("static-db-builder/engine/sstable", "exact", column, options),
+    zstdLevel,
     returns: "exact:" + column,
     column,
   };
@@ -76,6 +80,7 @@ async function compile({ tables, reference, use }: PluginInput): Promise<PluginO
     indexes[name] = client.sstable(
       columns,
       Object.fromEntries(group.map(([id, { column }]) => [id, columns[column] as never])),
+      Object.fromEntries(group.map(([id, setting]) => [id, setting.zstdLevel])),
     );
     code[name] = [
       `${sstable}(${reference(name)}, {`,

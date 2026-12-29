@@ -1,6 +1,6 @@
 import { mkdir, open, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { zstdCompressSync } from "node:zlib";
+import { constants, zstdCompressSync } from "node:zlib";
 import type { DuckDBValue } from "@duckdb/node-api";
 import type { SeparateOutput } from "../../../core/engine.js";
 import type { LogicalColumn, LogicalSchema } from "../../../core/logical.js";
@@ -14,15 +14,22 @@ import type { BlockIndex } from "./client.js";
 const blockBytes = 128 * 1024;
 
 /** Compresses rows into blocks. Splits a block that one search may not read. */
-function* pack(rows: string[], limit: number): Generator<{ rows: number; data: Uint8Array }> {
-  const data = zstdCompressSync("[" + rows.join(",") + "]");
+function* pack(
+  rows: string[],
+  limit: number,
+  level?: number,
+): Generator<{ rows: number; data: Uint8Array }> {
+  const data = zstdCompressSync(
+    "[" + rows.join(",") + "]",
+    level === undefined ? undefined : { params: { [constants.ZSTD_c_compressionLevel]: level } },
+  );
   if (data.length <= limit || rows.length === 1) {
     yield { rows: rows.length, data };
     return;
   }
   const half = rows.length >> 1;
-  yield* pack(rows.slice(0, half), limit);
-  yield* pack(rows.slice(half), limit);
+  yield* pack(rows.slice(0, half), limit, level);
+  yield* pack(rows.slice(half), limit, level);
 }
 
 /** Rough size of a value as JSON text. */
@@ -82,6 +89,7 @@ async function writeSorted(
   logical: LogicalSchema,
   key: string,
   out: string,
+  level?: number,
 ) {
   if (logical[key].nullable) {
     const found = await db.runAndReadAll(
@@ -103,7 +111,7 @@ async function writeSorted(
   async function flush() {
     if (!rows.length) return;
     let start = 0;
-    for (const block of pack(rows, limits.maxReadBytes)) {
+    for (const block of pack(rows, limits.maxReadBytes, level)) {
       await file.writeFile(block.data);
       index.keys.push(logical[key].kind === "integer" ? Number(keys[start]) : keys[start]);
       index.lengths.push(block.data.length);
@@ -145,6 +153,7 @@ export async function writeTable(
   context: SeparateOutput,
   logical: LogicalSchema,
   keys: Record<string, string>,
+  levels: Record<string, number | undefined>,
 ) {
   if (!context.limits.range)
     throw Error(
@@ -153,6 +162,6 @@ export async function writeTable(
   for (const [id, key] of Object.entries(keys)) {
     const out = join(context.out, id);
     await mkdir(out);
-    await writeSorted(context, logical, key, out);
+    await writeSorted(context, logical, key, out, levels[id]);
   }
 }

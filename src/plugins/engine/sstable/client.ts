@@ -156,7 +156,12 @@ function open(
 export function sstable<
   S extends LogicalSchema,
   const C extends Record<string, KeyColumn<S>>,
->(table: Table<S>, searches: C) {
+>(
+  table: Table<S>,
+  searches: C,
+  // Build settings stay out of the generated client and the on-disk contract.
+  levels: Record<string, number | undefined> = {},
+) {
   const logical = table[schemaKey];
   const keys = Object.fromEntries(
     Object.entries(searches).map(([id, column]) => {
@@ -170,7 +175,7 @@ export function sstable<
     engine,
     logical,
     contract: keys,
-    write: (context: SeparateOutput) => writeTable(context, logical, keys),
+    write: (context: SeparateOutput) => writeTable(context, logical, keys, levels),
     bind: (context: SeparateFiles) =>
       Object.fromEntries(
         Object.entries(keys).map(([id, name]) => [id, open(logical, name, id, context)]),

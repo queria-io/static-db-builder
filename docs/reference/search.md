@@ -164,6 +164,8 @@ const rows = await db.items.byId.many(["a1", "a2", "b7"])
 
 `exact()` from `static-db-builder/engine/sstable` puts all rows in one file, and a search reads only the part it needs. It returns the same rows as `exact()` from `engine/parquet`. The number of files does not grow with the rows, so writing costs less when you update a large table often.
 
+Set `exact("id", { zstdLevel: 9 })` to choose the Zstandard compression level for data blocks. Use an integer from 1 to 19. Omitting it keeps the Node.js default. Higher levels can reduce storage and range reads in bytes at the cost of slower builds. Compare both on your data. The client needs no settings.
+
 This engine is experimental. It works in [places that can serve part of a file](hosts.md#limits).
 
 ```ts

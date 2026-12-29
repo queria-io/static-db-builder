@@ -37,7 +37,7 @@ test("every function of the config rejects a setting that it does not have", () 
     all: [all, { order: ["id"] }],
     query: [query, { order: ["id"] }],
     sql: [sql, undefined],
-    "exact() of static-db-builder/engine/sstable": [(o) => sstableExact("id", o), undefined],
+    "exact() of static-db-builder/engine/sstable": [(o) => sstableExact("id", o), { zstdLevel: 7 }],
     nearest: [(o) => nearest("v", o), { metric: "euclidean" }],
     sqlite: [sqlite, { indexes: [["id"]] }],
     grid: [(o) => grid("h", o), { axes: ["y"], chunks: [4], maxCells: 9 }],
