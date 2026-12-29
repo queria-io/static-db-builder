@@ -189,7 +189,7 @@ test("FDL stops at expired, withdrawn and unknown versions before attaching anyt
   });
   const list = {
     resources: [
-      listed(1, { "fdl:expired": "2026-12-01T00:00:00Z" }),
+      listed(1, { path: `datapackage-${commit(1)}.json`, "fdl:expired": "2026-12-01T00:00:00Z" }),
       listed(2, { "fdl:withdrawn": "wrong rows" }),
     ],
   };

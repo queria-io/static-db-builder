@@ -48,7 +48,7 @@ sidebar:
 
 ### FDL のテーブルを読む
 
-[FDL](https://fdl.queria.io) で公開したデータセットの URL を `fdl()` に渡します。先に `npm install -D @queria-io/fdl` を実行してください。
+[FDL](https://fdl.queria.io) で公開したデータセットの URL を `fdl()` に渡します。先に `npm install -D @queria-io/fdl` を実行してください（0.35 以降が必要です）。
 
 ```ts
 source: fdl(url, { schema: "sales" }),

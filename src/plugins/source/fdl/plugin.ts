@@ -8,8 +8,8 @@ const name = "sdb_source";
 
 /** Says why a dataset without a version list cannot be read. One of FDL 0.x has fdl.json instead. */
 async function explain(store: reader.Store, error: unknown): Promise<never> {
-  if (!(error instanceof reader.NotFoundError) || (await store.text("datapackage.json")) !== null)
-    throw error;
+  const refused = error instanceof reader.NotFoundError || error instanceof reader.FdlError;
+  if (!refused || (await store.text("datapackage.json")) !== null) throw error;
   if ((await store.text("fdl.json")) === null)
     throw Error(`No FDL dataset at ${store.id}: it has no datapackage.json`);
   throw Error(`The dataset at ${store.id} is published with FDL 0.x, which fdl() cannot read`);
@@ -30,7 +30,7 @@ export function fdl(
   identifier(schema);
   // Named imports would stop with an error of Node that does not say which version to install.
   if (!("open" in reader))
-    throw Error("fdl() needs @queria-io/fdl 0.33 or later. Run: npm install -D @queria-io/fdl");
+    throw Error("fdl() needs @queria-io/fdl 0.35 or later. Run: npm install -D @queria-io/fdl");
   return {
     async snapshot(context) {
       const root = url.endsWith("/") ? url : url + "/";

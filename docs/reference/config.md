@@ -48,7 +48,7 @@ Options go in the second argument:
 
 ### Read FDL tables
 
-Pass the URL of a dataset published with [FDL](https://fdl.queria.io) to `fdl()`. Run `npm install -D @queria-io/fdl` first.
+Pass the URL of a dataset published with [FDL](https://fdl.queria.io) to `fdl()`. Run `npm install -D @queria-io/fdl` first (0.35 or later).
 
 ```ts
 source: fdl(url, { schema: "sales" }),
