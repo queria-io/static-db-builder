@@ -116,4 +116,3 @@ Replace the code with the `+` line, and run `npx sdb build`. If you changed the 
 If you commit `result.json`, the next run shows which numbers and results changed since then. It also tells you when the source data, the queries, `match`, or the version of SDB changed.
 
 - The HTML contains the queries and the results as they are. If the queries are private, be careful who you share it with.
-- `workload` in `result.json` is a hash that shows whether the queries or the code of `search` changed. It does not cover functions and constants outside `search`. If such a change affects the results, the hash of the results changes.

@@ -182,3 +182,4 @@ Until you deploy the app, the published app keeps reading the previous index, so
 
 - Deploy the app soon. Until then, new data does not reach the published app.
 - After an update of SDB, the app may also need a deploy. SDB then tells you.
+- After such a change, `sdb versions prune --keep 3` keeps three versions from before it and three from after it. The version that the published app reads is not deleted.
