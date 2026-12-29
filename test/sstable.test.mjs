@@ -1,3 +1,4 @@
+import { zstdDecompressSync } from "node:zlib";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -33,8 +34,8 @@ async function setup(t, select) {
   }
   const outDir = join(dir, "public");
   const output = join(dir, "sdb.generated.ts");
-  const build = (items, host = objectStorage()) =>
-    buildProject({ source: parquet({ items: file }), host: { ...host, directory: join(outDir, "data") }, output, indexes: { items }, check: false });
+  const build = (items, host = objectStorage(), limits) =>
+    buildProject({ source: parquet({ items: file }), host: { ...host, directory: join(outDir, "data") }, output, indexes: { items }, limits, check: false });
   async function connect(reads = []) {
     const { search } = await import(pathToFileURL(output).href);
     // sdb deploy puts the same files under builds/<revision>/ and writes the pointer.
@@ -419,4 +420,23 @@ test("numeric keys named k or v retain numeric block order", async (t) => {
     assert.deepEqual((await db.items.byK(key)).map(row => row.k), [key]);
     assert.deepEqual((await db.items.byV(key)).map(row => row.v), [key]);
   }
+});
+
+test("compresses at the chosen level when a block is split to fit maxReadBytes", async (t) => {
+  const { build, outDir } = await setup(
+    t,
+    "select i::int as id, md5(i::varchar) || md5((i % 500)::varchar) as code from range(8000) t(i)",
+  );
+  const maxReadBytes = 16 * 1024;
+  await build({ normal: exact("id"), dense: exact("id", { zstdLevel: 19 }) }, undefined, { maxReadBytes });
+  const paths = await readdir(outDir, { recursive: true });
+  const read = async (name) => {
+    const path = join(outDir, paths.find((path) => path.endsWith(join(name, "index.zst"))));
+    return JSON.parse(zstdDecompressSync(await readFile(path))).lengths;
+  };
+  const [normal, dense] = [await read("normal"), await read("dense")];
+  const sum = (lengths) => lengths.reduce((a, b) => a + b, 0);
+  // Rows take more than 500 KB as JSON, so blocks of 128 KB would be 5 at most.
+  assert.ok(dense.length > 8 && dense.every((length) => length <= maxReadBytes));
+  assert.ok(sum(dense) < sum(normal));
 });
