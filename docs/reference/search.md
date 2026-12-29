@@ -181,7 +181,7 @@ const rows = await db.items.byId("a1")
 - When several rows have the same value, their order is not fixed.
 - Each search has a data file, `data.sst`, and a file that says where the rows are, `index.zst`.
 - The first search reads all of `index.zst`. After that, each search reads part of `data.sst` once. Keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`, so that `index.zst` is not read again and again.
-- `exact("id", { zstdLevel: 9 })` sets the Zstandard compression level of the data, an integer from 1 to 19. A higher level makes the build slower, and usually makes `data.sst` smaller. For some data, such as random hexadecimal strings, it can get larger, so compare the sizes. Searches and their results stay the same. The default is 3.
+- `exact("id", { zstdLevel: 9 })` sets the Zstandard compression level, from 1 to 19. The default is 3.
 - For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the size of the largest row.
 - When you pass `files` to `createClient`, also pass `range`.
 - The file format may change in any release. When it changes, build the index again.
