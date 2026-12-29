@@ -126,3 +126,39 @@ enforce({ files, maxFile }, { maxFiles: 20_000, maxFile: 25 * 1024 ** 2 })
 - `maxSkew` は、グループの中で最大のファイルが、平均の何倍かを表します。グループが複数あるときは、いちばん大きい値です。
 - `finish()` を呼ぶと、`inventory` に manifest も入ります。`compare()` は、2 つとも `finish()` を呼ぶ前か、2 つとも呼んだ後に使ってください。
 - `expected` には、ファイルのパスごとのサイズをバイト数で書きます。ファイルがないときと、サイズが違うときは、例外を投げます。ここに書いたファイルは `inspect` に渡しません。省略できます。
+
+## 部分一致検索の差分更新
+
+ローカルの Parquet 表の変更が少ない場合に、試験提供の Node.js API `buildIncrementalContains` を使えます。アプリと一緒に配布する方式です。初版を手元に残し、毎回、最新の表を全行渡します。
+
+```ts
+import { buildIncrementalContains } from "static-db-builder/incremental"
+
+const result = await buildIncrementalContains({
+  base: "./first.parquet",
+  current: "./latest.parquet",
+  directory: "./catalog",
+  key: "id",
+  column: "title",
+})
+console.log(result.added, result.updated, result.deleted, result.bytes)
+```
+
+初回は両方に同じファイルを指定できます。専用フォルダを使い、同時に複数のビルドを走らせないでください。両方の表で列名、列順、型をそろえます。キーは重複も NULL もない VARCHAR、INTEGER、BIGINT のいずれかで、検索列は VARCHAR です。最新版から消えたキーは削除として扱います。どの列を変更しても行全体を置き換えます。キーの変更は削除と追加に数えます。
+
+`catalog/public` の中身を `/catalog/` で配信します。生成した TypeScript をアプリに組み込みます。型検査では `allowImportingTsExtensions` を有効にします。
+
+```ts
+import { openSearch } from "./catalog/search.ts"
+
+const find = await openSearch("/catalog/")
+const rows = await find("map")
+```
+
+`contains` の標準設定と同じく、大文字と小文字を区別し、2 文字以上で検索します。返るのは一致した全行で、順序は決まりません。並べ替えと件数の制限は検索後に行います。次の検索でも同じ関数を使えます。
+
+毎回両方の表を走査します。初版の索引を再利用し、追加と変更を初版から累積して 1 つの索引にします。クライアントは初版から除外するキーも読みます。ファイルが欠けると検索に失敗することがあります。古い検索結果には戻りません。件数は初版との差で、`output` は生成した入口のパス、`bytes` は新しく作った索引の出力量です。同じ入力の再実行ではファイルを再利用します。
+
+参照するフォルダを先に配置してからアプリを切り替えます。ビルド用フォルダ全体を公開しないでください。削除した行も古いファイルからは読めます。データ自体を消すには、最新版を初版にして別のフォルダで作り直し、旧版のコピーとキャッシュを消します。差分が大きくなったときも初版を作り直してください。古いアプリを動かす期間は参照先のファイルを残します。この関数はデプロイや旧版削除を行いません。
+
+生成したコードは `static-db-builder/engine/parquet/client` の `combineContains(key, original, changes, removed)` を使います。2 つの検索関数は一致する全行を返します。省略可能な `removed` は検索語に関係なく、初版から置換・削除した全行のキーを持つ行を返します。同じクライアントで結果を共有します。削除だけなら `changes` に `undefined` を渡します。

@@ -21,6 +21,7 @@ const allowed = (area) =>
     ? ["core"]
     : {
         core: [],
+        incremental: ["core", "plugins/engine/parquet", "plugins/source/files", "plugins/host/local"],
         cli: ["core", "entry"],
         entry: ["core", "plugins/engine/parquet", "plugins/engine/sstable", "plugins/host/local"],
         preset: [
@@ -75,6 +76,7 @@ test("a build inside node_modules resolves every # import to its source", () => 
 
 test("the check finds imports in the wrong direction", () => {
   const find = (file, text) => broken(join(src, file), text).length;
+  assert.equal(find("incremental/a.ts", 'import "../cli/main.js";'), 1);
   assert.equal(find("core/a.ts", 'import { b } from "../plugins/engine/parquet/b.js";'), 1);
   assert.equal(find("core/a.ts", 'type B = import("../plugins/engine/parquet/b.js").B;'), 1);
   assert.equal(find("core/a.ts", 'export * from "../search.js";'), 1);

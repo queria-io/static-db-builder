@@ -260,6 +260,7 @@ A `preset` combines `source` and `engine` plugins, and returns part of the confi
 | `src/cli/` | Commands |
 | `src/plugins/<kind>/<name>/` | Plugins. Users import `static-db-builder/<kind>/<name>`. Processing for a language is also in the folder of the plugin that uses it |
 | `src/plugins/source/files/` | Copying of local files, shared by the CSV and Parquet sources |
+| `src/incremental/` | Build scripts combining plugins for incremental search |
 | `src/preset/` | Presets |
 | Top level of `src/` | Public entry points, which combine the core with the included plugins, and `project.ts`, which chooses the default host |
 
@@ -373,6 +374,10 @@ A `host` plugin only reads, writes, lists, and deletes files. The core decides t
 - Users write the search results they expect in `check.expect`. With `check.compare`, SDB compares the search results and the amount read with the previous index.
 - A name that `check` does not know is an error. If it were ignored, fewer checks would run than the user expects.
 - The tests of SDB check that SDB splits files correctly. User builds do not check every row.
+
+## Incremental substring search
+
+The experimental [script API](reference/scripts.md#incremental-substring-search) reuses the existing Parquet engine. A generated module pins a base and at most one cumulative change set. It removes superseded keys before combining matches. This works for substring matches, where scoring does not depend on the other rows. It does not merge rankings or provide physical erasure.
 
 ## Out of scope
 

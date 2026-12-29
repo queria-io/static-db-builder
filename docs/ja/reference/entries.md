@@ -60,6 +60,7 @@ sidebar:
 
 | パス | 入っているもの |
 |---|---|
+| `static-db-builder/incremental` | `buildIncrementalContains` · [部分一致検索の差分更新](scripts.md#部分一致検索の差分更新) |
 | `static-db-builder/build` | `buildProject` と、元データを読むプラグインの型。[スクリプトからビルドする](scripts.md#スクリプトからビルドする)と[元データを読むプラグイン](plugins.md#元データを読むプラグイン)を参照 |
 | `static-db-builder/check` | 読み取りを数えて比較する関数。[読み取りを数えて比較する](scripts.md#読み取りを数えて比較する)を参照 |
 | `static-db-builder/audit` | インデックスのファイルを検査する関数。[インデックスのファイルを検査する](scripts.md#インデックスのファイルを検査する)を参照 |

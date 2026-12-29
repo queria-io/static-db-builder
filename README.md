@@ -80,6 +80,7 @@ The docs are also in the npm package, under `node_modules/static-db-builder/docs
 
 - [Overview](docs/index.md) and [Getting started](docs/getting-started.md), a tutorial that builds a search page
 - Guides: [Engine comparison](docs/guides/engines.md), [String matching, filters, and SQL](docs/guides/tables.md), [Fuzzy search](docs/guides/similar.md), [Vector search](docs/guides/vector.md), [SQL search with SQLite](docs/guides/sqlite.md), [Geospatial search](docs/guides/places.md), [Full-text search](docs/guides/articles.md), [Graph traversal](docs/guides/graph.md), [App integration](docs/guides/apps.md), [Testing search results](docs/guides/check.md), [Benchmarks](docs/guides/benchmark.md), [Optimizing settings](docs/guides/optimize.md), [Deployment and rollback](docs/guides/deploy.md), [Scheduled updates with GitHub Actions](docs/guides/schedule.md)
+- [Incremental substring search](docs/reference/scripts.md#incremental-substring-search) with two Parquet snapshots and `buildIncrementalContains` (experimental)
 - [Troubleshooting](docs/troubleshooting.md)
 - Reference: [Configuration](docs/reference/config.md), [Search functions](docs/reference/search.md), [Client API](docs/reference/client.md), [CLI](docs/reference/cli.md), [Hosts](docs/reference/hosts.md), [Plugin development](docs/reference/plugins.md), [Build and check API](docs/reference/scripts.md), [Entry points](docs/reference/entries.md), [Internals and low-level API](docs/reference/internals.md), [Compatibility](docs/reference/compatibility.md)
 - [Design](docs/design.md)

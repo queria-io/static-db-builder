@@ -53,3 +53,32 @@ export function contains<
     },
   };
 }
+
+/** Filter the base even if the replacement text does not match the query. */
+export function combineContains<
+  K extends string,
+  A extends Record<K, string | number | bigint>,
+  B extends Record<K, A[K]> = never,
+>(
+  key: K,
+  original: (text: string) => Promise<A[]>,
+  changes?: (text: string) => Promise<B[]>,
+  removed?: () => Promise<Record<K, A[K]>[]>,
+) {
+  let hidden: Promise<Set<A[K]>> | undefined;
+  // Load the exclusion set alongside the first search. Concurrent searches share it.
+  function exclusions() {
+    if (!removed) return;
+    return (hidden ??= removed()
+      .then((rows) => new Set(rows.map((row) => row[key])))
+      .catch((error) => {
+        hidden = undefined;
+        throw error;
+      }));
+  }
+  return async (text: string): Promise<(A | B)[]> => {
+    const [old, fresh, skip] = await Promise.all([original(text), changes?.(text), exclusions()]);
+    const kept = skip ? old.filter((row) => !skip.has(row[key])) : old;
+    return fresh ? [...kept, ...fresh] : kept;
+  };
+}

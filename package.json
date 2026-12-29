@@ -96,6 +96,7 @@
     "./config": "./dist/core/config.js",
     "./client": "./dist/client.js",
     "./build": "./dist/build.js",
+    "./incremental": "./dist/incremental/contains.js",
     "./check": "./dist/core/check.js",
     "./audit": "./dist/core/audit.js",
     "./plugin": "./dist/core/plugin.js",

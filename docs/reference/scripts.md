@@ -126,3 +126,39 @@ enforce({ files, maxFile }, { maxFiles: 20_000, maxFile: 25 * 1024 ** 2 })
 - `maxSkew` says how many times larger than the average the largest file of a group is. With several groups, it is the highest value.
 - After you call `finish()`, `inventory` also has the manifest. Call `compare()` before `finish()` on both, or after `finish()` on both.
 - In `expected`, write the size in bytes for each path. `scan()` throws when a file is missing or has another size. These files are not passed to `inspect`. Optional.
+
+## Incremental substring search
+
+Use `buildIncrementalContains` for a small set of changes to a local Parquet table. This experimental Node.js API builds a bundled site. Keep the first snapshot and supply the complete latest table on each run.
+
+```ts
+import { buildIncrementalContains } from "static-db-builder/incremental"
+
+const result = await buildIncrementalContains({
+  base: "./first.parquet",
+  current: "./latest.parquet",
+  directory: "./catalog",
+  key: "id",
+  column: "title",
+})
+console.log(result.added, result.updated, result.deleted, result.bytes)
+```
+
+On the first run you can use the same file for both snapshots. Use a dedicated directory with one writer. Both files must have the same ordered columns and types. Use a unique non-null VARCHAR, INTEGER or BIGINT key and a VARCHAR search column. A missing key means deletion. A change to any column replaces the whole row. Changing a key counts as deleting and inserting.
+
+Serve the contents of `catalog/public` at `/catalog/`. Bundle the generated TypeScript with the app (enable `allowImportingTsExtensions` for type checking).
+
+```ts
+import { openSearch } from "./catalog/search.ts"
+
+const find = await openSearch("/catalog/")
+const rows = await find("map")
+```
+
+The search returns all matching rows in unspecified order, with the default case-sensitive two-character minimum of `contains`. Sort and limit after searching. Keep the returned function for subsequent searches.
+
+Both snapshots are scanned on each run. SDB reuses the base index and builds a single cumulative index for new and changed rows. The client also reads the keys to hide from the base. A missing file can fail the search. There is no fallback to obsolete results. The result counts are relative to the base. `output` names the generated entry point and `bytes` counts newly built index output. Repeating the same inputs reuses the files.
+
+Upload the referenced folders before switching the app. Only serve the index files, never the build directory. Old rows, including deleted rows, remain readable in old files. For erasure, rebuild from the latest snapshot in a fresh directory, retire old copies and invalidate caches. Rebase this way when the cumulative changes grow large. Keep files needed by older clients for as long as those clients must work. The helper does not deploy or prune files.
+
+The generated module calls `combineContains(key, original, changes, removed)` from `static-db-builder/engine/parquet/client`. The two search functions return complete matches. The optional `removed` function returns rows with the keys of every replaced or deleted base row, regardless of the query. Its result is shared by searches on that client. Pass `undefined` for `changes` for a deletion-only update.

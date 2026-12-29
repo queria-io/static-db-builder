@@ -60,6 +60,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 
 | Import from | What it has |
 |---|---|
+| `static-db-builder/incremental` | `buildIncrementalContains` · [Incremental substring search](scripts.md#incremental-substring-search) |
 | `static-db-builder/build` | `buildProject` and the types of source plugins. See [Build from a script](scripts.md#build-from-a-script) and [Source plugins](plugins.md#source-plugins) |
 | `static-db-builder/check` | Functions that count reads and compare them. See [Count and compare reads](scripts.md#count-and-compare-reads) |
 | `static-db-builder/audit` | Functions that check the files of an index. See [Check the files of an index](scripts.md#check-the-files-of-an-index) |
