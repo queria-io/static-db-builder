@@ -99,9 +99,10 @@ async function writeSorted(
       throw Error(`null key in ${key}. Filter out NULL keys or supply a non-null value.`);
   }
   const values = Object.entries(logical).map(([name, column]) => json(column, quote(name)));
-  const select = `select ${quote(key)}::varchar as k, json_array(${values.join(", ")})::varchar as v
+  const select = `select ${quote(key)}::varchar, json_array(${values.join(", ")})::varchar
      from ${relation}`;
-  const order = ` order by ${quote(key)}, v`;
+  // Output aliases would shadow source keys named k or v in ORDER BY.
+  const order = ` order by ${quote(key)}, 2`;
   const ranges = await keyRanges(db, relation, logical, key);
   const index: BlockIndex = { keys: [], lengths: [] };
   const file = await open(join(out, "data.sst"), "w");

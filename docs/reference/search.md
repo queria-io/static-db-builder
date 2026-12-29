@@ -164,8 +164,6 @@ const rows = await db.items.byId.many(["a1", "a2", "b7"])
 
 `exact()` from `static-db-builder/engine/sstable` puts all rows in one file, and a search reads only the part it needs. It returns the same rows as `exact()` from `engine/parquet`. The number of files does not grow with the rows, so writing costs less when you update a large table often.
 
-Set `exact("id", { zstdLevel: 9 })` to choose the Zstandard compression level for data blocks. Use an integer from 1 to 19. Omitting it keeps the Node.js default. Higher levels can reduce storage and range reads in bytes at the cost of slower builds. Compare both on your data. The client needs no settings.
-
 This engine is experimental. It works in [places that can serve part of a file](hosts.md#limits).
 
 ```ts
@@ -183,6 +181,7 @@ const rows = await db.items.byId("a1")
 - When several rows have the same value, their order is not fixed.
 - Each search has a data file, `data.sst`, and a file that says where the rows are, `index.zst`.
 - The first search reads all of `index.zst`. After that, each search reads part of `data.sst` once. Keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`, so that `index.zst` is not read again and again.
+- `exact("id", { zstdLevel: 9 })` sets the Zstandard compression level of the data, an integer from 1 to 19. A higher level makes `data.sst` smaller and the build slower. Searches and their results stay the same. The default is 3.
 - For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the size of the largest row.
 - When you pass `files` to `createClient`, also pass `range`.
 - The file format may change in any release. When it changes, build the index again.

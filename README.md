@@ -66,8 +66,6 @@ type Item = Rows["items"] // the type of one row
 
 Every column of the data is published. [Getting started](https://sdb.staticdatabase.org/getting-started/) shows how to choose the columns, and builds a search page from an empty folder to a site you can publish.
 
-For large tables, the [SSTable engine](docs/reference/search.md#look-up-keys-in-one-sorted-file) supports `exact("id", { zstdLevel: 9 })` to trade build time for smaller downloads.
-
 ## Use with an AI agent
 
 A skill teaches agents such as Claude Code, Codex, and Cursor to use SDB. Run this in the folder of your project:

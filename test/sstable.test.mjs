@@ -407,3 +407,16 @@ test("chooses Zstandard compression per search without changing returned rows", 
   assert.ok(fast > 0 && bytes() > 0);
   assert.notEqual(bytes(), fast);
 });
+
+test("numeric keys named k or v retain numeric block order", async (t) => {
+  const { build, connect } = await setup(
+    t,
+    "select i::int as k, (20000-i)::int as v, md5(i::varchar) as payload from range(20000) t(i)",
+  );
+  await build({ byK: exact("k"), byV: exact("v") });
+  const { db } = await connect();
+  for (const key of [2, 10, 100, 9000, 11000, 19000]) {
+    assert.deepEqual((await db.items.byK(key)).map(row => row.k), [key]);
+    assert.deepEqual((await db.items.byV(key)).map(row => row.v), [key]);
+  }
+});

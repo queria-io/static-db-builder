@@ -66,8 +66,6 @@ type Item = Rows["items"] // 1 行の型
 
 データに含まれるすべての列が公開されます。公開する列を選ぶ方法は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)にあります。同じページで、空のフォルダから検索ページを作って公開する手順も説明しています。
 
-大きな表では [SSTable エンジン](docs/ja/reference/search.md) の `exact("id", { zstdLevel: 9 })` で、作成に時間をかけて転送量を減らせます。
-
 ## AI エージェントで使う
 
 Claude Code、Codex、Cursor などのエージェントに SDB の使い方を教えるスキルがあります。プロジェクトのフォルダで次のコマンドを実行します。
