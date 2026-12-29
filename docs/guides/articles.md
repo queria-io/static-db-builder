@@ -106,14 +106,11 @@ To see what changes when you search other columns or change the ranking, use [`s
 
 ## Notes on updates
 
-- When an update of SDB changes the conversion rules for Japanese, `sdb build` stops, because the results may change. To accept the change, run `npx sdb build --update`. The version of the rules is in `sdb.generated.ts`, as in `"rules":{"japanese":1}`.
+- When an update of SDB changes the conversion rules for Japanese, `sdb build` stops, because the results may change. To accept the change, run `npx sdb build --update`.
 - After you change the version of Pagefind or `language`, SDB cannot [compare with the previous index](check.md#compare-with-an-index-that-you-choose), and the build reports an error. An update of SDB can also cause this. Set `check.compare.reference` to `false` for that one build.
 - SDB is tested with Pagefind 1.6.0.
 
 ## Details
 
-- With an index in Japanese, Chinese, or Thai, the search text is split into words in `language`, whatever `<html lang>` says on the page.
 - On a page that uses an index in a language that puts spaces between words, such as English, do not set `<html lang>` to Japanese, Chinese, or Thai. Words joined by symbols, such as `foo-bar`, may not be found.
-- Hiragana finds katakana words even with `japanese({ readings: false })`.
-- When the columns in `select` are large, the rows are split into several files, and only the files for the results you show are read.
 - If you [declare columns in code](../reference/internals.md#declare-columns-in-code), use `pagefind(articles, { fields: [articles.title], … })` from `static-db-builder/engine/pagefind/client`. Pass the search box to `db.articles.attach(input)`.

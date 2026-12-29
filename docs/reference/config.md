@@ -78,7 +78,6 @@ export default defineConfig<Rows>({
 - When you change the columns of the source data, update the types with `npx sdb build --update`. If you write a new column before that, the error mentions `RunSdbBuild`.
 - Until `sdb.generated.ts` exists, the `import type` line shows an error. Run `npx sdb build` anyway, and the error goes away.
 - Your editor cannot check the column names in `order`. The build checks them.
-- Without `defineConfig`, you get the same index.
 
 ## Column types
 

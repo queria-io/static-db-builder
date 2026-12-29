@@ -145,4 +145,4 @@ Some columns are left out here. The first search now reads 120 KB instead of 1.6
 
 Replace the code in `sdb.config.ts` with the `+` line, and run `npx sdb build`. You do not need to change `sql.ts`.
 
-[Query a table with SQL](../reference/search.md#query-a-table-with-sql) covers the setup for Cloudflare Workers, the limits, and the speed.
+[Query a table with SQL](../reference/search.md#query-a-table-with-sql) covers the setup for Cloudflare Workers and the limits.

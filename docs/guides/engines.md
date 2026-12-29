@@ -74,17 +74,6 @@ We put a table of 5.82 million companies with 8 columns in a SQLite file, and se
 | Count of the companies of one city and one type (about 78,000) | 15 | 1.4 MiB |
 | 20 newest companies of one city (no index fits the order) | Stops at the limit of 4 MiB | |
 
-The first search also opens the file, which takes 3 more reads and 48 KiB.
-
-The number of reads decides most of the time. From Cloudflare Workers, one read of a file in R2 took about 25 ms. The client remembers the parts it has read, so running the same search again reads nothing. On a server, keep using one client, or pass [`memory`](../reference/client.md#reuse-a-version-between-requests) to `createClient`.
-
-A Parquet file of the same table (compressed with zstd) differs like this:
-
-| | SQLite | Parquet |
-|---|---|---|
-| File size | 745 MB | 93 MB |
-| Count by prefecture | No index fits, so it stops at the limit of 4 MiB | Reads about 1 MB |
-
 SQLite suits getting a few rows, and Parquet suits totals over the whole table. If you mostly calculate totals, do not use SDB. Read Parquet or Iceberg tables directly with a tool such as DuckDB.
 
 ## Static database patterns

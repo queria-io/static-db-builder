@@ -73,11 +73,11 @@ const db = await createClient(search, { from: host })
 
 - Do not use this in a browser. Visitors of the site would get your credentials. Use it on a server with Node.js, such as [AWS Lambda and Cloud Run](../guides/apps.md#search-api-on-aws-lambda-and-cloud-run).
 - Create `host` in the example once, outside the function that handles requests. Later requests can then use the credentials it already got.
-- When a read fails, SDB tries up to three times, and waits up to 10 seconds each time. If it still fails, you get an `SDB_READ_FAILED` error.
+- When a read fails, SDB tries up to three times. If it still fails, you get an `SDB_READ_FAILED` error.
 
 ## Read from R2 in Cloudflare Workers
 
-In the settings of your Worker, bind the R2 bucket to the name `BUCKET`, and pass it as `from`. The bucket does not have to be public. When a read fails, SDB tries once more.
+In the settings of your Worker, bind the R2 bucket to the name `BUCKET`, and pass it as `from`. The bucket does not have to be public.
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -138,7 +138,6 @@ const db = await createClient(search, { from: env.BUCKET, memory, cache: caches.
 
 - Use a custom domain. On `*.workers.dev`, the Cache API keeps nothing.
 - It works when `from` is a bucket, or `s3()` or similar.
-- The file that says which version is in use is not kept, so switching versions is not delayed.
 - To use `waitUntil` of `ctx`, write `waitUntil: (work) => ctx.waitUntil(work)`. Passing `ctx.waitUntil` as it is causes an error.
 
 ### Include the version in a response

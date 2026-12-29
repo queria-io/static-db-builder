@@ -38,46 +38,9 @@ export default defineConfig<Rows>({
 
 - `db` は、アプリのクライアントと同じように使えます。
 - `Database` 型は、最初の `sdb build` で作られます。型の間違いは、`tsc` を実行すると見つかります。
-- ここに書いた内容は、アプリのコードには入りません。
 - 確認するのは検索結果だけです。ブラウザからファイルを読めるかどうかは確認しません。
 
 `sdb check` を実行すると、インデックスを作り直さずに、手元にあるインデックスで同じ確認ができます。
-
-### 記事の検索での例
-
-記事の CSV を使う例です。CSV には、文字列の id、title、body、kind の列があります。
-
-```ts
-import assert from "node:assert/strict";
-import { defineConfig } from "static-db-builder/config";
-import { csv } from "static-db-builder/source/csv";
-import { exact } from "static-db-builder/engine/parquet";
-import { pagefind } from "static-db-builder/engine/pagefind";
-import type { Database, Rows } from "./src/sdb.generated.ts";
-
-export default defineConfig<Rows>({
-  source: csv("./articles.csv"),
-  indexes: {
-    articles: {
-      byId: exact("id"),
-      search: pagefind({
-        fields: ["title", "body"],
-        select: ["id", "title"],
-        filterBy: ["kind"],
-        language: "ja",
-      }),
-    },
-  },
-  check: {
-    async expect(db: Database) {
-      const hits = await db.articles.search("静的データベース", { limit: 1 });
-      assert.deepEqual(hits.map(hit => hit.row.id), ["/blog/introducing-udus-dev"]);
-      const [article] = await db.articles.byId(hits[0].row.id);
-      assert.equal(article.title, hits[0].row.title);
-    },
-  },
-});
-```
 
 ## 使用中のバージョンと比較する
 
@@ -105,7 +68,7 @@ compared with 327de512-dd37 (in use), 120 queries
   round trips 372 -> 372
 ```
 
-この例では、120 件のうち 6 件の結果が変わりました。`reads` は読んだ回数、`bytes` は読んだ量、`round trips` は通信を待った回数です。時間は環境によって変わるので、比較しません。
+この例では、120 件のうち 6 件の結果が変わりました。`reads` は読んだ回数、`bytes` は読んだ量、`round trips` は通信を待った回数です。
 
 データを更新すれば結果も変わるので、変わっただけではデプロイは止まりません。次の場合は、アップロードだけを行い、使用中のバージョンを切り替えずにエラーで終わります。
 
@@ -181,22 +144,3 @@ const check = {
 - `Range` ヘッダーが付いたリクエストには 206 を返す
 
 読めないファイルがあると、ビルドが止まります。
-
-## 両方を書く
-
-`expect` と `compare` は、同じ `check` に書けます。`expect` で読んだ量は、比較に含めません。
-
-```ts
-check: {
-  async expect(db: Database) {
-    assert.equal((await db.articles.byId("/maps")).length, 1)
-  },
-  compare: {
-    inputs: ["queries.jsonl"],
-    async answer(db: Database, q: unknown) {
-      assert.ok(typeof q === "string")
-      return db.articles.search(q, { limit: 3 })
-    },
-  },
-}
-```

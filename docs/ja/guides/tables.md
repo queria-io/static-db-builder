@@ -99,8 +99,6 @@ const rows = await db.items.search("スピーカー")
 const first = rows.sort((a, b) => a.price - b.price).slice(0, 20)
 ```
 
-この書き方でも、読むファイルの量は `limit` を付けたときと同じです。
-
 画面に分類の一覧を出すときは、分類だけのテーブルを [`views()`](#sql-でテーブルを作る) で作り、`all()` ですべての行を読みます。
 
 ```ts

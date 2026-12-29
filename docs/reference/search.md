@@ -42,7 +42,7 @@ Write these settings in the second argument of the functions from `static-db-bui
 
 In `order`, write column names or DuckDB expressions, with the most important first, as in `order: ["price", "id"]`.
 
-When you call `contains` or `prefix`, you can pass `limit` to return fewer rows. Without it, you get every row that was found. SDB reads the same files either way.
+When you call `contains` or `prefix`, you can pass `limit` to return fewer rows. Without it, you get every row that was found.
 
 ```ts
 await db.items.search("speaker", { limit: 20 })
@@ -60,8 +60,6 @@ When you write one text column in `filterBy`, you can filter with `where` when y
 await db.items.search("speaker", { where: { category: ["audio", "accessories"] } })
 ```
 
-For words found in many rows, filtering also reduces the amount read.
-
 ### Case and character width
 
 `contains`, `inverted`, and `prefix` ignore the difference between upper and lower case, and between full-width and half-width characters. `SPEAKER` finds "Speaker". The rows you get keep the original text.
@@ -75,7 +73,6 @@ To tell them apart, write `normalize: []`. The default is `["nfkc", "lowercase"]
 
 - `exact` always tells them apart.
 - The terms that `terms()` of `inverted` returns are already converted, for example to lowercase. Convert other text in the same way before you compare it with them.
-- `prefix` sorts the rows by the converted text.
 
 ### How text is split
 
@@ -88,7 +85,7 @@ To tell them apart, write `normalize: []`. The default is `["nfkc", "lowercase"]
 
 If you split one document into several rows, write the column that identifies the document in `document`.
 
-Before it reads rows, `contains` looks up the terms of the input in the files of the dictionary. If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` with the same input at the same time as the exact match. The dictionary is then already read, and the wait is shorter.
+If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` at the same time as the exact match. The wait is then shorter.
 
 ### Return only some columns
 
@@ -115,8 +112,6 @@ With `position` as well, each result has the place where the text was first foun
 ```ts
 inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel: 9 } } })
 ```
-
-With `filterBy`, the files of terms found in many rows are split by the value of `filterBy`. `buckets` applies only to the rows of the other terms.
 
 ## Conditions of query()
 
@@ -146,7 +141,6 @@ The basics are in [Aggregate and join with SQL](../guides/tables.md#aggregate-an
 - To give the result a type, write `db.sql<Type>`.
 - Counts and totals of integers are returned as `number`. Totals above 2^53 lose precision.
 - Empty values sort last.
-- In a column that mixes characters above U+FFFF, such as emoji, with characters from U+E000 to U+FFFF, such as full-width letters, the order differs from `query()` and DuckDB.
 
 ## Look up many values at once
 
@@ -158,7 +152,7 @@ const rows = await db.items.byId.many(["a1", "a2", "b7"])
 
 - The rows do not come in the order of the values you pass. Use the value of the column to tell which row belongs to which value.
 - Values that are not found are not in the results. If you pass the same value twice, its rows come once.
-- It works with `exact()` of both `parquet` and `sstable`. With `sstable`, values close to each other, such as grid codes of one area, need especially few reads.
+- It works with `exact()` of both `parquet` and `sstable`.
 
 ## Look up keys in one sorted file
 
@@ -179,8 +173,7 @@ const rows = await db.items.byId("a1")
 
 - The column you search must be text or integers, without empty values.
 - When several rows have the same value, their order is not fixed.
-- Each search has a data file, `data.sst`, and a file that says where the rows are, `index.zst`.
-- The first search reads all of `index.zst`. After that, each search reads part of `data.sst` once. Keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`, so that `index.zst` is not read again and again.
+- The first search reads more than later ones. On a server, keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.
 - `exact("id", { zstdLevel: 9 })` sets the Zstandard compression level, from 1 to 19. The default is 3.
 - For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the size of the largest row.
 - When you pass `files` to `createClient`, also pass `range`.
@@ -223,11 +216,9 @@ const hits = await db.areas.similar(area.features, { limit: 6 })
 |---|---|---|
 | `metric` | How to measure closeness. `"cosine"` compares only the direction of the vectors. `"euclidean"` compares the straight-line distance | `"cosine"` |
 
-- The first search reads all the vectors. With 220,000 vectors of length 16, it read 13 MiB, and one search took about 20 ms. If you have more or longer vectors, check the amount read and the time first.
-- Later searches read only the rows they return.
-- SDB compares the input with every vector, so it does not miss a closer row.
+- The first search reads all the vectors. If you have many or long vectors, check the amount read first.
 - `limit` sets how many rows to return. Default: 10.
-- Vectors are stored as 32-bit floating-point numbers. The vectors in the results have that precision too.
+- Vectors are stored as 32-bit floating-point numbers.
 - The build stops when a row has no vector, a vector of another length, or a vector with NULL, NaN, or infinity. With `"cosine"`, it also stops for a vector of only zeros.
 - The file format may change in any release. When it changes, build the index again.
 
@@ -299,21 +290,8 @@ With an index that starts with the columns you use in `where`, a search reads li
 - A search stops with an error when it reads more than 4 MiB. Add an index for its conditions, or raise the limit by passing `{ maxReadBytes }` as the third argument.
 - Columns can be integers, text, floating-point numbers, and booleans. Booleans become 0 and 1. Leave out columns of other types with `select` in the config.
 - You cannot change the data.
-- Searches that you call at the same time run one after another.
-
-### Speed
-
-The number of reads decides most of the time. The client remembers up to 32 MiB of the parts it has read. On a server, keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.
-
-These are measurements on Cloudflare Workers in Tokyo, with a 13 MB file in R2 (SDB 0.17.0).
-
-| | Without `memory` | With `memory` |
-|---|---|---|
-| Time of a search with 8 reads | About 0.3 seconds | No reads from the second time on |
-| Median CPU time | 9 ms | 2 ms |
-| Highest CPU time with 40 requests at once | 118 ms | 17 ms |
-
-One read took about 25 ms. The Worker was 829 KiB after gzip and started in 19 ms. On the free plan of Workers, a request can use 10 ms of CPU time, so use the paid plan.
+- On a server, keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`, to read fewer times.
+- On Cloudflare Workers, use the paid plan. The 10 ms of CPU time per request on the free plan may not be enough.
 
 ## Read a range of an array
 
@@ -404,7 +382,6 @@ const tile = await roads.getZxy(12, 3638, 1612)
 | `sha256` | Column with the SHA-256 of the file. The build stops when the contents do not match |
 | `metadata` | Values that identify the format of the tiles, as in `{ spec: "my-tiles/1" }`. The build stops when the metadata of a PMTiles file is different. The app also does not read an index built with other values |
 
-- The files are copied as they are.
 - Each version has a copy of all the files. If they are large, [delete old versions](../guides/deploy.md) to store less.
-- On a server, pass the same cache for all requests, as in `new PMTiles(source, cache)`, to read fewer times. The same cache also works after the version changes.
+- On a server, pass the same cache for all requests, as in `new PMTiles(source, cache)`, to read fewer times.
 - When you pass `files` to `createClient`, also pass `range`.

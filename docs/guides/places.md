@@ -35,8 +35,7 @@ Put a GeoJSON `Polygon` or `MultiPolygon` in the shape column, as text. Coordina
 - Rows with an empty shape, and areas without coordinates, cannot be found.
 - If an area crosses the 180th meridian, split it there into a `MultiPolygon`.
 - Points beyond about ±85.05 degrees of latitude are not supported. The result is an empty array.
-- Coordinates are rounded to about 1 cm.
-- Areas are split along the same grid as map tiles, and one search reads one file. Set the size of the grid from 1 to 15, as in `covers("geometry", { level: 14 })`. The default is 15, where a cell is about 1 km square near Tokyo. A smaller number makes larger cells, and each cell has more boundaries.
+- Areas are split along a grid. Set its size from 1 to 15, as in `covers("geometry", { level: 14 })`. A smaller number makes larger cells. Default: 15.
 
 ## Find the nearest places
 
@@ -109,7 +108,7 @@ export const nearby = async (lat: number, lon: number, limit = 20) => {
 }
 ```
 
-The results are correct even when every shop is far away. With 30,000 shops in Japan, the median search read 9 files and 150 KB, and the largest read 27 files and 290 KB.
+The results are correct even when every shop is far away.
 
 - If some rows have no latitude or longitude, leave them out with `where lat is not null`.
 - With larger cells, a search reads fewer files and more rows. For cells of 0.2 degrees, change `* 10` in the config to `* 5`. The app does not change.

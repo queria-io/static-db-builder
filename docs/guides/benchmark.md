@@ -55,7 +55,6 @@ export default defineBenchmark<Rows>({
 
 - When you compare different kinds of search, make `search` return the same shape for all of them. `pagefind()` returns an array of `{ row }`, and `exact()`, `prefix()`, and `contains()` return an array of rows.
 - If you have many queries, write them in a JSON file, read it with `readFileSync`, and pass it to `cases`.
-- In `expected`, you can write the values of BIGINT columns as numbers. Write large values that a JavaScript number cannot hold exactly as strings.
 - If you keep earlier settings in `candidates`, you can compare them again after the data grows.
 
 ## Run it
@@ -91,7 +90,6 @@ When you write `pick`, the settings that fit it are marked with `*`.
 
 - Settings with more failed queries than now are not picked. To allow some, write `require: { failed: 3 }`.
 - For settings that do not meet a condition, SDB shows the condition and the value.
-- When the values are the same, the current settings win.
 - The amount read is the size before compression for the network, without `manifest.json`. SDB does not measure the search time or the size of the JavaScript in your app.
 
 ## Use the chosen settings
@@ -115,7 +113,7 @@ Replace the code with the `+` line, and run `npx sdb build`. If you changed the 
 | `benchmarks/<name>.result.json` | The metrics of each candidate, and the settings picked. Written with `--save` | Commit |
 | `.sdb/benchmarks/<name>.html` | A page that shows the results of each query side by side | Do not commit |
 
-If you commit `result.json`, the next run shows which numbers and results changed since then. It also tells you when the source data, the queries, `match`, or the version of SDB changed. The file has no dates or run times, so the same data and settings give the same contents.
+If you commit `result.json`, the next run shows which numbers and results changed since then. It also tells you when the source data, the queries, `match`, or the version of SDB changed.
 
 - The HTML contains the queries and the results as they are. If the queries are private, be careful who you share it with.
 - `workload` in `result.json` is a hash that shows whether the queries or the code of `search` changed. It does not cover functions and constants outside `search`. If such a change affects the results, the hash of the results changes.

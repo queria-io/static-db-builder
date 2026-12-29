@@ -43,16 +43,6 @@ const near = await within("a", 2)           // every node within two steps
 - To find the shortest path between two items, follow the links from both ends in turn, and stop when they reach the same item. Record where each item was reached from.
 - `engine/sstable` in the example is experimental. It keeps all links in one file, even when there are many. When each item has few links, `exact()` of `engine/parquet` works the same way.
 
-## Example of the amount read
-
-These were measured on about 100,000 links between companies and their shareholders.
-
-| Search | Amount read |
-|---|---|
-| Links of one company | 23 to 50 KiB in one read |
-| Everything within two steps of a company (about 2,000 items) | 371 KiB in two steps |
-| Shortest path between two companies | Two or three steps |
-
 ## Data that does not fit
 
 This does not suit data where a path has hundreds of steps, such as a road network, because you wait at every step. For routes on roads, use [Routes](https://github.com/queria-io/routes), which reads nearby roads together. It uses `engine/pmtiles` of SDB.
