@@ -1,3 +1,4 @@
+import { zstdDecompressSync } from "node:zlib";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -33,8 +34,8 @@ async function setup(t, select) {
   }
   const outDir = join(dir, "public");
   const output = join(dir, "sdb.generated.ts");
-  const build = (items, host = objectStorage()) =>
-    buildProject({ source: parquet({ items: file }), host: { ...host, directory: join(outDir, "data") }, output, indexes: { items }, check: false });
+  const build = (items, host = objectStorage(), limits) =>
+    buildProject({ source: parquet({ items: file }), host: { ...host, directory: join(outDir, "data") }, output, indexes: { items }, limits, check: false });
   async function connect(reads = []) {
     const { search } = await import(pathToFileURL(output).href);
     // sdb deploy puts the same files under builds/<revision>/ and writes the pointer.
@@ -386,6 +387,28 @@ test("the Parquet engine writes the same files when it sorts a table of large ro
   assert.deepEqual(await files(), whole);
 });
 
+test("chooses Zstandard compression per search without changing returned rows", async (t) => {
+  for (const zstdLevel of [null, 0, -1, 1.5, 20, "3"])
+    assert.throws(() => exact("id", { zstdLevel }), /zstdLevel/);
+  assert.match(exact("id", { zstdLevel: 9 }).code.text, /zstdLevel.*9/);
+  const { build, connect } = await setup(
+    t,
+    "select i::int as id, repeat('tag' || (i % 123), 6) as label from range(10000) t(i)",
+  );
+  await build({ fast: exact("id", { zstdLevel: 1 }), dense: exact("id", { zstdLevel: 19 }) });
+  const reads = [];
+  const { db } = await connect(reads);
+  const keys = [0, 5000, 9999];
+  const first = await db.items.fast.many(keys);
+  const bytes = () => reads.filter(([path]) => path.endsWith("data.sst")).reduce((n, r) => n + r[2], 0);
+  const fast = bytes();
+  reads.length = 0;
+  assert.equal(first.length, keys.length);
+  assert.deepEqual(await db.items.dense.many(keys), first);
+  assert.ok(fast > 0 && bytes() > 0);
+  assert.notEqual(bytes(), fast);
+});
+
 test("numeric keys named k or v retain numeric block order", async (t) => {
   const { build, connect } = await setup(
     t,
@@ -397,4 +420,23 @@ test("numeric keys named k or v retain numeric block order", async (t) => {
     assert.deepEqual((await db.items.byK(key)).map(row => row.k), [key]);
     assert.deepEqual((await db.items.byV(key)).map(row => row.v), [key]);
   }
+});
+
+test("compresses at the chosen level when a block is split to fit maxReadBytes", async (t) => {
+  const { build, outDir } = await setup(
+    t,
+    "select i::int as id, md5(i::varchar) || md5((i % 500)::varchar) as code from range(8000) t(i)",
+  );
+  const maxReadBytes = 16 * 1024;
+  await build({ normal: exact("id"), dense: exact("id", { zstdLevel: 19 }) }, undefined, { maxReadBytes });
+  const paths = await readdir(outDir, { recursive: true });
+  const read = async (name) => {
+    const path = join(outDir, paths.find((path) => path.endsWith(join(name, "index.zst"))));
+    return JSON.parse(zstdDecompressSync(await readFile(path))).lengths;
+  };
+  const [normal, dense] = [await read("normal"), await read("dense")];
+  const sum = (lengths) => lengths.reduce((a, b) => a + b, 0);
+  // Rows take more than 500 KB as JSON, so blocks of 128 KB would be 5 at most.
+  assert.ok(dense.length > 8 && dense.every((length) => length <= maxReadBytes));
+  assert.ok(sum(dense) < sum(normal));
 });
