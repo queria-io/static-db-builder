@@ -69,6 +69,18 @@ Note the following:
 - `manifest.json` is a format of SDB. It is not compatible with an Iceberg manifest.
 - To deploy the index with your app, use `local()` in `host` and write a folder. For cloud storage, SDB creates the index in `.sdb/build` before it uploads it.
 
+## Design priorities
+
+When goals compete, use this order to decide.
+
+1. Return correct results. For a given version and query, preserve the matching rows, their multiplicities and any promised order. Never mix versions.
+2. Return results quickly. Measure the time users wait for the first search and for later searches separately.
+3. Transfer less to the client. Count bytes and requests, including initialization.
+4. Keep the system simple. Keep configuration, client logic and recovery procedures easy to understand.
+5. Make builds and distribution fast and inexpensive. Measure build time, compute, writes and bytes uploaded.
+
+Correctness is required. A saving on the build or upload alone does not justify a default that adds work to every reader. First measure the cost of real updates. Look for ways to skip rebuilding or sending unchanged files while preserving how clients search. Compare the cost paid once per update separately from the cost paid on each search.
+
 ## Criteria
 
 1. Do not add file formats of our own. Store data in existing formats such as Parquet. Our own formats are only `manifest.json` and its helper files, the JSON that names the version in use (such as `current.json`), and the JSON that holds the rows of the results. The exception is the experimental `engine/sstable`, which we made to write fewer times to hosts such as R2
