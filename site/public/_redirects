@@ -6,5 +6,13 @@
 /more-searches.mdx /guides/sqlite.mdx 301
 /ja/more-searches.md /ja/guides/sqlite.md 301
 /ja/more-searches.mdx /ja/guides/sqlite.mdx 301
+/troubleshooting /guides/troubleshooting/ 301
+/troubleshooting/ /guides/troubleshooting/ 301
+/troubleshooting.md /guides/troubleshooting.md 301
+/troubleshooting.mdx /guides/troubleshooting.mdx 301
+/ja/troubleshooting /ja/guides/troubleshooting/ 301
+/ja/troubleshooting/ /ja/guides/troubleshooting/ 301
+/ja/troubleshooting.md /ja/guides/troubleshooting.md 301
+/ja/troubleshooting.mdx /ja/guides/troubleshooting.mdx 301
 /guide/* /guides/:splat 301
 /ja/guide/* /ja/guides/:splat 301

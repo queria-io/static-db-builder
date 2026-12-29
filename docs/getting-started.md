@@ -141,4 +141,4 @@ The [demo](live-demo.md) searches 160,000 artworks in the same way, and shows ho
 - Compare the speed of different settings: [Benchmarks](guides/benchmark.md).
 - Update the data every week: [Scheduled updates with GitHub Actions](guides/schedule.md).
 - Add suggestions while typing: [Autocomplete](guides/tables.md#autocomplete).
-- Fix an error: [Troubleshooting](troubleshooting.md).
+- Fix an error: [Troubleshooting](guides/troubleshooting.md).

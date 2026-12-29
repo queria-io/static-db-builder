@@ -108,7 +108,7 @@ jobs:
 
 ## When a run fails
 
-GitHub sends you an email. Read the log of the step that stopped, and search for the error in [Troubleshooting](../troubleshooting.md).
+GitHub sends you an email. Read the log of the step that stopped, and search for the error in [Troubleshooting](troubleshooting.md).
 
 | Cause | What to do |
 |---|---|
