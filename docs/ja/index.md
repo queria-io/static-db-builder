@@ -79,6 +79,6 @@ npx skills add udus122/static-db-builder
 - [文字列検索、条件検索、SQL](guides/tables.md): 検索の種類を選ぶ
 - [アプリへの組み込み](guides/apps.md): React で使う、検索の API を作る
 - [デプロイとロールバック](guides/deploy.md): サイトや、Amazon S3 などのストレージに置く
-- [トラブルシューティング](troubleshooting.md): エラーを直す、検索結果に出ない原因を見つける
+- [トラブルシューティング](guides/troubleshooting.md): エラーを直す、検索結果に出ない原因を見つける
 - [staticdatabase.org](https://staticdatabase.org/ja/): サーバーを使わずに検索する方法全般を知る（同じ開発者のサイト）
 - [llms.txt](https://sdb.staticdatabase.org/llms.txt): 全ページの一覧

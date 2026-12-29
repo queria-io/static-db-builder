@@ -141,4 +141,4 @@ React から使う方法と、Cloudflare Workers などで検索の API を作�
 - 設定ごとの処理速度を比較する: [ベンチマーク](guides/benchmark.md)
 - 毎週、自動でデータを更新する: [GitHub Actions での定期更新](guides/schedule.md)
 - 入力の途中で候補を出す: [オートコンプリート](guides/tables.md#オートコンプリート)
-- エラーが出た: [トラブルシューティング](troubleshooting.md)
+- エラーが出た: [トラブルシューティング](guides/troubleshooting.md)

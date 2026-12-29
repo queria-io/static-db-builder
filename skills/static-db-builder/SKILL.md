@@ -23,7 +23,7 @@ The settings change between versions, so do not write them from memory. The docs
 | Call the searches from React, Workers, Node.js, Lambda, or Cloud Run | `docs/guides/apps.md` |
 | Put the index in S3, Google Cloud Storage, or R2 | `docs/guides/deploy.md`, `docs/reference/hosts.md` |
 | Rebuild on a schedule | `docs/guides/schedule.md` |
-| Fix an error, a missing result, or a slow search | `docs/troubleshooting.md` |
+| Fix an error, a missing result, or a slow search | `docs/guides/troubleshooting.md` |
 
 ## Check that SDB fits
 

@@ -1,7 +1,7 @@
 ---
 description: SDB のエラーや、検索結果に行が出ないときの原因と直し方。
 sidebar:
-  order: 6
+  order: 15
 ---
 
 # トラブルシューティング
@@ -22,7 +22,7 @@ Error: The source no longer matches src/sdb.generated.ts:
 - 値が間違っているときは、元データを直してビルドし直します。
 - 正しい変更なら、`npx sdb build --update` を実行し、アプリの型を検査してから、新しいインデックスと一緒にアプリを公開します。
 
-値によって型が変わらないようにするには、設定で[列の型](reference/config.md#列の型)を指定します。
+値によって型が変わらないようにするには、設定で[列の型](../reference/config.md#列の型)を指定します。
 
 ### cannot be read as CSV
 
@@ -51,11 +51,11 @@ Error: indexes.items.search: unknown column dept. Found: id, title, department
 Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase buckets or change the host.
 ```
 
-インデックスのファイルの 1 つが、置く場所の上限より大きくなりました。`select` で検索結果の列を減らすか、1 ファイル 1 GiB まで置ける[クラウドのストレージ](guides/deploy.md#クラウドのストレージに置く)を使います。
+インデックスのファイルの 1 つが、置く場所の上限より大きくなりました。`select` で検索結果の列を減らすか、1 ファイル 1 GiB まで置ける[クラウドのストレージ](deploy.md#クラウドのストレージに置く)を使います。
 
 ### invalid byte estimate or no partition budget
 
-インデックスのファイルの数が、置く場所の[上限](reference/hosts.md#上限)を超えます。使わない検索を設定から消すか、ファイルの数に上限のない[クラウドのストレージ](guides/deploy.md#クラウドのストレージに置く)を使います。
+インデックスのファイルの数が、置く場所の[上限](../reference/hosts.md#上限)を超えます。使わない検索を設定から消すか、ファイルの数に上限のない[クラウドのストレージ](deploy.md#クラウドのストレージに置く)を使います。
 
 ### needs a package
 
@@ -67,7 +67,7 @@ Error: file size budget: 1202 > destination.limits.maxFile=1000 bytes. Increase 
 
 ## アプリのエラー
 
-アプリのコードでエラーの種類を判定するときは、文ではなく `code` を使ってください。[エラー](reference/client.md#エラー)に一覧があります。
+アプリのコードでエラーの種類を判定するときは、文ではなく `code` を使ってください。[エラー](../reference/client.md#エラー)に一覧があります。
 
 ### The content of … is not a file of the index
 
@@ -89,7 +89,7 @@ The content of sdb/manifest.json is not a file of the index: Unexpected token '<
 
 ### missing current/….json
 
-このアプリで使えるインデックスが、ストレージにありません。`from` の URL を確認してください。`host` に `prefix` を書いているときは、URL にも必要です。URL が正しいときは、最後のデプロイのあとに検索か列を変えています。`sdb deploy` を実行してください。[検索や列を変えたとき](guides/deploy.md#検索や列を変えたとき)
+このアプリで使えるインデックスが、ストレージにありません。`from` の URL を確認してください。`host` に `prefix` を書いているときは、URL にも必要です。URL が正しいときは、最後のデプロイのあとに検索か列を変えています。`sdb deploy` を実行してください。[検索や列を変えたとき](deploy.md#検索や列を変えたとき)
 
 ### 403 sdb/manifest.json
 
@@ -97,7 +97,7 @@ The content of sdb/manifest.json is not a file of the index: Unexpected token '<
 
 ### Failed to fetch
 
-接続できなかったか、ブラウザが通信を止めました。インデックスがページと別のドメインにあるときは、ストレージの CORS の設定で `GET` と `Range` ヘッダーを許可してください。[クラウドのストレージに置く](guides/deploy.md#クラウドのストレージに置く)
+接続できなかったか、ブラウザが通信を止めました。インデックスがページと別のドメインにあるときは、ストレージの CORS の設定で `GET` と `Range` ヘッダーを許可してください。[クラウドのストレージに置く](deploy.md#クラウドのストレージに置く)
 
 ### Missing index file
 
@@ -117,7 +117,7 @@ Error: Missing index file sdb/parquet/items/byId/0.parquet. The index is not com
 
 ### Pass range to createClient
 
-`sqlite()` や `nearest()` は、ファイルの一部だけを読みます。`createClient` に `files` を渡しているときは、一部を読む関数 `range` も渡してください。例は [SQLite での SQL 検索](guides/sqlite.md#sql-で検索する)の `sql.ts` にあります。`from` に URL を渡すときは、どちらも必要ありません。
+`sqlite()` や `nearest()` は、ファイルの一部だけを読みます。`createClient` に `files` を渡しているときは、一部を読む関数 `range` も渡してください。例は [SQLite での SQL 検索](sqlite.md#sql-で検索する)の `sql.ts` にあります。`from` に URL を渡すときは、どちらも必要ありません。
 
 ### The query read more than 4194304 bytes
 
@@ -125,16 +125,16 @@ SQL の検索は、読む量が 4 MiB を超えると止まります。`sqlite()
 
 ### contains requires at least 2 characters
 
-`contains()` は 1 文字では検索できません。[チュートリアル](getting-started.md#2-設定を見る)のように 2 文字入力されるまで検索しないか、`prefix()` を使います。
+`contains()` は 1 文字では検索できません。[チュートリアル](../getting-started.md#2-設定を見る)のように 2 文字入力されるまで検索しないか、`prefix()` を使います。
 
 ## 行が検索結果に出ない
 
 - `exact` は、データとまったく同じ値だけを見つけます。`lamp` と検索しても「Lamp」は見つかりません。区別しないで検索するには、`contains` か `prefix` を使い、設定に `normalize: []` を書かないでください。
 - `where` の値が、データと同じか確認してください。データにない値を渡すと、エラーにならず、結果が空になります。
 - 更新する前のデータが表示されるときは、ページを読み込み直してください。それでも変わらないときは、`manifest.json` に `Cache-Control: no-cache` が付いているか確認します。
-- クラウドのストレージを使っていて、検索や列を変えたときは、アプリもデプロイしてください。デプロイするまで、アプリは前のインデックスを読みます。[検索や列を変えたとき](guides/deploy.md#検索や列を変えたとき)
+- クラウドのストレージを使っていて、検索や列を変えたときは、アプリもデプロイしてください。デプロイするまで、アプリは前のインデックスを読みます。[検索や列を変えたとき](deploy.md#検索や列を変えたとき)
 
-検索結果に必ず含まれる行を [`check.expect`](guides/check.md) に書くと、ビルドのたびにテストできます。
+検索結果に必ず含まれる行を [`check.expect`](check.md) に書くと、ビルドのたびにテストできます。
 
 ## 検索が遅い、読む量が多い
 
@@ -145,7 +145,7 @@ SQL の検索は、読む量が 4 MiB を超えると止まります。`sqlite()
 3. いつも `where` で絞り込む列を、`filterBy` に書いているか。
 4. 大きいテーブルで `query()` を使っていないか。`query()` はテーブル全体を読みます。検索する列が決まっているときは、`exact`、`prefix`、`contains` を使います。
 
-`createClient` に `onRead` を渡すと、検索で読んだファイルとサイズを確認できます。[`sdb optimize`](guides/optimize.md) を使うと、速い設定を SDB に探させることもできます。
+`createClient` に `onRead` を渡すと、検索で読んだファイルとサイズを確認できます。[`sdb optimize`](optimize.md) を使うと、速い設定を SDB に探させることもできます。
 
 ## 質問する
 
