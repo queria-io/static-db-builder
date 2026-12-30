@@ -6,7 +6,7 @@ body {
   margin: 0;
   padding: 3px 0;
 }
-form {
+#filters {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -57,4 +57,45 @@ strong {
 a {
   color: light-dark(#52525b, #a1a1aa);
   font-size: 14px;
+}
+header {
+  position: sticky;
+  top: 0;
+  background: Canvas;
+  padding: 3px 0;
+}
+#pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+#pages input {
+  flex: 0 1 5em;
+  width: 5em;
+  padding: 5px;
+  text-align: center;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: Canvas;
+  border: 1px solid light-dark(#d4d4d8, #52525b);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button:enabled:hover {
+  border-color: currentColor;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#next {
+  margin-left: auto;
+}
+li {
+  overflow-wrap: anywhere;
 }
