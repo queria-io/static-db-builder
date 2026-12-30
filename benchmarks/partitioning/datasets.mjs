@@ -30,6 +30,9 @@ function synthetic() {
 }
 
 const sample = 40000;
+const titles = (wiki) => select(`select replace(page_title, '_', ' '), null
+  from read_csv(?, delim='\\t', header=true, quote='', escape='', all_varchar=true)
+  qualify row_number() over (order by md5(page_title), page_title) <= ${sample} order by page_title`, data(wiki + "-titles.tsv"));
 export const datasets = {
   development: {
     synthetic: async () => synthetic(),
@@ -40,6 +43,31 @@ export const datasets = {
       and Department is not null qualify row_number() over (order by md5(ObjectID), ObjectID) <= 10000
       order by ObjectID::bigint`, demo("moma")),
     aozora: () => select(`select min("作品名"), null from read_csv(?, all_varchar=true) group by "作品ID" order by "作品ID"`, demo("aozora")),
+  },
+  // For the second study. The sets below that the first study had seen are development sets for it.
+  second: {
+    // Japanese addresses: prefecture, city and town, in the order of the postal codes.
+    postal: () => select(`select column06 || column07 || column08, null from (
+        select *, row_number() over () as i from read_csv(?, header=false, all_varchar=true))
+      qualify row_number() over (order by md5(column06 || column07 || column08 || i), i) <= ${sample} order by i`, data("utf_ken_all.csv")),
+    airports: () => select(`select name, null from read_csv(?, all_varchar=true) where name is not null
+      qualify row_number() over (order by md5(id), id) <= ${sample} order by id::bigint`, data("airports.csv")),
+  },
+  // Not read until SIZING-PLAN.md was committed.
+  holdout: {
+    // Japanese addresses of another publisher: prefecture, city, town and smaller section.
+    addresses: () => select(`select a, null from (select concat_ws('', "都道府県名", "市区町村名", "大字町丁目名", "小字・通称名") as a,
+        row_number() over () as i from read_csv(?, all_varchar=true))
+      qualify row_number() over (order by md5(a || i), i) <= ${sample} order by i`, data("japanese-addresses.csv")),
+    // Chinese article titles, which have more distinct pairs than Japanese ones.
+    zhwiki: () => titles("zhwiki"),
+    dewiki: () => titles("dewiki"),
+    // Titles of artworks with their medium as a filter.
+    tate: () => select(`select title, medium from read_csv(?, all_varchar=true) where title is not null
+      qualify row_number() over (order by md5(id), id) <= ${sample} order by id::bigint`, data("tate.csv")),
+    // Short names without spaces, by downloads.
+    pypi: () => select(`select project, null from (select unnest(rows, recursive := true) from read_json(?))
+      order by download_count desc, project limit ${sample}`, data("pypi.json")),
   },
   final: {
     // Book titles in the order of their numbers, with their language as a filter.
