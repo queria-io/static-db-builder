@@ -156,12 +156,13 @@ export async function planTable({
             sharedRows += t.df;
           }
         }
-        const B_S = sharedRows ? sharedBucketsFor(sharedRows, { H_S, r_S }, Math.max(1, slots - dedicatedFiles), excess) : 1;
+        const B_S = sharedRows ? sharedBucketsFor(sharedRows, { H_S, r_S }, Number.MAX_SAFE_INTEGER, excess) : 1;
         if (B_S + dedicatedFiles <= slots || B_S === 1) {
-          const capPromoted = promoted.slice(0, Math.max(0, slots - B_S - longFiles));
+          const finalBS = Math.min(B_S, Math.max(1, 2 ** Math.floor(Math.log2(Math.max(1, slots)))));
+          const capPromoted = promoted.slice(0, Math.max(0, slots - finalBS - longFiles));
           telemetry.postings = {
             mode,
-            B_S,
+            B_S: finalBS,
             batch,
             H_S: Math.round(H_S),
             r_S: Math.round(r_S * 100) / 100,
@@ -170,7 +171,7 @@ export async function planTable({
             longFiles,
             promotedShort: capPromoted.length,
           };
-          return { files: B_S, customPromoted: new Set(capPromoted) };
+          return { files: finalBS, customPromoted: new Set(capPromoted) };
         }
       }
     }
@@ -214,7 +215,7 @@ export async function planTable({
         }
         const dedFiles = longFiles + candPromoted.length;
         candBS = candSharedRows
-          ? sharedBucketsFor(candSharedRows, { H_S, r_S }, Math.max(1, slots - dedFiles), excess)
+          ? sharedBucketsFor(candSharedRows, { H_S, r_S }, Number.MAX_SAFE_INTEGER, excess)
           : 1;
         if (candBS + dedFiles <= slots || candBS === 1) break;
       }

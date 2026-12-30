@@ -20,7 +20,7 @@ jobs:
   bench:
     if: ${{ inputs.datasets != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -39,18 +39,25 @@ jobs:
       - name: Run study for ${{ matrix.dataset }}
         run: |
           set -o pipefail
+          DS="${{ matrix.dataset }}"
+          EXTRA=""
+          if [[ "$DS" == b1-* ]]; then
+            DS="${DS#b1-}"
+            EXTRA="--b1-only"
+          fi
+          echo "DS=$DS" >> "$GITHUB_ENV"
           node --import ./research/shared-file-allocation/experiments/writer-hook.mjs \
             research/shared-file-allocation/experiments/run-study.mjs \
-            --dataset=${{ matrix.dataset }} \
-            --out=research/shared-file-allocation/results/${{ matrix.dataset }}.json \
-            2>&1 | tee /tmp/${{ matrix.dataset }}.log
+            --dataset="$DS" $EXTRA \
+            --out="research/shared-file-allocation/results/${DS}.json" \
+            2>&1 | tee "/tmp/${DS}.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: results-${{ matrix.dataset }}
           path: |
-            research/shared-file-allocation/results/${{ matrix.dataset }}.json
-            /tmp/${{ matrix.dataset }}.log
+            research/shared-file-allocation/results/${{ env.DS }}.json
+            /tmp/${{ env.DS }}.log
 
   collect:
     needs: bench

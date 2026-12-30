@@ -325,6 +325,7 @@ async function runHttpBench(candidatesByStrategy, suites) {
   const results = {};
 
   for (const profile of NETWORK_PROFILES) {
+    console.log(`[134] HTTP profile ${profile.id}...`);
     const servers = new Map();
     for (const s of HTTP_STRATEGIES) {
       const c = candidatesByStrategy.get(s);
@@ -426,6 +427,7 @@ async function main() {
   );
   const datasetId = String(args.dataset || "jp-addresses");
   const outPath = String(args.out || `research/shared-file-allocation/results/${datasetId}.json`);
+  const b1Only = Boolean(args["b1-only"]);
 
   const workDir = await mkdtemp(join(tmpdir(), `sdb134-${datasetId}-`));
   await mkdir(join(workDir, "node_modules"), { recursive: true });
@@ -438,6 +440,28 @@ async function main() {
     console.log(
       `[134] ${datasetId}: rows=${dataset.rowCount}, bigrams=${dataset.distinctBigrams}, typing=${suites.typing.length}, lookup=${suites.lookup.length}, filtered=${suites.filtered.length}`,
     );
+
+    if (b1Only) {
+      const existing = JSON.parse(await readFile(outPath, "utf8"));
+      const b1Summary = {};
+      for (const strategy of STRATEGIES_B1) {
+        console.log(`[134] [${datasetId}] B1-only (maxFiles=2000) building & evaluating ${strategy}...`);
+        const res = await buildAndEvalLocal({ root: workDir, dataset, strategy, budgetId: "B1", suites });
+        b1Summary[strategy] = {
+          strategy,
+          budgetId: "B1",
+          buildMs: res.buildMs,
+          footprint: res.footprint,
+          telemetry: res.telemetry,
+          mixes: res.mixes,
+        };
+      }
+      existing.budgets.B1 = b1Summary;
+      existing.generatedAt = new Date().toISOString();
+      await writeFile(outPath, JSON.stringify(existing, null, 2) + "\n", "utf8");
+      console.log(`[134] Updated B1 in ${outPath}`);
+      return;
+    }
 
     const b2Results = new Map();
     for (const strategy of STRATEGIES_B2) {
