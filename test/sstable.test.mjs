@@ -270,8 +270,8 @@ test("a BLOB column comes back as the same bytes from both engines", async (t) =
   }
 });
 
-test("key ranges cover a table of large rows once, and small tables get none", async () => {
-  const { keyRanges } = await import("../dist/plugins/engine/sstable/build.js");
+test("a large table is sorted in ranges of keys, and a small one at once", async () => {
+  const { splitKeys } = await import("../dist/plugins/engine/sstable/build.js");
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();
   try {
@@ -285,24 +285,45 @@ test("key ranges cover a table of large rows once, and small tables get none", a
       codes: { kind: "list", element: { kind: "bigint", nullable: false }, nullable: false },
       n: { kind: "bigint", nullable: false },
     };
-    assert.equal(await keyRanges(db, "rows", logical, "name"), undefined);
-    const small = { largeRow: 500, largeTable: 100_000, rangeBytes: 20_000 };
-    const ranges = await keyRanges(db, "rows", logical, "name", small);
-    assert.ok(ranges.length > 5);
-    const all = (await db.runAndReadAll("select n from rows order by name, n")).getRows().flat();
-    const parts = [];
-    for (const range of ranges) {
-      const found = await db.runAndReadAll("select n from rows where name between $1 and $2 order by name, n", range);
-      parts.push(...found.getRows().flat());
-    }
-    assert.deepEqual(parts, all);
-    // Rows are large but the table is small, or the table is large but the rows are small.
-    assert.equal(await keyRanges(db, "rows", logical, "name", { ...small, largeTable: 1e9 }), undefined);
-    assert.equal(await keyRanges(db, "rows", logical, "name", { ...small, largeRow: 5000 }), undefined);
+    assert.deepEqual(await splitKeys(db, "rows", logical, "name"), []);
+    const large = { largeRow: 500, largeTable: 100_000, rangeBytes: 20_000 };
+    const small = { largeRow: 5000, longTable: 100_000, longRangeBytes: 20_000 };
+    for (const sizes of [large, small])
+      for (const key of ["name", "n"]) {
+        const starts = await splitKeys(db, "rows", logical, key, sizes);
+        assert.ok(starts.length > 5);
+        // Each start is after the one before.
+        for (const [i, start] of starts.entries()) if (i) assert.ok(starts[i - 1] < start);
+      }
+    // The rows are large but the table is small, or the rows are small and the table is not large enough.
+    assert.deepEqual(await splitKeys(db, "rows", logical, "name", { ...large, largeTable: 1e9 }), []);
+    assert.deepEqual(await splitKeys(db, "rows", logical, "name", { ...small, longTable: 1e9 }), []);
   } finally {
     db.closeSync();
     instance.closeSync();
   }
+});
+
+test("sorting in ranges of keys writes the same files", async (t) => {
+  const { sortSizes } = await import("../dist/plugins/engine/sstable/build.js");
+  const before = { ...sortSizes };
+  t.after(() => Object.assign(sortSizes, before));
+  const files = async (sizes) => {
+    Object.assign(sortSizes, before, sizes);
+    const { build, outDir } = await setup(
+      t,
+      `select (i % 7000)::int as id, case when i % 3 = 0 then 'many' else '𠮷' || (i % 900) end as name,
+         (9007199254740993 - i)::bigint as big, md5(i::varchar) as body
+       from range(20000) r(i) order by hash(i)`,
+    );
+    await build({ byId: exact("id"), byName: exact("name"), byBig: exact("big") });
+    const paths = (await readdir(outDir, { recursive: true })).filter((path) => /[.](sst|zst)$/.test(path)).sort();
+    return Promise.all(paths.map(async (path) => (await readFile(join(outDir, path))).toString("base64")));
+  };
+  const whole = await files({});
+  assert.equal(whole.length, 6);
+  assert.deepEqual(await files({ longTable: 1000, longRangeBytes: 100_000 }), whole);
+  assert.deepEqual(await files({ largeRow: 10, largeTable: 1000, rangeBytes: 100_000 }), whole);
 });
 
 test("a source that reorders its columns keeps the generated file, so deployed apps follow the new index", async (t) => {
