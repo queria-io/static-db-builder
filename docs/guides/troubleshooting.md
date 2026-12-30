@@ -179,7 +179,7 @@ const db = await createClient(search, {
 })
 ```
 
-A read that starts after another one ends waited for it. Reads that overlap ran at the same time. The files read first are the manifest and the index files, and the rows come last.
+Compare `start` and `end` to see which reads overlapped. If one read started after another ended, it may have waited for the earlier result. Timing alone cannot confirm that dependency. The files read first are the manifest and the index files, and the rows come last.
 
 Run [`sdb optimize`](optimize.md) to evaluate faster configurations.
 
