@@ -1,5 +1,8 @@
 # Choosing a posting size for paginated substring search
 
+See the [HTTP replication on addresses and airports](http/README.md)
+and the [public HTTPS check](wan.md) for additional measurements.
+
 Keep the current `postingRows: "auto"` rule when the workload is unknown.
 None of the alternatives passed the [predeclared test](protocol.md) on
 this holdout. This is a decision about replacing a heuristic, with no

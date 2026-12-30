@@ -7,7 +7,11 @@ import { pathToFileURL } from "node:url";
 import { chunks, experiment } from "./layouts.mjs";
 
 const setting = Number(process.argv[2]) || process.argv[2];
-const smoke = process.argv[3] === "smoke";
+const dataset = process.argv[3];
+const smoke = dataset === "smoke";
+const replication = dataset && dataset !== "smoke";
+const external = dataset === "postal" || dataset === "airports";
+if (replication) assert.ok(external || dataset === "control");
 const verify = experiment(setting);
 const { buildProject } = await import("static-db-builder/build");
 const { createClient } = await import("static-db-builder/client");
@@ -15,13 +19,14 @@ const { contains } = await import("static-db-builder/engine/parquet");
 const { local } = await import("static-db-builder/host/local");
 const { csv } = await import("static-db-builder/source/csv");
 
+const letters = dataset === "postal" ? /^\p{L}+$/u : /^[a-z]+$/;
 function sample(lines, size) {
   const df = new Map();
   for (const line of lines) {
     const words = new Set();
     for (let i = 0; i <= line.length - size; i++) {
       const word = line.slice(i, i + size);
-      if (/^[a-z]+$/.test(word)) words.add(word);
+      if (letters.test(word) && !/[\uD800-\uDFFF]/.test(word)) words.add(word);
     }
     for (const word of words) df.set(word, (df.get(word) ?? 0) + 1);
   }
@@ -37,13 +42,13 @@ function query(lines, term) {
   return { term, expected: ids(term), candidates };
 }
 
-async function measure(root, search, size, { term, expected, candidates }, limit) {
+async function measure(root, search, size, { term, expected, candidates }, limit, read) {
   let active = 0, rounds = 0, bytes = 0, reads = 0, posting = 0;
   const start = performance.now();
   const db = await createClient(search, {
     async files(path) {
       if (active++ === 0) rounds++;
-      const data = await readFile(join(root, "public", path));
+      const data = read ? await read(path) : await readFile(join(root, "public", path));
       active--;
       reads++;
       bytes += data.length;
@@ -71,10 +76,12 @@ async function measure(root, search, size, { term, expected, candidates }, limit
   return { term, limit, df, matches: ids.length, posting, pages };
 }
 
-const titles = smoke ? (await import("../synthetic.mjs")).default()[0].titles :
+const tools = replication ? await import("./replicate.mjs") : undefined;
+const titles = external ? await tools.sampleTitles(dataset, process.argv[4]) :
+  smoke ? (await import("../synthetic.mjs")).default()[0].titles :
   (await readFile("node_modules/typescript/lib/lib.dom.d.ts", "utf8")).split("\n")
     .map(s => s.trim()).filter(s => /^[ -~]+$/.test(s) && /[a-z]{2}/i.test(s)).slice(0, 4096);
-if (!smoke) assert.equal(titles.length, 4096);
+if (!smoke && !external) assert.equal(titles.length, 4096);
 const lines = titles.map(t => t.normalize("NFKC").toLowerCase());
 const terms = smoke ? ["co", "rar"] : [...sample(lines, 2), ...sample(lines, 3)];
 const queries = terms.map(t => query(lines, t));
@@ -109,7 +116,9 @@ try {
   const results = [];
   for (const limit of [20, 50]) for (const q of queries)
     results.push(await measure(root, search, chosen ?? setting, q, limit));
-  console.log(JSON.stringify({ setting, chosen, sha256: createHash("sha256").update(data).digest("hex"),
+  const server = replication ? await tools.replicate(root, files, results, queries,
+    (q, limit, read) => measure(root, search, chosen ?? setting, q, limit, read)) : undefined;
+  console.log(JSON.stringify({ dataset, server, setting, chosen, sha256: createHash("sha256").update(data).digest("hex"),
     buildMs, files: files.length, indexBytes, manifestBytes: manifest.length,
     rssKiB: process.resourceUsage().maxRSS, results }));
 } finally {
