@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
-import { workspace, buildLibrary } from "../partitioning/library.mjs";
+import { workspace, buildLibrary, layouts, selectReader, order } from "./layouts.mjs";
 import { datasets, digest } from "../partitioning/datasets.mjs";
 import { queries, first, details } from "./common.mjs";
 import { transport } from "./transport.mjs";
@@ -23,7 +23,7 @@ zlib.zstdDecompressSync = function (...args) {
 };
 try {
   const builds = {};
-  for (const [key, excess] of [["auto"], ["candidate", 1]]) {
+  for (const [key, excess] of layouts) {
     builds[key] = await buildLibrary(work, "auto", excess, { timeout: 600000 });
     report[key] = { ...details(builds[key]), h1: [], h2: [] };
     console.error(name, key, report[key].files, report.sameRows);
@@ -33,6 +33,7 @@ try {
     try {
       const run = async (key, q) => {
         const { dir, search } = builds[key];
+        selectReader(key);
         calls = us = 0;
         const { ms, bytes, gets, dictionary } = await first(search, q, p => link.read(join(dir, "public", p)));
         return [Math.round(ms * 1000), bytes, gets, dictionary, Math.round(us), calls];
@@ -41,8 +42,8 @@ try {
       await Promise.all(Array.from({ length: 6 }, () => link.read(manifest)));
       for (const key of Object.keys(builds)) await run(key, sample[0]);
       for (const trial of [0, 1]) {
-        for (const q of sample) {
-          for (const key of trial ? ["candidate", "auto"] : ["auto", "candidate"])
+        for (const [i, q] of sample.entries()) {
+          for (const key of order(i, trial))
             report[key][protocol].push(await run(key, q));
         }
         console.error(name, protocol, trial, "done");

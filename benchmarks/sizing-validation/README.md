@@ -5,6 +5,8 @@ auto setting for [#134](https://github.com/udus122/static-db-builder/issues/134)
 The [plan](PLAN.md) predates the measurements. See also the earlier
 [fixed-budget study](../shared-files/README.md).
 
+See the [three-way replication](TRIPS.md) for the subsequent round-trip proposal.
+
 ## Decision
 
 Keep the current default. The proposed layout cut mean first-page bytes

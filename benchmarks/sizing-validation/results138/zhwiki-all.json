@@ -1,0 +1,80 @@
+{
+  "name": "zhwiki",
+  "sha256": "bbcd64938d9f8c4c7006aaa5c65abc796fe6fd0103bb9f46740b32fc3c7232f0",
+  "queries": "f29ce9de02a9d412cdd489ebcf987ec6662655fcf93c0aac7ff09226e8de22ab",
+  "auto": {
+    "files": 716,
+    "indexBytes": 5676978,
+    "buildMs": 753,
+    "peakMB": 284,
+    "chosen": 256,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 64,
+      "items.find.chunksauto_nfkc_lowercase.rare": 512
+    },
+    "typing": {
+      "bytes": 7840526,
+      "dictionary": 4480569,
+      "gets": 1224,
+      "over10": 0,
+      "max": 1
+    },
+    "lookup": {
+      "bytes": 10447028,
+      "dictionary": 7275503,
+      "gets": 1596,
+      "over10": 0,
+      "max": 1
+    }
+  },
+  "candidate": {
+    "files": 5308,
+    "indexBytes": 9616526,
+    "buildMs": 2805,
+    "peakMB": 666,
+    "chosen": 256,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 512,
+      "items.find.chunksauto_nfkc_lowercase.rare": 4096
+    },
+    "typing": {
+      "bytes": 2132641,
+      "dictionary": 1029125,
+      "gets": 1240,
+      "over10": 0,
+      "max": 0.5981724814982631
+    },
+    "lookup": {
+      "bytes": 2756791,
+      "dictionary": 1702709,
+      "gets": 1636,
+      "over10": 0,
+      "max": 0.5870631514408339
+    }
+  },
+  "trips": {
+    "files": 5242,
+    "indexBytes": 9553938,
+    "buildMs": 2789,
+    "peakMB": 660,
+    "chosen": 512,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 512,
+      "items.find.chunksauto_nfkc_lowercase.rare": 4096
+    },
+    "typing": {
+      "bytes": 2104316,
+      "dictionary": 982426,
+      "gets": 1211,
+      "over10": 0,
+      "max": 0.8442833408850626
+    },
+    "lookup": {
+      "bytes": 2451688,
+      "dictionary": 1391661,
+      "gets": 1446,
+      "over10": 0,
+      "max": 0.7983599019006744
+    }
+  }
+}

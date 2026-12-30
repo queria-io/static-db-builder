@@ -1,0 +1,83 @@
+{
+  "name": "tate",
+  "sha256": "d735531720cbeed88f6b300730830d407afde18467b6e400d2c673fd77eea473",
+  "queries": "5c4d8052976219c2dfe3f5e21d1fb14129a95f9d83359bb3c31fc4d080084b93",
+  "auto": {
+    "files": 9441,
+    "indexBytes": 37838240,
+    "buildMs": 5713,
+    "peakMB": 1245,
+    "chosen": 128,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 1,
+      "items.find.chunksauto_nfkc_lowercase.rare.filters": 128,
+      "items.find.chunksauto_nfkc_lowercase.rare": 2048
+    },
+    "typing": {
+      "bytes": 11559064,
+      "dictionary": 2310000,
+      "gets": 2418,
+      "over10": 0,
+      "max": 1
+    },
+    "lookup": {
+      "bytes": 11306923,
+      "dictionary": 2310000,
+      "gets": 2354,
+      "over10": 0,
+      "max": 1
+    }
+  },
+  "candidate": {
+    "files": 9853,
+    "indexBytes": 38111367,
+    "buildMs": 5825,
+    "peakMB": 1188,
+    "chosen": 128,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 16,
+      "items.find.chunksauto_nfkc_lowercase.rare.filters": 1024,
+      "items.find.chunksauto_nfkc_lowercase.rare": 256
+    },
+    "typing": {
+      "bytes": 9048741,
+      "dictionary": 976496,
+      "gets": 2968,
+      "over10": 5,
+      "max": 1.311460926833186
+    },
+    "lookup": {
+      "bytes": 9552413,
+      "dictionary": 1696878,
+      "gets": 3530,
+      "over10": 13,
+      "max": 1.751699067488541
+    }
+  },
+  "trips": {
+    "files": 3690,
+    "indexBytes": 28030394,
+    "buildMs": 3000,
+    "peakMB": 832,
+    "chosen": 512,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 16,
+      "items.find.chunksauto_nfkc_lowercase.rare.filters": 1024,
+      "items.find.chunksauto_nfkc_lowercase.rare": 256
+    },
+    "typing": {
+      "bytes": 9119435,
+      "dictionary": 906083,
+      "gets": 1888,
+      "over10": 48,
+      "max": 3.74193766479616
+    },
+    "lookup": {
+      "bytes": 9007814,
+      "dictionary": 1430169,
+      "gets": 2292,
+      "over10": 46,
+      "max": 4.827894501564596
+    }
+  }
+}

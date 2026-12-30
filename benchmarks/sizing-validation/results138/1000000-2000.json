@@ -1,0 +1,466 @@
+{
+  "n": 1000000,
+  "node": "v24.8.0",
+  "sha256": "884f7cda3556abc476abaef16751a11046d88e2131654d2cd321c2da33f7b787",
+  "queries": "e73d0625a1f3e18bc7d8356ad030bd050d0925e71f3a8265cdfe35d468957cc6",
+  "maxFiles": 2000,
+  "auto": {
+    "files": 1008,
+    "indexBytes": 170461853,
+    "buildMs": 20154,
+    "peakMB": 2315,
+    "chosen": 16384,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 8,
+      "items.find.chunksauto_nfkc_lowercase.rare": 512
+    },
+    "reads": [
+      {
+        "mix": "typing",
+        "index": 0,
+        "bytes": 322576,
+        "gets": 4,
+        "dictionary": 12082
+      },
+      {
+        "mix": "typing",
+        "index": 13,
+        "bytes": 94557,
+        "gets": 6,
+        "dictionary": 23678
+      },
+      {
+        "mix": "typing",
+        "index": 24,
+        "bytes": 329040,
+        "gets": 3,
+        "dictionary": 5891
+      },
+      {
+        "mix": "typing",
+        "index": 37,
+        "bytes": 364705,
+        "gets": 8,
+        "dictionary": 35964
+      },
+      {
+        "mix": "typing",
+        "index": 48,
+        "bytes": 150293,
+        "gets": 4,
+        "dictionary": 11827
+      },
+      {
+        "mix": "typing",
+        "index": 61,
+        "bytes": 227898,
+        "gets": 5,
+        "dictionary": 17559
+      },
+      {
+        "mix": "typing",
+        "index": 72,
+        "bytes": 625179,
+        "gets": 4,
+        "dictionary": 11854
+      },
+      {
+        "mix": "typing",
+        "index": 85,
+        "bytes": 274932,
+        "gets": 9,
+        "dictionary": 41575
+      },
+      {
+        "mix": "typing",
+        "index": 96,
+        "bytes": 482539,
+        "gets": 3,
+        "dictionary": 5705
+      },
+      {
+        "mix": "typing",
+        "index": 109,
+        "bytes": 358407,
+        "gets": 4,
+        "dictionary": 12257
+      },
+      {
+        "mix": "lookup",
+        "index": 0,
+        "bytes": 365785,
+        "gets": 3,
+        "dictionary": 5864
+      },
+      {
+        "mix": "lookup",
+        "index": 13,
+        "bytes": 257078,
+        "gets": 9,
+        "dictionary": 41432
+      },
+      {
+        "mix": "lookup",
+        "index": 24,
+        "bytes": 264022,
+        "gets": 7,
+        "dictionary": 29907
+      },
+      {
+        "mix": "lookup",
+        "index": 37,
+        "bytes": 102408,
+        "gets": 10,
+        "dictionary": 47632
+      },
+      {
+        "mix": "lookup",
+        "index": 48,
+        "bytes": 184082,
+        "gets": 4,
+        "dictionary": 12127
+      },
+      {
+        "mix": "lookup",
+        "index": 61,
+        "bytes": 193733,
+        "gets": 9,
+        "dictionary": 41669
+      },
+      {
+        "mix": "lookup",
+        "index": 72,
+        "bytes": 535272,
+        "gets": 6,
+        "dictionary": 23535
+      },
+      {
+        "mix": "lookup",
+        "index": 85,
+        "bytes": 195148,
+        "gets": 8,
+        "dictionary": 35711
+      },
+      {
+        "mix": "lookup",
+        "index": 96,
+        "bytes": 251284,
+        "gets": 9,
+        "dictionary": 41669
+      },
+      {
+        "mix": "lookup",
+        "index": 109,
+        "bytes": 526045,
+        "gets": 3,
+        "dictionary": 5963
+      }
+    ]
+  },
+  "candidate": {
+    "files": 1039,
+    "indexBytes": 172884357,
+    "buildMs": 19414,
+    "peakMB": 2409,
+    "chosen": 16384,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 64,
+      "items.find.chunksauto_nfkc_lowercase.rare": 32
+    },
+    "reads": [
+      {
+        "mix": "typing",
+        "index": 0,
+        "bytes": 1739660,
+        "gets": 4,
+        "dictionary": 2803
+      },
+      {
+        "mix": "typing",
+        "index": 13,
+        "bytes": 1070194,
+        "gets": 7,
+        "dictionary": 7178
+      },
+      {
+        "mix": "typing",
+        "index": 24,
+        "bytes": 183360,
+        "gets": 3,
+        "dictionary": 1416
+      },
+      {
+        "mix": "typing",
+        "index": 37,
+        "bytes": 742264,
+        "gets": 12,
+        "dictionary": 14061
+      },
+      {
+        "mix": "typing",
+        "index": 48,
+        "bytes": 629557,
+        "gets": 4,
+        "dictionary": 2797
+      },
+      {
+        "mix": "typing",
+        "index": 61,
+        "bytes": 185238,
+        "gets": 5,
+        "dictionary": 4133
+      },
+      {
+        "mix": "typing",
+        "index": 72,
+        "bytes": 180658,
+        "gets": 4,
+        "dictionary": 2962
+      },
+      {
+        "mix": "typing",
+        "index": 85,
+        "bytes": 1304460,
+        "gets": 11,
+        "dictionary": 13033
+      },
+      {
+        "mix": "typing",
+        "index": 96,
+        "bytes": 158942,
+        "gets": 3,
+        "dictionary": 1422
+      },
+      {
+        "mix": "typing",
+        "index": 109,
+        "bytes": 179490,
+        "gets": 4,
+        "dictionary": 2853
+      },
+      {
+        "mix": "lookup",
+        "index": 0,
+        "bytes": 167417,
+        "gets": 3,
+        "dictionary": 1304
+      },
+      {
+        "mix": "lookup",
+        "index": 13,
+        "bytes": 1270889,
+        "gets": 16,
+        "dictionary": 19499
+      },
+      {
+        "mix": "lookup",
+        "index": 24,
+        "bytes": 1144693,
+        "gets": 12,
+        "dictionary": 14067
+      },
+      {
+        "mix": "lookup",
+        "index": 37,
+        "bytes": 894429,
+        "gets": 17,
+        "dictionary": 21488
+      },
+      {
+        "mix": "lookup",
+        "index": 48,
+        "bytes": 174951,
+        "gets": 4,
+        "dictionary": 2995
+      },
+      {
+        "mix": "lookup",
+        "index": 61,
+        "bytes": 1324693,
+        "gets": 20,
+        "dictionary": 25620
+      },
+      {
+        "mix": "lookup",
+        "index": 72,
+        "bytes": 176998,
+        "gets": 6,
+        "dictionary": 5676
+      },
+      {
+        "mix": "lookup",
+        "index": 85,
+        "bytes": 796104,
+        "gets": 11,
+        "dictionary": 12753
+      },
+      {
+        "mix": "lookup",
+        "index": 96,
+        "bytes": 764649,
+        "gets": 16,
+        "dictionary": 20207
+      },
+      {
+        "mix": "lookup",
+        "index": 109,
+        "bytes": 179618,
+        "gets": 3,
+        "dictionary": 1329
+      }
+    ]
+  },
+  "trips": {
+    "files": 1039,
+    "indexBytes": 172884357,
+    "buildMs": 19675,
+    "peakMB": 2654,
+    "chosen": 16384,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 64,
+      "items.find.chunksauto_nfkc_lowercase.rare": 32
+    },
+    "reads": [
+      {
+        "mix": "typing",
+        "index": 0,
+        "bytes": 1739660,
+        "gets": 4,
+        "dictionary": 2803
+      },
+      {
+        "mix": "typing",
+        "index": 13,
+        "bytes": 1070194,
+        "gets": 7,
+        "dictionary": 7178
+      },
+      {
+        "mix": "typing",
+        "index": 24,
+        "bytes": 183360,
+        "gets": 3,
+        "dictionary": 1416
+      },
+      {
+        "mix": "typing",
+        "index": 37,
+        "bytes": 736604,
+        "gets": 8,
+        "dictionary": 8401
+      },
+      {
+        "mix": "typing",
+        "index": 48,
+        "bytes": 629557,
+        "gets": 4,
+        "dictionary": 2797
+      },
+      {
+        "mix": "typing",
+        "index": 61,
+        "bytes": 185238,
+        "gets": 5,
+        "dictionary": 4133
+      },
+      {
+        "mix": "typing",
+        "index": 72,
+        "bytes": 180658,
+        "gets": 4,
+        "dictionary": 2962
+      },
+      {
+        "mix": "typing",
+        "index": 85,
+        "bytes": 1617639,
+        "gets": 8,
+        "dictionary": 8699
+      },
+      {
+        "mix": "typing",
+        "index": 96,
+        "bytes": 158942,
+        "gets": 3,
+        "dictionary": 1422
+      },
+      {
+        "mix": "typing",
+        "index": 109,
+        "bytes": 179490,
+        "gets": 4,
+        "dictionary": 2853
+      },
+      {
+        "mix": "lookup",
+        "index": 0,
+        "bytes": 167417,
+        "gets": 3,
+        "dictionary": 1304
+      },
+      {
+        "mix": "lookup",
+        "index": 13,
+        "bytes": 1163033,
+        "gets": 8,
+        "dictionary": 8202
+      },
+      {
+        "mix": "lookup",
+        "index": 24,
+        "bytes": 247373,
+        "gets": 9,
+        "dictionary": 8565
+      },
+      {
+        "mix": "lookup",
+        "index": 37,
+        "bytes": 366288,
+        "gets": 10,
+        "dictionary": 8806
+      },
+      {
+        "mix": "lookup",
+        "index": 48,
+        "bytes": 174951,
+        "gets": 4,
+        "dictionary": 2995
+      },
+      {
+        "mix": "lookup",
+        "index": 61,
+        "bytes": 1617377,
+        "gets": 8,
+        "dictionary": 8437
+      },
+      {
+        "mix": "lookup",
+        "index": 72,
+        "bytes": 176998,
+        "gets": 6,
+        "dictionary": 5676
+      },
+      {
+        "mix": "lookup",
+        "index": 85,
+        "bytes": 436302,
+        "gets": 10,
+        "dictionary": 8626
+      },
+      {
+        "mix": "lookup",
+        "index": 96,
+        "bytes": 1506324,
+        "gets": 8,
+        "dictionary": 8834
+      },
+      {
+        "mix": "lookup",
+        "index": 109,
+        "bytes": 179618,
+        "gets": 3,
+        "dictionary": 1329
+      }
+    ]
+  }
+}
