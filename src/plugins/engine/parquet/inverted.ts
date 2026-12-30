@@ -263,6 +263,17 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           type Entry = { g: string; df: number | bigint; first_file?: number | null };
           const entries = await db.getMany<Entry>(read, dictionary, tokens);
           if (entries.length < tokens.length) return [];
+          // A list within one batch is one file, so no other list saves a round trip. Otherwise the
+          // files left out may have a term that is rarer than all of these.
+          if (tokens.length < all.length) {
+            const batch = db.postingRows(postings);
+            if (entries.every(({ df }) => Number(df) > batch)) {
+              const rest = all.filter((term) => !tokens.includes(term));
+              const more = await db.getMany<Entry>(read, dictionary, rest);
+              if (more.length < new Set(rest).size) return [];
+              entries.push(...more);
+            }
+          }
           return entries.map(({ g, df, first_file }) => ({
             text: g,
             df: Number(df),

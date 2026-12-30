@@ -103,7 +103,8 @@ async function build(t, titles, { postingRows = "auto", maxFiles = 5000, wide = 
       ids.push(...page.rows.map((row) => row.id));
       cursor = page.nextCursor;
     } while (cursor);
-    return { ids, dictionary: paths.filter((path) => path.includes("/terms/")).length };
+    const count = (part) => paths.filter((path) => path.includes(part)).length;
+    return { ids, dictionary: count("/terms/"), postings: count("/rare/") };
   }
   return { files, buckets, batch: Object.values(metadata.postingRows ?? {})[0], pages };
 }
@@ -130,6 +131,26 @@ test("a search reads at most six dictionary files and finds the same rows", asyn
   assert.ok(limited > 5);
   // A chosen batch size keeps the earlier files and looks up every term.
   assert.ok((await build(t, titles, { postingRows: 512 })).buckets.terms < buckets.terms);
+});
+
+test("a search reads the other dictionary files when the first six have only common terms", async (t) => {
+  const common = "the quick brown fox jumps ";
+  const titles = words(6000).map((title) => common + title);
+  const { buckets, batch, pages } = await build(t, titles);
+  assert.ok(buckets.terms > 6 && batch < titles.length);
+  let more = 0;
+  for (const title of titles.slice(0, 12)) {
+    // The last two pairs are rare, and all the others are in every title.
+    const text = title.slice(0, common.length + 3);
+    const { ids, dictionary, postings } = await pages(text);
+    assert.deepEqual(ids, scan(titles, text), text);
+    // The rare pair is found, so not every batch of a common one is read.
+    assert.ok(postings < Math.ceil(titles.length / batch), String(postings));
+    more += dictionary > 6;
+  }
+  assert.ok(more > 0);
+  // Common terms alone cannot be avoided, and the rows are still right.
+  assert.deepEqual((await pages(common)).ids, scan(titles, common));
 });
 
 test("tight file limits hold for automatic batches", async (t) => {
