@@ -171,7 +171,8 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           key: "g",
           // Rows repeat per term, so size this table from its own rows.
           keysPerQuery: 1,
-          order: [],
+          order: options.postingRows ? ["sdb_rank"] : [],
+          ...(options.postingRows && { postings: { dictionary, rows: options.postingRows } }),
           logical: { g: text(), ...(options.postingRows && { sdb_rank: integer() }), ...logical },
           ...(filterBy &&
             !options.postingRows && {

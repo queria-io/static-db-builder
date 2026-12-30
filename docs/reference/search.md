@@ -62,7 +62,7 @@ await db.items.search("speaker", { limit: 20 })
 - `rows` contains up to `limit` matches. SDB looks for one more match to determine `hasMore`.
 - `nextCursor` is an opaque object held in memory. Pass it to the same search function with the same text and filter. It cannot be serialized. On the last page, `hasMore` is `false` and `nextCursor` is `undefined`.
 
-By default, even the first page can read the entire candidate list. Set `postingRows` to a positive integer and rebuild to split each token’s list into numbered batches. A file may contain several batches. You cannot combine `postingRows` with `select` or `document`.
+By default, even the first page can read the entire candidate list. Set `postingRows` to a positive integer and rebuild to split each token’s list into numbered batches. SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The manifest records only the first file number for each token with dedicated files. You cannot combine `postingRows` with `select` or `document`.
 
 With `postingRows`, SDB reserves the column name `sdb_rank` for ordering. When you specify `where`, SDB skips batches that contain none of the requested values. A query with few matches may still scan every candidate batch. Reading every page can transfer more bytes than a single search on an unsplit index. See the [pagination example](../guides/tables.md#paginate-substring-matches).
 

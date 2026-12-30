@@ -77,10 +77,12 @@ export function defaultPlanner({
       console.warn("SDB layout override", name, { defaultLevel, level });
     compression[name] = { defaultLevel, level };
   }
-  // Lists of numbers in ascending order are several times smaller with the delta encoding of V2.
+  // V2 delta encoding compresses sorted posting ranks and lists of numbers.
   // Rows of lists differ in size, so limit a row group by bytes to bound the memory it takes.
-  const codec = (name: string) =>
-    `zstd, compression_level ${compression[name].level}${selected[name].list ? ", parquet_version v2, row_group_size_bytes '16MB'" : ""}`;
+  const codec = (name: string) => {
+    const v2 = selected[name].list || selected[name].postings;
+    return `zstd, compression_level ${compression[name].level}${v2 ? ", parquet_version v2, row_group_size_bytes '16MB'" : ""}`;
+  };
 
   // Validate paths and the version before writing. Automatic counts are resolved below.
   const preview = layoutOf(selected, version, destination, () => 1);
@@ -140,6 +142,7 @@ export function defaultPlanner({
       filteredStats.set(split.sub, split.stats);
     }
     const large: NonNullable<Layout["large"]> = Object.create(null);
+    const postingStarts: NonNullable<Layout["postingStarts"]> = Object.create(null);
     const empty: NonNullable<Layout["empty"]> = Object.create(null);
     /** Records the files that no row belongs to, from what is on disk. */
     function recordEmpty(name: string, t: Tables[string]) {
@@ -603,7 +606,22 @@ export function defaultPlanner({
             if (override !== undefined) overridden(defaultBuckets, buckets);
             if (defaultBuckets < requested && buckets < requested)
               constrained[name] = { requested, planned: buckets };
-            if (t.batchSize === 1 && bytes && buckets < slots) {
+            if (t.postings && buckets < slots) {
+              // Give each batch of a frequent term its own file, including its short tail.
+              // The dictionary already counts candidates, so avoid scanning postings again.
+              const { dictionary, rows } = t.postings;
+              const terms = await db.runAndReadAll(
+                `select g, df from ${relation(dictionary)} where df > ${rows} order by df desc, g limit ${slots - buckets}`,
+              );
+              for (const [term, df] of terms.getRows()) {
+                const chunks = Math.ceil(Number(df) / rows);
+                if (chunks > slots - buckets - overrides.size) continue;
+                const starts = (postingStarts[name] ??= Object.create(null));
+                starts[String(term)] = buckets + overrides.size;
+                for (let i = 0; i < chunks; i++)
+                  overrides.set(i + ":" + term, buckets + overrides.size);
+              }
+            } else if (t.batchSize === 1 && bytes && buckets < slots) {
               // Estimate skew from actual posting counts (not document frequency).
               const items = t.list ? `sum(len(${id(t.list)}))` : "count(*)";
               const total = t.list
@@ -692,6 +710,7 @@ export function defaultPlanner({
     manifest.zstd = codecs;
     if (Object.keys(filtered).length) manifest.filtered = filtered;
     if (Object.keys(empty).length) manifest.empty = empty;
+    if (Object.keys(postingStarts).length) manifest.postingStarts = postingStarts;
     if (Object.keys(large).length) manifest.large = large;
     function checkFile(name: string, path: string, data: Uint8Array) {
       if (!selected[name]) throw Error("unexpected table " + name);

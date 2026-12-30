@@ -35,6 +35,8 @@ export type Layout = {
   logical?: Record<string, import("../../../../core/logical.js").LogicalSchema>;
   columns?: Columns;
   version: string;
+  /** First of consecutive dedicated files for a term, keyed by table and term. */
+  postingStarts?: Record<string, Record<string, number>>;
   large?: Record<string, Record<string, number>>;
   /** By table and number of the partition. */
   ranges?: Record<string, Record<string, RangeIndex>>;
@@ -107,7 +109,12 @@ export function openWith(
     )
       throw Error("invalid filter group");
   }
-  for (const [name, parts] of Object.entries(layout.large ?? {})) {
+  for (const [name, parts] of Object.entries(layout.postingStarts ?? {})) {
+    if (layout.large?.[name] || layout.filtered?.[name]) throw Error("conflicting posting layout");
+    validateDedicated(name, parts);
+  }
+  for (const [name, parts] of Object.entries(layout.large ?? {})) validateDedicated(name, parts);
+  function validateDedicated(name: string, parts: Record<string, number>) {
     const t = tables.get(name);
     if (t?.kind !== "hash" || layout.ranges?.[name]) throw Error("invalid dedicated table");
     const ids = Object.values(parts);
@@ -155,7 +162,18 @@ export function openWith(
         selected.push(...filtered.groups<T>(read, filteredTable(name), groupId, filters));
         continue;
       }
-      const file = layout.large?.[name]?.[key];
+      let file = layout.large?.[name]?.[key];
+      const starts = layout.postingStarts?.[name];
+      if (starts) {
+        // A term may itself contain a colon.
+        const colon = key.indexOf(":");
+        const first = starts[key.slice(colon + 1)];
+        if (typeof first === "number") {
+          file = first + Number(key.slice(0, colon));
+          if (colon < 1 || !Number.isSafeInteger(file) || file < first)
+            throw Error("invalid posting key");
+        }
+      }
       const bucket = typeof file === "number" ? file : hash(numeric ? BigInt(key) : key, t.buckets);
       if (typeof file !== "number" && isEmpty(name, bucket)) continue;
       const group = parts.get(bucket);

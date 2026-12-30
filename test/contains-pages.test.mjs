@@ -4,13 +4,15 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { zstdDecompressSync } from "node:zlib";
+import { parquetMetadata, parquetReadObjects } from "hyparquet";
 import { buildProject } from "static-db-builder/build";
 import { createClient } from "static-db-builder/client";
 import { contains } from "static-db-builder/engine/parquet";
 import { local } from "static-db-builder/host/local";
 import { csv } from "static-db-builder/source/csv";
 
-test("contains pages resume in order after filtering and checking the entire title", async (t) => {
+async function projectRoot(t) {
   const root = await mkdtemp(join(tmpdir(), "sdb-contains-pages-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "node_modules"));
@@ -18,6 +20,78 @@ test("contains pages resume in order after filtering and checking the entire tit
     fileURLToPath(new URL("..", import.meta.url)),
     join(root, "node_modules/static-db-builder"),
   );
+  return root;
+}
+
+test("contains pages isolate each batch of a frequent term and group single-batch terms", async (t) => {
+  const root = await projectRoot(t);
+  const file = join(root, "items.csv");
+  // The colon is part of the term as well as the separator in the posting key.
+  await writeFile(file, "id,title\n1,a:cd\n2,a:cd\n3,a:\n4,a:\n5,a:\n");
+  const output = join(root, "sdb.generated.ts");
+  await buildProject({
+    source: csv({ items: file }, { snapshotDir: join(root, "cache") }),
+    host: local(join(root, "public/sdb")),
+    output,
+    indexes: { items: { paged: contains("title", { postingRows: 2, order: ["id"] }) } },
+  });
+  const { search } = await import(pathToFileURL(output).href);
+  const batches = [];
+  const manifest = JSON.parse(await readFile(join(root, "public/sdb/manifest.json"), "utf8"));
+  const starts = manifest.engines.parquet.metadata.postingStarts;
+  assert.deepEqual(Object.values(starts).map(Object.keys), [["a:"]]);
+  const db = await createClient(search, {
+    async files(path) {
+      const file = new Uint8Array(await readFile(join(root, "public", path))).buffer;
+      if (path.includes("/rare/")) {
+        if (!batches.length) {
+          const columns = parquetMetadata(file).row_groups[0].columns;
+          const rank = columns.find((c) => c.meta_data.path_in_schema[0] === "sdb_rank");
+          assert.ok(rank.meta_data.encodings.includes("DELTA_BINARY_PACKED"));
+        }
+        const rows = await parquetReadObjects({
+          file,
+          compressors: { ZSTD: (data) => zstdDecompressSync(data) },
+        });
+        batches.push(rows.map((row) => row.g).sort());
+      }
+      return file;
+    },
+  });
+  const first = await db.items.paged.page("a:", { limit: 1 });
+  assert.deepEqual(batches, [["0:a:", "0:a:"]]);
+  const rest = await db.items.paged.page("a:", { limit: 4, cursor: first.nextCursor });
+  assert.deepEqual([...first.rows, ...rest.rows].map((row) => row.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(batches.slice(1), [["1:a:", "1:a:"], ["2:a:"]]);
+  await db.items.paged.page(":c", { limit: 1 });
+  assert.deepEqual(batches.slice(3), [["0::c", "0::c", "0:cd", "0:cd"]]);
+});
+
+test("contains pages share files when the remaining budget cannot fit the whole term", async (t) => {
+  const root = await projectRoot(t);
+  const file = join(root, "items.csv");
+  await writeFile(file, "id,title\n1,ab\n2,ab\n3,ab\n4,ab\n5,ab\n");
+  const output = join(root, "sdb.generated.ts");
+  await buildProject({
+    source: csv({ items: file }, { snapshotDir: join(root, "cache") }),
+    host: { ...local(join(root, "public/sdb")), maxFiles: 4 },
+    output,
+    indexes: { items: { paged: contains("title", { postingRows: 2, order: ["id"] }) } },
+  });
+  const { search } = await import(pathToFileURL(output).href);
+  const files = new Set();
+  const db = await createClient(search, {
+    async files(path) {
+      if (path.includes("/rare/")) files.add(path);
+      return new Uint8Array(await readFile(join(root, "public", path))).buffer;
+    },
+  });
+  assert.deepEqual((await db.items.paged("ab")).map((row) => row.id), [1, 2, 3, 4, 5]);
+  assert.equal(files.size, 1);
+});
+
+test("contains pages resume in order after filtering and checking the entire title", async (t) => {
+  const root = await projectRoot(t);
   // Both bigrams of ABC occur in every row. Only the last 40 rows match the full query.
   const items = Array.from({ length: 192 }, (_, i) => ({
     id: i + 1,
