@@ -12,6 +12,7 @@ import { grid } from "static-db-builder/engine/zarr";
 import { objectStorage } from "static-db-builder/host/object-storage";
 import { parquet } from "static-db-builder/source/parquet";
 import { encodePointer } from "../dist/core/transport.js";
+import { chooseChunks, chunkBytes, sidesOf } from "../dist/plugins/engine/zarr/size.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -170,4 +171,73 @@ test("the build and the client name what they cannot do", async (t) => {
   await assert.rejects(db.cells.h([0, 1]), /Pass 2 ranges, for y and x/);
   await assert.rejects(db.cells.h([0, 1], [2, 1]), /x expects a range/);
   await assert.rejects(db.cells.h([0, 1], undefined), /x expects a range/);
+});
+
+test("chunk sides are powers of two, as equal as the axes allow", () => {
+  assert.deepEqual(sidesOf([1000, 1000], 14), [128, 128]);
+  assert.deepEqual(sidesOf([1000, 1000], 13), [64, 128]);
+  assert.deepEqual(sidesOf([1e6], 14), [16384]);
+  // A short axis gets one chunk, and the others grow instead.
+  assert.deepEqual(sidesOf([3, 1000, 1000], 14), [3, 64, 64]);
+  assert.deepEqual(sidesOf([5, 5], 20), [5, 5]);
+  assert.deepEqual(sidesOf([0, 0], 3), [1, 1]);
+});
+
+test("chunks aim at the same compressed size, whatever a cell takes", async () => {
+  const cellsOf = (sides) => sides.reduce((a, b) => a * b, 1);
+  const choose = (bytesPerCell, { fits = () => true, maxFile = 25e6, shape = [2 ** 14, 2 ** 14] } = {}) =>
+    chooseChunks(shape, maxFile, async (sides) => cellsOf(sides) * bytesPerCell, async (sides) => fits(cellsOf(sides)));
+  for (const perCell of [0.1, 0.5, 1, 3, 4]) {
+    const bytes = cellsOf(await choose(perCell)) * perCell;
+    assert.ok(bytes >= chunkBytes / Math.SQRT2 && bytes <= chunkBytes * Math.SQRT2, `${perCell}: ${bytes}`);
+  }
+  // Values that compress to almost nothing stop at 4 MiB before compression.
+  assert.equal(cellsOf(await choose(0.0001)), 2 ** 20);
+  // They grow past the target when the host allows few files, but not past its file size.
+  assert.equal(cellsOf(await choose(4, { fits: (cells) => cells >= 2 ** 18 })), 2 ** 18);
+  assert.ok(cellsOf(await choose(4, { fits: () => false, maxFile: 1e6 })) * 4 < 1e6);
+  assert.deepEqual(await choose(4, { shape: [3, 4] }), [3, 4]);
+});
+
+test("without chunks, the build chooses them and the client reads them from the index", async (t) => {
+  const { build, connect, store } = await setup(
+    t,
+    `select t::integer as t, y::integer as y, x::integer as x, hash(t, y, x)::double::float as v
+     from range(40) a(t), range(50) b(y), range(60) c(x)`,
+  );
+  const chunksOf = async (id) =>
+    JSON.parse(await readFile(join(store, id, "zarr.json"), "utf8")).chunk_grid.configuration.chunk_shape;
+  const axes = ["t", "y", "x"];
+  await build({ v: grid("v", { axes }), fixed: grid("v", { axes, chunks: [10, 10, 10] }) });
+  assert.deepEqual(await chunksOf("v"), [16, 32, 32]);
+  assert.deepEqual(await chunksOf("fixed"), [10, 10, 10]);
+  const reads = [];
+  const db = await connect(reads);
+  const ranges = [[10, 20], [30, 34], [30, 34]];
+  const { data } = await db.cells.v(...ranges);
+  assert.equal(reads.filter((path) => path.startsWith("cells/v/c/")).length, 8);
+  assert.deepEqual(data, (await db.cells.fixed(...ranges)).data);
+  assert.ok(data.every((value) => value > 0));
+});
+
+test("chosen chunks grow to fit the files of the host", async (t) => {
+  const { build, connect, store } = await setup(
+    t,
+    `select y::integer as y, x::integer as x, hash(y, x)::double::float as v from range(300) a(y), range(300) b(x)`,
+  );
+  const files = async (id) =>
+    (await readdir(join(store, id, "c"), { recursive: true })).filter((path) => path.includes("/")).length;
+  const v = grid("v", { axes: ["y", "x"] });
+  await build({ v });
+  const wanted = await files("v");
+  await build({ a: v, b: v, fixed: grid("v", { axes: ["y", "x"], chunks: [150, 150] }) }, { ...objectStorage(), maxFiles: 18 });
+  assert.equal(await files("fixed"), 4);
+  assert.ok((await files("a")) < wanted && (await files("b")) < wanted);
+  assert.equal((await (await connect()).cells.b([299, 300], [299, 300])).data.length, 1);
+});
+
+test("a table without rows still builds without chunks", async (t) => {
+  const { build, connect } = await setup(t, `select 1::integer as y, 1::integer as x, 1::float as v limit 0`);
+  await build({ v: grid("v", { axes: ["y", "x"] }) });
+  assert.ok((await (await connect()).cells.v([0, 2], [0, 2])).data.every(Number.isNaN));
 });

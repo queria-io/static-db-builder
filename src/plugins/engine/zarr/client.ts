@@ -8,16 +8,16 @@ import { writeArray } from "#sdb-zarr-build";
 
 const engine = separate("zarr", 2);
 
-/** The column with the values, the columns with the position on each axis, and the chunk size. */
+/** The column with the values, the columns with the position on each axis, and the chunk size when the config sets it. */
 export type Grid = {
   value: string;
   axes: readonly string[];
-  chunks: readonly number[];
+  chunks?: readonly number[];
   /** Cells that one read may return. */
   maxCells: number;
 };
-/** Cells on each axis, and the chunks without rows, which have no file. */
-export type Layout = Record<string, { shape: number[]; empty?: string }>;
+/** Cells on each axis, the chunk size that the build chose, and the chunks without rows, which have no file. */
+export type Layout = Record<string, { shape: number[]; chunks?: number[]; empty?: string }>;
 export type Window = {
   /** Cells on each axis of the part that was read. */
   shape: number[];
@@ -40,12 +40,12 @@ function* product(ranges: readonly (readonly [number, number])[]): Generator<num
 }
 
 function open(
-  { axes, chunks, maxCells }: Grid,
+  { axes, chunks: declared, maxCells }: Grid,
   id: string,
   { files, layout }: SeparateFiles,
 ): Read {
-  const { shape, empty } = ((layout ?? {}) as Layout)[id] ?? {};
-  if (!Array.isArray(shape) || shape.length !== axes.length)
+  const { shape, empty, chunks = declared } = ((layout ?? {}) as Layout)[id] ?? {};
+  if (!Array.isArray(shape) || shape.length !== axes.length || chunks?.length !== axes.length)
     throw Error("Missing zarr layout " + id);
   const cells = chunks.reduce((a, b) => a * b, 1);
   const counts = chunksOf(shape, chunks);

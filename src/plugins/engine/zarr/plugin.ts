@@ -13,7 +13,7 @@ import * as client from "./client.js";
 export type GridOptions<K extends string = string> = {
   /** Columns with the position of the row on each axis: whole numbers from 0, such as ["y", "x"]. */
   axes: readonly NoInfer<K>[];
-  /** Cells in one file on each axis. Default 256 on every axis. */
+  /** Cells in one file on each axis. Without it, the build measures the values and chooses. */
   chunks?: readonly number[];
   /** Cells that one read may return. Default 4,194,304, which is 16 MiB. */
   maxCells?: number;
@@ -32,7 +32,10 @@ export const grid = <K extends string>(value: NoInfer<K>, options: GridOptions<K
   return {
     plugin: enginePlugin,
     code: callOf("static-db-builder/engine/zarr", "grid", value, options),
-    grid: { value, axes: options.axes, chunks: options.chunks ?? options.axes.map(() => 256),
+    grid: {
+      value,
+      axes: options.axes,
+      ...(options.chunks && { chunks: options.chunks }),
       maxCells: options.maxCells ?? 4 * 1024 * 1024,
     },
   };
@@ -61,8 +64,9 @@ async function compile({ tables, reference, use }: PluginInput): Promise<PluginO
       if (!grid.axes.length) throw Error(`${label}: axes needs at least one column`);
       for (const axis of grid.axes) expect(axis, ["integer"]);
       if (
-        grid.chunks.length !== grid.axes.length ||
-        !grid.chunks.every((n) => Number.isSafeInteger(n) && n >= 1)
+        grid.chunks &&
+        (grid.chunks.length !== grid.axes.length ||
+          !grid.chunks.every((n) => Number.isSafeInteger(n) && n >= 1))
       )
         throw Error(`${label}: chunks needs one positive whole number for each axis`);
       if (!Number.isSafeInteger(grid.maxCells) || grid.maxCells < 1)

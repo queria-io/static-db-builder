@@ -1,14 +1,12 @@
 // Sizes for the files of a term index with postingRows: "auto". A file costs its fixed part however
 // few rows it has, and a round trip costs as much as the bytes that a connection carries meanwhile.
 // benchmarks/partitioning/SIZING.md and TRIPS.md have the reasons and the measurements.
+import { tripBytes } from "../../../../core/trip.js";
 
 /** Bytes of a file without rows, and of each row. */
 export type Fitted = { header: number; row: number };
 /** The size of a file with up to this many rows, and how many it has. */
 export type Sample = (rows: number) => Promise<{ bytes: number; rows: number }>;
-
-/** Bytes that a connection carries in one round trip, such as 80 ms at 10 Mbps. */
-const tripBytes = 100_000;
 
 /** Undefined for a table too small to divide. */
 export async function fit(sample: Sample): Promise<Fitted | undefined> {

@@ -61,3 +61,7 @@ curl -fsSL https://media.githubusercontent.com/media/metmuseum/openaccess/master
 node --import ./capped.mjs trips.mjs unseen nga nga.json
 node trips-summary.mjs nga.json
 ```
+
+## Chunk size of `grid()`
+
+[zarr/](zarr) explains how the build chooses the chunks of an array and compares other sizes.

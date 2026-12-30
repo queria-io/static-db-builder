@@ -5,3 +5,4 @@ dist/
 .blume-verify/
 .sdb/
 benchmarks/partitioning/data/
+benchmarks/zarr/data/

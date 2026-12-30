@@ -19,10 +19,8 @@ import {
 import { normalizer, type Normalize } from "../../../core/normalize.js";
 import type { Access } from "./access.js";
 import type { Read, open } from "./planner/reader.js";
+import { filesAtOnce } from "../../../core/trip.js";
 import { termSize, termsOf, type Tokenize } from "./terms.js";
-
-/** Browsers open about six HTTP/1.1 connections to a host. A seventh file waits for a round trip. */
-const filesAtOnce = 6;
 
 /**
  * Files of a term index, by what they hold. Separate names stop a client from reading terms
