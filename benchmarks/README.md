@@ -33,3 +33,6 @@ node summary.mjs jawiki.json
 ```
 
 The Gutenberg and GeoNames files change daily, so later runs have other rows. The reports carry the SHA-256 of theirs. Wikipedia deletes old dumps.
+
+[Placement checks](placement/README.md) separate shared-file placement
+from cuts, test first-page windows and report a live HTTPS check.
