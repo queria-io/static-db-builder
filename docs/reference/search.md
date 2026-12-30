@@ -62,7 +62,11 @@ await db.items.search("speaker", { limit: 20 })
 - `rows` contains up to `limit` matches. SDB looks for one more match to determine `hasMore`.
 - `nextCursor` is an opaque object held in memory. Pass it to the same search function with the same text and filter. It cannot be serialized. On the last page, `hasMore` is `false` and `nextCursor` is `undefined`.
 
-By default, even the first page can read the entire candidate list. Set `postingRows` to a positive integer and rebuild to split each token’s list into numbered batches. SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. You cannot combine `postingRows` with `select` or `document`.
+By default, even the first page can read the entire candidate list. Set `postingRows` to a positive integer and rebuild to split each token’s list into numbered batches. A smaller value can reduce first-page reads but increases the number of files. [Run `sdb optimize`](../guides/optimize.md) to compare sizes on your workload.
+
+SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. You cannot combine `postingRows` with `select` or `document`.
+
+Without a limit, SDB reads up to 32 batches in parallel. For a page or a search with a limit, it uses buffered rows first, then reads one batch. If it still needs matches, it doubles the number of parallel reads up to 32. This can fetch extra rows. The cursor keeps them for the next page.
 
 With `postingRows`, SDB reserves the column name `sdb_rank` for ordering. When you specify `where`, SDB skips batches that contain none of the requested values. A query with few matches may still scan every candidate batch. Reading every page can transfer more bytes than a single search on an unsplit index. See the [pagination example](../guides/tables.md#paginate-substring-matches).
 

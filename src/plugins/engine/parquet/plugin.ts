@@ -387,11 +387,25 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
         : `the list of files in ${cost.candidatePages} pages: a new client reads less, a prefix search takes one more round trip`,
     });
   }
-  // The rows of the terms depend on the dictionary only for which terms to use.
+  // Try different batch sizes for substring searches and read-ahead for inverted indexes.
   for (const [table, group] of Object.entries(searches))
     for (const [id, setting] of Object.entries(group as Record<string, ParquetSetting>)) {
-      if (setting.plugin !== enginePlugin || setting.type !== "inverted" || setting.access?.readAhead)
-        continue;
+      if (setting.plugin !== enginePlugin) continue;
+      if (setting.type === "contains" && !setting.document && !setting.select) {
+        // Start with two batch sizes, then refine around the winner in later rounds.
+        const n = setting.postingRows;
+        const sizes = n === undefined ? [128, 512] : [Math.floor(n / 2), n * 2];
+        for (const postingRows of sizes) {
+          if (!Number.isSafeInteger(postingRows) || postingRows < 1) continue;
+          found.push({
+            of: `indexes.${table}.${id}`,
+            name: `${table}.${id}-postingRows-${postingRows}`,
+            about: `up to ${postingRows} candidates per batch for each term`,
+            searches: { [table]: { [id]: withOptions(setting, { postingRows }) } },
+          });
+        }
+      }
+      if (setting.type !== "inverted" || setting.access?.readAhead) continue;
       found.push({
         of: `indexes.${table}.${id}`,
         name: `${table}.${id}-ahead`,

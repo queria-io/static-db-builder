@@ -84,6 +84,9 @@ export function contains<
           };
         }
 
+        // A new page consumes any buffered matches before starting a fresh window.
+        const maxParallel = 32;
+        let width = limit === Infinity ? maxParallel : 1;
         const result: Row<S>[] = [];
         for (;;) {
           while (state.offset < state.buffer.length) {
@@ -102,11 +105,18 @@ export function contains<
             state.offset++;
           }
           if (state.next === state.chunks) return { rows: result, nextCursor: undefined };
-          const chunk = state.selected?.[state.next] ?? state.next;
-          const key = postingRows ? chunk + ":" + state.term : state.term;
-          const file = state.firstFile === undefined ? undefined : state.firstFile + chunk;
-          state.buffer = await rows(key, filter, file);
-          state.next++;
+          const count = Math.min(width, state.chunks - state.next);
+          // Promise.all preserves batch order even when a later read finishes first.
+          const batches = await Promise.all(Array.from({ length: count }, (_, i) => {
+            const index = state.next + i;
+            const chunk = state.selected?.[index] ?? index;
+            const key = postingRows ? chunk + ":" + state.term : state.term;
+            const file = state.firstFile === undefined ? undefined : state.firstFile + chunk;
+            return rows(key, filter, file);
+          }));
+          state.buffer = count === 1 ? batches[0] : batches.flat();
+          state.next += count;
+          width = Math.min(width * 2, maxParallel);
           state.offset = 0;
         }
       }

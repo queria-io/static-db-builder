@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -96,6 +97,55 @@ test("contains pages share files when the remaining budget cannot fit the whole 
   });
   assert.deepEqual((await db.items.paged("ab")).map((row) => row.id), [1, 2, 3, 4, 5]);
   assert.equal(files.size, 1);
+});
+
+test("contains reads up to 32 batches in parallel and ramps up for limits and pages", async (t) => {
+  const root = await projectRoot(t);
+  const file = join(root, "items.csv");
+  const ids = Array.from({ length: 98 }, (_, i) => i + 1);
+  await writeFile(file, "id,title\n" + ids.map((id) => id + ",ab\n").join(""));
+  const output = join(root, "sdb.generated.ts");
+  await buildProject({
+    source: csv({ items: file }, { snapshotDir: join(root, "cache") }),
+    host: local(join(root, "public/sdb")),
+    output,
+    indexes: { items: { paged: contains("title", { postingRows: 1, order: ["id"] }) } },
+  });
+  const { search } = await import(pathToFileURL(output).href);
+  const pending = [];
+  const waves = [];
+  const db = await createClient(search, {
+    async files(path) {
+      const data = new Uint8Array(readFileSync(join(root, "public", path))).buffer;
+      if (!path.includes("/rare/")) return data;
+      // Count requests issued before any finishes. Complete each group in reverse order.
+      return new Promise((resolve) => {
+        pending.push(() => resolve(data));
+        if (pending.length === 1)
+          setImmediate(() => {
+            waves.push(pending.length);
+            while (pending.length) pending.pop()();
+          });
+      });
+    },
+  });
+  const { paged } = db.items;
+  const id = (row) => row.id;
+  assert.deepEqual((await paged("ab")).map(id), ids);
+  assert.deepEqual(waves.splice(0), [32, 32, 32, 2]);
+  assert.deepEqual((await paged("ab", { limit: 64 })).map(id), ids.slice(0, 64));
+  assert.deepEqual(waves.splice(0), [1, 2, 4, 8, 16, 32, 32]);
+
+  const first = await paged.page("ab", { limit: 64 });
+  assert.deepEqual(first.rows.map(id), ids.slice(0, 64));
+  assert.deepEqual(waves.splice(0), [1, 2, 4, 8, 16, 32, 32]);
+  const second = await paged.page("ab", { limit: 20, cursor: first.nextCursor });
+  assert.deepEqual(second.rows.map(id), ids.slice(64, 84));
+  assert.deepEqual(waves, []);
+  const last = await paged.page("ab", { limit: 20, cursor: second.nextCursor });
+  assert.deepEqual(last.rows.map(id), ids.slice(84));
+  assert.equal(last.hasMore, false);
+  assert.deepEqual(waves, [1, 2]);
 });
 
 test("contains pages resume in order after filtering and checking the entire title", async (t) => {
