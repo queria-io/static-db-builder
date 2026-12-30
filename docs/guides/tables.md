@@ -112,10 +112,10 @@ indexes: {
 
 ## Paginate substring matches
 
-Run `npx sdb build` to let SDB choose a batch size. Set `postingRows` only if you want to override it. This example groups candidates into batches of up to 128 rows, ordered by ID.
+Order the candidates by ID and run `npx sdb build`. SDB chooses how many candidates to store in each batch. To override that choice, add `postingRows: 128` to the options and rebuild.
 
 ```ts
-search: contains("title", { postingRows: 128, order: ["id"], filterBy: "category" })
+search: contains("title", { order: ["id"], filterBy: "category" })
 ```
 
 Choose the page size when you query. Display `page.rows` and offer a Next button only if `page.hasMore` is true.

@@ -64,6 +64,8 @@ await db.items.search("speaker", { limit: 20 })
 
 When you omit `select` and `document`, the build estimates the batch size from a compressed sample and the read budget. It can increase the size if frequent tokens would need too many files. To override the estimate, set `postingRows` to a positive integer and rebuild. A smaller value can reduce first-page reads but increases the number of files. [Run `sdb optimize`](../guides/optimize.md) to compare sizes on your workload.
 
+With `filterBy` and no `order`, SDB keeps frequent terms partitioned by filter value by default. Specify an order to enable automatic batching, or set `postingRows` directly.
+
 SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. You cannot combine `postingRows` with `select` or `document`.
 
 Without a limit, SDB reads up to 32 batches in parallel. For a page or a search with a limit, it uses buffered rows first, then reads one batch. If it still needs matches, it doubles the number of parallel reads up to 32. This can fetch extra rows. The cursor keeps them for the next page.

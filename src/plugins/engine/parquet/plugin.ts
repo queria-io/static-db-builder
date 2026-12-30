@@ -201,6 +201,9 @@ function ordered<I extends { tables(name: string): Record<string, Access> }>(
 
 function batchSize(setting: TermSearch) {
   if (setting.type !== "contains" || setting.select || setting.document) return undefined;
+  // With no global order, keep frequent terms partitioned by filter value.
+  // Otherwise interleaved values can force a filtered query to read every batch.
+  if (setting.filterBy && !setting.order?.length) return setting.postingRows;
   return setting.postingRows ?? ("auto" as const);
 }
 

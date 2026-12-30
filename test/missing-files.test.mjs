@@ -51,7 +51,7 @@ test("a search never takes a lost file for no rows", async (t) => {
         items: {
           byId: exact("id", { layout: { buckets: 64 } }),
           suggest: prefix("title"),
-          search: contains("title", { filterBy: "zone", document: "id" }),
+          search: contains("title", { filterBy: "zone" }),
           query: query(),
         },
         areas: { at: covers("geometry", { layout: { buckets: 16 } }) },

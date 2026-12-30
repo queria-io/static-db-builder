@@ -64,7 +64,7 @@ await db.artworks.search("lamp", { where: { department: "Architecture & Design" 
 type Artwork = Rows["artworks"]
 ```
 
-題名の[検索結果をページごとに表示する](https://sdb.staticdatabase.org/ja/guides/tables/#部分一致の結果をページごとに表示する)には、`db.artworks.search.page("lamp", { limit: 20 })` を使います。`select` と `document` を省略した `contains()` では、ビルド時に候補を何件ずつに分けるかを自動で決めます。手動で調整するときは `postingRows` を指定します。値を小さくすると先頭ページの読み取り量を抑えられる一方、ファイル数が増えます。[`sdb optimize`](docs/ja/guides/optimize.md) で実際の検索例に合う値を比較できます。
+題名の[検索結果をページごとに表示する](https://sdb.staticdatabase.org/ja/guides/tables/#部分一致の結果をページごとに表示する)には、`db.artworks.search.page("lamp", { limit: 20 })` を使います。`contains()` で `order` を指定し、`select` と `document` を省略すると、ビルド時に候補を何件ずつに分けるかを自動で決めます。手動で調整するときは `postingRows` を指定します。値を小さくすると先頭ページの読み取り量を抑えられる一方、ファイル数が増えます。[`sdb optimize`](docs/ja/guides/optimize.md) で実際の検索例に合う値を比較できます。
 
 デフォルトでは元データの全列がインデックスに含まれます。`select` で公開する列を限定する方法や、空のディレクトリから検索ページを作って公開する手順は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)を参照してください。
 
