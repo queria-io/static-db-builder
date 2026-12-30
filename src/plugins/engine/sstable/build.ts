@@ -5,13 +5,41 @@ import type { DuckDBValue } from "@duckdb/node-api";
 import type { SeparateOutput } from "../../../core/engine.js";
 import type { LogicalColumn, LogicalSchema } from "../../../core/logical.js";
 import { json, quote } from "../../../core/json-row.js";
-import type { BlockIndex } from "./client.js";
+import type { BlockIndex, RootIndex } from "./client.js";
 
-/**
- * Size of a block before compression. Smaller blocks make each search read less, and make the
- * index, which a client reads whole before its first search, larger.
- */
-const blockBytes = 128 * 1024;
+/** Size of a block before compression. A search reads and parses whole blocks. */
+const blockBytes = 16 * 1024;
+/** Size of an index page before compression. */
+const pageBytes = 16 * 1024;
+/** A larger index is split into pages, which cost the first search one more request. */
+const wholeIndex = 128 * 1024;
+
+/** Splits a large index into pages, and returns the index of the pages. */
+export function paged(index: BlockIndex, size = { pageBytes, wholeIndex }) {
+  if (JSON.stringify(index).length <= size.wholeIndex) return { root: index as RootIndex, pages: [] };
+  const root = { keys: [], lengths: [], blocks: [0] } as Required<RootIndex>;
+  const pages: Uint8Array[] = [];
+  let start = 0;
+  let bytes = 0;
+  let from = 0;
+  for (const [i, key] of index.keys.entries()) {
+    bytes += JSON.stringify(key).length + String(index.lengths[i]).length + 2;
+    from += index.lengths[i];
+    if (bytes < size.pageBytes && i < index.keys.length - 1) continue;
+    const page = {
+      keys: index.keys.slice(start, i + 1),
+      lengths: index.lengths.slice(start, i + 1),
+    } satisfies BlockIndex;
+    const data = zstdCompressSync(JSON.stringify(page));
+    pages.push(data);
+    root.keys.push(index.keys[start]);
+    root.lengths.push(data.length);
+    root.blocks.push(from);
+    start = i + 1;
+    bytes = 0;
+  }
+  return { root, pages };
+}
 
 /** Compresses rows into blocks. Splits a block that one search may not read. */
 function* pack(
@@ -105,6 +133,7 @@ async function writeSorted(
   const order = ` order by ${quote(key)}, 2`;
   const ranges = await keyRanges(db, relation, logical, key);
   const index: BlockIndex = { keys: [], lengths: [] };
+  let root: RootIndex;
   const file = await open(join(out, "data.sst"), "w");
   let keys: string[] = [];
   let rows: string[] = [];
@@ -143,10 +172,13 @@ async function writeSorted(
       }
     }
     await flush();
+    const split = paged(index);
+    root = split.root;
+    for (const page of split.pages) await file.writeFile(page);
   } finally {
     await file.close();
   }
-  await writeFile(join(out, "index.zst"), zstdCompressSync(JSON.stringify(index)));
+  await writeFile(join(out, "index.zst"), zstdCompressSync(JSON.stringify(root)));
 }
 
 /** Writes the rows once for each search, sorted by its key. */

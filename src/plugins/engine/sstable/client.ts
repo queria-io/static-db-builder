@@ -12,9 +12,9 @@ import {
 } from "../../../core/logical.js";
 import { decode } from "../../../core/json-row.js";
 import { writeTable } from "#sdb-sstable-build";
-import { RecentBlocks, type Rows } from "./blocks.js";
+import { grouped, RecentBlocks, RecentPages, spanOf, type Part, type Rows } from "./blocks.js";
 
-const engine = separate("sstable");
+const engine = separate("sstable", 2);
 
 type Key = string | number | bigint;
 type KeyColumn<S extends LogicalSchema> = {
@@ -24,13 +24,29 @@ type Search<S extends LogicalSchema, C> =
   C extends Column<S, infer K>
     ? {
         (key: NonNullable<Value<S[K]>>): Promise<Row<S>[]>;
-        /** Rows of several values. Neighboring blocks are read together. */
+        /** Rows of several values. Blocks close to each other are read together. */
         many(keys: readonly NonNullable<Value<S[K]>>[]): Promise<Row<S>[]>;
       }
     : never;
 
 /** The first key and the length of each block, in file order. */
 export type BlockIndex = { keys: (string | number)[]; lengths: number[] };
+/**
+ * index.zst lists the blocks of a small table. For a large one, the list is split into pages at the
+ * end of data.sst, and index.zst lists the pages. blocks then holds the offset of the first block of
+ * each page, and the offset where the pages start.
+ */
+export type RootIndex = BlockIndex & { blocks?: number[] };
+
+/** A block index with offsets in data.sst. */
+type Directory = { keys: BlockIndex["keys"]; offsets: number[] };
+type Root = Directory & { blocks?: number[] };
+
+const directory = ({ keys, lengths }: BlockIndex, from: number): Directory => {
+  const offsets = [from];
+  for (const length of lengths) offsets.push(offsets.at(-1)! + length);
+  return { keys, offsets };
+};
 
 /** Code point order, as in DuckDB. JavaScript compares UTF-16 units. */
 const unit = (c: number) => (c >= 0xe000 ? c - 0x800 : c >= 0xd800 ? c + 0x2000 : c);
@@ -74,19 +90,18 @@ function open(
   const position = columns.findIndex(([column]) => column === name);
   const compare = comparator(kind);
 
-  async function load() {
+  const path = id + "/data.sst";
+
+  async function load(): Promise<Root> {
     const data = await files(id + "/index.zst");
     if (!data) throw new SdbError("SDB_MISSING_FILE", "Missing sstable index " + id);
-    const { keys, lengths } = (await parseFile(id + "/index.zst", () =>
+    const root = (await parseFile(id + "/index.zst", () =>
       parse(new Uint8Array(data)),
-    )) as BlockIndex;
-    const offsets = [0];
-    for (const length of lengths) offsets.push(offsets.at(-1)! + length);
-    return { keys, offsets };
+    )) as RootIndex;
+    return { ...directory(root, root.blocks?.at(-1) ?? 0), blocks: root.blocks };
   }
-  const index = () => remember(id, load);
 
-  /** Number of blocks whose first key is before the key, or also equal to it. */
+  /** Number of entries whose first key is before the key, or also equal to it. */
   function count(keys: BlockIndex["keys"], key: Key, equal: boolean) {
     let lo = 0;
     let hi = keys.length;
@@ -99,24 +114,71 @@ function open(
     return lo;
   }
 
-  /** Runs of blocks that can hold the keys, in file order. Runs that touch are merged. */
-  function runsOf(keys: BlockIndex["keys"], wanted: readonly Key[]) {
-    const runs: { start: number; end: number }[] = [];
-    const found = wanted
-      // Rows of one key can start in the block before the first one that begins with the key.
-      .map((key) => ({
-        start: Math.max(0, count(keys, key, false) - 1),
-        end: count(keys, key, true),
-      }))
-      .filter(({ end }) => end)
-      .sort((a, b) => a.start - b.start);
-    for (const { start, end } of found) {
-      const last = runs.at(-1);
-      if (last && start <= last.end) last.end = Math.max(last.end, end);
-      else runs.push({ start, end });
-    }
-    return runs;
+  /** The entries that can hold the key. */
+  function entries({ keys }: Directory, key: Key) {
+    // Rows of one key can start in the entry before the first one that begins with the key.
+    const start = Math.max(0, count(keys, key, false) - 1);
+    return Array.from({ length: count(keys, key, true) - start }, (_, i) => start + i);
   }
+
+  async function read({ from, to }: Part) {
+    const data = new Uint8Array(await range!(path, from, to - from));
+    if (data.length !== to - from)
+      throw new SdbError("SDB_READ_FAILED", "Short sstable range " + id);
+    return data;
+  }
+
+  const loading = new Map<number, Promise<Directory>>();
+  /** Pages of a large index. Pages that are close to each other are read together. */
+  async function pages({ offsets, blocks }: Root, wanted: number[]) {
+    const kept = await remember(id + "/pages", async () => new RecentPages<Directory>());
+    const found = new Map(wanted.map((n) => [n, kept.get(n) ?? loading.get(n)]));
+    const missing = wanted
+      .filter((n) => !found.get(n))
+      .map((n) => ({ n, from: offsets[n], to: offsets[n + 1] }));
+    for (const near of grouped(missing)) {
+      const data = read(spanOf(near));
+      for (const { n, from, to } of near) {
+        const page = data
+          .then((bytes) =>
+            parseFile(path, () => {
+              const text = textOf(bytes.subarray(from - near[0].from, to - near[0].from));
+              const page = directory(JSON.parse(text) as BlockIndex, blocks![n]);
+              kept.add(n, page, text.length);
+              return page;
+            }),
+          )
+          .finally(() => loading.delete(n));
+        loading.set(n, page);
+        found.set(n, page);
+      }
+    }
+    return new Map(
+      await Promise.all([...found].map(async ([n, page]) => [n, (await page)!] as const)),
+    );
+  }
+
+  /** The blocks that can hold the keys, in file order. */
+  async function blocksOf(keys: readonly Key[]) {
+    const root = await remember(id, load);
+    const parts = new Map<number, Part>();
+    const add = (list: Directory, key: Key) => {
+      for (const n of entries(list, key))
+        parts.set(list.offsets[n], { from: list.offsets[n], to: list.offsets[n + 1] });
+    };
+    if (root.blocks) {
+      const wanted = keys.map((key) => [key, entries(root, key)] as const);
+      const lists = await pages(root, [...new Set(wanted.flatMap(([, found]) => found))].sort((a, b) => a - b));
+      for (const [key, found] of wanted) for (const n of found) add(lists.get(n)!, key);
+    } else for (const key of keys) add(root, key);
+    return [...parts.values()].sort((a, b) => a.from - b.from);
+  }
+
+  const parseRows = (data: Uint8Array) =>
+    parseFile(path, () => {
+      const text = textOf(data);
+      return { rows: JSON.parse(text) as Rows, size: text.length };
+    });
 
   async function many(wanted: readonly unknown[]) {
     if (!Array.isArray(wanted)) throw invalid("many() expects a list of values");
@@ -127,24 +189,10 @@ function open(
     if (!keys.length) return [];
     // Blocks hold bigint keys as text.
     const stored = new Set<unknown>(kind === "bigint" ? keys.map(String) : keys);
-    const { keys: firsts, offsets } = await index();
     const parts = await Promise.all(
-      runsOf(firsts, keys).map(async ({ start, end }) => {
-        const read = async (start: number, end: number) => {
-          const from = offsets[start];
-          const data = new Uint8Array(await range!(id + "/data.sst", from, offsets[end] - from));
-          if (data.length !== offsets[end] - from)
-            throw new SdbError("SDB_READ_FAILED", "Short sstable range " + id);
-          // A copy, so that a block that is kept does not keep the whole range.
-          return (block: number) => data.slice(offsets[block] - from, offsets[block + 1] - from);
-        };
-        const parseRows = (data: Uint8Array) =>
-          parseFile(id + "/data.sst", () => {
-            const text = textOf(data);
-            return { rows: JSON.parse(text) as Rows, size: text.length };
-          });
+      grouped(await blocksOf(keys)).map(async (blocks) => {
         const rows: Record<string, unknown>[] = [];
-        for await (const values of recent.rows(file, start, end, read, parseRows)) {
+        for await (const values of recent.rows(file, blocks, read, parseRows)) {
           for (const row of values)
             if (stored.has(row[position]))
               rows.push(

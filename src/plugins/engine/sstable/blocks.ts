@@ -2,6 +2,27 @@ export type Rows = unknown[][];
 type Parse = (data: Uint8Array) => Promise<{ rows: Rows; size: number }>;
 type Block = { bytes: Promise<Uint8Array>; parsed?: ReturnType<Parse>; size: number };
 
+/** Bytes of a file, from the first one up to the one before to. */
+export type Part = { from: number; to: number };
+
+/** Reading this many bytes that no search needs is faster than another request. */
+const GAP = 16 * 1024;
+
+/** Groups parts that are close to each other, so that one request reads each group. */
+export function grouped<T extends Part>(parts: readonly T[]): T[][] {
+  const groups: T[][] = [];
+  for (const part of parts) {
+    const last = groups.at(-1);
+    if (last && part.from - last.at(-1)!.to <= GAP) last.push(part);
+    else groups.push([part]);
+  }
+  return groups;
+}
+export const spanOf = (parts: readonly Part[]): Part => ({
+  from: parts[0].from,
+  to: parts.at(-1)!.to,
+});
+
 /** Characters of JSON to keep parsed. The rows take several times as much memory. */
 const LIMIT = 2 * 1024 * 1024;
 
@@ -15,28 +36,29 @@ export class RecentBlocks {
   #size = 0;
 
   /**
-   * The rows of the blocks from start to end, one block at a time. read is called at most once, for
-   * the part that is not here.
+   * The rows of the blocks, one block at a time. read is called at most once, for the part that is
+   * not here.
    */
   async *rows(
     file: string,
-    start: number,
-    end: number,
-    read: (start: number, end: number) => Promise<(block: number) => Uint8Array>,
+    wanted: readonly Part[],
+    read: (part: Part) => Promise<Uint8Array>,
     parse: Parse,
   ): AsyncGenerator<Rows> {
-    const wanted = Array.from({ length: end - start }, (_, i) => start + i);
-    const missing = wanted.filter((n) => !this.#blocks.has(file + ":" + n));
+    const idOf = ({ from }: Part) => file + ":" + from;
+    const missing = wanted.filter((part) => !this.#blocks.has(idOf(part)));
     if (missing.length) {
-      const part = read(missing[0], missing.at(-1)! + 1);
-      for (const n of missing) {
-        const bytes = part.then((bytesOf) => bytesOf(n));
+      const span = spanOf(missing);
+      const data = read(span);
+      for (const part of missing) {
+        // A copy, so that a block that is kept does not keep the whole range.
+        const bytes = data.then((all) => all.slice(part.from - span.from, part.to - span.from));
         // The loop below reports the error.
         bytes.catch(() => {});
-        this.#blocks.set(file + ":" + n, { bytes, size: 0 });
+        this.#blocks.set(idOf(part), { bytes, size: 0 });
       }
     }
-    const blocks = wanted.map((n) => [file + ":" + n, this.#blocks.get(file + ":" + n)!] as const);
+    const blocks = wanted.map((part) => [idOf(part), this.#blocks.get(idOf(part))!] as const);
     try {
       for (const [id, block] of blocks) {
         const { rows, size } = await (block.parsed ??= block.bytes.then(parse));
@@ -72,6 +94,34 @@ export class RecentBlocks {
       if (this.#size <= LIMIT) break;
       // Without a size, it is still being read.
       if (old.size) this.#drop(oldest, old);
+    }
+  }
+}
+
+/**
+ * The index pages that were used last. Clients that share memory share them. A page is added after
+ * it was read, so no client waits for a read of another one.
+ */
+export class RecentPages<T> {
+  #pages = new Map<number, { page: T; size: number }>();
+  #size = 0;
+
+  get(n: number): T | undefined {
+    const found = this.#pages.get(n);
+    if (!found) return;
+    this.#pages.delete(n);
+    this.#pages.set(n, found);
+    return found.page;
+  }
+
+  add(n: number, page: T, size: number) {
+    if (this.#pages.has(n)) return;
+    this.#pages.set(n, { page, size });
+    this.#size += size;
+    for (const [oldest, old] of this.#pages) {
+      if (this.#size <= LIMIT || oldest === n) break;
+      this.#pages.delete(oldest);
+      this.#size -= old.size;
     }
   }
 }
