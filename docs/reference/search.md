@@ -72,7 +72,7 @@ Text with many distinct characters, such as Japanese, Chinese or Korean, can nee
 
 Batches can mix different `filterBy` values. Omit `postingRows` to keep frequent terms partitioned by filter value.
 
-SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. With `"auto"`, a search for a long text reads at most six dictionary files, because browsers open about six HTTP/1.1 connections to a host. SDB checks the full text of every candidate, so the results stay the same. You cannot combine `postingRows` with `select` or `document`.
+SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. With `"auto"`, a search for a long text first reads at most six dictionary files, because browsers open about six HTTP/1.1 connections to a host. It reads the others only if every term found so far has more rows than one batch, because a rarer term can then save several reads. SDB checks the full text of every candidate, so the results stay the same. You cannot combine `postingRows` with `select` or `document`.
 
 Without a limit, SDB reads up to 32 batches in parallel. For a page or a search with a limit, it uses buffered rows first, then reads one batch. If it still needs matches, it doubles the number of parallel reads up to 32. This can fetch extra rows. The cursor keeps them for the next page.
 
