@@ -17,3 +17,19 @@ A workload module exports a default function returning an array of `{ name, titl
 Each query starts with a fresh client and follows 20-row pages to exhaustion. First and full bytes sum the file payloads read from client creation through the first and last page respectively, including the manifest. Full includes first. These are local reads, excluding HTTP framing, browser caching and application assets. Results include read counts and local elapsed times. Each query runs once. Totals sum bytes across queries, so larger reads carry more weight.
 
 The runner compares omission, `"auto"` and seven fixed sizes from 32 to 2048. For each byte metric, `vsBest` divides the automatic total by the smallest fixed-size total, and `vsOmitted` uses the unbatched total. Values below one indicate savings. The best size can differ between metrics. Inspect file counts, output bytes and build time before choosing a setting. Timings include one build per setting in a fixed order and are sensitive to warm-up and machine load.
+
+## Partitioning study
+
+[partitioning/](partitioning) compares ways to cut candidate lists into files: a [cost model](partitioning/MODEL.md), the [plan](partitioning/PLAN.md) that was fixed before the final data was read, and the [decision](partitioning/DECISION.md). To repeat it, build the library, put the data in `benchmarks/partitioning/data` and run each set. A set takes 3 to 10 minutes.
+
+```sh
+cd benchmarks/partitioning && mkdir -p data
+curl -fsSL https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz | gunzip > data/pg_catalog.csv
+curl -fsSL https://dumps.wikimedia.org/jawiki/20261201/jawiki-20261201-all-titles-in-ns0.gz | gunzip > data/jawiki-titles.tsv
+curl -fsSLo data/cities500.zip https://download.geonames.org/export/dump/cities500.zip && unzip -d data data/cities500.zip
+node experiment.mjs final jawiki jawiki.json
+node http.mjs jawiki.json jawiki.http.json
+node summary.mjs jawiki.json
+```
+
+The Gutenberg and GeoNames files change daily, so later runs have other rows. The reports carry the SHA-256 of theirs. Wikipedia deletes old dumps.

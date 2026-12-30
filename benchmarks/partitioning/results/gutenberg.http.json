@@ -1,0 +1,121 @@
+{
+ "name": "gutenberg",
+ "runs": 3,
+ "searches": 60,
+ "networks": {
+  "fast": {
+   "auto": {
+    "p50": {
+     "measured": 84,
+     "model": 83
+    },
+    "p95": {
+     "measured": 139,
+     "model": 135
+    },
+    "errorP50": 0.016,
+    "errorP95": 0.034
+   },
+   "growing": {
+    "p50": {
+     "measured": 124,
+     "model": 123
+    },
+    "p95": {
+     "measured": 177,
+     "model": 173
+    },
+    "errorP50": 0.017,
+    "errorP95": 0.043
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 84,
+     "model": 83
+    },
+    "p95": {
+     "measured": 136,
+     "model": 133
+    },
+    "errorP50": 0.018,
+    "errorP95": 0.044
+   }
+  },
+  "mobile": {
+   "auto": {
+    "p50": {
+     "measured": 258,
+     "model": 257
+    },
+    "p95": {
+     "measured": 436,
+     "model": 433
+    },
+    "errorP50": 0.006,
+    "errorP95": 0.012
+   },
+   "growing": {
+    "p50": {
+     "measured": 374,
+     "model": 374
+    },
+    "p95": {
+     "measured": 548,
+     "model": 544
+    },
+    "errorP50": 0.005,
+    "errorP95": 0.011
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 257,
+     "model": 256
+    },
+    "p95": {
+     "measured": 429,
+     "model": 425
+    },
+    "errorP50": 0.006,
+    "errorP95": 0.014
+   }
+  },
+  "slow": {
+   "auto": {
+    "p50": {
+     "measured": 668,
+     "model": 667
+    },
+    "p95": {
+     "measured": 1195,
+     "model": 1192
+    },
+    "errorP50": 0.002,
+    "errorP95": 0.006
+   },
+   "growing": {
+    "p50": {
+     "measured": 961,
+     "model": 956
+    },
+    "p95": {
+     "measured": 1460,
+     "model": 1455
+    },
+    "errorP50": 0.003,
+    "errorP95": 0.007
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 666,
+     "model": 665
+    },
+    "p95": {
+     "measured": 1163,
+     "model": 1158
+    },
+    "errorP50": 0.003,
+    "errorP95": 0.005
+   }
+  }
+ }
+}

@@ -1,0 +1,121 @@
+{
+ "name": "geonames",
+ "runs": 3,
+ "searches": 60,
+ "networks": {
+  "fast": {
+   "auto": {
+    "p50": {
+     "measured": 43,
+     "model": 41
+    },
+    "p95": {
+     "measured": 64,
+     "model": 62
+    },
+    "errorP50": 0.032,
+    "errorP95": 0.06
+   },
+   "growing": {
+    "p50": {
+     "measured": 63,
+     "model": 61
+    },
+    "p95": {
+     "measured": 105,
+     "model": 102
+    },
+    "errorP50": 0.035,
+    "errorP95": 0.054
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 43,
+     "model": 41
+    },
+    "p95": {
+     "measured": 65,
+     "model": 62
+    },
+    "errorP50": 0.035,
+    "errorP95": 0.067
+   }
+  },
+  "mobile": {
+   "auto": {
+    "p50": {
+     "measured": 128,
+     "model": 126
+    },
+    "p95": {
+     "measured": 192,
+     "model": 189
+    },
+    "errorP50": 0.01,
+    "errorP95": 0.019
+   },
+   "growing": {
+    "p50": {
+     "measured": 185,
+     "model": 184
+    },
+    "p95": {
+     "measured": 311,
+     "model": 310
+    },
+    "errorP50": 0.008,
+    "errorP95": 0.017
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 128,
+     "model": 126
+    },
+    "p95": {
+     "measured": 192,
+     "model": 189
+    },
+    "errorP50": 0.009,
+    "errorP95": 0.018
+   }
+  },
+  "slow": {
+   "auto": {
+    "p50": {
+     "measured": 328,
+     "model": 326
+    },
+    "p95": {
+     "measured": 488,
+     "model": 486
+    },
+    "errorP50": 0.004,
+    "errorP95": 0.008
+   },
+   "growing": {
+    "p50": {
+     "measured": 468,
+     "model": 465
+    },
+    "p95": {
+     "measured": 793,
+     "model": 789
+    },
+    "errorP50": 0.004,
+    "errorP95": 0.008
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 327,
+     "model": 326
+    },
+    "p95": {
+     "measured": 488,
+     "model": 486
+    },
+    "errorP50": 0.004,
+    "errorP95": 0.008
+   }
+  }
+ }
+}
