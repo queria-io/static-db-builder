@@ -1,0 +1,121 @@
+{
+ "name": "jawiki",
+ "runs": 3,
+ "searches": 60,
+ "networks": {
+  "fast": {
+   "auto": {
+    "p50": {
+     "measured": 45,
+     "model": 44
+    },
+    "p95": {
+     "measured": 50,
+     "model": 48
+    },
+    "errorP50": 0.031,
+    "errorP95": 0.063
+   },
+   "growing": {
+    "p50": {
+     "measured": 45,
+     "model": 43
+    },
+    "p95": {
+     "measured": 50,
+     "model": 48
+    },
+    "errorP50": 0.018,
+    "errorP95": 0.049
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 45,
+     "model": 44
+    },
+    "p95": {
+     "measured": 50,
+     "model": 48
+    },
+    "errorP50": 0.031,
+    "errorP95": 0.065
+   }
+  },
+  "mobile": {
+   "auto": {
+    "p50": {
+     "measured": 141,
+     "model": 139
+    },
+    "p95": {
+     "measured": 166,
+     "model": 162
+    },
+    "errorP50": 0.013,
+    "errorP95": 0.023
+   },
+   "growing": {
+    "p50": {
+     "measured": 137,
+     "model": 136
+    },
+    "p95": {
+     "measured": 165,
+     "model": 161
+    },
+    "errorP50": 0.01,
+    "errorP95": 0.021
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 141,
+     "model": 139
+    },
+    "p95": {
+     "measured": 166,
+     "model": 162
+    },
+    "errorP50": 0.012,
+    "errorP95": 0.022
+   }
+  },
+  "slow": {
+   "auto": {
+    "p50": {
+     "measured": 377,
+     "model": 374
+    },
+    "p95": {
+     "measured": 473,
+     "model": 469
+    },
+    "errorP50": 0.004,
+    "errorP95": 0.008
+   },
+   "growing": {
+    "p50": {
+     "measured": 367,
+     "model": 366
+    },
+    "p95": {
+     "measured": 467,
+     "model": 465
+    },
+    "errorP50": 0.004,
+    "errorP95": 0.008
+   },
+   "auto growing": {
+    "p50": {
+     "measured": 377,
+     "model": 374
+    },
+    "p95": {
+     "measured": 472,
+     "model": 469
+    },
+    "errorP50": 0.005,
+    "errorP95": 0.008
+   }
+  }
+ }
+}
