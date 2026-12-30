@@ -142,7 +142,6 @@ export function defaultPlanner({
       filteredStats.set(split.sub, split.stats);
     }
     const large: NonNullable<Layout["large"]> = Object.create(null);
-    const postingStarts: NonNullable<Layout["postingStarts"]> = Object.create(null);
     const empty: NonNullable<Layout["empty"]> = Object.create(null);
     /** Records the files that no row belongs to, from what is on disk. */
     function recordEmpty(name: string, t: Tables[string]) {
@@ -521,10 +520,16 @@ export function defaultPlanner({
           wanted(t, knownBytes(t) ?? (await measure(name, relation(name))).bytes);
     }
 
+    // Write a paged dictionary only after its posting files have been assigned.
+    const dictionaries = new Set(
+      Object.values(selected).flatMap((t) => t.postings ? [t.postings.dictionary] : []),
+    );
     // Reserve the manifest and account for fixed outputs before dividing remaining slots.
     for (const [name, t] of Object.entries(selected).sort(
       ([x, a], [y, b]) =>
-        priority(a) - priority(b) || (demand[x] ?? 0) - (demand[y] ?? 0) || (x < y ? -1 : 1),
+        priority(a) - priority(b) ||
+        Number(dictionaries.has(x)) - Number(dictionaries.has(y)) ||
+        (demand[x] ?? 0) - (demand[y] ?? 0) || (x < y ? -1 : 1),
     )) {
       // Materialize one table so verification never scans remote data a second time.
       // Rows that are already here are not copied again: large tables would fill the disk.
@@ -616,11 +621,14 @@ export function defaultPlanner({
               for (const [term, df] of terms.getRows()) {
                 const chunks = Math.ceil(Number(df) / rows);
                 if (chunks > slots - buckets - overrides.size) continue;
-                const starts = (postingStarts[name] ??= Object.create(null));
-                starts[String(term)] = buckets + overrides.size;
                 for (let i = 0; i < chunks; i++)
                   overrides.set(i + ":" + term, buckets + overrides.size);
               }
+              // With one hash bucket every shared key maps to zero. Dedicated
+              // files start at one or higher and are consecutive for each term.
+              if (overrides.size)
+                await db.run(`update ${relation(dictionary)}
+                  set first_file = nullif(sdb_lookup('0:' || g, 1), 0) where df > ${rows}`);
             } else if (t.batchSize === 1 && bytes && buckets < slots) {
               // Estimate skew from actual posting counts (not document frequency).
               const items = t.list ? `sum(len(${id(t.list)}))` : "count(*)";
@@ -710,7 +718,6 @@ export function defaultPlanner({
     manifest.zstd = codecs;
     if (Object.keys(filtered).length) manifest.filtered = filtered;
     if (Object.keys(empty).length) manifest.empty = empty;
-    if (Object.keys(postingStarts).length) manifest.postingStarts = postingStarts;
     if (Object.keys(large).length) manifest.large = large;
     function checkFile(name: string, path: string, data: Uint8Array) {
       if (!selected[name]) throw Error("unexpected table " + name);

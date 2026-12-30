@@ -35,8 +35,6 @@ export type Layout = {
   logical?: Record<string, import("../../../../core/logical.js").LogicalSchema>;
   columns?: Columns;
   version: string;
-  /** First of consecutive dedicated files for a term, keyed by table and term. */
-  postingStarts?: Record<string, Record<string, number>>;
   large?: Record<string, Record<string, number>>;
   /** By table and number of the partition. */
   ranges?: Record<string, Record<string, RangeIndex>>;
@@ -109,12 +107,7 @@ export function openWith(
     )
       throw Error("invalid filter group");
   }
-  for (const [name, parts] of Object.entries(layout.postingStarts ?? {})) {
-    if (layout.large?.[name] || layout.filtered?.[name]) throw Error("conflicting posting layout");
-    validateDedicated(name, parts);
-  }
-  for (const [name, parts] of Object.entries(layout.large ?? {})) validateDedicated(name, parts);
-  function validateDedicated(name: string, parts: Record<string, number>) {
+  for (const [name, parts] of Object.entries(layout.large ?? {})) {
     const t = tables.get(name);
     if (t?.kind !== "hash" || layout.ranges?.[name]) throw Error("invalid dedicated table");
     const ids = Object.values(parts);
@@ -162,18 +155,7 @@ export function openWith(
         selected.push(...filtered.groups<T>(read, filteredTable(name), groupId, filters));
         continue;
       }
-      let file = layout.large?.[name]?.[key];
-      const starts = layout.postingStarts?.[name];
-      if (starts) {
-        // A term may itself contain a colon.
-        const colon = key.indexOf(":");
-        const first = starts[key.slice(colon + 1)];
-        if (typeof first === "number") {
-          file = first + Number(key.slice(0, colon));
-          if (colon < 1 || !Number.isSafeInteger(file) || file < first)
-            throw Error("invalid posting key");
-        }
-      }
+      const file = layout.large?.[name]?.[key];
       const bucket = typeof file === "number" ? file : hash(numeric ? BigInt(key) : key, t.buckets);
       if (typeof file !== "number" && isEmpty(name, bucket)) continue;
       const group = parts.get(bucket);
@@ -219,6 +201,14 @@ export function openWith(
     /** Whether the rows of a key are split by filter value, so that reading them all is large. */
     split(name: string, key: string) {
       return typeof layout.filtered?.[name]?.[key] === "number";
+    },
+    async posting<T extends { g: string }>(read: Read, name: string, key: string, file: number) {
+      const t = tables.get(name);
+      if (t?.kind !== "hash" || !Number.isSafeInteger(file) || file < t.buckets)
+        throw Error("invalid posting file");
+      const rows = await read<T>(t.path + "/" + file + suffix);
+      if (rows.some((row) => row.g !== key)) throw Error("unexpected posting key");
+      return rows;
     },
     get<T>(read: Read, name: string, key: string, filters?: ReadonlySet<string>) {
       return getMany<T>(read, name, [key], filters);

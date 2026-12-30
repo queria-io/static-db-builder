@@ -33,11 +33,12 @@ export function contains<
   return {
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
-      const { terms, rows, matchingChunks } = openTerms(db, name, read, stream);
+      const { candidates, rows, matchingChunks } = openTerms(db, name, read, stream);
       type Filter = TermWhere<S, F>;
       type State = {
         query: string;
         term: string;
+        firstFile?: number;
         chunks: number;
         selected?: number[];
         next: number;
@@ -64,7 +65,7 @@ export function contains<
           state = { ...previous };
         } else {
           if (!limit || values?.size === 0) return { rows: [], nextCursor: undefined };
-          const found = await terms(text);
+          const found = await candidates(text);
           if (found.length < termsOf(wanted, size).length)
             return { rows: [], nextCursor: undefined };
           const [rarest] = found.sort((a, b) => a.df - b.df || (a.text < b.text ? -1 : 1));
@@ -74,6 +75,7 @@ export function contains<
           state = {
             query,
             term: rarest.text,
+            firstFile: rarest.firstFile,
             chunks: selected?.length ?? chunks,
             selected,
             next: 0,
@@ -102,7 +104,8 @@ export function contains<
           if (state.next === state.chunks) return { rows: result, nextCursor: undefined };
           const chunk = state.selected?.[state.next] ?? state.next;
           const key = postingRows ? chunk + ":" + state.term : state.term;
-          state.buffer = await rows(key, filter);
+          const file = state.firstFile === undefined ? undefined : state.firstFile + chunk;
+          state.buffer = await rows(key, filter, file);
           state.next++;
           state.offset = 0;
         }
@@ -124,7 +127,7 @@ export function contains<
         },
         /** Read the terms ahead of a search that may follow. The client keeps them. */
         async preload(text: string) {
-          await terms(text);
+          await candidates(text);
         },
       });
     },

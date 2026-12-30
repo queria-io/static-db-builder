@@ -8,6 +8,7 @@ import {
   bigint,
   integer,
   list,
+  nullable,
   real,
   columnName,
   type LogicalSchema,
@@ -152,7 +153,9 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           distinct: true,
           keysPerQuery: termsPerQuery,
           order: [],
-          logical: { g: text(), df: bigint(), idf: real() },
+          logical: options.postingRows
+            ? { g: text(), df: bigint(), first_file: nullable(integer()) }
+            : { g: text(), df: bigint(), idf: real() },
         },
         ...(options.postingRows &&
           filterBy && {
@@ -239,6 +242,17 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           const entries = await db.getMany<Entry>(read, dictionary, tokens);
           return entries.map(({ g, df, idf }) => ({ text: g, df: Number(df), idf }));
         },
+        async candidates(input: string) {
+          checkKey(key, "text", input);
+          const tokens = termsOf(spell(input), size);
+          type Entry = { g: string; df: number | bigint; first_file?: number | null };
+          const entries = await db.getMany<Entry>(read, dictionary, tokens);
+          return entries.map(({ g, df, first_file }) => ({
+            text: g,
+            df: Number(df),
+            firstFile: first_file ?? undefined,
+          }));
+        },
         /** Skip chunks that contain none of the requested filter values. */
         async matchingChunks(term: string, values: Set<string>) {
           const keys = [...values].map((value) => term + ":" + value);
@@ -246,12 +260,14 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           return [...new Set(groups.flatMap((row) => row.chunks))].sort((a, b) => a - b);
         },
         /** Rows with one term, as many times as the source has them. */
-        async rows(term: string, filter?: TermWhere<S, F>): Promise<Row<S>[]> {
+        async rows(term: string, filter?: TermWhere<S, F>, file?: number): Promise<Row<S>[]> {
           const values = filterValues(filter);
           if (values && !values.size) return [];
           const key = readAhead && aheadKey(term, db.split(postings, term) ? values : undefined);
           const early = key ? await ahead.get(key)?.catch(() => undefined) : undefined;
-          const found = early ?? (await db.get<Posting>(stream, postings, term, values));
+          const found = file !== undefined
+            ? await db.posting<Posting>(stream, postings, term, file)
+            : early ?? (await db.get<Posting>(stream, postings, term, values));
           // Partitioned writes can reorder rows within a file.
           if (options.postingRows) {
             const ranked = found as (Posting & { sdb_rank: number })[];

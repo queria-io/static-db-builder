@@ -104,7 +104,7 @@ export async function prepareTerms(
       FROM (SELECT unnest(tokens) AS g${id ? `, payload.${id} AS doc` : ""} FROM ${staged})
       GROUP BY g
     )
-    SELECT g, df, ln(${total} / df) AS idf
+    SELECT g, df, ${options.postingRows ? "NULL::INTEGER AS first_file" : `ln(${total} / df) AS idf`}
     FROM counts ORDER BY g`);
   if (options.postingRows) {
     // Number before expanding the tokens so the same order applies to every term.

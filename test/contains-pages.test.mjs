@@ -38,21 +38,29 @@ test("contains pages isolate each batch of a frequent term and group single-batc
   const { search } = await import(pathToFileURL(output).href);
   const batches = [];
   const manifest = JSON.parse(await readFile(join(root, "public/sdb/manifest.json"), "utf8"));
-  const starts = manifest.engines.parquet.metadata.postingStarts;
-  assert.deepEqual(Object.values(starts).map(Object.keys), [["a:"]]);
+  assert.ok(!("postingStarts" in manifest.engines.parquet.metadata));
+  let firstFile;
+  const compressors = { ZSTD: (data) => zstdDecompressSync(data) };
   const db = await createClient(search, {
     async files(path) {
       const file = new Uint8Array(await readFile(join(root, "public", path))).buffer;
+      if (path.includes("/terms/")) {
+        const entries = await parquetReadObjects({ file, compressors });
+        const term = entries.find((entry) => entry.g === "a:");
+        assert.deepEqual(Object.keys(term).sort(), ["df", "first_file", "g"]);
+        firstFile = term.first_file;
+        assert.ok(Number.isInteger(firstFile));
+        assert.equal(entries.find((entry) => entry.g === ":c").first_file, null);
+      }
       if (path.includes("/rare/")) {
+        if (batches.length < 3)
+          assert.ok(path.endsWith("/" + (firstFile + batches.length) + ".parquet"));
         if (!batches.length) {
           const columns = parquetMetadata(file).row_groups[0].columns;
           const rank = columns.find((c) => c.meta_data.path_in_schema[0] === "sdb_rank");
           assert.ok(rank.meta_data.encodings.includes("DELTA_BINARY_PACKED"));
         }
-        const rows = await parquetReadObjects({
-          file,
-          compressors: { ZSTD: (data) => zstdDecompressSync(data) },
-        });
+        const rows = await parquetReadObjects({ file, compressors });
         batches.push(rows.map((row) => row.g).sort());
       }
       return file;
@@ -161,6 +169,7 @@ test("contains pages resume in order after filtering and checking the entire tit
   }
 
   await collect(paged, "ab", undefined, 20, items);
+  await collect(paged, "bc", undefined, 20, items);
   await collect(paged, "ab", { category: ["west", "east", "east"] }, 32, items);
   await collect(paged, "ab", { category: "missing" }, 10, []);
   await collect(client.small, "ab", undefined, 64, items);
