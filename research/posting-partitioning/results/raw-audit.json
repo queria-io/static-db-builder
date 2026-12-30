@@ -1,0 +1,733 @@
+{
+  "generatedFrom": "Phase 2 GitHub Actions run 52709894554",
+  "holdout": {
+    "h1-optd": {
+      "unbatchedOrder": {
+        "unseenDetailK20": {
+          "total": 49,
+          "outOfOrderCount": 2,
+          "outOfOrder": [
+            {
+              "term": "airpo",
+              "matches": 5608
+            },
+            {
+              "term": "irpo",
+              "matches": 5608
+            }
+          ]
+        },
+        "stratifiedDetailK20": {
+          "total": 50,
+          "outOfOrderCount": 6,
+          "outOfOrder": [
+            {
+              "term": "ort",
+              "matches": 5991
+            },
+            {
+              "term": "airp",
+              "matches": 5618
+            },
+            {
+              "term": "airpor",
+              "matches": 5608
+            },
+            {
+              "term": "port",
+              "matches": 5876
+            },
+            {
+              "term": "por",
+              "matches": 5893
+            },
+            {
+              "term": " a",
+              "matches": 6163
+            }
+          ]
+        },
+        "filteredDetailK20": {
+          "total": 20,
+          "outOfOrderCount": 0,
+          "outOfOrder": []
+        }
+      },
+      "prototypeVsProtoAutoFc": {
+        "proto-fixed-128": {
+          "firstRatio": 0.857,
+          "q05Ratio": 0.853,
+          "fullRatio": 0.79,
+          "filteredRatio": 0.785,
+          "stratifiedRatio": 0.985,
+          "filesRatio": 0.524,
+          "peakBufferRowsMax": 426,
+          "worstUnseen": {
+            "ratio": 1.5,
+            "term": "zo",
+            "where": null,
+            "candBytes": 6961,
+            "baseBytes": 4642,
+            "matches": 89
+          },
+          "worstFiltered": {
+            "ratio": 1.064,
+            "term": "cy",
+            "where": "CA",
+            "candBytes": 4432,
+            "baseBytes": 4166,
+            "matches": 0
+          }
+        },
+        "proto-auto-fc": {
+          "firstRatio": 1,
+          "q05Ratio": 1,
+          "fullRatio": 1,
+          "filteredRatio": 1,
+          "stratifiedRatio": 1,
+          "filesRatio": 1,
+          "peakBufferRowsMax": 362,
+          "worstUnseen": {
+            "ratio": 1,
+            "term": "kkqq66",
+            "where": null,
+            "candBytes": 5020,
+            "baseBytes": 5020,
+            "matches": 0
+          },
+          "worstFiltered": {
+            "ratio": 1,
+            "term": "rv",
+            "where": "CN",
+            "candBytes": 5907,
+            "baseBytes": 5907,
+            "matches": 0
+          }
+        },
+        "per-token-budget": {
+          "firstRatio": 0.754,
+          "q05Ratio": 0.748,
+          "fullRatio": 0.642,
+          "filteredRatio": 0.627,
+          "stratifiedRatio": 1.16,
+          "filesRatio": 0.308,
+          "peakBufferRowsMax": 512,
+          "worstUnseen": {
+            "ratio": 2.233,
+            "term": "irpo",
+            "where": null,
+            "candBytes": 10304,
+            "baseBytes": 4614,
+            "matches": 5608
+          },
+          "worstFiltered": {
+            "ratio": 1.579,
+            "term": "cy",
+            "where": "CA",
+            "candBytes": 6580,
+            "baseBytes": 4166,
+            "matches": 0
+          }
+        },
+        "per-token-oracle": {
+          "firstRatio": 0.744,
+          "q05Ratio": 0.74,
+          "fullRatio": 0.845,
+          "filteredRatio": 0.675,
+          "stratifiedRatio": 1.144,
+          "filesRatio": 0.626,
+          "peakBufferRowsMax": 512,
+          "worstUnseen": {
+            "ratio": 2.159,
+            "term": "chongji",
+            "where": null,
+            "candBytes": 14724,
+            "baseBytes": 6819,
+            "matches": 2
+          },
+          "worstFiltered": {
+            "ratio": 1.582,
+            "term": "cy",
+            "where": "CA",
+            "candBytes": 6590,
+            "baseBytes": 4166,
+            "matches": 0
+          }
+        },
+        "var-geom-seq": {
+          "firstRatio": 0.759,
+          "q05Ratio": 0.762,
+          "fullRatio": 0.643,
+          "filteredRatio": 0.675,
+          "stratifiedRatio": 0.905,
+          "filesRatio": 0.348,
+          "peakBufferRowsMax": 2048,
+          "worstUnseen": {
+            "ratio": 0.998,
+            "term": "airpo",
+            "where": null,
+            "candBytes": 7215,
+            "baseBytes": 7228,
+            "matches": 5608
+          },
+          "worstFiltered": {
+            "ratio": 0.997,
+            "term": "yk",
+            "where": "DE",
+            "candBytes": 5418,
+            "baseBytes": 5435,
+            "matches": 1
+          }
+        },
+        "var-geom-spec": {
+          "firstRatio": 0.766,
+          "q05Ratio": 0.767,
+          "fullRatio": 0.643,
+          "filteredRatio": 0.675,
+          "stratifiedRatio": 0.905,
+          "filesRatio": 0.348,
+          "peakBufferRowsMax": 2048,
+          "worstUnseen": {
+            "ratio": 1.324,
+            "term": "e a",
+            "where": null,
+            "candBytes": 14429,
+            "baseBytes": 10902,
+            "matches": 521
+          },
+          "worstFiltered": {
+            "ratio": 0.997,
+            "term": "yk",
+            "where": "DE",
+            "candBytes": 5419,
+            "baseBytes": 5435,
+            "matches": 1
+          }
+        },
+        "var-dp-train": {
+          "firstRatio": 0.784,
+          "q05Ratio": 0.818,
+          "fullRatio": 0.644,
+          "filteredRatio": 0.67,
+          "stratifiedRatio": 1.062,
+          "filesRatio": 0.311,
+          "peakBufferRowsMax": 5599,
+          "worstUnseen": {
+            "ratio": 2.265,
+            "term": "chongji",
+            "where": null,
+            "candBytes": 15448,
+            "baseBytes": 6819,
+            "matches": 2
+          },
+          "worstFiltered": {
+            "ratio": 1.175,
+            "term": "cy",
+            "where": "CA",
+            "candBytes": 4894,
+            "baseBytes": 4166,
+            "matches": 0
+          }
+        }
+      },
+      "sdbStratifiedFirstB2": {
+        "unbatched": 1934927,
+        "auto-current": 666999,
+        "auto-fc": 695879,
+        "fixed-32": 721384,
+        "fixed-64": 695879,
+        "fixed-128": 667211,
+        "fixed-256": 663049,
+        "fixed-512": 714519,
+        "fixed-1024": 844308,
+        "fixed-2048": 1018688
+      }
+    },
+    "h2-jp": {
+      "unbatchedOrder": {
+        "unseenDetailK20": {
+          "total": 46,
+          "outOfOrderCount": 0,
+          "outOfOrder": []
+        },
+        "stratifiedDetailK20": {
+          "total": 44,
+          "outOfOrderCount": 0,
+          "outOfOrder": []
+        },
+        "filteredDetailK20": {
+          "total": 20,
+          "outOfOrderCount": 0,
+          "outOfOrder": []
+        }
+      },
+      "prototypeVsProtoAutoFc": {
+        "proto-fixed-128": {
+          "firstRatio": 1.056,
+          "q05Ratio": 1.052,
+          "fullRatio": 0.997,
+          "filteredRatio": 1.211,
+          "stratifiedRatio": 1.067,
+          "filesRatio": 0.543,
+          "peakBufferRowsMax": 128,
+          "worstUnseen": {
+            "ratio": 1.771,
+            "term": "県秋田市",
+            "where": null,
+            "candBytes": 15931,
+            "baseBytes": 8994,
+            "matches": 66
+          },
+          "worstFiltered": {
+            "ratio": 3.045,
+            "term": "大分",
+            "where": "北海道",
+            "candBytes": 11346,
+            "baseBytes": 3726,
+            "matches": 0
+          }
+        },
+        "proto-auto-fc": {
+          "firstRatio": 1,
+          "q05Ratio": 1,
+          "fullRatio": 1,
+          "filteredRatio": 1,
+          "stratifiedRatio": 1,
+          "filesRatio": 1,
+          "peakBufferRowsMax": 114,
+          "worstUnseen": {
+            "ratio": 1,
+            "term": "vvwx77",
+            "where": null,
+            "candBytes": 11342,
+            "baseBytes": 11342,
+            "matches": 0
+          },
+          "worstFiltered": {
+            "ratio": 1,
+            "term": "愛知県名古屋市",
+            "where": "宮城県",
+            "candBytes": 15226,
+            "baseBytes": 15226,
+            "matches": 0
+          }
+        },
+        "per-token-budget": {
+          "firstRatio": 1.202,
+          "q05Ratio": 1.196,
+          "fullRatio": 1.12,
+          "filteredRatio": 1.382,
+          "stratifiedRatio": 1.209,
+          "filesRatio": 0.392,
+          "peakBufferRowsMax": 178,
+          "worstUnseen": {
+            "ratio": 2.797,
+            "term": "郡大",
+            "where": null,
+            "candBytes": 12059,
+            "baseBytes": 4312,
+            "matches": 138
+          },
+          "worstFiltered": {
+            "ratio": 3.321,
+            "term": "浜市",
+            "where": "秋田県",
+            "candBytes": 12511,
+            "baseBytes": 3767,
+            "matches": 0
+          }
+        },
+        "per-token-oracle": {
+          "firstRatio": 1.187,
+          "q05Ratio": 1.187,
+          "fullRatio": 1.157,
+          "filteredRatio": 1.372,
+          "stratifiedRatio": 1.228,
+          "filesRatio": 0.518,
+          "peakBufferRowsMax": 178,
+          "worstUnseen": {
+            "ratio": 2.797,
+            "term": "郡大",
+            "where": null,
+            "candBytes": 12060,
+            "baseBytes": 4312,
+            "matches": 138
+          },
+          "worstFiltered": {
+            "ratio": 3.329,
+            "term": "浜市",
+            "where": "秋田県",
+            "candBytes": 12542,
+            "baseBytes": 3767,
+            "matches": 0
+          }
+        },
+        "var-geom-seq": {
+          "firstRatio": 0.993,
+          "q05Ratio": 0.994,
+          "fullRatio": 0.952,
+          "filteredRatio": 1,
+          "stratifiedRatio": 0.969,
+          "filesRatio": 0.666,
+          "peakBufferRowsMax": 218,
+          "worstUnseen": {
+            "ratio": 1.003,
+            "term": "奈川県横浜市",
+            "where": "福島県",
+            "candBytes": 12759,
+            "baseBytes": 12716,
+            "matches": 0
+          },
+          "worstFiltered": {
+            "ratio": 1.013,
+            "term": "大分",
+            "where": "北海道",
+            "candBytes": 3776,
+            "baseBytes": 3726,
+            "matches": 0
+          }
+        },
+        "var-geom-spec": {
+          "firstRatio": 0.993,
+          "q05Ratio": 0.994,
+          "fullRatio": 0.952,
+          "filteredRatio": 1,
+          "stratifiedRatio": 0.969,
+          "filesRatio": 0.666,
+          "peakBufferRowsMax": 218,
+          "worstUnseen": {
+            "ratio": 1.003,
+            "term": "奈川県横浜市",
+            "where": "福島県",
+            "candBytes": 12760,
+            "baseBytes": 12716,
+            "matches": 0
+          },
+          "worstFiltered": {
+            "ratio": 1.014,
+            "term": "大分",
+            "where": "北海道",
+            "candBytes": 3777,
+            "baseBytes": 3726,
+            "matches": 0
+          }
+        },
+        "var-dp-train": {
+          "firstRatio": 1.067,
+          "q05Ratio": 1.08,
+          "fullRatio": 1.013,
+          "filteredRatio": 1.074,
+          "stratifiedRatio": 1.06,
+          "filesRatio": 0.649,
+          "peakBufferRowsMax": 378,
+          "worstUnseen": {
+            "ratio": 1.128,
+            "term": "qwzx44",
+            "where": null,
+            "candBytes": 12934,
+            "baseBytes": 11469,
+            "matches": 0
+          },
+          "worstFiltered": {
+            "ratio": 1.118,
+            "term": "愛知県名古屋市",
+            "where": "宮城県",
+            "candBytes": 17027,
+            "baseBytes": 15226,
+            "matches": 0
+          }
+        }
+      },
+      "sdbStratifiedFirstB2": {
+        "unbatched": 1768170,
+        "auto-current": 1107986,
+        "auto-fc": 1008391,
+        "fixed-32": 1028153,
+        "fixed-64": 1008391,
+        "fixed-128": 1036993,
+        "fixed-256": 1104510,
+        "fixed-512": 1178914,
+        "fixed-1024": 1222299,
+        "fixed-2048": 1259149
+      }
+    },
+    "h3-tate": {
+      "unbatchedOrder": {
+        "unseenDetailK20": {
+          "total": 49,
+          "outOfOrderCount": 5,
+          "outOfOrder": [
+            {
+              "term": "ain",
+              "matches": 786
+            },
+            {
+              "term": "s ",
+              "matches": 3531
+            },
+            {
+              "term": "tl",
+              "matches": 2587
+            },
+            {
+              "term": "it",
+              "matches": 3796
+            },
+            {
+              "term": "ro",
+              "matches": 2963
+            }
+          ]
+        },
+        "stratifiedDetailK20": {
+          "total": 50,
+          "outOfOrderCount": 12,
+          "outOfOrder": [
+            {
+              "term": "ures",
+              "matches": 290
+            },
+            {
+              "term": "ved b",
+              "matches": 206
+            },
+            {
+              "term": "tle",
+              "matches": 2519
+            },
+            {
+              "term": "the",
+              "matches": 3927
+            },
+            {
+              "term": "and",
+              "matches": 2528
+            },
+            {
+              "term": "ing",
+              "matches": 2146
+            },
+            {
+              "term": "ur",
+              "matches": 2484
+            },
+            {
+              "term": " f",
+              "matches": 2927
+            },
+            {
+              "term": "an",
+              "matches": 5431
+            },
+            {
+              "term": "e ",
+              "matches": 6612
+            },
+            {
+              "term": " s",
+              "matches": 3280
+            },
+            {
+              "term": "n ",
+              "matches": 3661
+            }
+          ]
+        },
+        "filteredDetailK20": {
+          "total": 20,
+          "outOfOrderCount": 0,
+          "outOfOrder": []
+        }
+      },
+      "prototypeVsProtoAutoFc": {
+        "proto-fixed-128": {
+          "firstRatio": 0.854,
+          "q05Ratio": 0.844,
+          "fullRatio": 0.791,
+          "filteredRatio": 0.841,
+          "stratifiedRatio": 0.831,
+          "filesRatio": 0.555,
+          "peakBufferRowsMax": 1024,
+          "worstUnseen": {
+            "ratio": 1.739,
+            "term": "k,",
+            "where": null,
+            "candBytes": 20365,
+            "baseBytes": 11713,
+            "matches": 95
+          },
+          "worstFiltered": {
+            "ratio": 1.705,
+            "term": "uys",
+            "where": "attributed to",
+            "candBytes": 14404,
+            "baseBytes": 8449,
+            "matches": 0
+          }
+        },
+        "proto-auto-fc": {
+          "firstRatio": 1,
+          "q05Ratio": 1,
+          "fullRatio": 1,
+          "filteredRatio": 1,
+          "stratifiedRatio": 1,
+          "filesRatio": 1,
+          "peakBufferRowsMax": 1024,
+          "worstUnseen": {
+            "ratio": 1,
+            "term": "kkqq66",
+            "where": null,
+            "candBytes": 4572,
+            "baseBytes": 4572,
+            "matches": 0
+          },
+          "worstFiltered": {
+            "ratio": 1,
+            "term": "ars",
+            "where": "after",
+            "candBytes": 132653,
+            "baseBytes": 132653,
+            "matches": 0
+          }
+        },
+        "per-token-budget": {
+          "firstRatio": 0.81,
+          "q05Ratio": 0.796,
+          "fullRatio": 0.696,
+          "filteredRatio": 0.835,
+          "stratifiedRatio": 0.815,
+          "filesRatio": 0.385,
+          "peakBufferRowsMax": 1024,
+          "worstUnseen": {
+            "ratio": 2.292,
+            "term": "s ",
+            "where": null,
+            "candBytes": 27737,
+            "baseBytes": 12103,
+            "matches": 3531
+          },
+          "worstFiltered": {
+            "ratio": 3.994,
+            "term": "19",
+            "where": "attributed to",
+            "candBytes": 23630,
+            "baseBytes": 5916,
+            "matches": 0
+          }
+        },
+        "per-token-oracle": {
+          "firstRatio": 0.845,
+          "q05Ratio": 0.828,
+          "fullRatio": 0.718,
+          "filteredRatio": 0.846,
+          "stratifiedRatio": 0.838,
+          "filesRatio": 0.587,
+          "peakBufferRowsMax": 2587,
+          "worstUnseen": {
+            "ratio": 11.264,
+            "term": "tl",
+            "where": null,
+            "candBytes": 115661,
+            "baseBytes": 10268,
+            "matches": 2587
+          },
+          "worstFiltered": {
+            "ratio": 3.998,
+            "term": "19",
+            "where": "attributed to",
+            "candBytes": 23655,
+            "baseBytes": 5916,
+            "matches": 0
+          }
+        },
+        "var-geom-seq": {
+          "firstRatio": 0.74,
+          "q05Ratio": 0.739,
+          "fullRatio": 0.623,
+          "filteredRatio": 0.86,
+          "stratifiedRatio": 0.677,
+          "filesRatio": 0.337,
+          "peakBufferRowsMax": 1812,
+          "worstUnseen": {
+            "ratio": 2.942,
+            "term": "vie",
+            "where": "attributed to",
+            "candBytes": 77417,
+            "baseBytes": 26316,
+            "matches": 2
+          },
+          "worstFiltered": {
+            "ratio": 3.574,
+            "term": "ter",
+            "where": "attributed to",
+            "candBytes": 102313,
+            "baseBytes": 28626,
+            "matches": 1
+          }
+        },
+        "var-geom-spec": {
+          "firstRatio": 0.778,
+          "q05Ratio": 0.759,
+          "fullRatio": 0.623,
+          "filteredRatio": 1.039,
+          "stratifiedRatio": 0.775,
+          "filesRatio": 0.337,
+          "peakBufferRowsMax": 2960,
+          "worstUnseen": {
+            "ratio": 2.942,
+            "term": "vie",
+            "where": "attributed to",
+            "candBytes": 77418,
+            "baseBytes": 26316,
+            "matches": 2
+          },
+          "worstFiltered": {
+            "ratio": 3.574,
+            "term": "ter",
+            "where": "attributed to",
+            "candBytes": 102314,
+            "baseBytes": 28626,
+            "matches": 1
+          }
+        },
+        "var-dp-train": {
+          "firstRatio": 0.799,
+          "q05Ratio": 0.794,
+          "fullRatio": 0.603,
+          "filteredRatio": 1.121,
+          "stratifiedRatio": 0.854,
+          "filesRatio": 0.309,
+          "peakBufferRowsMax": 3471,
+          "worstUnseen": {
+            "ratio": 11.265,
+            "term": "tl",
+            "where": null,
+            "candBytes": 115673,
+            "baseBytes": 10268,
+            "matches": 2587
+          },
+          "worstFiltered": {
+            "ratio": 5.261,
+            "term": "ter",
+            "where": "attributed to",
+            "candBytes": 150594,
+            "baseBytes": 28626,
+            "matches": 1
+          }
+        }
+      },
+      "sdbStratifiedFirstB2": {
+        "unbatched": 5726759,
+        "auto-current": 3471299,
+        "auto-fc": 3466549,
+        "fixed-32": 4528297,
+        "fixed-64": 3466549,
+        "fixed-128": 2902058,
+        "fixed-256": 2851147,
+        "fixed-512": 2975433,
+        "fixed-1024": 3180671,
+        "fixed-2048": 3925630
+      }
+    }
+  }
+}

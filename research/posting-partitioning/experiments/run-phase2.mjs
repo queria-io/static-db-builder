@@ -140,9 +140,9 @@ async function measureSdbFootprint(folder) {
     const full = join(f.parentPath, f.name);
     const sz = (await stat(full)).size;
     indexBytes += sz;
-    if (full.includes(".terms/")) dictBytes += sz;
-    else if (full.includes(".filters/")) filterBytes += sz;
-    else if (full.includes(".rare/")) postingBytes += sz;
+    if (full.includes("/terms/")) dictBytes += sz;
+    else if (full.includes("/filters/")) filterBytes += sz;
+    else if (full.includes("/rare/")) postingBytes += sz;
   }
   const manifestRaw = await readFile(join(folder, "manifest.json"));
   const manifest = JSON.parse(manifestRaw.toString("utf8"));
@@ -334,7 +334,9 @@ async function buildAndEvalSdb({
         firstMs: first.ms,
         fullMs: Math.round((performance.now() - t0) * 10) / 10,
         expectedByQ,
-        firstPostingFiles: first.fetchedFiles.filter((f) => f.path.includes(".rare/")).length,
+        firstPostingFiles: first.fetchedFiles.filter(
+          (f) => f.path.includes("/rare/") && !f.path.includes("/filters/"),
+        ).length,
         orderPreserved,
       });
     }
