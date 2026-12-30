@@ -140,18 +140,19 @@ export function planTermPartitions({
   // Sort terms by df descending for deterministic allocation.
   const terms = [...bigramDf.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
 
-  if (strategy === "proto-fixed-128") {
+  if (strategy === "proto-fixed-128" || strategy === "proto-auto-fc") {
+    const fixedB = strategy === "proto-fixed-128" ? 128 : resolveAutoFcBatch(b0, bigramDf, fileBudget);
     let remaining = fileBudget;
     for (const [term, df] of terms) {
-      if (df <= 128) continue;
-      const chunks = Math.ceil(df / 128);
+      if (df <= fixedB) continue;
+      const chunks = Math.ceil(df / fixedB);
       if (chunks > remaining) continue;
       remaining -= chunks;
       const sizes = [];
-      for (let rem = df; rem > 0; rem -= 128) sizes.push(Math.min(128, rem));
-      plan.set(term, { blockSizes: sizes, dedicated: true, batchRows: 128 });
+      for (let rem = df; rem > 0; rem -= fixedB) sizes.push(Math.min(fixedB, rem));
+      plan.set(term, { blockSizes: sizes, dedicated: true, batchRows: fixedB });
     }
-    return { plan, b0, strategy };
+    return { plan, b0: fixedB, strategy };
   }
 
   if (strategy === "var-geom-seq" || strategy === "var-geom-spec") {
@@ -543,7 +544,7 @@ export async function buildPrototypeIndex({
     dictBuckets,
     sharedBuckets,
     filterBuckets,
-    fixedBatch: strategy === "proto-fixed-128" ? 128 : undefined,
+    fixedBatch: strategy === "proto-fixed-128" ? 128 : strategy === "proto-auto-fc" ? b0 : undefined,
     dedicatedTerms: termChunkMap.size,
   };
   const manifestJson = JSON.stringify(manifestObj);
@@ -580,13 +581,8 @@ export async function buildPrototypeIndex({
   };
 }
 
-/**
- * Opens a built prototype index using a pluggable `fetchFile(relPath)` transport
- * (supporting both local payload measurement and controlled localhost HTTP).
- * Mirrors SDB's exact `read` (cached) vs `stream` (uncached + in-flight dedup) semantics!
- */
-export async function openPrototypeClient(outDir, fetchFile) {
-  // Build fast map from logical path ("terms/0", "postings/5") to actual Hive file path inside outDir.
+/** Pre-indexes physical file paths inside `outDir` once so timed query loops do zero `readdir` work. */
+export async function indexPrototypeDir(outDir) {
   const allFiles = (await readdir(outDir, { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
   const pathMap = new Map();
   for (const f of allFiles) {
@@ -595,6 +591,16 @@ export async function openPrototypeClient(outDir, fetchFile) {
     const m = /^(terms|filters|postings)\/(?:bucket|file_no)=(\d+)\/.+\.parquet$/.exec(rel);
     if (m) pathMap.set(`${m[1]}/${m[2]}`, rel);
   }
+  return pathMap;
+}
+
+/**
+ * Opens a built prototype index using a pluggable `fetchFile(relPath)` transport
+ * (supporting both local payload measurement and controlled localhost HTTP).
+ * Mirrors SDB's exact `read` (cached) vs `stream` (uncached + in-flight dedup) semantics!
+ */
+export async function openPrototypeClient(outDir, fetchFile, preindexedMap) {
+  const pathMap = preindexedMap ?? (await indexPrototypeDir(outDir));
 
   const manifestBuf = await fetchFile("manifest.json");
   const manifest = JSON.parse(Buffer.from(manifestBuf).toString("utf8"));
@@ -660,8 +666,8 @@ export async function openPrototypeClient(outDir, fetchFile) {
 
       let chunks = 1;
       if (firstFile !== undefined) {
-        if (manifest.strategy === "proto-fixed-128") {
-          chunks = Math.ceil(df / 128);
+        if (manifest.strategy === "proto-fixed-128" || manifest.strategy === "proto-auto-fc") {
+          chunks = Math.ceil(df / manifest.fixedBatch);
         } else if (manifest.strategy === "var-geom-seq" || manifest.strategy === "var-geom-spec") {
           chunks = geometricPartition(df, manifest.b0, 2).length;
         } else if (manifest.strategy === "per-token-budget" || manifest.strategy === "per-token-oracle") {

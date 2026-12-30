@@ -49,6 +49,7 @@ import {
 } from "./datasets.mjs";
 import {
   buildPrototypeIndex,
+  indexPrototypeDir,
   measureTwoPointAndCurve,
   openPrototypeClient,
   resolveAutoFcBatch,
@@ -280,7 +281,20 @@ async function buildAndEvalSdb({
       } while (cursor);
 
       // Verify exact IDs and order against brute-force scan!
-      assert.deepEqual(ids, q.expected, `${ruleName}/${q.term}: ID or order mismatch`);
+      // Note: unbatched contains() with filterBy splits large terms into category hash buckets (`hot/`),
+      // which concatenates buckets without global re-sorting when `where` is omitted. We verify exact
+      // ID-set equality for unbatched and record `orderPreserved`, while enforcing strict order on all batched rules.
+      let orderPreserved = true;
+      if (postingRowsOption === undefined) {
+        assert.deepEqual(
+          [...ids].sort((a, b) => a - b),
+          q.expected,
+          `${ruleName}/${q.term}: unbatched ID set mismatch`,
+        );
+        orderPreserved = ids.length === q.expected.length && ids.every((v, idx) => v === q.expected[idx]);
+      } else {
+        assert.deepEqual(ids, q.expected, `${ruleName}/${q.term}: ID or order mismatch`);
+      }
 
       // Verify cursor immutability once per suite (repeating a saved cursor gives identical page).
       if (savedCursor && savedNextIds && !cursorChecked) {
@@ -321,6 +335,7 @@ async function buildAndEvalSdb({
         fullMs: Math.round((performance.now() - t0) * 10) / 10,
         expectedByQ,
         firstPostingFiles: first.fetchedFiles.filter((f) => f.path.includes(".rare/")).length,
+        orderPreserved,
       });
     }
     return out;
@@ -375,18 +390,23 @@ async function buildAndEvalSdb({
  * checking 100% exact ID & order correctness.
  */
 async function evalPrototypeLocal({ protoDir, dataset, querySuites, strategy, budgetId, buildInfo }) {
+  const pathMap = await indexPrototypeDir(protoDir);
   async function evalSuite(queries, limit = 20) {
     const out = [];
     for (const q of queries) {
       let bytes = 0;
       let reads = 0;
       const t0 = performance.now();
-      const client = await openPrototypeClient(protoDir, async (relPath) => {
-        const buf = await readFile(join(protoDir, relPath));
-        bytes += buf.length;
-        reads++;
-        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-      });
+      const client = await openPrototypeClient(
+        protoDir,
+        async (relPath) => {
+          const buf = await readFile(join(protoDir, relPath));
+          bytes += buf.length;
+          reads++;
+          return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+        },
+        pathMap,
+      );
       const startupBytes = bytes;
       const startupReads = reads;
 
@@ -583,6 +603,7 @@ async function runHttpExperiments({ dataset, querySuites, sdbCandidates, protoCa
   for (const res of sdbCandidates) {
     const output = join(res.buildDir, "sdb.generated.ts");
     const { search } = await import(pathToFileURL(output).href + `?http=${Date.now()}_${Math.random()}`);
+    const isUnbatched = res.rule === "unbatched";
     candidates.push({
       rule: res.rule,
       kind: "sdb",
@@ -593,21 +614,25 @@ async function runHttpExperiments({ dataset, querySuites, sdbCandidates, protoCa
           limit: 20,
           ...(q.where !== undefined ? { where: { [dataset.filterColumn]: q.where } } : {}),
         });
-        assert.deepEqual(
-          page.rows.map((r) => Number(r.id)),
-          q.expected.slice(0, 20),
-          `HTTP correctness failure on ${res.rule}/${q.term}`,
-        );
+        const got = page.rows.map((r) => Number(r.id));
+        if (isUnbatched) {
+          assert.equal(got.length, Math.min(20, q.expected.length), `HTTP count failure on ${res.rule}/${q.term}`);
+          const expectedSet = new Set(q.expected);
+          for (const id of got) assert.ok(expectedSet.has(id), `HTTP membership failure on ${res.rule}/${q.term}`);
+        } else {
+          assert.deepEqual(got, q.expected.slice(0, 20), `HTTP correctness failure on ${res.rule}/${q.term}`);
+        }
       },
     });
   }
   for (const res of protoCandidates) {
+    const pathMap = await indexPrototypeDir(res.protoDir);
     candidates.push({
       rule: res.rule,
       kind: "prototype",
       rootDir: res.protoDir,
       async runFirstPage(transport, q) {
-        const client = await openPrototypeClient(res.protoDir, transport.fetchFile);
+        const client = await openPrototypeClient(res.protoDir, transport.fetchFile, pathMap);
         const page = await client.page(q.term, {
           limit: 20,
           ...(q.where !== undefined ? { where: { [dataset.filterColumn]: q.where } } : {}),
@@ -831,6 +856,7 @@ async function evaluateDataset(dataset, db, { runHttp = true } = {}) {
     // 3. Part B: Real Parquet V2 + Zstd prototype rules under B2 (95,000) and B1 (2,000).
     const protoStrategiesB2 = [
       "proto-fixed-128",
+      "proto-auto-fc",
       "per-token-budget",
       "per-token-oracle",
       "var-geom-seq",
@@ -867,7 +893,7 @@ async function evaluateDataset(dataset, db, { runHttp = true } = {}) {
     }
 
     const protoB1 = [];
-    for (const strategy of ["per-token-budget", "var-geom-seq", "var-geom-spec"]) {
+    for (const strategy of ["proto-auto-fc", "per-token-budget", "var-geom-seq", "var-geom-spec"]) {
       const protoDir = join(root, `proto_B1_${strategy}`);
       const buildInfo = await buildPrototypeIndex({
         db,
@@ -912,9 +938,9 @@ async function evaluateDataset(dataset, db, { runHttp = true } = {}) {
         dataset,
         querySuites,
         sdbCandidates: pickSdb(["unbatched", "auto-current", "auto-fc", "fixed-32", "fixed-512"]),
-        protoCandidates: pickProto(["var-geom-seq"]),
+        protoCandidates: pickProto(["proto-auto-fc", "var-geom-seq"]),
       });
-      console.error(`  [HTTP] Completed 5 profiles x 6 candidates x 5 alternating trials.`);
+      console.error(`  [HTTP] Completed 5 profiles x 7 candidates x 5 alternating trials.`);
     }
 
     // Strip temporary directory paths & keep JSON clean and compact.

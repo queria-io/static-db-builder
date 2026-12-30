@@ -140,14 +140,18 @@ async function main() {
   const checks = holdout.map((h) => {
     const ac = h.localSdbB2.find((r) => r.rule === "auto-current");
     const afc = h.localSdbB2.find((r) => r.rule === "auto-fc");
+    const pAfc = h.prototypeB2.find((r) => r.rule === "proto-auto-fc");
     const geom = h.prototypeB2.find((r) => r.rule === "var-geom-seq");
     const ptb = h.prototypeB2.find((r) => r.rule === "per-token-budget");
     const acB1 = h.localSdbB1.find((r) => r.rule === "auto-current");
     const afcB1 = h.localSdbB1.find((r) => r.rule === "auto-fc");
+    const pAfcB1 = h.prototypeB1.find((r) => r.rule === "proto-auto-fc");
     const geomB1 = h.prototypeB1.find((r) => r.rule === "var-geom-seq");
     const n2 = h.httpBench?.profiles?.["N2-edge-cdn"]?.candidates ?? [];
     const n3 = h.httpBench?.profiles?.["N3-mobile4g-h1"]?.candidates ?? [];
     const findHttp = (arr, rule) => arr.find((c) => c.rule === rule);
+    const protoDenom = pAfc ?? afc;
+    const protoDenomB1 = pAfcB1 ?? afcB1;
     return {
       dataset: h.dataset.id,
       autoCurrentChosen: ac.chosen,
@@ -167,14 +171,20 @@ async function main() {
         findHttp(n3, "auto-fc") && findHttp(n3, "auto-current")
           ? round(findHttp(n3, "auto-fc").coldP95Ms / Math.max(1, findHttp(n3, "auto-current").coldP95Ms))
           : null,
-      geomVsAutoFcFirst: round(geom.unseenFirstTotal / afc.unseenFirstTotal),
-      geomVsAutoFcQ05: round(geom.unseenBalancedQ05Total / afc.unseenBalancedQ05Total),
-      geomFilesReductionVsAutoFc: round(afc.files / Math.max(1, geom.files)),
-      geomB1VsAutoFcB1First:
-        geomB1 && afcB1?.unseenFirstTotal ? round(geomB1.unseenFirstTotal / afcB1.unseenFirstTotal) : null,
+      geomVsProtoAutoFcFirst: round(geom.unseenFirstTotal / protoDenom.unseenFirstTotal),
+      geomVsProtoAutoFcQ05: round(geom.unseenBalancedQ05Total / protoDenom.unseenBalancedQ05Total),
+      geomVsProtoAutoFcFull: round(geom.unseenFullTotal / protoDenom.unseenFullTotal),
+      geomFilesReductionVsProtoAutoFc: round(protoDenom.files / Math.max(1, geom.files)),
+      geomN2P95VsProtoAutoFcRatio:
+        findHttp(n2, "var-geom-seq") && findHttp(n2, "proto-auto-fc")
+          ? round(findHttp(n2, "var-geom-seq").coldP95Ms / Math.max(1, findHttp(n2, "proto-auto-fc").coldP95Ms))
+          : null,
+      geomB1VsProtoAutoFcB1First:
+        geomB1 && protoDenomB1?.unseenFirstTotal ? round(geomB1.unseenFirstTotal / protoDenomB1.unseenFirstTotal) : null,
       geomB1Files: geomB1?.files ?? null,
+      protoAutoFcB1Files: pAfcB1?.files ?? null,
       autoCurrentB1Files: acB1?.files ?? null,
-      perTokenVsAutoFcFirst: round(ptb.unseenFirstTotal / afc.unseenFirstTotal),
+      perTokenVsProtoAutoFcFirst: round(ptb.unseenFirstTotal / protoDenom.unseenFirstTotal),
     };
   });
 
