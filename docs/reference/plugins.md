@@ -1,32 +1,47 @@
 ---
-description: Write plugins for settings, sources, engines, and hosts.
+description: Authoring plugins for configuration, data sources, search engines, and storage hosts.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 # Plugin development
 
-Write a plugin when you want to use a data format, a kind of search, or a storage that SDB does not support.
+Write a plugin to extend SDB with custom configuration presets, data formats, search engines, or storage backends.
 
-| What you want | Plugin |
+| Goal | Plugin type |
 |---|---|
-| Fill in part of the config | [Config plugins](#config-plugins) |
-| Read data in another format | [Source plugins](#source-plugins) |
-| Search in another way | [Engine plugins](#engine-plugins) |
-| Put the files in another storage | [Host plugins](#host-plugins) |
+| Populate config defaults or presets | [Config plugins](#config-plugins) |
+| Read another data format | [Source plugins](#source-plugins) |
+| Add a custom search engine | [Engine plugins](#engine-plugins) |
+| Deploy to another storage backend | [Host plugins](#host-plugins) |
 
 ## Config plugins
 
-Make an object with `name` and `config()`, and write it in `plugins` of the config. `config()` receives the settings in `sdb.config.ts`, and returns the settings to add. The type is `ConfigPlugin` from `static-db-builder/config`.
+A config plugin implements `ConfigPlugin` (from `static-db-builder/config`) with `name` and `config()`, and is registered in `plugins` inside `sdb.config.ts`.
 
-- Settings in `sdb.config.ts` win over the ones from plugins.
-- If two plugins return the same setting, SDB reports an error.
-- For `indexes`, `queries`, and `select`, SDB checks each entry inside. Two plugins can add searches for different tables to `indexes`.
-- To decide the searches from the source data, such as its columns, return a function as `indexes`. `sdb versions list` and `sdb versions deploy` do not call it.
+```ts
+import type { ConfigPlugin } from "static-db-builder/config"
+import { exact } from "static-db-builder/engine/parquet"
+
+export const defaults = (): ConfigPlugin => ({
+  name: "defaults",
+  config(written) {
+    return {
+      indexes: () => ({ items: { byId: exact("id") } }),
+      ...(written.manifest ? {} : { manifest: "index.json" }),
+    }
+  },
+})
+```
+
+- Explicit settings in `sdb.config.ts` always override plugin settings.
+- If two plugins provide the same setting, SDB throws an error.
+- `indexes`, `queries`, and `select` are merged per key, so two plugins can register searches for different tables.
+- Return a function for `indexes` when computing searches from source metadata (such as column names); `sdb versions list` and `sdb versions deploy` skip calling it.
 
 ## Source plugins
 
-Write `snapshot()`, which returns the source data as DuckDB tables. The type is `SourcePlugin` from `static-db-builder/build`. This example reads a JSON Lines file.
+A source plugin implements `SourcePlugin` (from `static-db-builder/build`) with `snapshot()`, exposing source data as DuckDB relations. Example for JSON Lines:
 
 ```ts
 // jsonl.ts
@@ -44,71 +59,41 @@ export const jsonl = (path: string): SourcePlugin => ({
 })
 ```
 
-Write `source: jsonl("./items.jsonl")` in the config.
+Use it as `source: jsonl("./items.jsonl")` in `sdb.config.ts`. `snapshot()` runs once per build; multi-table snapshots must come from a consistent point in time. Because SDB executes the returned SQL relation, only use trusted plugins.
 
-`snapshot()` is called once for each build. If you return several tables, their data must be from the same point in time. SDB runs the SQL that the plugin returns, so use only plugins you trust.
+### `snapshot()` input and output
 
-`snapshot()` receives:
-
-| Field | Description |
-|---|---|
-| `db` | The DuckDB connection of the build |
-| `table`, `requested` | The first table in `indexes`, and the others. Return at least these |
-| `outDir` | Folder of the index. Do not write source data there, because it is published |
-
-It returns:
-
-| Field | Description |
-|---|---|
-| `version` | Text that identifies the content of the data, such as a hash or a version ID |
-| `createdAt` | When this version was created. Optional. It becomes `sourceCreatedAt` in the [manifest](client.md#manifest) |
-| `primary` | Name of the main table. It must be in `tables`. Use `table` when it is given |
-| `tables` | The names of the tables and what they contain |
-
-Write these for each table in `tables`:
-
-| Field | Description |
-|---|---|
-| `relation` | What to write after `FROM` in SQL, such as a table name or a call of `read_json()`. If rows were deleted or columns renamed, return the result after those changes |
-| `schema` | Its columns: the result of `describeSource(db, relation)` |
-| `untyped` | Names of columns that hold raw text. SDB chooses their types from the values, as for [CSV](config.md#column-types). Optional |
-| `stored` | `true` for a table stored in a database. Leave it out for a view. When it is `true`, SDB reads the table with several threads. Optional |
-| `bytes` | Size of the table in bytes, used to estimate the number of files. Optional |
-
-The types also have `unnamed` and `reusableFiles`. SDB uses them internally, so leave them out.
+- **Input**: `db` (DuckDB build connection), `table` / `requested` (primary table and other requested tables from `indexes`—return at least these), `outDir` (public index output directory—never write raw source data here).
+- **Return value**:
+  - `version`: Content identifier such as a hash or version ID.
+  - `createdAt` (optional): Creation timestamp exposed as `sourceCreatedAt` in the [manifest](client.md#manifest).
+  - `primary`: Name of the primary table in `tables` (use `table` when provided).
+  - `tables`: Record mapping table names to `{ relation, schema, untyped?, stored?, bytes? }`:
+    - `relation`: SQL fragment valid after `FROM` (table name or table function such as `read_json(...)`), reflecting any row deletions or column renames.
+    - `schema`: Column definitions from `describeSource(db, relation)`.
+    - `untyped` (optional): Raw text column names for SDB to infer types using [CSV inference](config.md#column-types).
+    - `stored` (optional): Set `true` for materialized database tables (enables multi-threaded reads); omit for views.
+    - `bytes` (optional): Estimated table size in bytes for file-count planning.
 
 ## Engine plugins
 
-An engine writes the files of the index, and reads them in the app to search. `exact()` and `query()` are functions of the Parquet engine.
+An engine writes index files during builds and reads them at query time (for example, `exact()` and `query()` belong to the Parquet engine).
 
-The engine and SDB each do part of the work.
-
-| The engine | SDB |
+| Engine responsibility | SDB responsibility |
 |---|---|
-| Writes and reads the files | Decides the column types of the source data |
-| Decides the file format and how files are split | Checks that the number and size of files are within the limits |
-| Decides the search settings | Creates the code that the app uses |
+| Write and read index files | Infer and validate source column types |
+| Choose file format and partitioning | Enforce host file-count and file-size limits |
+| Define search options | Generate typed client code (`sdb.generated.ts`) |
 
-The type of an engine is `EnginePlugin` from `static-db-builder/plugin`. It has a `name` and these functions.
-
-| Function | Description |
-|---|---|
-| `compile(input)` | Receives the columns and settings of the tables, and returns how to write and read the files, and the code for the app |
-| `validate(settings)` | Finds mistakes in the settings before the source data is read. Optional |
-| `alternatives(input)` | Returns other settings for `sdb optimize` to try. Optional |
-
-The search functions that users write in the config return an object with your engine in `plugin`.
-
-Read the example first. The fields are explained after it.
+An engine implements `EnginePlugin` (from `static-db-builder/plugin`) with `name`, `compile(input)`, and optional `validate(settings)` (pre-build validation) and `alternatives(input)` (candidates for `sdb optimize`). Search functions return a `SearchSetting` pointing to `plugin`.
 
 ### Example
 
-This engine stores the number of rows of a table in a text file, and reads it in the app. It has two files, so that the code for the build does not go into the app.
+Split client and build code into two modules so build-only dependencies are never bundled into the app.
 
-The first file is for the app.
+Client module (`count-client.ts`):
 
 ```ts
-// count-client.ts
 import { separate, type LogicalSchema, type SeparateIndex } from "static-db-builder/plugin"
 
 const engine = separate("count")
@@ -124,10 +109,9 @@ export const count = <Id extends string>(logical: LogicalSchema, id: Id) => ({
 })
 ```
 
-The second file is for the config. `write()` writes the file of the index, and `compile()` creates the code that calls the first file.
+Config/build module (`count.ts`):
 
 ```ts
-// count.ts
 import { writeFile } from "node:fs/promises"
 import { callOf, type EnginePlugin, type SearchSetting, type SeparateIndex } from "static-db-builder/plugin"
 import { count as client } from "./count-client.ts"
@@ -157,7 +141,7 @@ const plugin: EnginePlugin = {
 export const count = (): SearchSetting => ({ plugin, code: callOf("./count.ts", "count") })
 ```
 
-In the config, you can write it next to other searches.
+Usage in `sdb.config.ts` and the app:
 
 ```ts
 // sdb.config.ts
@@ -171,164 +155,106 @@ indexes: { items: { byId: exact("id"), total: count() } }
 await db.items.total() // 2
 ```
 
-Paths in `use()` start from the folder of `sdb.generated.ts`. Paths in `callOf()` start from the folder of the config file. For an engine that you publish to npm, write the package name in both.
+Paths passed to `use()` resolve relative to `sdb.generated.ts`; paths passed to `callOf()` resolve relative to `sdb.config.ts`. For published npm packages, pass the package specifier to both.
 
-### Change the file format
+### Engine authoring checklist
 
-When you make a change that earlier indexes do not work with, raise the number, as in `separate("count", 2)`. The app shows an error when it opens an index with a different number.
+- **Format versions**: Increment the version argument (e.g., `separate("count", 2)`) on breaking file-format changes so incompatible clients fail fast.
+- **Host limits**: Respect `limits` passed to `write()` (max file size, max read bytes, remaining file budget, and HTTP Range support). Builds fail if total files exceed the host limit. Parquet tables run last and adjust to the remaining budget.
+- **Range reads**: `bind()` always receives `files(path)` and also receives `range(path, offset, length)` when supported. Both are tracked by `onRead` and [`check`](../guides/check.md).
+- **`check` compatibility**: `check` executes in Node.js without `baseURL`; ensure browser-oriented engines also run in Node.js.
+- **Column completion**: Type search functions using `NoInfer` so `defineConfig<Rows>()` autocompletes column names:
 
-### Keep the files within the limits
+```ts
+export function mySearch<K extends string>(column: NoInfer<K>): SearchSetting<K>
+```
 
-`write` receives these values in `limits`: the largest size of a file, the largest amount for one read, the number of files you can use, and whether the place can serve part of a file. If the total is over the limit of the place, the build stops. Parquet tables are written last, and are split to fit the files that are left.
-
-### Read part of a file
-
-`bind` receives `files(path)`, which reads a whole file. When the app can read part of a file, it also receives `range(path, offset, length)`. Both are counted in `onRead` and when you [check search results](../guides/check.md).
-
-### Support check
-
-The searches in `check` run in Node.js. If your engine uses a library for browsers, make it work in Node.js too. In Node.js, `baseURL` is not passed.
-
-### Complete column names in the config
-
-To complete column names when users write the config, declare the search function like this:
-
-- Make the type parameter `<K extends string>`
-- Give the column argument the type `NoInfer<K>`
-- Give the result the type `SearchSetting<K>`
-
-### Show code in sdb benchmark
-
-If the result of the search function has `code: callOf("module", "function", args)`, `sdb benchmark` shows the code to write in the config. Without it, `sdb benchmark` tells the user to copy the code from the benchmark file.
-
-### Support sdb optimize
-
-Return a list of settings to try from `alternatives`. It receives every search in the config, what your build returned as `details`, and the limits of the place.
-
-| Field | Description |
-|---|---|
-| `name` | Name of the setting |
-| `about` | One line on its advantages and disadvantages |
-| `searches` | The searches to replace |
-| `of` | The search that the setting is for, as in `"indexes.items.byId"`. Settings for the same search are not combined |
-| `sameFiles` | `true` when the contents of the files do not change, and only the way of reading does. SDB then measures without a build |
-
-Return only settings that give the same search results. SDB drops a setting if any result is different.
-
-You can also suggest your engine in place of a search of another engine. Look at `returns` in the result of the search function to decide whether you can give the same results. `returns` is text that says what the search returns, such as `"exact:id"`. Searches with the same `returns` must return the same rows for the same input. If you add `returns` to your own search, other engines can suggest a replacement for it.
-
+- **`sdb benchmark` code output**: Attach `code: callOf("module", "fn", args)` to returned settings so `sdb benchmark` prints copyable config snippets.
+- **`sdb optimize` support**: Return candidate configs from `alternatives(input)` (receiving all config searches, build `details`, and host limits). Each candidate has `{ name, about, searches, of, sameFiles? }`:
+  - `name` / `about`: Display label and one-line trade-off summary.
+  - `searches`: Replacement search definitions; `of` identifies the target path (e.g., `"indexes.items.byId"`) so mutually exclusive alternatives are not combined.
+  - `sameFiles`: Set `true` when only read behavior changes so SDB skips rebuilding.
+  - SDB discards any candidate whose results differ. To offer cross-engine replacements, inspect or declare `returns` (e.g., `"exact:id"`), which contracts identical row outputs for identical inputs.
 
 ### Fields
 
-`compile(input)` receives:
+#### `compile(input)`
+
+| Input / Output | Fields |
+|---|---|
+| Input | `tables` (per-table `{ schema, searches }` where `schema` maps columns to `{ kind, nullable }`), `queries` (plugin entries from top-level `queries`), `use(module, name)` (registers a deduplicated import in `sdb.generated.ts`), `reference(table, column?)` (emits a table or column reference) |
+| Output | `indexes` (`Record<string, SeparateIndex>`), `code` (`{ indexes, queries }`), optional `queries` (map of `{ engine, client }`—requires a custom [`Engine`](#engine-and-enginebuilder)), optional `rules` (rule version numbers such as `{ japanese: 1 }`; bumps require `sdb build --update`), optional `builder` ([`EngineBuilder`](#engine-and-enginebuilder) overriding per-table `write()`) |
+
+#### `SeparateIndex`
 
 | Field | Description |
 |---|---|
-| `tables` | The searches of your plugin by table, each as `{ schema, searches }`. `schema` has the type of every column, as in `{ id: { kind: "integer", nullable: false } }` |
-| `queries` | The searches of your plugin in `queries` of the config |
-| `use(module, name)` | Adds an import of `name` to `sdb.generated.ts`, and returns the name to write in the code. If another engine uses the same name, you get a different one, such as `exact2` |
-| `reference(table, column)` | Returns the code for a table, or for one of its columns if you pass `column` |
-
-It returns:
-
-| Field | Description |
-|---|---|
-| `indexes` | A `SeparateIndex` for each table |
-| `queries` | The searches in `queries`. For each name, write `engine` and `client()`, which returns the search. You need your own [`Engine`](#engine-and-enginebuilder). Optional |
-| `code` | The code that creates `indexes` and `queries`, as `{ indexes, queries }` |
-| `rules` | Numbers of the rules that affect search results, as in `{ japanese: 1 }`. When you change a number, the build stops until the user runs `sdb build --update`. Optional |
-| `builder` | An [`EngineBuilder`](#engine-and-enginebuilder). Without it, SDB calls `write()` of each `SeparateIndex` |
-
-A `SeparateIndex` has:
-
-| Field | Description |
-|---|---|
-| `engine` | The result of `separate()` |
-| `logical` | The column types of the table. In the code for the app, get them with `logicalOf(table)` from `static-db-builder/plugin` |
-| `contract` | Settings that change the contents of the files, as values that JSON can hold. If the settings of the app are different, it shows an error without reading the files. Optional |
-| `write({ db, rows, out, limits })` | Reads the rows of the table `rows` with the DuckDB connection `db`, and writes at least one file to the folder `out`. File names can have ASCII letters, digits, `_`, `.`, and `-`. If it returns an object, it goes into the manifest |
-| `bind({ files, range, baseURL, remember, layout })` | Returns an object with the names and functions of the searches. `layout` is what `write()` returned. To keep a value after reading it once, use `remember(key, load)`. `load` is called once for each client, or once for each version if the app passes [`memory`](client.md#reuse-a-version-between-requests) |
-| `verify(published, next)` | Before a [comparison with an index you choose](../guides/check.md#compare-with-an-index-that-you-choose), receives what `write()` returned for the two indexes. Throw if they cannot be compared. Optional |
+| `engine` | Value returned by `separate()` |
+| `logical` | Table column types (obtain in generated client code via `logicalOf(table)` from `static-db-builder/plugin`) |
+| `contract` | Optional JSON-serializable settings hashed into the build contract; mismatches fail before reading files |
+| `write({ db, rows, out, limits })` | Reads `rows` via DuckDB `db` and writes one or more files into `out` (file names may use ASCII letters, digits, `_`, `.`, `-`). Any returned object is saved in the manifest |
+| `bind({ files, range, baseURL, remember, layout })` | Returns search methods for the table. `layout` is what `write()` returned. Use `remember(key, load)` to cache decoded metadata per client (or per version when [`memory`](client.md#reuse-a-version-between-requests) is passed) |
+| `verify(published, next)` | Optional hook receiving `write()` outputs of two indexes before a [reference comparison](../guides/check.md#compare-with-an-index-that-you-choose); throw if incompatible |
 
 ### Engine and EngineBuilder
 
-Write these two to put several tables in the same files, or to make searches for `queries` of the config. Most engines do not need them.
+Implement `Engine` and `EngineBuilder` only when sharing files across multiple tables or supporting top-level `queries`.
 
-`Engine` runs in the app. Write it in `engine` of each `SeparateIndex`, in place of the result of `separate()`.
-
-| Field | Description |
-|---|---|
-| `name`, `format` | Name of the engine, in lowercase ASCII letters, digits, and `-`, and the number of the file format |
-| `open(indexes, context, queries)` | Opens all searches of the engine at once, and returns them as `{ indexes, queries }` |
-
-The type of `context` is `OpenContext`. Its `files`, `range`, `baseURL`, and `remember` are the same as in `bind()`. Paths start from the folder of the engine. It also has:
-
-| Field | Description |
-|---|---|
-| `destination` | Host and folder of the index |
-| `metadata` | A promise of what `metadata()` returned in the build |
-| `ready` | Whether `metadata` is available without a request |
-| `preload` | A `Set` of the names that the build returned as `preload`. `undefined` when the client did not read them |
-| `shared` | Whether the app passed `memory` |
-
-`EngineBuilder` runs in the build. Write it in `builder` of the result of `compile()`.
-
-| Field | Description |
-|---|---|
-| `start(setup)` | Receives `db`, `destination`, `version`, `limits`, and `sourceBytes`, and returns a function that writes the files. SDB may call that function twice, to check that the results are the same |
-| `adjustsFiles` | `true` if the engine splits its files to fit the number that is left. It then writes after the other engines. Optional |
-| `verify(metadata, destination, candidate)` | Throws when the settings do not match an existing index. Optional |
-| `startup(metadata, destination)` | Returns the paths of the files that the app reads before the first search, or `null` if there are none. A comparison with the previous index includes them in the amount read. Optional |
-| `compare(before, after, sentinels, growth)` | Changes the conditions of a comparison with the previous index. Used when there is only one engine. Return `false` to use the default conditions. Optional |
-
-The function from `start()` receives a `WriteContext`:
-
-| Field | Description |
-|---|---|
-| `out` | Folder for the files of the engine |
-| `temp` | Folder for work files. SDB deletes it after the build |
-| `rows(table)` | Returns the name of the table to write after `FROM` in SQL |
-| `copied` | Tables that SDB has already copied. You do not need to copy them again |
-| `usedFiles` | Number of files already used within `limits.maxFiles` |
-| `verify` | Whether to check every row you wrote |
-
-The function returns an object of type `Written`. Everything except `metadata` is optional.
-
-| Field | Description |
-|---|---|
-| `metadata()` | Returns the object to put in the manifest. Called after `inspect` has seen every file |
-| `inspect(path, data)` | Checks a file and returns the name of the group to count it in |
-| `expected` | Files that `inspect` does not check. Write the size in bytes for each path |
-| `count` | Number of files written |
-| `preload` | Names to pass to `open()` as `preload` |
-| `constrained` | Tables with fewer files than planned because of the limit. If you write `{ requested, planned }`, the build shows a warning |
-| `details`, `checked` | Objects to add to the result of the build |
-| `verifyMs` | Time it took to check the rows, in milliseconds |
+- **`Engine`** (runtime, passed as `engine` instead of `separate()`):
+  - `name` (lowercase ASCII, digits, `-`), `format` (format version number), and `open(indexes, context, queries)` returning `{ indexes, queries }`.
+  - `context` has type `OpenContext`: includes `files`, `range`, `baseURL`, `remember` (paths relative to the engine folder), plus `destination` (host and path), `metadata` (Promise of build `metadata()`), `ready` (whether `metadata` is available locally), `preload` (`Set` of preloaded names or `undefined`), and `shared` (whether `memory` was passed).
+- **`EngineBuilder`** (build-time, returned as `builder` from `compile()`):
+  - `start(setup)` receives `db`, `destination`, `version`, `limits`, and `sourceBytes`, and returns a writer `(ctx: WriteContext) => Promise<Written>` (SDB may invoke it twice to verify determinism).
+  - Optional hooks: `adjustsFiles` (`true` if the engine fits remaining file budget and runs last), `verify(metadata, destination, candidate)`, `startup(metadata, destination)` (startup file paths counted in comparisons, or `null`), and `compare(before, after, sentinels, growth)` (custom comparison when only one engine is present; return `false` for defaults).
+- **`WriteContext`** (passed to the writer returned by `start()`): `out` (engine output folder), `temp` (auto-cleaned scratch folder), `rows(table)` (SQL `FROM` name), `copied` (tables already materialized by SDB), `usedFiles` (files already consumed toward `limits.maxFiles`), and `verify` (whether to verify every written row).
+- **`Written`** (returned by the writer; all fields except `metadata` are optional): `metadata()` (manifest metadata called after `inspect`), `inspect(path, data)` (per-file validator returning a group name), `expected` (byte sizes of files skipped by `inspect`), `count` (written file count), `preload` (names passed to `open()`), `constrained` (`{ requested, planned }` entries triggering budget warnings), `details` / `checked` (added to build output), and `verifyMs` (verification duration in ms).
 
 ## Host plugins
 
-Write an object of type `HostPlugin` in `host` of the config. The type is in `static-db-builder/config`.
+Pass a `HostPlugin` (from `static-db-builder/config`) to `host` in `sdb.config.ts`:
+
+```ts
+import type { HostPlugin, Storage } from "static-db-builder/config"
+
+export const customHost = (): HostPlugin => ({
+  delivery: "versioned",
+  maxFiles: null,
+  maxFile: 1024 ** 3,
+  range: true,
+  storage(use): Storage {
+    const timeoutMs = use === "search" ? 5_000 : 60_000
+    return {
+      async read(path, range) { /* return { data, etag } or null */ },
+      async write(path, data, { type, cache, expected }) { /* conditional write; return boolean */ },
+      async list(prefix) { /* return { path, bytes }[] */ },
+      async remove(path) { /* delete if present */ },
+    }
+  },
+})
+```
 
 | Field | Description |
 |---|---|
-| `delivery`, `maxFiles`, `maxFile`, `range` | Required. See [Limits](hosts.md#limits) |
-| `reserveFiles` | Of `maxFiles`, the number to leave for other files of the site. Optional |
-| `directory` | Folder on your machine where the build writes the index. Optional. The default is `./public/sdb`, or `./.sdb/build/data` when `delivery` is `"versioned"` |
-| `storage(use)` | Returns functions that read, write, list, and delete files. You need it for `sdb deploy`, `sdb versions`, and `from` in the app. In the app, `use` is `"search"`. Then make the timeout of reads shorter than in a deploy, so that a search does not wait long |
+| `delivery`, `maxFiles`, `maxFile`, `range` | Required host capabilities. See [Limits](hosts.md#limits) |
+| `reserveFiles` | Optional portion of `maxFiles` reserved for non-index site files |
+| `directory` | Optional local staging directory (default `./public/sdb`, or `./.sdb/build/data` when `delivery` is `"versioned"`) |
+| `storage(use)` | Returns a `Storage` implementation for `sdb deploy`, `sdb versions`, and server-side `from`. When `use` is `"search"`, use shorter read timeouts than during deploys |
 
-`storage()` returns an object of type `Storage`. Paths start from the folder of the index and are separated by `/`.
+### `Storage` methods
 
-| Function | Description |
+All paths are `/`-separated and relative to the index root:
+
+| Method | Contract |
 |---|---|
-| `read(path, range)` | Returns `{ data, etag }`. `data` is an `ArrayBuffer`. If there is no such file, return `null`. If you receive `range` (`{ offset, length }`), return only that part |
-| `write(path, data, { type, cache, expected })` | Writes the file and returns `true`. `type` is the value of `Content-Type`, and `cache` that of `Cache-Control`. If the condition in `expected` is not met, write nothing and return `false` |
-| `list(prefix)` | Returns every file under the folder `prefix`, as `{ path, bytes }[]` |
-| `remove(path)` | Deletes the file. Does nothing if there is no such file |
+| `read(path, range)` | Returns `{ data, etag }` (`data` is an `ArrayBuffer`) or `null` if missing. When `range` (`{ offset, length }`) is passed, returns only that slice |
+| `write(path, data, { type, cache, expected })` | Writes with `Content-Type` (`type`) and `Cache-Control` (`cache`), returning `true`. Returns `false` without writing if `expected` does not match |
+| `list(prefix)` | Returns `{ path, bytes }[]` for all objects under `prefix` |
+| `remove(path)` | Deletes the object if it exists (no-op if missing) |
 
-`expected` is a condition that keeps two deploys at the same time from overwriting each other.
+`expected` prevents concurrent deploys from clobbering each other:
 
-- An ETag: write only if the file still has the same ETag.
-- `null`: write only if there is no file.
-- Not passed: always write.
+- **ETag string**: write only if the current ETag matches.
+- **`null`**: write only if no object exists at `path`.
+- **Omitted**: overwrite unconditionally.
 
-Compare the ETag and write in one operation, with the conditional writes of the storage. If you read the ETag first and write later, you may overwrite what another deploy wrote in between.
+Implement `expected` atomically using your storage backend's conditional-write primitive (never read-then-write in two separate requests).

@@ -1,23 +1,22 @@
 ---
-description: Try several search settings, and compare how many queries find the right results and how much they read.
+description: Compare candidate search configurations on the same data and queries to measure result accuracy and data read.
 sidebar:
-  order: 12
+  order: 13
 ---
 
 # Benchmarks
 
-Should the search include the body text? Would another kind of search be better? `sdb benchmark` helps you decide. It runs the current settings and the ones you want to try on the same data and the same queries, and shows how many found the right results and how much they read.
+When deciding between search configurations—such as whether to index body text or switch search engines—use `sdb benchmark` to compare your current configuration against candidates on the same data and queries. It reports how many queries returned expected results and how much data each configuration reads.
 
-It does not change `sdb.config.ts`, `sdb.generated.ts`, or the index you publish.
+`sdb benchmark` does not modify `sdb.config.ts`, `sdb.generated.ts`, or your published index.
 
 ## Write a benchmark
 
-Write it in `benchmarks/<name>.bench.ts`. This example compares the current settings, which search the title and the body, with settings that search only the title.
+Create a benchmark file at `benchmarks/<name>.bench.ts`. This example compares the current full-text setup (indexing both title and body) against a candidate that indexes only titles:
 
 ```ts
 // benchmarks/articles.bench.ts
 import { defineBenchmark } from "static-db-builder/config"
-import { contains } from "static-db-builder/engine/parquet"
 import { pagefind } from "static-db-builder/engine/pagefind"
 import type { Database, Rows } from "../src/sdb.generated.ts"
 
@@ -37,64 +36,64 @@ export default defineBenchmark<Rows>({
 })
 ```
 
-| Setting | Description |
+| Option | Description |
 |---|---|
-| `search` | Takes one query, searches, and returns an array of values such as IDs. They are compared with `expected` |
-| `cases` | The queries. In `expected`, write the values that must be found. `[]` means that nothing must be found. Without `expected`, the query is not judged |
-| `candidates` | The settings to try. Give each a name, and write only the searches that differ from `sdb.config.ts` |
-| `match` | When a query is correct. Default: `"contains"` |
-| `pick` | How to choose the settings. Without it, SDB only compares |
+| `search` | Runs one query and returns an array of values (such as IDs) to compare against `expected` |
+| `cases` | Queries to run. Set `expected` to the values that must appear (`[]` expects no results). Queries without `expected` are measured without scoring accuracy |
+| `candidates` | Named configurations to test, specifying only the indexes that differ from `sdb.config.ts` |
+| `match` | Rule used to judge whether a query matches `expected`. Default: `"contains"` |
+| `pick` | Optional selection rule for recommending a winner. Without it, SDB prints the comparison only |
 
-`match` takes one of these.
+Supported `match` modes:
 
-| `match` | A query is correct when |
+| `match` | A query passes when |
 |---|---|
-| `"contains"` | All values in `expected` are found. Other values may be found too |
-| `"set"` | Only the values in `expected` are found, in any order |
-| `"order"` | Only the values in `expected` are found, in the same order |
+| `"contains"` | Every value in `expected` appears in the results (extra results are allowed) |
+| `"set"` | Results contain exactly the values in `expected`, in any order |
+| `"order"` | Results match `expected` in the exact same order |
 
-- When you compare different kinds of search, make `search` return the same shape for all of them. `pagefind()` returns an array of `{ row }`, and `exact()`, `prefix()`, and `contains()` return an array of rows.
-- If you have many queries, write them in a JSON file, read it with `readFileSync`, and pass it to `cases`.
-- If you keep earlier settings in `candidates`, you can compare them again after the data grows.
+- When comparing different search engines, normalize the return shape inside `search`—for example, `pagefind()` returns `{ row }[]`, whereas `exact()`, `prefix()`, and `contains()` return row arrays directly.
+- For large query sets, load cases from a JSON file with `readFileSync` and pass them to `cases`.
+- Keeping previous configurations in `candidates` makes it easy to re-evaluate trade-offs as your dataset grows.
 
 ## Run it
 
 ```sh
-npx sdb benchmark                  # everything in benchmarks/
-npx sdb benchmark articles         # one benchmark
-npx sdb benchmark articles --open  # open the comparison in a browser
-npx sdb benchmark articles --save  # write the results to a file to commit
+npx sdb benchmark                  # run all files in benchmarks/
+npx sdb benchmark articles         # run one benchmark
+npx sdb benchmark articles --open  # open the side-by-side HTML report in a browser
+npx sdb benchmark articles --save  # save results to commit to Git
 ```
 
-## Choose the settings
+## Set selection criteria
 
-When you write `pick`, the settings that fit it are marked with `*`.
+When `pick` is configured, the winning candidate is marked with `*`:
 
-- In `minimize` or `maximize`, write the one metric to make as small or as large as possible.
-- In `require`, write the conditions to keep. `"current"` is the value of the current settings. The value must be at least this for metrics where larger is better, such as `correct`, and at most this where smaller is better, such as `bytes`.
+- Set `minimize` or `maximize` to the single metric to optimize.
+- Set `require` to constraints that candidates must satisfy. The special value `"current"` refers to the current config's score—meaning at least `"current"` for higher-is-better metrics (like `correct`) and at most `"current"` for lower-is-better metrics (like `bytes`).
 
-`require: { regressions: 0 }, minimize: "bytes"` in the example picks the settings that read the least among those that make no query worse. If you only require the number of correct queries, SDB can pick settings that improve one query and break another. Use `regressions` to avoid that.
+In the example above, `require: { regressions: 0 }, minimize: "bytes"` selects the candidate that reads the fewest bytes without breaking any query that currently passes. Requiring only a minimum `correct` count could still accept a candidate that fixes one query while breaking another; `regressions: 0` prevents that.
 
 | Metric | Description |
 |---|---|
-| `correct` | Number of correct queries |
-| `first` | Number of queries whose first result is in `expected` |
-| `regressions` | Number of queries that are correct with the current settings and not with the ones you try |
-| `failed` | Number of queries that failed with an error |
-| `bytes` | Average amount read by the first search, including any WASM it uses |
-| `maxBytes` | Largest amount read by a first search |
-| `nextBytes` | Average amount read by a search that follows another |
-| `reads` | Average number of reads in the first search |
-| `trips` | Average number of times the first search waited for an earlier read to finish |
-| `files`, `size` | Number of files in the index, and their total size |
+| `correct` | Number of queries returning expected results |
+| `first` | Number of queries whose top result is in `expected` |
+| `regressions` | Number of queries that pass with the current config but fail with the candidate |
+| `failed` | Number of queries that threw an error |
+| `bytes` | Average bytes read on a cold search, including any WASM modules loaded |
+| `maxBytes` | Largest bytes read by a single cold search |
+| `nextBytes` | Average bytes read by subsequent searches on the same client |
+| `reads` | Average number of reads on a cold search |
+| `trips` | Average sequential round trips on a cold search |
+| `files`, `size` | Number of files in the index and their total size |
 
-- Settings with more failed queries than now are not picked. To allow some, write `require: { failed: 3 }`.
-- For settings that do not meet a condition, SDB shows the condition and the value.
-- The amount read is the size before compression for the network, without `manifest.json`. SDB does not measure the search time or the size of the JavaScript in your app.
+- Candidates with more `failed` queries than the current config are rejected by default. To allow errors, set a threshold such as `require: { failed: 3 }`.
+- Rejected candidates display the constraint they failed and their measured value.
+- **Measurement scope**: Byte counts reflect uncompressed file sizes excluding `manifest.json`. `sdb benchmark` does not measure query execution time or your app's JavaScript bundle size.
 
-## Use the chosen settings
+## Apply the chosen settings
 
-When other settings fit better than the current ones, SDB shows what to edit in `sdb.config.ts`. It does not change the file itself.
+When a candidate outperforms the current configuration under your `pick` criteria, SDB prints the exact edit for `sdb.config.ts` without modifying the file:
 
 ```text
 * title-only has the lowest bytes where failed <= current and regressions <= 0. To use it, edit sdb.config.ts:
@@ -104,15 +103,15 @@ indexes.articles.search
 + pagefind({ fields: ["title"], select: ["id"], language: "en" })
 ```
 
-Replace the code with the `+` line, and run `npx sdb build`. If you changed the kind of search, also check the types of your app, because the shape of the results may be different. `sdb benchmark` does not run `check` from the config.
+Update `sdb.config.ts` with the `+` line and run `npx sdb build`. If you switched search engines, run a type check on your app because the result shape may have changed. Note that `sdb benchmark` does not run `check` from `sdb.config.ts`.
 
 ## Result files
 
 | File | Contents | Git |
 |---|---|---|
-| `benchmarks/<name>.result.json` | The metrics of each candidate, and the settings picked. Written with `--save` | Commit |
-| `.sdb/benchmarks/<name>.html` | A page that shows the results of each query side by side | Do not commit |
+| `benchmarks/<name>.result.json` | Candidate metrics and selected configuration (written with `--save`) | Commit |
+| `.sdb/benchmarks/<name>.html` | Interactive report comparing query results side by side | Do not commit |
 
-If you commit `result.json`, the next run shows which numbers and results changed since then. It also tells you when the source data, the queries, `match`, or the version of SDB changed.
+Committing `result.json` lets future runs highlight which metrics and query answers changed since the last saved baseline, as well as changes to source data, queries, `match`, or the SDB version.
 
-- The HTML contains the queries and the results as they are. If the queries are private, be careful who you share it with.
+Note that the HTML report embeds raw queries and results—avoid sharing it publicly if your benchmark uses private or sensitive queries.

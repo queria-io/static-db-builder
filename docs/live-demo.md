@@ -1,15 +1,15 @@
 ---
-description: Search 160,000 artworks without a database server.
+description: Search 160,000 artworks in the browser without a database server.
 sidebar:
-  order: 8
+  order: 2
 ---
 
 # Demo
 
-Search the titles of 160,000 artworks from the [collection of The Museum of Modern Art](https://github.com/MuseumofModernArt/collection) (MoMA). For example, enter `water lilies` or `chair`.
+Search the titles of 160,000 artworks from The Museum of Modern Art (MoMA) [collection dataset](https://github.com/MuseumofModernArt/collection). Try typing `water lilies` or `chair`.
 
 <iframe src="/demo/" title="Search artworks" loading="lazy" style="width: 100%; height: 480px; border: 0"></iframe>
 
-There are about 2,000 search files (116 MB). Each search reads only some of them. The number and size of the files it read are shown below the search box.
+The index contains roughly 2,000 files (116 MB total), but each query fetches only a small subset. The file count and bytes read appear below the search box.
 
-[Open the demo on its own page](https://sdb.staticdatabase.org/demo/) / [Read the source](https://github.com/udus122/static-db-builder/tree/main/site/demo)
+[Open standalone demo](https://sdb.staticdatabase.org/demo/) / [View source](https://github.com/udus122/static-db-builder/tree/main/site/demo)

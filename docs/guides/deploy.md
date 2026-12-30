@@ -1,31 +1,38 @@
 ---
-description: Publish the index with your site or in cloud storage, update the data, and go back to an earlier version.
+description: Publish an index with your site or in cloud storage, update data independently, and roll back to an earlier version.
 sidebar:
-  order: 9
+  order: 11
 ---
 
 # Deployment and rollback
 
-There are two ways to publish the index.
+There are two main ways to publish an SDB index:
 
-| Method | When to use it | How to publish |
+| Method | Best for | How to publish |
 |---|---|---|
-| [With your app](#deploy-the-index-with-your-app) | To try SDB for the first time, or when the index is small | Run `sdb build`, then deploy the app |
-| [In cloud storage](#use-cloud-storage) | To update only the data, to go back to an earlier version, or when the index is large | Run `sdb deploy` |
+| [With your app](#deploy-the-index-with-your-app) | Getting started or small indexes | Run `sdb build`, then deploy the app |
+| [In cloud storage](#use-cloud-storage) | Updating data independently, fast rollbacks, or large indexes | Run `sdb deploy` |
 
-`sdb deploy` can also publish to [a folder on your own server](#use-your-own-server).
+`sdb deploy` can also publish to [a directory on your own server](#use-your-own-server).
 
 ## Deploy the index with your app
 
-`sdb build` writes the index to the public folder of your site. When you deploy the app, the index is published with it.
+`sdb build` writes the index to your site's public folder (`public/sdb/` by default), so deploying your app publishes the index alongside it. Anyone who can access your site can download the published index files.
 
-If you can set caching on your server, add `Cache-Control: no-cache` to `manifest.json`. Browsers then check for a new index each time. The other files never change, so they can be cached for a long time.
+If your host lets you configure HTTP cache headers, set `Cache-Control: no-cache` on `manifest.json` so browsers always check for updates. All other index files are immutable and can be cached aggressively.
 
-Pages that were open before the deploy try to read the previous index. If its files are gone, their searches fail, so ask users to reload the page.
+Pages opened before a deploy continue reading the previous index files. If a new deploy removes those files, searches on open tabs fail until the user reloads the page.
+
+### Hosting under a subpath
+
+If your site is served from a subpath such as `https://<user>.github.io/<repository>/`, configure both the client base path and the bundler base path:
+
+- Pass Vite's base URL to `createClient`: `createClient(search, { from: import.meta.env.BASE_URL })`.
+- Build with the subpath flag: `vite build --base=/<repository>/`.
 
 ## Use cloud storage
 
-This example uses Amazon S3. Write the bucket in `host` in `sdb.config.ts`.
+To publish to cloud storage, configure `host` in `sdb.config.ts`. This example uses Amazon S3:
 
 ```ts
 // sdb.config.ts
@@ -40,11 +47,11 @@ export default {
 }
 ```
 
-[Cloud storage](../reference/hosts.md#cloud-storage) shows what to write for Google Cloud Storage, Cloudflare R2, and services with the S3 API.
+See [Cloud storage](../reference/hosts.md#cloud-storage) for Google Cloud Storage, Cloudflare R2, and other S3-compatible providers.
 
-### 1. Prepare the bucket and the credentials
+### 1. Prepare the bucket and credentials
 
-Create the bucket first. Put the credentials in the environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Do not write them in the config file. If you are signed in to the CLI of your cloud, these commands set temporary credentials.
+Create the bucket first, then supply credentials via environment variables such as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`—never commit secrets to `sdb.config.ts`. If you are signed in to your cloud CLI, you can export temporary credentials:
 
 ```sh
 # AWS
@@ -54,7 +61,7 @@ eval "$(aws configure export-credentials --format env)"
 export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
 ```
 
-The credentials need these permissions.
+Grant these permissions to the deployment credentials:
 
 ```json
 {
@@ -70,7 +77,7 @@ The credentials need these permissions.
 }
 ```
 
-`s3:DeleteObject` is for `sdb versions prune`, which deletes old versions. An app that only searches needs `s3:GetObject` and `s3:ListBucket`. In places such as Cloud Run jobs and Amazon ECS, SDB uses the [permissions of that environment](../reference/hosts.md#credentials), so you do not need the environment variables.
+`s3:DeleteObject` is required only for `sdb versions prune`. Read-only apps need only `s3:GetObject` and `s3:ListBucket`. In managed environments such as Cloud Run jobs or Amazon ECS, SDB automatically uses the [environment's attached role or service account](../reference/hosts.md#credentials).
 
 ### 2. Deploy
 
@@ -78,16 +85,16 @@ The credentials need these permissions.
 npx sdb deploy
 ```
 
-`sdb deploy` runs these steps in order. If one of them fails, the published data does not change.
+`sdb deploy` runs four steps in order. If any step fails, the live published version remains unchanged:
 
-1. Build the index
-2. Upload it to the storage
-3. Run the searches in [`check`](check.md) on the uploaded files
-4. Switch to the new version
+1. Build the index.
+2. Upload the new files to storage.
+3. Run the queries configured in [`check`](check.md) against the uploaded files.
+4. Switch the live pointer to the new version.
 
 ### 3. Read it from your app
 
-Make the bucket public so that browsers can read it, and pass its URL as `from`. If you use a CDN, pass the URL of the CDN.
+For browser access, make the bucket (or a CDN in front of it) publicly readable and pass its URL as `from`:
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -96,20 +103,19 @@ import { search } from "./sdb.generated.ts"
 const db = await createClient(search, { from: "https://data.example.com/" })
 ```
 
-If the page and the bucket are on different domains, allow `GET` and the `Range` header in the CORS settings of the bucket.
+If the app and bucket are on different origins, allow `GET` requests and the `Range` header in the bucket's CORS configuration.
 
-You can also keep the bucket private and read it from an API on [Cloudflare Workers](../reference/client.md#read-from-r2-in-cloudflare-workers), or on [AWS Lambda or Cloud Run](apps.md#search-api-on-aws-lambda-and-cloud-run).
+To keep the bucket private, query it from a server-side API on [Cloudflare Workers](../reference/client.md#read-from-r2-in-cloudflare-workers) or [AWS Lambda and Cloud Run](apps.md#search-api-on-aws-lambda-and-cloud-run).
 
 ### Other settings
 
-- To put several indexes in one bucket, set a folder in `host`, as in `prefix: "items/"`. Also add `items/` to the end of the URL in `from`.
-- Configure the CDN to follow the `Cache-Control` of the files. You do not need to purge the cache when you switch versions. The files in `current/` have `no-cache`, and the others can be cached for one year.
-- For an R2 bucket with a jurisdiction, write `jurisdiction: "eu"`.
-- Before the upload, SDB writes the index to `.sdb/build` on your machine. Add `.sdb/` to `.gitignore`.
+- **Multiple indexes in one bucket**: Set `prefix` on `host` (for example `prefix: "items/"`) and append the same prefix to the `from` URL.
+- **CDN caching**: Configure your CDN to honor origin `Cache-Control` headers. Files under `current/` use `no-cache`, while versioned files are immutable and cached for one year—no manual cache purge is needed on version switches.
+- **Local staging folder**: Before uploading, SDB builds the index in `.sdb/build`. Add `.sdb/` to `.gitignore`.
 
 ## Use your own server
 
-To put the index in a folder that a server such as nginx serves, add `versioned: true` to `local()`.
+To deploy versioned indexes into a directory served by a web server such as nginx, enable `versioned: true` on `local()`:
 
 ```ts
 import { local } from "static-db-builder/host/local"
@@ -117,7 +123,7 @@ import { local } from "static-db-builder/host/local"
 host: local("/srv/sdb", { versioned: true })
 ```
 
-`sdb deploy` writes the files to this folder and switches to the new version. Pass the public URL of the folder as `from` in your app. Set caching on the server like this:
+`sdb deploy` writes versioned files into that directory and updates the live pointer. Pass the directory's public URL to `from` in your app, and configure caching and dotfile protection on the server:
 
 ```nginx
 location /sdb/ {
@@ -128,58 +134,65 @@ location /sdb/current/ {
   alias /srv/sdb/current/;
   add_header Cache-Control "no-cache";
 }
+location ~ /\. {
+  deny all;
+}
 ```
 
-- Files whose names start with `.` are used while writing. Do not serve them.
-- If you build on another machine, run `sdb deploy` to a folder there, and send `builds/`, `versions/`, and `current/` in that order, for example with rsync. If you send `current/` first, apps try to read files that have not arrived yet.
-- If you run storage with the S3 API yourself, write its URL in `endpoint` of `s3()`.
+- **Temporary dotfiles**: SDB uses files starting with `.` during atomic writes. Keep them blocked from public access as shown above.
+- **Building on another machine**: Run `sdb deploy` to a local staging directory, then sync `builds/`, `versions/`, and `current/` in that exact order (for example with `rsync`). Uploading `current/` first would point clients to files that have not arrived yet.
+- **Self-hosted S3-compatible storage**: Pass your service's URL to the `endpoint` option of `s3()`.
 
-## Upload and switch separately
+## Rollback
 
-Each `sdb deploy` makes a new version. The earlier versions stay, so you can go back after you publish wrong data.
+Every `sdb deploy` creates a new immutable version while leaving previous versions intact, so you can immediately roll back if bad data is published:
 
 ```sh
 npx sdb versions list
 npx sdb versions deploy <id>
 ```
 
-The first command lists the versions you uploaded, newest first. Pick an ID such as `327de512-dd37`, and switch to it with the second command.
+`sdb versions list` shows uploaded versions from newest to oldest. Pick a previous ID (such as `327de512-dd37`) and switch live traffic back to it with `sdb versions deploy <id>`.
 
-After you go back, the next `sdb deploy` publishes the data as it is at that time. Stop scheduled deploys until the data is fixed.
+After rolling back, pause any [scheduled deploys](schedule.md) until the underlying source data is fixed—otherwise the next `sdb deploy` will publish the broken data again.
 
-| Command | What it does |
+## Upload and switch separately
+
+To inspect or validate a new version before exposing it to users, upload it without switching traffic using `sdb versions upload`, then promote it with `sdb versions deploy <id>`:
+
+| Command | Action |
 |---|---|
-| `sdb deploy` | Builds, uploads, checks, and switches |
-| `sdb versions upload` | Does the same, but does not switch |
-| `sdb versions deploy <id>` | Switches to an uploaded version |
-| `sdb versions list` | Lists the versions |
-| `sdb versions compare <id> [<id>]` | Compares the search results of the version in use with another version, or of two versions. Needs [`check.compare`](check.md#compare-with-the-version-in-use) |
-| `sdb versions prune --keep <n>` | Deletes old versions |
+| `sdb deploy` | Build, upload, verify, and switch live traffic |
+| `sdb versions upload` | Build, upload, and verify without switching |
+| `sdb versions deploy <id>` | Switch live traffic to an uploaded version |
+| `sdb versions list` | List uploaded versions (newest first) |
+| `sdb versions compare <id> [<id>]` | Compare search results between the live version and another version, or between two versions (requires [`check.compare`](check.md#compare-with-the-version-in-use)) |
+| `sdb versions prune --keep <n>` | Delete old versions |
 
-- If the upload fails halfway, run the same command again. It sends only the remaining files.
-- If another deploy switched versions during your build, SDB stops without switching.
-- With `check.compare`, SDB stops without switching when the results differ too much from the published data. See [Compare with the version in use](check.md#compare-with-the-version-in-use).
+- If an upload is interrupted, re-run the same command to resume; only missing files are uploaded.
+- If another deploy switches versions while your build is running, SDB aborts without overwriting the live pointer.
+- When `check.compare` detects changes exceeding your thresholds, SDB uploads the version without switching. See [Compare with the version in use](check.md#compare-with-the-version-in-use).
 
 ### Delete old versions
 
-`sdb deploy` does not delete old versions. After a deploy, run `sdb versions prune --keep 3` to keep the three newest versions and the version in use, and delete the others.
+`sdb deploy` never deletes previous versions automatically. Run `sdb versions prune --keep 3` after deploying to retain the three newest versions plus the currently active version and remove the rest.
 
-- Keep at least two. An app keeps reading the version that was in use when it created its client. If you delete those files, searches in running apps fail.
-- "Newest" is by upload time. If you went back to an earlier version, or uploaded several times without switching, check with `sdb versions list` that the version you used until now will stay.
-- Do not run it at the same time as `sdb deploy` or the other `sdb versions` commands.
-- If it stops halfway, run it again to delete the rest.
+- **Keep at least two versions**: Running apps continue reading the version active when their client was initialized. Deleting files still in use causes search errors on open pages.
+- **Newest means upload time**: If you recently rolled back or uploaded multiple unpromoted versions, verify with `sdb versions list` that the version you need will be retained before pruning.
+- **Avoid concurrent runs**: Do not run `prune` alongside `sdb deploy` or other `sdb versions` commands.
+- **Resuming**: If pruning is interrupted, run the command again to finish cleaning up remaining files.
 
 ## When you change searches or columns
 
-When only the data changed, run `sdb deploy`, and the published app reads the new data. When you changed the searches or the column types, you also need to deploy the app.
+When only source data changes, running `sdb deploy` is enough—the live app picks up the new version automatically. When you modify search definitions or column types, you must also redeploy the app:
 
-| What you changed | What to do |
+| Change | Steps |
 |---|---|
-| Only data | `sdb deploy` |
+| Data only | `sdb deploy` |
 | Search settings or column types | `sdb build`, `sdb deploy`, then deploy the app |
 
-Until you deploy the app, the published app keeps reading the previous index, so its searches keep working.
+Running `sdb build` first regenerates `sdb.generated.ts` with the updated schema and search contract. `sdb deploy` then publishes the new index under that new contract while leaving the previous contract's pointer intact, so the live app continues working without downtime until you deploy the updated app bundle.
 
-- Deploy the app soon. Until then, new data does not reach the published app.
-- After an update of SDB, the app may also need a deploy. SDB then tells you.
-- After such a change, `sdb versions prune --keep 3` keeps three versions from before it and three from after it. The version that the published app reads is not deleted.
+- Deploy the updated app promptly; until then, live users continue reading data from the previous contract.
+- Upgrading SDB can occasionally require an app redeploy as well; the CLI will notify you when it does.
+- Because `sdb versions prune --keep 3` keeps three versions per schema/search contract, it retains three versions from before the change and three from after it, protecting whichever contract the live app is still reading.

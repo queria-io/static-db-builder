@@ -1,18 +1,37 @@
 ---
-description: React のページや、Cloudflare Workers、Node.js、AWS Lambda、Cloud Run で動く API から検索を呼び出す方法。
+description: React のページ、ローカルの Node.js スクリプト、または Cloudflare Workers・Node.js・AWS Lambda・Cloud Run の検索 API から検索を呼び出す方法。
 sidebar:
-  order: 7
+  order: 9
 ---
 
 # アプリへの組み込み
 
-React のページから検索する方法と、検索の API を作る方法を説明します。例では、[はじめに](../getting-started.md)で作ったプロジェクトを使います。
+このガイドでは、React ページから検索を呼び出す方法、Node.js でローカルのインデックスを試す方法、および検索 API を構築する方法を説明します。例ではすべて、[はじめに](../getting-started.md)で作成した `artworks` プロジェクトを使用します。
 
-ブラウザだけで検索するサイトに、API は必要ありません。API を作るのは、モバイルアプリやほかのサイトからも検索したいときや、データをダウンロードされたくないときです。
+ブラウザだけで検索するサイトに API サーバーは不要です。モバイルアプリや別サイトからも検索したい場合や、インデックスのファイルを非公開にしたい場合に API を構築してください。
+
+## 既存のアプリに組み込む
+
+既存のプロジェクトに SDB を組み込む手順は次のとおりです。
+
+1. `npm install static-db-builder` を実行し、`package.json` に `"type": "module"` があることを確認します。
+2. データファイルと `sdb.config.ts` を配置し、`npx sdb build` を実行します。
+3. `package.json` のビルドコマンドの先頭に `sdb build &&` を追加します。
+4. `public/sdb/` と `.sdb/` を `.gitignore` に追加します。
+
+生成された `search` を読み込み、`createClient` で検索を呼び出します。
+
+```ts
+import { createClient } from "static-db-builder/client"
+import { search } from "./sdb.generated.ts"
+
+const db = await createClient(search)
+const artworks = await db.artworks.search("lamp")
+```
 
 ## React
 
-クライアントを、専用のファイルで 1 回だけ作ります。クライアントは読んだデータの一部を覚えているので、すべてのコンポーネントで同じものを使います。
+クライアントは専用ファイルで 1 回だけ生成します。クライアントは読み込んだデータをキャッシュしているため、すべてのコンポーネントで同じインスタンスを共有します。
 
 ```ts
 // src/db.ts
@@ -22,7 +41,7 @@ import { search } from "./sdb.generated.ts"
 export const db = await createClient(search)
 ```
 
-次のコンポーネントは、入力に合わせて先頭の 20 件を表示します。
+次のコンポーネントは、入力に応じて一致する作品を先頭 20 件まで表示します。
 
 ```tsx
 // src/search.tsx
@@ -57,13 +76,13 @@ export const Search = () => {
 }
 ```
 
-`current` は、前の入力の結果が遅れて届いたときに、その結果を表示しないための変数です。
+`current` フラグにより、古いクエリの結果が遅れて到着したときに新しい結果が上書きされるのを防ぎます。
 
-ページをサーバーで描画するフレームワークでは、検索をブラウザだけで実行してください。`src/db.ts` は、`useEffect` の中で `import("./db.ts")` と書いて読み込みます。
+サーバーサイドレンダリングを使うフレームワークでは、検索をブラウザのみで実行してください。`src/db.ts` は `useEffect` 内で `import("./db.ts")` を使って読み込みます。
 
 ## Cloudflare Workers の検索 API
 
-次の Worker は、ページとインデックスを配信し、`/api/search` で検索結果を返します。
+次の Worker は静的アセットとしてページとインデックスを配信しつつ、`/api/search` で検索結果を返します。Cloudflare Workers 向けの `cf` CLI と Cloudflare Vite プラグインを使用します。
 
 ```sh
 npm install -D cf @cloudflare/vite-plugin@2
@@ -113,28 +132,28 @@ import { cloudflare } from "@cloudflare/vite-plugin"
 export default { plugins: [cloudflare()] }
 ```
 
-`.gitignore` に `.cloudflare/` を追加してから、インデックスを作り、手元で Worker を動かします。
+`.gitignore` に `.cloudflare/` を追加してから、インデックスをビルドしてローカルで Worker を起動します。
 
 ```sh
 npx sdb build
 npx cf dev
 ```
 
-表示されたアドレスの `/api/search?text=lamp` を開くと、検索結果が表示されます。
+表示された URL の `/api/search?text=lamp` を開くと、検索結果の JSON が返ります。
 
 ```text
 [{"id":1962,"title":"Anywhere Lamp","artist":"Greta Von Nessen","department":"Architecture & Design"}, …]
 ```
 
-公開するときは、`npx sdb build` でインデックスを作り直してから、`npx cf deploy` を実行します。
+公開するときは `npx sdb build` でインデックスを再ビルドしてから `npx cf deploy` を実行します。
 
-- この例では、インデックスを誰でもダウンロードできます。公開したくないときは、R2 のバケットに置いて [Worker から読みます](../reference/client.md#cloudflare-workers-で-r2-から読む)。
-- Cloudflare には、一緒に公開できるファイルの数とサイズに上限があります。`sdb.config.ts` に `host: workersAssets()` と書くと、上限を超えるときにビルドが止まります。これは有料プランの上限です。無料プランでは `{ ...workersAssets(), maxFiles: 20_000 }` と書きます。[上限](../reference/hosts.md#上限)
-- この Worker は、リクエストのたびに `manifest.json` も読みます。毎回読まないようにする方法は、[リクエストの間でバージョンを再利用する](../reference/client.md#リクエストの間でバージョンを再利用する)にあります。
+- この構成ではインデックスファイルが公開されます。非公開にしたい場合は R2 バケットに配置し、[Worker から読み込んでください](../reference/client.md#cloudflare-workers-で-r2-から読む)。
+- Cloudflare には Worker と一緒に公開できるファイル数とサイズの上限があります。`sdb.config.ts` に `host: workersAssets()` を設定しておくと、上限を超える場合にビルドエラーになります。プランごとの上限や上書き方法は[上限](../reference/hosts.md#上限)を参照してください。
+- この Worker はリクエストごとに `manifest.json` を読み込みます。リクエスト間でキャッシュする方法は[リクエストの間でバージョンを再利用する](../reference/client.md#リクエストの間でバージョンを再利用する)を参照してください。
 
 ## Node.js の検索 API
 
-次のサーバーは、`/srv/sdb` に置いたインデックスを検索します。`sdb.config.ts` にも同じ `host` を書き、`sdb deploy` でインデックスを置きます。
+次の HTTP サーバーは `/srv/sdb` にデプロイしたバージョン付きインデックスを検索します。`sdb.config.ts` にも同じ `host` を設定し、`sdb deploy` で更新を反映します。
 
 ```ts
 // server.ts
@@ -149,8 +168,13 @@ const memory = new Map()
 createServer(async (request, response) => {
   try {
     const { searchParams } = new URL(request.url ?? "/", "http://localhost")
+    const id = Number(searchParams.get("id"))
+    if (!Number.isInteger(id)) {
+      response.writeHead(400).end("Invalid id")
+      return
+    }
     const db = await createClient(search, { from: host, memory })
-    response.end(JSON.stringify(await db.items.byId(searchParams.get("id") ?? "")))
+    response.end(JSON.stringify(await db.artworks.byId(id)))
   } catch (error) {
     console.error(error)
     response.writeHead(500).end()
@@ -158,9 +182,13 @@ createServer(async (request, response) => {
 }).listen(3000)
 ```
 
-`sdb deploy` でデータを更新すると、サーバーは 1 分以内に新しいデータを読み始めます。再起動は必要ありません。[前のバージョンに戻した](deploy.md#アップロードと切り替えを分ける)ときも同じです。この時間は [`maxAge`](../reference/client.md#リクエストの間でバージョンを再利用する) で変えられます。
+`sdb deploy` でデータを更新すると、サーバーを再起動しなくても 1 分以内に新しいバージョンに切り替わります。[前のバージョンにロールバック](deploy.md#ロールバック)した場合も同様です。確認間隔は [`maxAge`](../reference/client.md#リクエストの間でバージョンを再利用する) で変更できます。
 
-データを更新するたびにサーバーを再起動する場合は、`versioned` を付けない普通のフォルダを使えます。フォルダからファイルを読む関数を、`files` に渡します。ページを開かずに検索結果を見たいときも、同じコードをスクリプトとして実行できます。
+データ更新のたびにサーバーを再起動する構成であれば、`versioned` を付けない通常のフォルダを次節の `files` 関数で読み込むこともできます。
+
+## Node.js でローカルのインデックスを試す
+
+ブラウザや Web サーバーを起動せずに `public/` 内のローカルインデックスへクエリを試すには、`createClient` に `files` 関数を渡します。
 
 ```ts
 // try.ts
@@ -184,7 +212,7 @@ console.log(await db.artworks.byId(79802))
 node try.ts
 ```
 
-最初の 6 件のデータでは、次のように表示されます。
+「はじめに」の 6 件のデータでは、次のように出力されます。
 
 ```text
 [ 'Anywhere Lamp', 'Ceiling Lamp', 'Cat Lamp' ]
@@ -201,48 +229,55 @@ node try.ts
 
 ## AWS Lambda と Cloud Run の検索 API
 
-[`sdb deploy`](deploy.md) でインデックスをクラウドのストレージに置き、関数から検索します。関数は自分の権限でバケットを読むので、バケットは非公開のまま使えます。認証情報を保存する必要もありません。
+[`sdb deploy`](deploy.md) でインデックスをクラウドストレージに公開し、サーバーレス関数やコンテナから検索します。実行環境の IAM ロールやサービスアカウントの権限でバケットを読むため、バケットを非公開のまま運用でき、認証情報をコードに埋め込む必要もありません。
 
-`sdb.config.ts` は、[クラウドのストレージに置く](deploy.md#クラウドのストレージに置く)の例を使います。次のファイルは、設定と同じバケットのインデックスを開きます。データを更新すると、1 分以内に新しいデータを読み始めます。
+`sdb.config.ts` は[クラウドストレージに置く](deploy.md#クラウドストレージに置く)の構成を使い、同じバケットを参照する共通モジュールを用意します。データをデプロイすると 1 分以内に新しいバージョンが反映されます。
 
 ```ts
 // db.ts
 import { createClient } from "static-db-builder/client"
 import { s3 } from "static-db-builder/host/s3"
-import { search } from "./sdb.generated.ts"
+import { search } from "./src/sdb.generated.ts"
 
 const host = s3({ region: "ap-northeast-1", bucket: "my-data" })
 const memory = new Map()
 export const open = () => createClient(search, { from: host, memory })
 ```
 
-Google Cloud Storage では、`s3()` の代わりに `gcs()` を使います。
+Google Cloud Storage を使う場合は `s3()` の代わりに `gcs()` を指定します。
 
-次に、関数から検索を呼び出します。AWS Lambda では次のように書きます。
+ハンドラーから `open()` を呼び出します。AWS Lambda（関数 URL）の例は次のとおりです。
 
 ```ts
-// AWS Lambda（関数 URL）
+// handler.ts
 import { open } from "./db.ts"
 
 export async function handler(event: { queryStringParameters?: { id?: string } }) {
+  const id = Number(event.queryStringParameters?.id)
+  if (!Number.isInteger(id)) return { statusCode: 400, body: "Invalid id" }
   const db = await open()
-  const rows = await db.items.byId(event.queryStringParameters?.id ?? "")
+  const rows = await db.artworks.byId(id)
   return { statusCode: 200, body: JSON.stringify(rows) }
 }
 ```
 
-Cloud Run では次のように書きます。
+Cloud Run の例は次のとおりです。
 
 ```ts
-// Cloud Run
+// server.ts
 import { createServer } from "node:http"
 import { open } from "./db.ts"
 
 createServer(async (request, response) => {
   try {
     const { searchParams } = new URL(request.url ?? "/", "http://localhost")
+    const id = Number(searchParams.get("id"))
+    if (!Number.isInteger(id)) {
+      response.writeHead(400).end("Invalid id")
+      return
+    }
     const db = await open()
-    response.end(JSON.stringify(await db.items.byId(searchParams.get("id") ?? "")))
+    response.end(JSON.stringify(await db.artworks.byId(id)))
   } catch (error) {
     console.error(error)
     response.writeHead(500).end()
@@ -250,13 +285,13 @@ createServer(async (request, response) => {
 }).listen(Number(process.env.PORT ?? 8080))
 ```
 
-最後に、バケットを読む権限を付けます。
+最後に、実行環境へバケットの読み取り権限を付与します。
 
-| 関数 | 権限 |
+| サービス | 必要な権限 |
 |---|---|
-| AWS Lambda | 実行ロールに、ファイルの `s3:GetObject` とバケットの `s3:ListBucket` |
-| Cloud Run | サービスアカウントに、バケットの Storage オブジェクト閲覧者（`roles/storage.objectViewer`） |
+| AWS Lambda | 実行ロールにオブジェクトの `s3:GetObject` とバケットの `s3:ListBucket` |
+| Cloud Run | サービスアカウントにバケットの Storage オブジェクト閲覧者（`roles/storage.objectViewer`） |
 
-- 関数とバケットは、同じリージョンに置いてください。離れていると、検索のたびにファイルを待つ時間が長くなります。
-- `s3:ListBucket` がないと、S3 は存在しないファイルにも 403 を返します。このとき SDB は、ファイルがないのか、権限がないのかを判定できません。
-- esbuild でコードを 1 つのファイルにまとめるときは、ビルドだけで使う DuckDB を外します。`esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs` のように書きます。`pagefind()` を使う場合は、`--external:pagefind` も付けます。
+- **リージョン**: 読み取りの待ち時間を抑えるため、関数とバケットは同じリージョンに配置してください。
+- **S3 の権限**: `s3:ListBucket` がない場合、S3 は存在しないファイルにも 404 ではなく 403 を返すため、ファイル欠落と権限エラーを区別できなくなります。
+- **esbuild でのバンドル**: ビルド時のみ必要なネイティブパッケージを外部指定します（`--external:@duckdb/*`、`pagefind()` 利用時は `--external:pagefind` も追加）。例: `esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs`

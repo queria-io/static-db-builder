@@ -1,60 +1,62 @@
 ---
-description: Search functions to write in indexes, and their settings.
+description: Search functions to configure in indexes, along with their options and behavior.
 sidebar:
   order: 2
 ---
 
 # Search functions
 
-These are the functions you write for each table in `indexes` of the config. Import them from `static-db-builder/engine/parquet` unless the table shows another path. To decide which one to use, see [Engine comparison](../guides/engines.md).
+Configure these functions per table under `indexes` in `sdb.config.ts`. Unless another import path is shown, import them from `static-db-builder/engine/parquet`. For help choosing an engine, see [Engine comparison](../guides/engines.md).
 
-| Write this | What it returns |
+| Function | Returns |
 |---|---|
 | `exact("id")` | Rows whose column equals the input |
 | `prefix("title")` | Rows whose column starts with the input |
-| `contains("title")` | Rows whose column contains the input, which must have at least 2 characters |
-| `inverted("title")` | Rows with text similar to the input, with the terms that matched. See [Fuzzy search](../guides/similar.md) |
-| `covers("geometry")` | Areas that contain a latitude and longitude. See [Geospatial search](../guides/places.md) |
-| `all()` | Every row |
-| `query()` | Rows that match the conditions given in the call. See [Search with any condition](../guides/tables.md#search-with-any-condition) |
-| `exact("id")` from `static-db-builder/engine/sstable` | Rows whose column equals the input. For large tables that you update often. Experimental. See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
-| `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | Tiles, such as map tiles. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
-| `nearest("embedding")` from `static-db-builder/engine/vector` | Rows whose vector is nearest to the input, nearest first. Experimental. See [Find the nearest vectors](#find-the-nearest-vectors) |
-| `sqlite({ … })` from `static-db-builder/engine/sqlite` | Results of SQL. For large tables. Experimental. See [Query a table with SQL](#query-a-table-with-sql) |
-| `grid("height", { axes: ["y", "x"] })` from `static-db-builder/engine/zarr` | A range of values on a grid. Experimental. See [Read a range of an array](#read-a-range-of-an-array) |
-| `pagefind({ … })` from `static-db-builder/engine/pagefind` | Articles that match the words, most relevant first. See [Full-text search](../guides/articles.md) |
+| `contains("title")` | Rows whose column contains the input (at least 2 characters) |
+| `inverted("title")` | Rows with similar text and their matching terms. See [Fuzzy search](../guides/similar.md) |
+| `covers("geometry")` | Polygons containing a latitude and longitude. See [Geospatial search](../guides/places.md) |
+| `all()` | Every row in the table |
+| `query()` | Rows matching runtime filter and sort criteria. See [Search with any condition](../guides/tables.md#search-with-any-condition) |
+| `exact("id")` from `static-db-builder/engine/sstable` | Exact lookups in a single sorted file for large, frequently updated tables (experimental). See [Look up keys in one sorted file](#look-up-keys-in-one-sorted-file) |
+| `pmtiles("name", { … })` from `static-db-builder/engine/pmtiles` | Single tiles from PMTiles archives. See [Read tiles from PMTiles archives](#read-tiles-from-pmtiles-archives) |
+| `nearest("embedding")` from `static-db-builder/engine/vector` | Nearest rows to a query vector, closest first (experimental). See [Find the nearest vectors](#find-the-nearest-vectors) |
+| `sqlite({ … })` from `static-db-builder/engine/sqlite` | SQL query results over a large table (experimental). See [Query a table with SQL](#query-a-table-with-sql) |
+| `grid("height", { axes: ["y", "x"] })` from `static-db-builder/engine/zarr` | A slice of values from a multidimensional grid (experimental). See [Read a range of an array](#read-a-range-of-an-array) |
+| `pagefind({ … })` from `static-db-builder/engine/pagefind` | Full-text search results ranked by relevance. See [Full-text search](../guides/articles.md) |
 
-## Common settings
+## Common settings (Parquet engine)
 
-Write these settings in the second argument of the functions from `static-db-builder/engine/parquet`. With `all()` and `query()`, write them in the first.
+Pass these options in the second argument of `static-db-builder/engine/parquet` functions (or the first argument of `all()` and `query()`).
 
 | Setting | Functions | Description |
 |---|---|---|
-| [`order`](#order-and-number-of-results) | `exact`, `prefix`, `contains`, `inverted`, `all`, `query` | Order of the rows in the results |
-| [`filterBy`](#filters) | `contains`, `inverted` | Column to filter by while searching |
-| [`normalize`](#case-and-character-width) | `prefix`, `contains`, `inverted` | Which characters count as the same |
-| [`tokenize`](#how-text-is-split) | `contains`, `inverted` | How many characters to split the text into |
-| [`document`](#how-text-is-split) | `contains`, `inverted` | Column that identifies the document, when one document is split into several rows |
-| [`select`, `position`](#return-only-some-columns) | `contains` | Columns to include in the results, and where the text was found |
-| [`layout`](#how-files-are-split) | All | How the files are split and compressed |
+| [`order`](#order-and-number-of-results) | `exact`, `prefix`, `contains`, `inverted`, `all`, `query` | Result row order |
+| [`filterBy`](#filters) | `contains`, `inverted` | Column available for filtering with `where` |
+| [`normalize`](#case-and-character-width) | `prefix`, `contains`, `inverted` | Character normalization applied when indexing and querying |
+| [`tokenize`](#how-text-is-split) | `contains`, `inverted` | N-gram tokenization length |
+| [`document`](#how-text-is-split) | `contains`, `inverted` | Document identifier column when one document spans multiple rows |
+| [`select`, `position`](#return-only-some-columns) | `contains` | Subset of columns to return and match character offset |
+| [`access`](#fuzzy-and-geospatial-options) | `inverted` | Query-access hints (`termsPerQuery`, `readAhead`, `unfilteredDf`) |
+| [`level`](#fuzzy-and-geospatial-options) | `covers` | Spatial grid resolution (1 to 15, default `15`) |
+| [`layout`](#how-files-are-split) | All | File partitioning and compression overrides |
 
 ### Order and number of results
 
-In `order`, write column names or DuckDB expressions, with the most important first, as in `order: ["price", "id"]`.
+Pass column names or DuckDB expressions to `order` in priority order, such as `order: ["price", "id"]`.
 
-When you call `contains` or `prefix`, you can pass `limit` to return fewer rows. Without it, you get every row that was found.
+When querying `contains` or `prefix`, pass `limit` to cap the number of returned rows. Without `limit`, all matching rows are returned.
 
 ```ts
 await db.items.search("speaker", { limit: 20 })
 ```
 
-- `prefix` returns rows in the order of the column you search. `order` only decides the order of rows with the same value in that column.
-- `contains` returns rows in `order`. However, with `filterBy`, for words found in many rows, the rows may come grouped by the value of `filterBy`.
-- To pick the top rows in an order of your own, do not pass `limit`. Sort all the rows, and then pick.
+- `prefix` returns rows sorted by the indexed column; `order` breaks ties among equal values.
+- `contains` returns rows in `order`. However, when `filterBy` is set, high-frequency terms may return rows grouped by the `filterBy` value.
+- To take top rows in a custom order, omit `limit`, sort all returned rows, and slice.
 
 ### Filters
 
-When you write one text column in `filterBy`, you can filter with `where` when you search. With several values, you get the rows that match any of them.
+Specify a single text column in `filterBy` to filter queries with `where`. Passing an array of values matches any of them.
 
 ```ts
 await db.items.search("speaker", { where: { category: ["audio", "accessories"] } })
@@ -62,103 +64,128 @@ await db.items.search("speaker", { where: { category: ["audio", "accessories"] }
 
 ### Case and character width
 
-`contains`, `inverted`, and `prefix` ignore the difference between upper and lower case, and between full-width and half-width characters. `SPEAKER` finds "Speaker". The rows you get keep the original text.
-
-To tell them apart, write `normalize: []`. The default is `["nfkc", "lowercase"]`.
+By default (`normalize: ["nfkc", "lowercase"]`), `contains`, `inverted`, and `prefix` ignore letter case and full-width/half-width differences (`SPEAKER` matches `"Speaker"`). Returned rows preserve the original text. Pass `normalize: []` to match exact characters.
 
 | Value | Description |
 |---|---|
-| `"nfkc"` | Treats full-width and half-width characters, and similar pairs, as the same (Unicode NFKC normalization). `①` and `1`, and `㈱` and `(株)`, also become the same |
-| `"lowercase"` | Treats upper and lower case as the same |
+| `"nfkc"` | Unicode NFKC normalization (e.g., full-width and half-width forms, `①` and `1`, `㈱` and `(株)`) |
+| `"lowercase"` | Case-insensitive matching |
 
-- `exact` always tells them apart.
-- The terms that `terms()` of `inverted` returns are already converted, for example to lowercase. Convert other text in the same way before you compare it with them.
+- `exact` always matches values without normalization.
+- Terms returned by `inverted`'s `terms()` are already normalized; normalize any text you compare against them in the same way.
 
 ### How text is split
 
-`contains` and `inverted` split the text of a column into short terms to make the index. Choose how with `tokenize`.
+`contains` and `inverted` index text by splitting it into overlapping n-grams via `tokenize`:
 
-| Value | How it splits | When to use it |
+| Value | Tokenization | When to use |
 |---|---|---|
-| `"bigram"` (default) | Every 2 characters, moving one at a time | You also search with 2 characters |
-| `"trigram"` | Every 3 characters, moving one at a time | There are many rows, and 2 characters match too many of them. The input of `contains` must then have at least 3 characters |
+| `"bigram"` (default) | 2-character sliding window | Supports 2-character queries |
+| `"trigram"` | 3-character sliding window | Large tables where 2-character tokens match too many rows; `contains` queries then require at least 3 characters |
 
-If you split one document into several rows, write the column that identifies the document in `document`.
+When a single document is split across multiple rows, specify its identifier column in `document`.
 
-If you use `contains` only when an exact match finds nothing, call `db.items.search.preload(text)` at the same time as the exact match. The wait is then shorter.
+If you fall back to `contains` only when an exact lookup returns nothing, call `db.items.search.preload(text)` in parallel with the exact lookup to reduce latency.
 
 ### Return only some columns
 
-With `select`, `contains` returns only the columns you write, as in `contains("body", { select: ["id"] })`. The index also gets smaller. Use it when you need only the ID, or get the text from somewhere else.
+With `select`, `contains` stores and returns only the specified columns (e.g., `contains("body", { select: ["id"] })`), reducing index size when you only need IDs or fetch full text elsewhere.
 
-With `position` as well, each result has the place where the text was first found, under the name you give. The value is the number of characters before it. With `contains("title", { select: ["id"], position: "at" })`, a row found at the start of the title is `{ id: "001", at: 0 }`.
+Add `position` to include the 0-based character offset of the first match under the given property name. For example, `contains("title", { select: ["id"], position: "at" })` returns `{ id: "001", at: 0 }` for a match at the start of the title.
 
-- You cannot write the column you search in `select`.
-- You cannot use it together with `filterBy`, `document`, or `layout.dictionary`. `preload` is not available either.
-- `position` counts the characters after `normalize` converts them. Do not use it to cut the original text.
+- The searched column cannot appear in `select`.
+- Cannot be combined with `filterBy`, `document`, `layout.dictionary`, or `preload`.
+- `position` counts characters after `normalize` transforms the text, so do not use it to slice the unnormalized string.
+
+### Fuzzy and geospatial options
+
+- **`inverted(column, { access })`**: Tunes query latency and partitioning without changing results (see [Fuzzy search](../guides/similar.md) for usage):
+  - `termsPerQuery`: Expected number of terms per query (default: `8`).
+  - `readAhead`: When `true`, `terms(text)` speculatively fetches postings when at most `termsPerQuery` terms match (default: `false`).
+  - `unfilteredDf`: Maximum document frequency of terms queried without `where`; higher-frequency terms exceeding one read are split by `filterBy` (default: `1`, requires `filterBy`).
+- **`covers(column, { level })`**: Sets the spatial grid resolution from `1` to `15` (default: `15`; smaller values produce larger cells). See [Geospatial search](../guides/places.md).
 
 ### How files are split
 
-`layout` decides how the files of the index are split and compressed. The results do not change. You usually do not need it, because SDB decides from the limits of the host and the amount of data. Write it when [`sdb optimize`](../guides/optimize.md) suggests it.
+`layout` overrides how Parquet index files are partitioned and compressed without changing query results. SDB selects defaults from the host limits and data size; set `layout` manually only when [`sdb optimize`](../guides/optimize.md) recommends it.
 
 | Setting | Functions | Description |
 |---|---|---|
-| `buckets` | All except `all` and `query` | Number of files to split into. With more, each search reads less, and there are more files |
-| `zstdLevel` | All | Compression level, from 1 to 22 |
-| `fileList` | `prefix` | How the list of files is stored. `"whole"` keeps it in one file, and `"paged"` splits it |
+| `buckets` | All except `all` and `query` | Number of partitions; more buckets reduce bytes per query at the cost of more files |
+| `zstdLevel` | All | Zstandard compression level (`1` to `22`) |
+| `fileList` | `prefix` | How the partition directory is stored: `"whole"` (single file) or `"paged"` (split across files) |
 
-`contains` and `inverted` have files for the list of terms (`dictionary`) and files for the rows (`postings`). Write their settings separately.
+For `contains` and `inverted`, configure term dictionaries (`dictionary`) and posting tables (`postings`) separately:
 
 ```ts
 inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel: 9 } } })
 ```
 
+## Full-text search with Pagefind
+
+`pagefind()` from `static-db-builder/engine/pagefind` builds a [Pagefind](https://pagefind.app/) full-text index ranked by relevance. For setup and browser usage, see [Full-text search](../guides/articles.md).
+
+| Setting | Description |
+|---|---|
+| `fields` | Text columns to index (must not contain `null`). Required |
+| `select` | Columns returned in `hit.row` |
+| `filterBy` | Columns available for `where` filtering |
+| `language` | Text language (e.g., `"en"`, `"ja"`, or `japanese()` from `static-db-builder/engine/pagefind/japanese`) |
+| `ranking` | Optional Pagefind ranking weights (`termFrequency`, `termSimilarity`, `pageLength`, `termSaturation`) |
+
+`japanese(options)` from `static-db-builder/engine/pagefind/japanese` adds Japanese spelling-variant normalization at build time (requires `kuromojin`):
+
+| Option | Description | Default |
+|---|---|---|
+| `aliases` | Map from terms in articles to additional query aliases (`{ "Queria": ["クエリア"] }`) | None |
+| `readings` | Match kanji words by their kana readings | `true` |
+
 ## Conditions of query()
 
-The basic conditions are in [Search with any condition](../guides/tables.md#search-with-any-condition). These are the other conditions, and details.
+Basic filter syntax is in [Search with any condition](../guides/tables.md#search-with-any-condition). Additional operators and rules:
 
-| Condition | How to write it |
+| Condition | Syntax |
 |---|---|
-| Compare text with its case and character width | `{ contains: "Speaker", normalize: [] }` |
-| Match a condition, or empty | `{ gte: 100, orNull: true }` |
-| The list contains a value | `{ has: "audio" }` |
-| The list contains any of several values | `{ hasSome: ["audio", "video"] }` |
-| The list contains all of several values | `{ hasEvery: ["audio", "video"] }` |
+| Case- and width-sensitive text match | `{ contains: "Speaker", normalize: [] }` |
+| Match condition or `null` | `{ gte: 100, orNull: true }` |
+| List contains a value | `{ has: "audio" }` |
+| List contains any of the values | `{ hasSome: ["audio", "video"] }` |
+| List contains all of the values | `{ hasEvery: ["audio", "video"] }` |
 
-- Rows with an empty value match only `null` and conditions with `orNull: true`. `{ not: "audio" }` does not return them either.
-- Use `orNull: true` when an empty value means "no limit" or "unknown". For example, `{ max_age: { gte: 30, orNull: true } }` also returns the rows without a maximum age.
-- To sort by several columns, write `orderBy: [{ category: "asc" }, { price: "desc" }]`. Empty values come last in both ascending and descending order. Without `orderBy`, the rows come in the `order` of the config.
-- Without `limit`, every matching row is returned.
-- Columns that hold a list of values take `has`, `hasSome`, `hasEvery`, `null`, and `{ not: null }`. You cannot sort by them.
-- A condition whose value is `undefined` is an error. To leave out a condition, leave its column out of `where`.
+- Rows with `null` match only `null` or conditions with `orNull: true` (`{ not: "audio" }` also excludes `null`).
+- Use `orNull: true` when `null` means unbounded or unknown (e.g., `{ max_age: { gte: 30, orNull: true } }`).
+- Sort by multiple columns with `orderBy: [{ category: "asc" }, { price: "desc" }]`. `null` values sort last in both directions. Without `orderBy`, rows follow the config's `order`.
+- Without `limit`, all matching rows are returned.
+- List columns support `has`, `hasSome`, `hasEvery`, `null`, and `{ not: null }`, and cannot be used in `orderBy`.
+- Passing `undefined` as a condition value throws an error; omit the key from `where` instead.
 
 ## Behavior of sql()
 
-The basics are in [Aggregate and join with SQL](../guides/tables.md#aggregate-and-join-with-sql).
+Basic usage is in [Aggregate and join with SQL](../guides/tables.md#aggregate-and-join-with-sql).
 
-- The syntax you can use is in the [README of Squirreling](https://github.com/hyparam/squirreling).
-- A value such as `${max}` is treated as a value, not as part of the SQL. You can pass values that users enter as they are.
-- To give the result a type, write `db.sql<Type>`.
-- Counts and totals of integers are returned as `number`. Totals above 2^53 lose precision.
-- Empty values sort last.
+- Supported SQL syntax is documented in the [Squirreling README](https://github.com/hyparam/squirreling).
+- Interpolated values such as `${max}` are bound as parameters rather than concatenated into SQL, so user input can be passed safely.
+- Pass a type parameter to type the result: `db.sql<Type>`.
+- Integer counts and sums are returned as `number`; totals exceeding $2^{53}$ lose precision.
+- `null` values sort last.
 
 ## Look up many values at once
 
-To search for several values with `exact()`, use `many()`. It reads fewer times than searching for them one by one.
+Use `many()` on an `exact()` index to look up multiple keys with fewer reads than individual calls:
 
 ```ts
 const rows = await db.items.byId.many(["a1", "a2", "b7"])
 ```
 
-- The rows do not come in the order of the values you pass. Use the value of the column to tell which row belongs to which value.
-- Values that are not found are not in the results. If you pass the same value twice, its rows come once.
-- It works with `exact()` of both `parquet` and `sstable`.
+- Returned rows are not ordered by the input array; inspect the key column to match them.
+- Missing keys are omitted, and duplicate keys in the input are deduplicated so their rows are returned once.
+- Supported by `exact()` from both `engine/parquet` and `engine/sstable`.
 
 ## Look up keys in one sorted file
 
-`exact()` from `static-db-builder/engine/sstable` puts all rows in one file, and a search reads only the part it needs. It returns the same rows as `exact()` from `engine/parquet`. The number of files does not grow with the rows, so writing costs less when you update a large table often.
+`exact()` from `static-db-builder/engine/sstable` stores all rows in a single sorted file and reads only the needed byte ranges. Because file count stays constant regardless of row count, it lowers write costs for large, frequently updated tables.
 
-This engine is experimental. It works in [places that can serve part of a file](hosts.md#limits).
+This engine is experimental and requires [hosts supporting HTTP Range requests](hosts.md#limits).
 
 ```ts
 // sdb.config.ts
@@ -171,21 +198,19 @@ indexes: { items: { byId: exact("id") } },
 const rows = await db.items.byId("a1")
 ```
 
-- The column you search must be text or integers, without empty values.
-- When several rows have the same value, their order is not fixed.
-- The first search reads more than later ones. On a server, keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.
-- `exact("id", { zstdLevel: 9 })` sets the Zstandard compression level, from 1 to 19. The default is 3.
-- For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the size of the largest row.
-- When you pass `files` to `createClient`, also pass `range`.
-- The file format may change in any release. When it changes, build the index again.
+- The key column must be text or integers without `null` values.
+- Order among rows with the same key is unspecified.
+- The first lookup reads the block index before subsequent lookups become cheaper. In a long-running search API where data updates without restarting, call `createClient` per request with a shared [`memory`](client.md#reuse-a-version-between-requests) `Map` (reusing a single `db` instance is suitable only for static bundled apps or short-lived scripts).
+- Pass `{ zstdLevel }` (`1` to `19`, default `3`) to tune Zstandard compression.
+- For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the largest row size.
+- When passing custom `files` to `createClient`, also pass `range`.
+- The file format may change between releases; rebuild the index when it does.
 
 ## Find the nearest vectors
 
-`nearest()` from `static-db-builder/engine/vector` returns the rows closest to the list of numbers (vector) you pass, closest first. Use it to find text with a similar meaning, or places with similar features.
+`nearest()` from `static-db-builder/engine/vector` returns the closest rows to a query vector (an array of numbers of fixed length across all rows), ordered nearest first.
 
-The column holds a list of numbers, with the same length in every row. To search by the meaning of text, put embeddings of the text in it.
-
-This engine is experimental. It works in [places that can serve part of a file](hosts.md#limits).
+This engine is experimental and requires [hosts supporting HTTP Range requests](hosts.md#limits).
 
 ```ts
 // sdb.config.ts
@@ -201,32 +226,23 @@ const hits = await db.areas.similar(features, { limit: 5 })
 // [{ row: { name: "…", features: [ … ] }, distance: 0.41 }, … ]
 ```
 
-In `features`, pass an array of numbers with the same length as in the column. To search with text or an image, make the vector in your app with the same model that made the column.
-
-To find rows similar to a row in the table, get that row first, and pass its vector.
-
-```ts
-// With byCode: exact("code") next to similar in indexes.areas
-const [area] = await db.areas.byCode("13101")
-const hits = await db.areas.similar(area.features, { limit: 6 })
-// The first hit is the area itself, at distance 0.
-```
+To find rows similar to an existing row, look it up first (for example via `exact()`) and pass its vector—the first hit will be the row itself at distance `0`.
 
 | Setting | Description | Default |
 |---|---|---|
-| `metric` | How to measure closeness. `"cosine"` compares only the direction of the vectors. `"euclidean"` compares the straight-line distance | `"cosine"` |
+| `metric` | Distance metric: `"cosine"` (direction only) or `"euclidean"` (straight-line distance) | `"cosine"` |
 
-- The first search reads all the vectors. If you have many or long vectors, check the amount read first.
-- `limit` sets how many rows to return. Default: 10.
-- Vectors are stored as 32-bit floating-point numbers.
-- The build stops when a row has no vector, a vector of another length, or a vector with NULL, NaN, or infinity. With `"cosine"`, it also stops for a vector of only zeros.
-- The file format may change in any release. When it changes, build the index again.
+- The first query reads all vectors; check transfer size if you have many rows or high-dimensional vectors.
+- Pass `{ limit }` at query time to control result count (default: `10`).
+- Vectors are stored as 32-bit floats.
+- The build fails if any row has a missing vector, mismatched length, or `null`, `NaN`, or infinite components (and for `"cosine"`, an all-zero vector).
+- The file format may change between releases; rebuild the index when it does.
 
 ## Query a table with SQL
 
-With `sqlite()` from `static-db-builder/engine/sqlite`, you can search a large table with SQL. SDB puts the table in a [SQLite](https://www.sqlite.org/) file, and a search reads only the parts it needs. It suits searches where users combine conditions freely.
+`sqlite()` from `static-db-builder/engine/sqlite` compiles a table into a [SQLite](https://www.sqlite.org/) file and reads only the required pages per query, making it suitable for ad-hoc filter combinations on large tables.
 
-This engine is experimental. It works in [places that can serve part of a file](hosts.md#limits).
+This engine is experimental and requires [hosts supporting HTTP Range requests](hosts.md#limits).
 
 ```ts
 // sdb.config.ts
@@ -246,16 +262,16 @@ const rows = await db.rounds.sql(
 
 ### Set up SQLite
 
-Install `@journeyapps/wa-sqlite` in your app.
+Install `@journeyapps/wa-sqlite` in your app:
 
 ```sh
 npm install @journeyapps/wa-sqlite
 ```
 
-In Node.js and Cloudflare Workers, pass the WASM file of SQLite to `useWasm()` before the first search.
+In Node.js and Cloudflare Workers, load the WASM binary via `useWasm()` before the first query:
 
 ```ts
-// Node.js: pass the bytes of the file.
+// Node.js
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { useWasm } from "static-db-builder/engine/sqlite/client"
@@ -265,39 +281,31 @@ useWasm(await readFile(file))
 ```
 
 ```ts
-// Cloudflare Workers: import the file, and Wrangler passes it as a module.
+// Cloudflare Workers (Wrangler bundles the WASM module)
 import wasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"
 import { useWasm } from "static-db-builder/engine/sqlite/client"
 
 useWasm(wasm)
 ```
 
-In a browser, you usually do not need `useWasm()`. If you get an error that the WASM file is not found, fetch the file and pass it: `useWasm(await (await fetch(url)).arrayBuffer())`.
+In browsers, `useWasm()` is normally unnecessary. If the WASM asset cannot be located automatically, fetch and pass it manually: `useWasm(await (await fetch(url)).arrayBuffer())`.
 
-### Add indexes
+### Options and SQL notes
 
 | Setting | Description |
 |---|---|
-| `indexes` | Columns of the conditions you use often. Write the columns of each SQLite index, as in `[["prefecture_code", "end_date"], ["subsidy_id"]]`. Optional |
+| `indexes` | Optional list of SQLite index column tuples, e.g., `[["prefecture_code", "end_date"], ["subsidy_id"]]`. Place the most common query pattern first—rows are clustered in that order to reduce page reads |
 
-With an index that starts with the columns you use in `where`, a search reads little. Without one, it reads the whole table. Write the index for your most common condition first. The rows are stored in that order, which reduces the amount read even more.
-
-### Notes on writing SQL
-
-- Always pass user input as the values of `?`. If you run SQL that comes from a user, it may read other tables that the app has open.
-- In SQL, use the table name from the config.
-- One SQL statement can use one table. You cannot join it with other tables.
-- A search stops with an error when it reads more than 4 MiB. Add an index for its conditions, or raise the limit by passing `{ maxReadBytes }` as the third argument.
-- Columns can be integers, text, floating-point numbers, and booleans. Booleans become 0 and 1. Leave out columns of other types with `select` in the config.
-- You cannot change the data.
-- On a server, keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`, to read fewer times.
-- On Cloudflare Workers, use the paid plan. The 10 ms of CPU time per request on the free plan may not be enough.
+- Always bind user input via `?` placeholders. Executing untrusted SQL can read other open tables in the app.
+- Use the configured table name in SQL. Each statement can query one table (no cross-table joins) and is read-only.
+- Queries fail if they read more than `4 MiB` by default. Add a covering index or override the per-query limit via the third argument (`{ maxReadBytes }`). This per-query limit is separate from [`config.limits.maxReadBytes`](config.md) (which defaults to `64 KiB` and governs build-time Parquet/SSTable sizing).
+- Supported column types are integers, text, floating-point numbers, and booleans (stored as `0`/`1`). Exclude unsupported column types with top-level `select`.
+- In a long-running search API where data updates without restarting, call `createClient` per request with a shared [`memory`](client.md#reuse-a-version-between-requests) `Map` to cache pages across requests (reusing a single `db` instance is suitable only for static bundled apps or short-lived scripts).
+- On Cloudflare Workers, use a paid plan; the free plan's 10 ms CPU limit may be insufficient.
 
 ## Read a range of an array
 
-`grid()` from `static-db-builder/engine/zarr` reads a range of values on a grid. Use it for elevation, population by grid cell, or numbers by time and place.
-
-Each row of the table is one cell of the grid. Put the position of the cell in columns as whole numbers from 0, and write those columns in `axes`. The first argument is the column with the value.
+`grid()` from `static-db-builder/engine/zarr` reads slices of numeric values from a multidimensional grid (such as elevation, population meshes, or spatiotemporal arrays). Each row represents one grid cell, with non-negative integer coordinate columns listed in `axes` and the value column as the first argument.
 
 This engine is experimental.
 
@@ -311,17 +319,15 @@ indexes: {
 ```
 
 ```ts
-// Rows 100 to 199 and columns 40 to 79
+// Rows 100..199 and columns 40..79
 const { shape, data } = await db.meshes.population([100, 200], [40, 80])
-// shape: [100, 40], data: Float32Array of 4,000 values, row by row
+// shape: [100, 40], data: Float32Array of 4,000 values in row-major order
 ```
 
-### Make positions from latitude and longitude
-
-If the table has only latitude and longitude, make the position columns with [`views()`](../guides/tables.md#make-tables-with-sql). This example starts at 20 degrees north and 122 degrees east, and makes cells of 0.01 degrees.
+To derive integer grid coordinates from latitude and longitude, use [`views()`](../guides/tables.md#make-tables-with-sql) in `sdb.config.ts` and apply the same formula when querying:
 
 ```ts
-// sdb.config.ts
+// sdb.config.ts (0.01° cells starting at 20°N, 122°E)
 source: views(parquet({ points: "points.parquet" }), {
   meshes: `select floor((latitude - 20) / 0.01)::integer as y, floor((longitude - 122) / 0.01)::integer as x,
       sum(population)::float as population
@@ -329,11 +335,9 @@ source: views(parquet({ points: "points.parquet" }), {
 }),
 ```
 
-In the app, calculate the range with the same formula.
-
 ```ts
-const cell = (latitude: number, longitude: number) =>
-  [Math.floor((latitude - 20) / 0.01), Math.floor((longitude - 122) / 0.01)] as const
+const cell = (lat: number, lon: number) =>
+  [Math.floor((lat - 20) / 0.01), Math.floor((lon - 122) / 0.01)] as const
 const [south, west] = cell(35.6, 139.7)
 const [north, east] = cell(35.7, 139.8)
 const { shape, data } = await db.meshes.population([south, north + 1], [west, east + 1])
@@ -341,21 +345,20 @@ const { shape, data } = await db.meshes.population([south, north + 1], [west, ea
 
 | Setting | Description | Default |
 |---|---|---|
-| `axes` | Columns with the position of the cell | Required |
-| `chunks` | Number of cells in one file, for each axis | `256` on every axis |
-| `maxCells` | Most cells that you can read at once. Above it, you get an error before anything is read | `4194304`, which is 16 MiB |
+| `axes` | Coordinate columns for each axis | Required |
+| `chunks` | Chunk size (cells per file) along each axis | `256` per axis |
+| `maxCells` | Max cells readable in one query; exceeding it throws before reading | `4_194_304` (16 MiB) |
 
-- Cells without a row, and cells outside the grid, are `NaN`.
-- Values are stored as 32-bit floating-point numbers.
-- The build stops when two rows have the same position, when a position is negative, or when a value or a position is NULL.
-- If the build stops because there are more files than the place allows, make `chunks` larger. Parts without any row have no file.
-- The files are in the [Zarr](https://zarr.dev/) v3 format, in `zarr/<table>/<search>/`. You can also read them with other Zarr libraries.
+- Missing and out-of-bounds cells return `NaN`. Values are stored as 32-bit floats.
+- The build fails on duplicate coordinates, negative coordinates, or `null` values/coordinates.
+- Increase `chunks` if file count exceeds the host limit (empty chunks are omitted).
+- Data is stored in [Zarr](https://zarr.dev/) v3 format under `zarr/<table>/<search>/` and can be read by standard Zarr libraries.
 
 ## Read tiles from PMTiles archives
 
-With `pmtiles()` from `static-db-builder/engine/pmtiles`, your app can read single tiles from [PMTiles](https://docs.protomaps.com/pmtiles/) files. Use it for tiles of maps, elevation, or a road network. It works in [places that can serve part of a file](hosts.md#limits).
+`pmtiles()` from `static-db-builder/engine/pmtiles` serves individual tiles from [PMTiles](https://docs.protomaps.com/pmtiles/) archives (such as vector maps, terrain, or routing graphs). Requires [hosts supporting HTTP Range requests](hosts.md#limits).
 
-The table of the source data has one row for each PMTiles file. In this example, the `name` column has the name of the tiles, and the `file` column has the path of the file.
+Each row in the source table represents one PMTiles archive (for example, `name` for the tileset key and `file` for the path or URL):
 
 ```ts
 // sdb.config.ts
@@ -366,7 +369,7 @@ indexes: {
 },
 ```
 
-Pass the result of the search to `PMTiles` of the [pmtiles](https://www.npmjs.com/package/pmtiles) library to read tiles.
+Pass the returned source to `PMTiles` from the [pmtiles](https://www.npmjs.com/package/pmtiles) package:
 
 ```ts
 import { PMTiles } from "pmtiles"
@@ -377,11 +380,11 @@ const tile = await roads.getZxy(12, 3638, 1612)
 
 | Setting | Description |
 |---|---|
-| `file` | Column with the path or URL of the file. Required |
-| `from` | Folder or URL that the paths in `file` start from |
-| `sha256` | Column with the SHA-256 of the file. The build stops when the contents do not match |
-| `metadata` | Values that identify the format of the tiles, as in `{ spec: "my-tiles/1" }`. The build stops when the metadata of a PMTiles file is different. The app also does not read an index built with other values |
+| `file` | Column containing the archive path or URL. Required |
+| `from` | Base folder or URL for relative paths in `file` |
+| `sha256` | Column containing expected SHA-256 digests; the build fails on mismatch |
+| `metadata` | Expected PMTiles metadata key-values (e.g., `{ spec: "my-tiles/1" }`); checked at both build time and client open |
 
-- Each version has a copy of all the files. If they are large, [delete old versions](../guides/deploy.md) to store less.
-- On a server, pass the same cache for all requests, as in `new PMTiles(source, cache)`, to read fewer times.
-- When you pass `files` to `createClient`, also pass `range`.
+- Every version stores a copy of all archives; [prune old versions](../guides/deploy.md) if archives are large.
+- On servers, pass a shared cache across requests (`new PMTiles(source, cache)`) to avoid redundant header reads.
+- When passing custom `files` to `createClient`, also pass `range`.

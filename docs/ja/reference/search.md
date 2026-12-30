@@ -1,60 +1,62 @@
 ---
-description: indexes に書く検索の関数と、その設定。
+description: indexes に設定する検索関数とそのオプション・動作のリファレンス。
 sidebar:
   order: 2
 ---
 
 # 検索関数
 
-設定の `indexes` に、テーブルごとに書く関数の一覧です。パスを書いていないものは、`static-db-builder/engine/parquet` から import します。どれを使うか迷ったときは、[エンジンの比較](../guides/engines.md)を参照してください。
+`sdb.config.ts` の `indexes` にテーブルごとに設定する検索関数の一覧です。import パスを記載していないものは `static-db-builder/engine/parquet` から import します。エンジンの選び方は[エンジンの比較](../guides/engines.md)を参照してください。
 
-| 書き方 | 返すもの |
+| 検索関数 | 返す結果 |
 |---|---|
-| `exact("id")` | 列の値が一致する行 |
+| `exact("id")` | 列の値が入力と一致する行 |
 | `prefix("title")` | 列の値が入力で始まる行 |
-| `contains("title")` | 列の値に入力が含まれる行。入力は 2 文字以上 |
-| `inverted("title")` | 入力と似た文字列を持つ行と、一致した言葉。[あいまい検索](../guides/similar.md)を参照 |
-| `covers("geometry")` | 指定した緯度と経度を含む区域。[地理空間検索](../guides/places.md)を参照 |
-| `all()` | すべての行 |
-| `query()` | 呼び出すときに渡した条件に合う行。[自由な条件で検索する](../guides/tables.md#自由な条件で検索する)を参照 |
-| `static-db-builder/engine/sstable` の `exact("id")` | 列の値が一致する行。大きいテーブルを頻繁に更新するときに使う。試験中。[キー順に並べた 1 つのファイルから検索する](#キー順に並べた-1-つのファイルから検索する)を参照 |
-| `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | 地図などのタイル。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
-| `static-db-builder/engine/vector` の `nearest("embedding")` | ベクトルが入力に近い行を、近い順に。試験中。[近いベクトルを検索する](#近いベクトルを検索する)を参照 |
-| `static-db-builder/engine/sqlite` の `sqlite({ … })` | SQL の結果。大きいテーブル向け。試験中。[SQL でテーブルを検索する](#sql-でテーブルを検索する)を参照 |
-| `static-db-builder/engine/zarr` の `grid("height", { axes: ["y", "x"] })` | 格子状に並んだ値のうち、指定した範囲。試験中。[配列の範囲を読む](#配列の範囲を読む)を参照 |
-| `static-db-builder/engine/pagefind` の `pagefind({ … })` | 言葉が一致する記事を、関連の強い順に。[全文検索](../guides/articles.md)を参照 |
+| `contains("title")` | 列の値に入力が含まれる行（入力は 2 文字以上） |
+| `inverted("title")` | 入力と類似した文字列を持つ行と一致したトークン。[あいまい検索](../guides/similar.md)を参照 |
+| `covers("geometry")` | 指定した緯度・経度を含む区域。[地理空間検索](../guides/places.md)を参照 |
+| `all()` | テーブルの全行 |
+| `query()` | 実行時に渡した条件に合う行。[自由な条件で検索する](../guides/tables.md#自由な条件で検索する)を参照 |
+| `static-db-builder/engine/sstable` の `exact("id")` | 1 つのソート済みファイルでの完全一致検索。頻繁に更新する大きいテーブル向け（試験中）。[キー順に並べた 1 つのファイルから検索する](#キー順に並べた-1-つのファイルから検索する)を参照 |
+| `static-db-builder/engine/pmtiles` の `pmtiles("name", { … })` | PMTiles アーカイブのタイル。[PMTiles のファイルからタイルを読む](#pmtiles-のファイルからタイルを読む)を参照 |
+| `static-db-builder/engine/vector` の `nearest("embedding")` | 入力ベクトルに近い行を近い順に返す（試験中）。[近いベクトルを検索する](#近いベクトルを検索する)を参照 |
+| `static-db-builder/engine/sqlite` の `sqlite({ … })` | 大きいテーブルに対する SQL クエリ結果（試験中）。[SQL でテーブルを検索する](#sql-でテーブルを検索する)を参照 |
+| `static-db-builder/engine/zarr` の `grid("height", { axes: ["y", "x"] })` | 多次元配列（グリッド）の指定範囲（試験中）。[配列の範囲を読む](#配列の範囲を読む)を参照 |
+| `static-db-builder/engine/pagefind` の `pagefind({ … })` | 全文検索の結果を関連度順に返す。[全文検索](../guides/articles.md)を参照 |
 
-## 共通の設定
+## 共通の設定（Parquet エンジン）
 
-`static-db-builder/engine/parquet` の関数の、2 つ目の引数に書く設定です。`all()` と `query()` では 1 つ目の引数に書きます。
+`static-db-builder/engine/parquet` の検索関数の第 2 引数に指定する設定です（`all()` と `query()` では第 1 引数）。
 
-| 設定 | 使える関数 | 内容 |
+| 設定 | 対象関数 | 説明 |
 |---|---|---|
-| [`order`](#結果の順番と件数) | `exact`、`prefix`、`contains`、`inverted`、`all`、`query` | 結果の行の順番 |
-| [`filterBy`](#絞り込み) | `contains`、`inverted` | 検索と同時に絞り込む列 |
-| [`normalize`](#大文字と小文字全角と半角) | `prefix`、`contains`、`inverted` | 同じ文字とみなす範囲 |
-| [`tokenize`](#文字列の分け方) | `contains`、`inverted` | 文字列を何文字ずつに分けるか |
-| [`document`](#文字列の分け方) | `contains`、`inverted` | 1 つの文書が複数の行に分かれているときの、文書を表す列 |
-| [`select`、`position`](#一部の列だけを返す) | `contains` | 結果に含める列と、見つかった位置 |
-| [`layout`](#ファイルの分け方) | すべて | ファイルの分け方と圧縮 |
+| [`order`](#結果の順番と件数) | `exact`、`prefix`、`contains`、`inverted`、`all`、`query` | 結果の並び順 |
+| [`filterBy`](#絞り込み) | `contains`、`inverted` | クエリ時に `where` で絞り込む列 |
+| [`normalize`](#大文字と小文字全角と半角) | `prefix`、`contains`、`inverted` | インデックス作成・クエリ時の文字正規化 |
+| [`tokenize`](#文字列の分け方) | `contains`、`inverted` | n-gram 分割の文字数 |
+| [`document`](#文字列の分け方) | `contains`、`inverted` | 1 文書が複数行に分かれている場合の文書識別列 |
+| [`select`、`position`](#一部の列だけを返す) | `contains` | 返す列の絞り込みと一致位置の付与 |
+| [`access`](#あいまい検索と地理空間検索の設定) | `inverted` | クエリ最適化ヒント（`termsPerQuery`、`readAhead`、`unfilteredDf`） |
+| [`level`](#あいまい検索と地理空間検索の設定) | `covers` | 空間グリッドの解像度（1〜15、既定値 `15`） |
+| [`layout`](#ファイルの分け方) | すべて | ファイル分割と圧縮の上書き設定 |
 
 ### 結果の順番と件数
 
-`order` には、列の名前か DuckDB の式を、優先する順に書きます。例: `order: ["price", "id"]`。
+`order` には列名または DuckDB 式を優先順に指定します（例: `order: ["price", "id"]`）。
 
-`contains` と `prefix` は、呼び出すときに `limit` を渡すと、返す行の数を減らせます。渡さないと、見つかった行をすべて返します。
+`contains` と `prefix` のクエリ時に `limit` を渡すと返却件数を制限できます。省略すると一致した全行を返します。
 
 ```ts
 await db.items.search("スピーカー", { limit: 20 })
 ```
 
-- `prefix` は、検索する列の順に返します。`order` は、その列の値が同じ行の順番だけを決めます。
-- `contains` は `order` の順に返します。ただし、`filterBy` を設定していて、見つかる行が多い言葉では、`filterBy` の値ごとにまとまって返ることがあります。
-- 自分で決めた順番で上位の行を選ぶときは、`limit` を渡さずに、すべての行を並べ替えてから選んでください。
+- `prefix` は検索対象列の順に返します。`order` は同値行の並び順だけを決めます。
+- `contains` は `order` 順に返しますが、`filterBy` を指定していて出現頻度の高いトークンでは `filterBy` の値ごとにまとまって返ることがあります。
+- 独自の順序で上位行を取得したい場合は `limit` を渡さず全行をソートしてから切り出してください。
 
 ### 絞り込み
 
-`filterBy` に文字列の列を 1 つ書くと、検索するときに `where` で絞り込めます。複数の値を渡すと、どれかに一致する行を返します。
+`filterBy` に文字列列を 1 つ指定すると、クエリ時に `where` で絞り込めます。配列を渡すといずれかに一致する行を返します。
 
 ```ts
 await db.items.search("スピーカー", { where: { category: ["音響", "小物"] } })
@@ -62,103 +64,128 @@ await db.items.search("スピーカー", { where: { category: ["音響", "小物
 
 ### 大文字と小文字、全角と半角
 
-`contains`、`inverted`、`prefix` は、大文字と小文字、全角と半角を区別しません。`ｽﾋﾟｰｶｰ` で「スピーカー」が、`SPEAKER` で「Speaker」が見つかります。返す行の文字は、元のままです。
+既定（`normalize: ["nfkc", "lowercase"]`）では `contains`、`inverted`、`prefix` は大文字・小文字および全角・半角を区別しません（`ｽﾋﾟｰｶｰ` で「スピーカー」、`SPEAKER` で「Speaker」がヒットします）。返却される行の文字列は元のまま保持されます。区別する場合は `normalize: []` を指定します。
 
-区別するときは `normalize: []` と書きます。既定の値は `["nfkc", "lowercase"]` です。
-
-| 値 | 内容 |
+| 値 | 説明 |
 |---|---|
-| `"nfkc"` | 全角と半角などを同じ文字とみなす（Unicode の NFKC 正規化）。`①` と `1`、`㈱` と `(株)` も同じ文字になる |
-| `"lowercase"` | 大文字と小文字を同じ文字とみなす |
+| `"nfkc"` | Unicode NFKC 正規化（全角・半角のほか `①` と `1`、`㈱` と `(株)` なども同一視） |
+| `"lowercase"` | 大文字と小文字を同一視 |
 
-- `exact` は、いつも区別します。
-- `inverted` の `terms()` が返す言葉は、小文字や半角に変換されています。ほかの文字列と比較するときは、同じように変換してください。
+- `exact` は常に正規化なしで比較します。
+- `inverted` の `terms()` が返すトークンは正規化済みです。ほかの文字列と比較する際は同様に正規化してください。
 
 ### 文字列の分け方
 
-`contains` と `inverted` は、列の文字列を短い言葉に分けて索引を作ります。`tokenize` で分け方を選びます。
+`contains` と `inverted` は文字列を n-gram に分割してインデックスを構築します。`tokenize` で分割単位を指定します。
 
-| 値 | 分け方 | 向いている場合 |
+| 値 | 分割方法 | 用途 |
 |---|---|---|
-| `"bigram"`（既定） | 1 文字ずつずらしながら 2 文字ずつ | 2 文字の言葉でも検索する |
-| `"trigram"` | 1 文字ずつずらしながら 3 文字ずつ | 行が多く、2 文字では見つかる行が多すぎる。`contains` の入力は 3 文字以上になる |
+| `"bigram"`（既定値） | 1 文字ずつずらして 2 文字単位 | 2 文字のクエリにも対応する場合 |
+| `"trigram"` | 1 文字ずつずらして 3 文字単位 | 行数が多く 2 文字ではヒット数が多すぎる場合。`contains` の入力は 3 文字以上になる |
 
-1 つの文書を複数の行に分けて入れているときは、`document` に文書を表す列を書きます。
+1 つの文書が複数行に分かれている場合は、文書を識別する列を `document` に指定します。
 
-完全一致で見つからないときだけ `contains` を使う場合は、完全一致の検索と同時に `db.items.search.preload(text)` を呼ぶと、待ち時間を減らせます。
+完全一致で見つからない場合のみ `contains` にフォールバックする構成では、完全一致クエリと同時に `db.items.search.preload(text)` を呼ぶことで待ち時間を短縮できます。
 
 ### 一部の列だけを返す
 
-`contains` に `select` を書くと、その列だけを返します。例: `contains("body", { select: ["id"] })`。インデックスのサイズも小さくなります。必要なのが ID だけのときや、本文を別の場所から取得するときに使います。
+`contains` に `select` を指定すると、指定した列だけを保持・返却し（例: `contains("body", { select: ["id"] })`）、インデックスサイズを抑えられます。ID だけ必要な場合や本文を別経路で取得する場合に有効です。
 
-`position` も書くと、最初に見つかった位置を、指定した名前で結果に加えます。値は、その位置より前にある文字の数です。`contains("title", { select: ["id"], position: "at" })` で、題名の先頭に見つかった行は `{ id: "001", at: 0 }` になります。
+`position` を併せて指定すると、最初に見つかった 0 始まりの文字位置を指定したプロパティ名で付与します。たとえば `contains("title", { select: ["id"], position: "at" })` で先頭に一致した行は `{ id: "001", at: 0 }` になります。
 
-- 検索する列そのものは、`select` に書けません。
-- `filterBy`、`document`、`layout.dictionary` と一緒には使えません。`preload` も使えません。
-- `position` の値は、`normalize` で変換した文字で数えます。元の文字列を切り出す位置には使えません。
+- 検索対象の列自身は `select` に含められません。
+- `filterBy`、`document`、`layout.dictionary`、`preload` とは併用できません。
+- `position` は `normalize` 適用後の文字数で数えるため、元の文字列の切り出し位置には使えません。
+
+### あいまい検索と地理空間検索の設定
+
+- **`inverted(column, { access })`**: 検索結果を変えずに読み取り効率を調整します（使い方は[あいまい検索](../guides/similar.md)を参照）。
+  - `termsPerQuery`: 1 クエリあたりのトークン数の目安（既定値: `8`）。
+  - `readAhead`: `true` にすると、`terms(text)` で一致トークン数が `termsPerQuery` 以下の場合に投稿データを先読みして `matches()` の待ち時間を減らす（既定値: `false`）。
+  - `unfilteredDf`: `where` なしで検索するトークンの最大文書頻度（`df`）。これを超えて 1 回の読み取りに収まらないトークンを `filterBy` ごとに分割する（既定値: `1`、`filterBy` 指定時のみ有効）。
+- **`covers(column, { level })`**: 空間グリッドの解像度を `1`〜`15` で指定します（既定値: `15`、小さいほどセルが大きくなる）。[地理空間検索](../guides/places.md)を参照してください。
 
 ### ファイルの分け方
 
-`layout` は、インデックスのファイルの分け方と圧縮を決めます。検索結果は変わりません。普通は書かなくてかまいません。SDB が、置く場所の上限とデータの量から決めます。[`sdb optimize`](../guides/optimize.md) が提案したときに書いてください。
+`layout` は検索結果を変えずに Parquet インデックスのファイル分割と圧縮設定を上書きします。通常は配信先の上限とデータ量から自動決定されるため、[`sdb optimize`](../guides/optimize.md) の提案がある場合に指定してください。
 
-| 項目 | 使える関数 | 内容 |
+| 設定 | 対象関数 | 説明 |
 |---|---|---|
-| `buckets` | `all` と `query` 以外 | ファイルを分ける数。増やすと、1 回に読む量が減り、ファイルが増える |
-| `zstdLevel` | すべて | 圧縮のレベル。1〜22 |
-| `fileList` | `prefix` | ファイルの一覧の置き方。`"whole"` は 1 つにまとめ、`"paged"` は分ける |
+| `buckets` | `all`・`query` 以外 | 分割ファイル数。増やすとクエリあたりの読み取りデータ量が減り、ファイル数が増える |
+| `zstdLevel` | すべて | Zstandard 圧縮レベル（`1`〜`22`） |
+| `fileList` | `prefix` | ファイル一覧の保存方式。`"whole"`（単一ファイル）または `"paged"`（分割ファイル） |
 
-`contains` と `inverted` には、言葉の一覧のファイル（`dictionary`）と、行のファイル（`postings`）があります。別々に書いてください。
+`contains` と `inverted` では辞書（`dictionary`）と転置テーブル（`postings`）を個別に設定します。
 
 ```ts
 inverted("title", { layout: { dictionary: { buckets: 4 }, postings: { zstdLevel: 9 } } })
 ```
 
+## Pagefind による全文検索
+
+`static-db-builder/engine/pagefind` の `pagefind()` は [Pagefind](https://pagefind.app/) を使った関連度順の全文検索インデックスを作成します。導入手順やブラウザからの利用方法は[全文検索](../guides/articles.md)を参照してください。
+
+| 設定 | 説明 |
+|---|---|
+| `fields` | 検索対象の文字列列（`null` 不可）。必須 |
+| `select` | `hit.row` に含める列 |
+| `filterBy` | クエリ時に `where` で絞り込む列 |
+| `language` | 対象言語（`"en"`、`"ja"`、または `static-db-builder/engine/pagefind/japanese` の `japanese()`） |
+| `ranking` | Pagefind のランキング重み（`termFrequency`、`termSimilarity`、`pageLength`、`termSaturation`）。省略可 |
+
+`static-db-builder/engine/pagefind/japanese` の `japanese(options)` はビルド時に日本語の表記ゆれを正規化します（`kuromojin` が必要）。
+
+| オプション | 説明 | 既定値 |
+|---|---|---|
+| `aliases` | 記事中の語句から別名への対応表（例: `{ "Queria": ["クエリア"] }`） | なし |
+| `readings` | 漢字の読みがなでもヒットさせる | `true` |
+
 ## query() の条件
 
-基本の条件は、[自由な条件で検索する](../guides/tables.md#自由な条件で検索する)にあります。ここには、ほかの条件と細かい動作を書きます。
+基本の条件構文は[自由な条件で検索する](../guides/tables.md#自由な条件で検索する)を参照してください。追加の条件と仕様は以下のとおりです。
 
 | 条件 | 書き方 |
 |---|---|
-| 文字列を、大文字と小文字、全角と半角を区別して比較する | `{ contains: "Speaker", normalize: [] }` |
-| 条件に合うか、空欄 | `{ gte: 100, orNull: true }` |
+| 大文字・小文字と全角・半角を区別して比較 | `{ contains: "Speaker", normalize: [] }` |
+| 条件に一致または `null` | `{ gte: 100, orNull: true }` |
 | リストに値が含まれる | `{ has: "音響" }` |
-| リストに、どれかの値が含まれる | `{ hasSome: ["音響", "映像"] }` |
-| リストに、すべての値が含まれる | `{ hasEvery: ["音響", "映像"] }` |
+| リストにいずれかの値が含まれる | `{ hasSome: ["音響", "映像"] }` |
+| リストにすべての値が含まれる | `{ hasEvery: ["音響", "映像"] }` |
 
-- 空欄の行は、`null` と `orNull: true` 以外の条件には合いません。`{ not: "音響" }` も、空欄の行は返しません。
-- `orNull: true` は、空欄が「制限なし」や「不明」を表す列に使います。たとえば `{ max_age: { gte: 30, orNull: true } }` は、上限の年齢がない行も返します。
-- 複数の列で並べ替えるときは、`orderBy: [{ category: "asc" }, { price: "desc" }]` と書きます。空欄の行は、昇順でも降順でも最後になります。`orderBy` がなければ、設定の `order` の順に返します。
-- `limit` がなければ、条件に合う行をすべて返します。
-- 値のリストを持つ列に使える条件は、`has`、`hasSome`、`hasEvery`、`null`、`{ not: null }` です。並べ替えには使えません。
-- 値が `undefined` の条件はエラーになります。条件を付けないときは、その列を `where` に書かないでください。
+- `null` の行は `null` 指定と `orNull: true` 以外の条件には一致しません（`{ not: "音響" }` でも除外されます）。
+- `null` が「上限なし」「不明」を意味する列には `orNull: true` を使います（例: `{ max_age: { gte: 30, orNull: true } }`）。
+- 複数列で並べ替える場合は `orderBy: [{ category: "asc" }, { price: "desc" }]` と指定します。`null` は昇順・降順とも末尾に並びます。`orderBy` を省略すると設定の `order` 順になります。
+- `limit` を省略すると一致した全行を返します。
+- リスト列で使える条件は `has`、`hasSome`、`hasEvery`、`null`、`{ not: null }` のみで、`orderBy` には使えません。
+- 条件値に `undefined` を渡すとエラーになります。条件を付けない列は `where` から省略してください。
 
 ## sql() の動作
 
-基本の使い方は、[SQL で集計や結合をする](../guides/tables.md#sql-で集計や結合をする)にあります。
+基本の使い方は[SQL で集計や結合をする](../guides/tables.md#sql-で集計や結合をする)を参照してください。
 
-- 使える構文は、[Squirreling の README](https://github.com/hyparam/squirreling) にあります。
-- `${max}` のように書いた値は、SQL の一部ではなく値として扱います。利用者が入力した値も、そのまま渡せます。
-- 結果に型を付けるときは、`db.sql<型>` と書きます。
-- 件数と整数の合計は `number` で返します。2 の 53 乗を超える合計には誤差が出ます。
-- 並べ替えると、空欄の行は最後になります。
+- 対応構文は [Squirreling の README](https://github.com/hyparam/squirreling) に記載されています。
+- `${max}` のような埋め込みは SQL 文字列ではなくパラメータとしてバインドされるため、ユーザー入力を安全に渡せます。
+- 結果に型を付ける場合は `db.sql<型>` のように型引数を指定します。
+- 件数と整数の合計は `number` で返るため、$2^{53}$ を超える合計では精度が失われます。
+- 並べ替え時、`null` は末尾になります。
 
 ## 複数の値をまとめて検索する
 
-`exact()` で複数の値を検索するときは、`many()` を使います。1 つずつ検索するより、読む回数が減ります。
+`exact()` インデックスで複数キーを調べる場合は `many()` を使うと、1 件ずつ呼ぶより読み取り回数を抑えられます。
 
 ```ts
 const rows = await db.items.byId.many(["a1", "a2", "b7"])
 ```
 
-- 渡した値の順番では返りません。どの値の行かは、列の値で判定してください。
-- 見つからない値は、結果に入りません。同じ値を 2 回渡しても、行は 1 回だけ返ります。
-- `parquet` と `sstable` のどちらの `exact()` でも使えます。
+- 結果は入力配列の順序では返りません。キー列の値で対応付けてください。
+- 見つからないキーは結果に含まれず、同じキーを重複指定しても行は 1 度だけ返ります。
+- `engine/parquet` と `engine/sstable` のどちらの `exact()` でも利用できます。
 
 ## キー順に並べた 1 つのファイルから検索する
 
-`static-db-builder/engine/sstable` の `exact()` は、すべての行を 1 つのファイルに入れ、検索のときに必要な部分だけを読みます。返す行は、`engine/parquet` の `exact()` と同じです。行が増えてもファイルの数が増えないので、大きいテーブルを頻繁に更新するときに、書き込みの料金を減らせます。
+`static-db-builder/engine/sstable` の `exact()` は全行を 1 つのソート済みファイルに格納し、クエリ時に必要なバイト範囲だけを読み取ります。行数が増えてもファイル数が増えないため、頻繁に更新する大きいテーブルの書き込みコストを抑えられます。
 
-このエンジンは試験中です。[ファイルの一部を読める場所](hosts.md#上限)で使えます。
+このエンジンは試験中で、[HTTP Range リクエスト対応のデプロイ先](hosts.md#上限)が必要です。
 
 ```ts
 // sdb.config.ts
@@ -171,21 +198,19 @@ indexes: { items: { byId: exact("id") } },
 const rows = await db.items.byId("a1")
 ```
 
-- 検索する列は、空欄のない文字列か整数の列にします。
-- 同じ値の行が複数あるとき、返す順番は決まっていません。
-- 最初の検索は、2 回目からの検索より多く読みます。サーバーでは、`db` を使い続けるか、`createClient` に [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡してください。
-- `exact("id", { zstdLevel: 9 })` のように、圧縮レベル（Zstandard）を 1〜19 で指定できます。既定は 3 です。
-- 1 行が大きいテーブルでは、[`limits.maxReadBytes`](config.md) を、いちばん大きい行のサイズ以上にしてください。
-- `createClient` に `files` を渡すときは、`range` も渡します。
-- ファイルの形式は、リリースのたびに変わることがあります。変わったときは、インデックスを作り直します。
+- キー列は `null` を含まない文字列または整数列である必要があります。
+- 同一キーを持つ複数行の並び順は不定です。
+- 初回クエリでブロックインデックスを読むため、2 回目以降より読み取りデータ量が多くなります。再起動なしでデータが更新される常駐検索 API では、リクエストごとに共通の [`memory`](client.md#リクエストの間でバージョンを再利用する) `Map` を渡して `createClient` を呼んでください（単一の `db` インスタンスの再利用は、アプリ同梱の静的サイトや短命スクリプト向けです）。
+- `exact("id", { zstdLevel: 9 })` のように Zstandard 圧縮レベル（`1`〜`19`、既定値 `3`）を指定できます。
+- 1 行が大きいテーブルでは [`limits.maxReadBytes`](config.md) を最大行サイズ以上に設定してください。
+- `createClient` に独自の `files` を渡す場合は `range` も併せて渡します。
+- ファイル形式はリリース間で変更される可能性があり、変更時は再ビルドが必要です。
 
 ## 近いベクトルを検索する
 
-`static-db-builder/engine/vector` の `nearest()` は、渡した数値の並び（ベクトル）に近い行を、近い順に返します。意味の近い文章や、特徴の似た場所を探すときに使います。
+`static-db-builder/engine/vector` の `nearest()` は、入力した数値配列（ベクトル）に近い行を距離の近い順に返します。列には全行で同じ長さの数値配列を格納します。
 
-列には、数値のリストを入れます。長さは、すべての行で同じにします。文章の意味で検索するときは、文章から作った埋め込みベクトルを入れます。
-
-このエンジンは試験中です。[ファイルの一部を読める場所](hosts.md#上限)で使えます。
+このエンジンは試験中で、[HTTP Range リクエスト対応のデプロイ先](hosts.md#上限)が必要です。
 
 ```ts
 // sdb.config.ts
@@ -201,32 +226,23 @@ const hits = await db.areas.similar(features, { limit: 5 })
 // [{ row: { name: "…", features: [ … ] }, distance: 0.41 }, … ]
 ```
 
-`features` には、列と同じ長さの数値の配列を渡します。文章や画像から検索するときは、列を作ったのと同じモデルを使って、アプリでベクトルを作ります。
-
-テーブルにある行と似た行を探すときは、先にその行を取得し、そのベクトルを渡します。
-
-```ts
-// indexes.areas に、similar と並べて byCode: exact("code") を書いた場合
-const [area] = await db.areas.byCode("13101")
-const hits = await db.areas.similar(area.features, { limit: 6 })
-// 最初の結果は、距離 0 のその行自身
-```
+テーブル内の既存行に似た行を探す場合は、`exact()` 等でその行を取得してからベクトルを渡します（先頭には距離 `0` の自身が入ります）。
 
 | 設定 | 説明 | 既定値 |
 |---|---|---|
-| `metric` | 近さの測り方。`"cosine"` はベクトルの向きだけを比較する。`"euclidean"` は直線距離を比較する | `"cosine"` |
+| `metric` | 距離の測り方。`"cosine"`（向きのみ比較）または `"euclidean"`（直線距離） | `"cosine"` |
 
-- 最初の検索で、すべてのベクトルを読みます。件数が多いときや、ベクトルが長いときは、先に読む量を確認してください。
-- 返す行の数は `limit` で決めます。既定は 10 です。
-- ベクトルは 32 ビットの浮動小数点数で保存します。
-- ベクトルのない行、長さの違うベクトル、NULL・NaN・無限大が入ったベクトルがあると、ビルドが止まります。`"cosine"` では、すべて 0 のベクトルでも止まります。
-- ファイルの形式は、リリースのたびに変わることがあります。変わったときは、インデックスを作り直します。
+- 初回クエリで全ベクトルを読み取るため、行数や次元数が大きい場合は事前に読み取りデータ量を確認してください。
+- 返却件数はクエリ時の `limit` で指定します（既定値: `10`）。
+- ベクトルは 32 ビット浮動小数点数で保存されます。
+- ベクトル欠損、次元数不一致、`null`・`NaN`・無限大を含む行があるとビルドが失敗します。`"cosine"` では全要素が 0 のベクトルでも失敗します。
+- ファイル形式はリリース間で変更される可能性があり、変更時は再ビルドが必要です。
 
 ## SQL でテーブルを検索する
 
-`static-db-builder/engine/sqlite` の `sqlite()` を使うと、大きいテーブルを SQL で検索できます。テーブルを [SQLite](https://www.sqlite.org/) のファイルにし、検索のときに必要な部分だけを読みます。利用者が条件を自由に組み合わせる検索に向いています。
+`static-db-builder/engine/sqlite` の `sqlite()` はテーブルを [SQLite](https://www.sqlite.org/) ファイルに変換し、クエリに必要なページだけを読み取ります。条件を自由に組み合わせる大きいテーブルの検索に適しています。
 
-このエンジンは試験中です。[ファイルの一部を読める場所](hosts.md#上限)で使えます。
+このエンジンは試験中で、[HTTP Range リクエスト対応のデプロイ先](hosts.md#上限)が必要です。
 
 ```ts
 // sdb.config.ts
@@ -252,10 +268,10 @@ const rows = await db.rounds.sql(
 npm install @journeyapps/wa-sqlite
 ```
 
-Node.js と Cloudflare Workers では、最初の検索の前に、SQLite の WASM ファイルを `useWasm()` に渡します。
+Node.js と Cloudflare Workers では、初回クエリ前に `useWasm()` へ SQLite の WASM バイナリを渡します。
 
 ```ts
-// Node.js: ファイルのバイト列を渡す
+// Node.js
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { useWasm } from "static-db-builder/engine/sqlite/client"
@@ -265,39 +281,31 @@ useWasm(await readFile(file))
 ```
 
 ```ts
-// Cloudflare Workers: ファイルを import すると、Wrangler がモジュールとして渡す
+// Cloudflare Workers（Wrangler が WASM モジュールとして解決）
 import wasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"
 import { useWasm } from "static-db-builder/engine/sqlite/client"
 
 useWasm(wasm)
 ```
 
-ブラウザでは、普通は `useWasm()` を呼ぶ必要はありません。WASM ファイルが見つからないというエラーが出るときは、ファイルを取得して渡します: `useWasm(await (await fetch(url)).arrayBuffer())`。
+ブラウザでは通常 `useWasm()` の呼び出しは不要です。WASM ファイルが見つからないエラーが出る場合は、取得して `useWasm(await (await fetch(url)).arrayBuffer())` のように渡してください。
 
-### インデックスを付ける
+### 設定と SQL の注意点
 
 | 設定 | 説明 |
 |---|---|
-| `indexes` | よく使う条件の列。`[["prefecture_code", "end_date"], ["subsidy_id"]]` のように、SQLite のインデックスごとに列を書く。省略できる |
+| `indexes` | よく使う条件の列タプル一覧（例: `[["prefecture_code", "end_date"], ["subsidy_id"]]`）。省略可。最頻出パターンのインデックスを先頭に書くと行がその順に格納され、読み取りデータ量をさらに削減できる |
 
-`where` で使う列から始まるインデックスがあると、読む量が少なくなります。ないと、テーブル全体を読みます。いちばんよく使う条件のインデックスを、最初に書いてください。行がその順番で保存されるので、読む量がさらに減ります。
-
-### SQL を書くときの注意
-
-- 利用者の入力は、必ず `?` の値として渡してください。利用者から受け取った SQL を実行すると、アプリが開いているほかのテーブルも読まれることがあります。
-- SQL の中のテーブルの名前には、設定に書いた名前を使います。
-- 1 つの SQL で使えるテーブルは 1 つです。ほかのテーブルとは結合できません。
-- 読む量が 4 MiB を超えると、エラーで止まります。条件に合うインデックスを追加するか、3 つ目の引数に `{ maxReadBytes }` を渡して上限を増やします。
-- 使える列は、整数、文字列、小数、真偽値です。真偽値は 0 と 1 になります。ほかの型の列は、設定の `select` で外します。
-- データの書き換えはできません。
-- サーバーでは、`db` を使い続けるか、`createClient` に [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡すと、読む回数が減ります。
-- Cloudflare Workers では、有料プランで使ってください。無料プランの CPU 時間（1 リクエスト 10 ms）では足りないことがあります。
+- ユーザー入力は必ず `?` プレースホルダーで渡してください。未検証の SQL を実行するとアプリが開いている他テーブルも読まれるおそれがあります。
+- SQL のテーブル名には設定で定義した名前を使います。1 文で扱えるテーブルは 1 つ（結合不可）で、読み取り専用です。
+- 既定では 1 クエリの読み取りデータ量が `4 MiB` を超えるとエラーになります。適切なインデックスを追加するか、第 3 引数 `{ maxReadBytes }` でクエリ単位の上限を変更してください。これはビルド時の Parquet/SSTable 分割に使う [`config.limits.maxReadBytes`](config.md)（既定値 `64 KiB`）とは別の上限です。
+- 対応する列型は整数、文字列、浮動小数点数、真偽値（`0`/`1` で格納）です。それ以外の列はトップレベルの `select` で除外してください。
+- 再起動なしでデータが更新される常駐検索 API では、リクエストごとに共通の [`memory`](client.md#リクエストの間でバージョンを再利用する) `Map` を渡して `createClient` を呼ぶと、ページキャッシュを共有して読み取り回数を抑えられます（単一の `db` インスタンスの再利用は、アプリ同梱の静的サイトや短命スクリプト向けです）。
+- Cloudflare Workers では無料プランの CPU 時間上限（10 ms）では不足することがあるため、有料プランを利用してください。
 
 ## 配列の範囲を読む
 
-`static-db-builder/engine/zarr` の `grid()` は、格子状に並んだ値のうち、指定した範囲を読みます。標高、メッシュごとの人口、時点と場所ごとの数値などに使います。
-
-テーブルの 1 行を、格子の 1 つのマスにします。マスの位置を 0 以上の整数の列に入れ、`axes` に書きます。1 つ目の引数には、値の列を書きます。
+`static-db-builder/engine/zarr` の `grid()` は多次元グリッド（標高、メッシュ人口、時空間データなど）から指定範囲の値を読み取ります。1 行が 1 セルに対応し、0 以上の整数座標列を `axes` に、値列を第 1 引数に指定します。
 
 このエンジンは試験中です。
 
@@ -313,15 +321,13 @@ indexes: {
 ```ts
 // 行 100〜199、列 40〜79
 const { shape, data } = await db.meshes.population([100, 200], [40, 80])
-// shape: [100, 40]、data: 4,000 個の値が行ごとに並んだ Float32Array
+// shape: [100, 40]、data: 行優先で並ぶ 4,000 要素の Float32Array
 ```
 
-### 緯度と経度から位置を作る
-
-テーブルに緯度と経度しかないときは、[`views()`](../guides/tables.md#sql-でテーブルを作る) で位置の列を作ります。次の例は、北緯 20 度、東経 122 度を起点に、0.01 度ごとのマスに分けます。
+緯度・経度からグリッド座標を作る場合は、[`views()`](../guides/tables.md#sql-でテーブルを作る) で座標列を生成し、アプリ側でも同じ式で範囲を計算します。
 
 ```ts
-// sdb.config.ts
+// sdb.config.ts（北緯 20 度・東経 122 度起点、0.01 度メッシュ）
 source: views(parquet({ points: "points.parquet" }), {
   meshes: `select floor((latitude - 20) / 0.01)::integer as y, floor((longitude - 122) / 0.01)::integer as x,
       sum(population)::float as population
@@ -329,11 +335,9 @@ source: views(parquet({ points: "points.parquet" }), {
 }),
 ```
 
-アプリでも、同じ式で範囲を計算します。
-
 ```ts
-const cell = (latitude: number, longitude: number) =>
-  [Math.floor((latitude - 20) / 0.01), Math.floor((longitude - 122) / 0.01)] as const
+const cell = (lat: number, lon: number) =>
+  [Math.floor((lat - 20) / 0.01), Math.floor((lon - 122) / 0.01)] as const
 const [south, west] = cell(35.6, 139.7)
 const [north, east] = cell(35.7, 139.8)
 const { shape, data } = await db.meshes.population([south, north + 1], [west, east + 1])
@@ -341,21 +345,20 @@ const { shape, data } = await db.meshes.population([south, north + 1], [west, ea
 
 | 設定 | 説明 | 既定値 |
 |---|---|---|
-| `axes` | マスの位置を入れた列 | 必須 |
-| `chunks` | 1 つのファイルに入れるマスの数。軸ごとに書く | すべての軸で `256` |
-| `maxCells` | 1 回に読めるマスの数の上限。超えると、読む前にエラーになる | `4194304`（16 MiB） |
+| `axes` | 各軸の座標列 | 必須 |
+| `chunks` | 1 ファイルあたりのセル数（軸ごと） | 全軸 `256` |
+| `maxCells` | 1 クエリで読み取れる最大セル数。超過時は読み取り前にエラーになる | `4_194_304`（16 MiB） |
 
-- 行のないマスと、格子の外のマスは `NaN` になります。
-- 値は 32 ビットの浮動小数点数で保存します。
-- 同じ位置に 2 つの行があるとき、位置が負のとき、値か位置が NULL のときは、ビルドが止まります。
-- ファイルの数が置く場所の上限を超えてビルドが止まるときは、`chunks` を大きくしてください。行のない部分は、ファイルを作りません。
-- ファイルは [Zarr](https://zarr.dev/) v3 の形式です。`zarr/<テーブル>/<検索>/` にあり、ほかの Zarr のライブラリでも読めます。
+- 行のないセルと範囲外セルは `NaN` になります。値は 32 ビット浮動小数点数で保存されます。
+- 重複座標、負の座標、`null` の値や座標があるとビルドが失敗します。
+- ファイル数が配信先の上限を超える場合は `chunks` を大きくしてください（空チャンクのファイルは生成されません）。
+- データは `zarr/<テーブル>/<検索>/` 以下に [Zarr](https://zarr.dev/) v3 形式で保存され、ほかの Zarr ライブラリからも読み取れます。
 
 ## PMTiles のファイルからタイルを読む
 
-`static-db-builder/engine/pmtiles` の `pmtiles()` は、[PMTiles](https://docs.protomaps.com/pmtiles/) のファイルから、アプリがタイルを 1 枚ずつ読めるようにします。地図、標高、道路網などのタイルに使えます。[ファイルの一部を読める場所](hosts.md#上限)で使えます。
+`static-db-builder/engine/pmtiles` の `pmtiles()` は [PMTiles](https://docs.protomaps.com/pmtiles/) アーカイブからタイルを 1 枚ずつ読み取ります（地図、標高、道路網など）。[HTTP Range リクエスト対応のデプロイ先](hosts.md#上限)が必要です。
 
-元データのテーブルには、PMTiles のファイル 1 つにつき 1 行を書きます。次の例では、`name` 列にタイルの名前、`file` 列にファイルのパスが入っています。
+元データテーブルには PMTiles ファイルごとに 1 行を記述します（例: `name` 列にタイルセット名、`file` 列にパスまたは URL）。
 
 ```ts
 // sdb.config.ts
@@ -366,7 +369,7 @@ indexes: {
 },
 ```
 
-検索の結果を、[pmtiles](https://www.npmjs.com/package/pmtiles) ライブラリの `PMTiles` に渡して、タイルを読みます。
+返されたソースを [pmtiles](https://www.npmjs.com/package/pmtiles) ライブラリの `PMTiles` に渡してタイルを取得します。
 
 ```ts
 import { PMTiles } from "pmtiles"
@@ -377,11 +380,11 @@ const tile = await roads.getZxy(12, 3638, 1612)
 
 | 設定 | 説明 |
 |---|---|
-| `file` | ファイルのパスか URL の列。必須 |
-| `from` | `file` のパスの起点にするフォルダか URL |
-| `sha256` | ファイルの SHA-256 の列。ファイルの内容が一致しないと、ビルドが止まる |
-| `metadata` | タイルの形式を確認するための項目。`{ spec: "my-tiles/1" }` のように書く。PMTiles のメタデータの値が違うと、ビルドが止まる。アプリも、違う値で作ったインデックスを読まない |
+| `file` | ファイルパスまたは URL の列。必須 |
+| `from` | `file` の相対パスの起点となるフォルダまたは URL |
+| `sha256` | 期待する SHA-256 ダイジェストの列。不一致時はビルドが失敗 |
+| `metadata` | PMTiles メタデータの期待値（例: `{ spec: "my-tiles/1" }`）。ビルド時とクライアント起動時の両方で検証される |
 
-- 1 つのバージョンに、すべてのファイルが入ります。ファイルが大きいときは、[古いバージョンを消して](../guides/deploy.md)、保存する量を減らしてください。
-- サーバーでは、`new PMTiles(source, cache)` のように、リクエストの間で同じキャッシュを渡すと、読む回数が減ります。
-- `createClient` に `files` を渡すときは、`range` も渡します。
+- バージョンごとに全アーカイブのコピーを保持します。サイズが大きい場合は[古いバージョンを削除](../guides/deploy.md)してください。
+- サーバーではリクエスト間で共通キャッシュ（`new PMTiles(source, cache)`）を渡すと読み取り回数を減らせます。
+- `createClient` に独自の `files` を渡す場合は `range` も併せて渡します。

@@ -1,24 +1,24 @@
 ---
-description: 列をコードで宣言する低水準の API と、ファイルの分け方・manifest・読み方の仕組み。
+description: コードによる列スキーマ宣言、低レベル Parquet API、インデックスの分割方式、フォーマットバージョン、独自のアップロード処理。
 sidebar:
-  order: 9
+  order: 10
 ---
 
 # 内部構造と低レベル API
 
-SDB を普通に使うときは、このページを読む必要はありません。`sdb.config.ts` に検索を書く方法（[はじめに](../getting-started.md)）でできないことをするときや、SDB の仕組みを知りたいときに読んでください。
+このページでは、コードによる手動スキーマ宣言、低レベル Parquet テーブル API、インデックスの分割方式、フォーマットバージョン、および独自のアップロード処理について説明します。
 
-- [コードで列を宣言する](#コードで列を宣言する): `sdb.generated.ts` を使わずに、ビルドとアプリで同じ宣言を使う
-- [低水準のテーブルの宣言](#低水準のテーブルの宣言): 検索の条件を関数で書く
-- [ファイルの分け方](#ファイルの分け方): SDB がファイルを分ける規則と、アプリが読む順番
+- [コードで列を宣言する](#コードで列を宣言する): `sdb.generated.ts` を使わずビルドとアプリで型付きテーブル宣言を共有する
+- [低レベルのテーブル宣言](#低レベルのテーブル宣言): 独自のキー抽出関数や行フィルタ関数を記述する
+- [インデックスの分割方式](#インデックスの分割方式): Parquet ファイルの分割方針、ファイル枠、フォーマットバージョン
+- [独自のアップロード処理を書く](#独自のアップロード処理を書く): カスタムのアップロード関数でバージョン管理付きビルドを公開する
 
 ## コードで列を宣言する
 
-普通は、`sdb build` が列の型を調べて `sdb.generated.ts` を作ります。列の型を自分で書くと、このファイルを使わずに、ビルドとアプリで同じ宣言を使えます。
-
-列と検索を `search-spec.ts` に書きます。
+`sdb build` による型推論と `sdb.generated.ts` 生成を使わず、テーブルスキーマをコードで明示してビルドとアプリで共有できます。
 
 ```ts
+// search-spec.ts
 import { integer, table, text } from "static-db-builder"
 import { allRows, parquet, exact, prefix } from "static-db-builder/engine/parquet/client"
 import { workersAssets } from "static-db-builder/host/workers-assets"
@@ -33,8 +33,10 @@ export const spec = {
     }),
   },
   destination: {
-    host: workersAssets(), pin: { bundled: true },
-    path: "data", manifest: "manifest.json",
+    host: workersAssets(),
+    pin: { bundled: true }, // アプリ同梱は { bundled: true }、バージョン管理デプロイは { current: true }、固定指定は { version }
+    path: "data",
+    manifest: "manifest.json",
   },
 } as const
 ```
@@ -51,7 +53,7 @@ export default {
 }
 ```
 
-`sdb build` を実行すると、`dist/data` にインデックスができます。これをサイトに置き、アプリで次のように呼びます。
+`sdb build` を実行すると `dist/data` にインデックスが出力されます。アプリでは `createClient` で開きます。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -72,38 +74,38 @@ const list = await db.catalog.all()
 
 ### 列の型
 
-| 関数 | アプリで受け取る値 | 補足 |
+| 関数 | ランタイム型 | 補足 |
 |---|---|---|
 | `text()` | `string` | |
 | `integer()`、`real()` | `number` | |
 | `bigint()` | `bigint` | 符号付き 64 ビット |
 | `boolean()` | `boolean` | |
-| `date()` | `Date` | UTC の 0 時 |
-| `timestamp()` | `Date` | ミリ秒まで。それより細かい値があると、ビルドが止まる |
-| `bytes()` | `Uint8Array` | BLOB の列。検索、絞り込み、並べ替えには使えない |
-| `struct({ name: text(), size: integer() })` | オブジェクト | STRUCT の列。中の項目は `null` になることがある。検索、絞り込み、並べ替えには使えない |
-| `list(text())` | 配列 | `struct()` と組み合わせられる |
-| `nullable(text())` | `string` か `null` | 空欄のある列 |
+| `date()` | `Date` | UTC 0 時 |
+| `timestamp()` | `Date` | ミリ秒精度（より細かい値があるとビルドが失敗） |
+| `bytes()` | `Uint8Array` | BLOB 列（検索・絞り込み・並べ替え不可） |
+| `struct({ name: text(), size: integer() })` | オブジェクト | STRUCT 列（各フィールドは `null` になり得る。検索・絞り込み・並べ替え不可） |
+| `list(text())` | 配列 | `struct()` と組み合わせ可能 |
+| `nullable(text())` | `string \| null` | `null` を許容する列 |
 
-- 元データの列は、すべて宣言します。宣言と違う列や型、`nullable()` を付けていない列の空欄があると、ビルドが止まります。
-- `exact()` と `prefix()` で検索する列に空欄があるときは、元データから除いてください。
-- `sdb optimize` が提案する `layout` は、ビルドの設定に `tables: { byId: { layout: { buckets: 16 } } }` のように書きます。
+- 元データの全列を宣言してください。列不足、型不一致、非 `nullable()` 列の `null` があるとビルドが失敗します。
+- `exact()` と `prefix()` で検索する列に `null` は含められないため、あらかじめ元データから除外してください。
+- `sdb optimize` が提案する `layout` はビルド設定に `tables: { byId: { layout: { buckets: 16 } } }` のように記述します。
 
-地域の条件や配列を使う例は、[3 つのサービスの例](https://github.com/udus122/static-db-builder/tree/main/examples)にあります。
+地理空間条件や配列の例は[サンプル集](https://github.com/udus122/static-db-builder/tree/main/examples)を参照してください。
 
-## 低水準のテーブルの宣言
+## 低レベルのテーブル宣言
 
-検索の条件を関数で書くときに使います。次の例は、名前が一致する行のうち、渡した分類に入る行だけを返します。
-
-ここで使う `static-db-builder/engine/parquet/internals` は、Parquet のエンジンの中の部品です。リリースのたびに変わることがあります。
+キー抽出や絞り込み条件を関数で記述する場合は `static-db-builder/engine/parquet/internals` の低レベル API を使用します（内部 API のためリリースごとに変更される可能性があります）。
 
 ```ts
+// search-spec.ts
 import { exact } from "static-db-builder/engine/parquet/client"
 import { type Destination } from "static-db-builder/engine/parquet/internals"
 import { workersAssets } from "static-db-builder/host/workers-assets"
 
-type Item = { id: string, label: string, category: string }
-type Query = { value: string, categories: Set<string> }
+type Item = { id: string; label: string; category: string }
+type Query = { value: string; categories: Set<string> }
+
 export const indexes = {
   byLabel: exact<Query, Item>("label", {
     key: (q) => q.value,
@@ -113,45 +115,50 @@ export const indexes = {
 }
 export const auxiliary = { categories: { kind: "plain", order: ["category"] } } as const
 export const destination: Destination = {
-  host: workersAssets(), path: "data", manifest: "meta.json", pin: {bundled: true},
+  host: workersAssets(),
+  path: "data",
+  manifest: "meta.json",
+  pin: { bundled: true },
 }
 ```
 
-検索の名前（例では `byLabel`）は、すべてのテーブルを通して重ならないようにします。
+検索名（`byLabel` など）はすべてのテーブルを通して一意にする必要があります。
 
 ### 前方一致の例
 
 ```ts
-import { prefix } from "static-db-builder/engine/parquet/client";
-import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals";
-import manifest from "./out/data/v.json" with { type: "json" };
+import { prefix } from "static-db-builder/engine/parquet/client"
+import { createTableClient } from "static-db-builder/engine/parquet/internals"
+import manifest from "./out/data/v.json" with { type: "json" }
 
-const indexes = { suggest: prefix("labels", "label", { order: ["id"] }) };
-// files(path) は同じバージョンからファイルを ArrayBuffer で取得する
-const db = await createClient({ indexes, destination }, { files, manifest });
-const rows = await db.suggest("東");
+const indexes = { suggest: prefix("labels", "label", { order: ["id"] }) }
+// files(path) は同じバージョンのファイルを ArrayBuffer で返す
+const db = await createTableClient({ indexes, destination }, { files, manifest })
+const rows = await db.suggest("東")
 ```
 
-### 開く
+### インデックスを開く
 
-アプリでは、`createClient` ではなく `createTableClient` で開きます。ビルドと同じ `indexes`、`auxiliary`、`destination` を渡します。
+低レベル宣言のインデックスは `createTableClient` で開き、ビルド時と同じ `indexes`、`auxiliary`、`destination` を渡します。
 
 ```ts
-import { createTableClient as createClient } from "static-db-builder/engine/parquet/internals"
+import { createTableClient } from "static-db-builder/engine/parquet/internals"
 import { indexes, auxiliary, destination } from "./search-spec.ts"
 
-const db = await createClient({ indexes, auxiliary, destination }, { files })
+const db = await createTableClient({ indexes, auxiliary, destination }, { files })
 const rows = await db.byLabel({ value: "sample", categories: new Set(["guide"]) })
 const categories = await db.categories.all<{ category: string }>()
 ```
 
-- `files` と `range` は、[`createClient` に渡すもの](client.md#渡すもの)と同じです。
-- Cloudflare Workers では、リクエストごとに作ります。manifest を読む回数を減らすには、`loadManifest({ destination }, { files })` の結果を `manifest` として渡します。
-- `Item` のような行の型は、自分で書いたものです。データと合っているかは、SDB では確認しません。
+- `files` と `range` の仕様は [`createClient` のオプション](client.md#オプション)と同じです。
+- Cloudflare Workers ではリクエストごとに生成し、`loadManifest({ destination }, { files })` の結果を `manifest` に渡すと manifest の読み取り回数を抑えられます。
+- `Item` などの行型は実行時にデータと照合されません。
+
+短い前方一致クエリで多数の行がヒットし上位のみ表示したい場合は、`static-db-builder/engine/parquet/internals` の `lookup()` や `all()` で事前計算した補助テーブルを作成できます（例: `auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` を `db.ranked.get(key)` で参照、全行参照には `all("code")` を使用）。
 
 ### プランナーを差し替える
 
-プランナーは、行をどのファイルに入れ、検索のときにどのファイルを読むかを決める部品です。変えるときは、同じ `planner` をビルドとアプリの両方に渡します。次の例は、ファイルを分ける数を 16 にします。
+プランナーはファイルの分割方針とクエリ時の参照ファイルを制御します。差し替える場合はビルドとアプリの両方に同じ `planner` を渡します。
 
 ```ts
 import { readPlanner, type Planner } from "static-db-builder/engine/parquet/internals"
@@ -166,18 +173,18 @@ export const planner: Planner = {
 }
 ```
 
-| 項目 | 内容 | 渡す場所 |
+| 項目 | 説明 | 渡す先 |
 |---|---|---|
-| `plan` | ファイルの分け方を決める | ビルドとアプリ |
-| `open` | 検索のときに読むファイルを決める | ビルドとアプリ |
-| `verify` | 分け方が manifest と合うかを確認する | ビルドとアプリ |
-| `write` | ファイルを書く。既定は `defaultPlanner.write` | ビルドだけ |
+| `plan` | ファイル分割計画を決定する | ビルド・アプリ |
+| `open` | クエリ時に読むファイルを解決する | ビルド・アプリ |
+| `verify` | 計画と manifest の整合性を検証する | ビルド・アプリ |
+| `write` | ファイルを書き出す（既定値: `defaultPlanner.write`） | ビルドのみ |
 
-変えられるのは、Parquet のファイルの分け方です。ファイルの形式と manifest の形式は変えられません。
+変更できるのは Parquet ファイルの分割方式のみで、ファイル形式と manifest 形式は変更できません。
 
 ## ビルドする
 
-検索の宣言は、アプリでも使うので別のファイルに書き、`sdb.config.ts` から import します。
+共通の宣言ファイルを `sdb.config.ts` から import します。
 
 ```ts
 // sdb.config.ts
@@ -196,15 +203,9 @@ export default {
 
 ### sdb build と build()
 
-`sdb.config.ts` があるフォルダで実行します。拡張子を省いた import など、Node.js がそのまま読めない TypeScript を使うときは、`tsx` をインストールしてください。SDB が自動で使います。
+`sdb.config.ts` があるディレクトリで `npx sdb build` を実行します（拡張子なし import など Node.js が直接実行できない TypeScript を使う場合は `tsx` をインストールしてください）。失敗時は前回のインデックスが残ります。手動スキーマ設定では `sdb deploy` を使えないため、手動アップロードまたは [`publish()`](#独自のアップロード処理を書く) を利用してください。
 
-```sh
-npx sdb build
-```
-
-失敗したときは、前のインデックスが残ります。列をコードで宣言した設定では `sdb deploy` を使えないので、できたファイルは自分でアップロードしてください。
-
-スクリプトからは、次のように実行します。
+スクリプトからは `build()` を呼びます。
 
 ```ts
 import { build } from "static-db-builder/engine/parquet/internals"
@@ -213,20 +214,18 @@ import config from "./sdb.config.ts"
 await build(config)
 ```
 
-この設定には、次の項目を書けます。
-
-| 項目 | 内容 |
+| 設定 | 説明 |
 |---|---|
-| `source` | [元データ](config.md#元データ)。手元の DuckDB のデータベースを読むときは `{ catalog: "./items.db", version: "local" }` と書く。データベースの中身を変えたら `version` も変える |
-| `table` | 検索を付けるテーブル |
-| `auxiliary` | 検索のほかに、アプリで使うテーブル |
-| `documents` | `inverted()` で、文書の数を数えるテーブル。省略すると、文書を表す列の値の種類を数える |
+| `source` | [元データ](config.md#元データ)、またはローカル DuckDB 用の `{ catalog: "./items.db", version: "local" }`（データ更新時は `version` も変更） |
+| `table` | `indexes` の対象テーブル名 |
+| `auxiliary` | アプリから参照する追加テーブル |
+| `documents` | `inverted()` で文書数を数えるテーブル（省略時は `document` 列のユニーク値数） |
 
-`fdl()` に `^2` のようなバージョンの範囲を書くと、データセットに互換のない変更があっても、範囲を変えるまでは前のバージョンを使います。バージョンが取り下げられているときや、保存期間が過ぎているときは、ビルドが止まります。
+`fdl()` に `^2` などの互換範囲を指定すると、非互換変更があっても範囲を変えるまで互換バージョンを維持します。指定バージョンが取り下げまたは期限切れの場合はビルドが失敗します。
 
 ### CSV と Parquet で同じ検索を使う
 
-列をコードで宣言するときは、CSV の列はすべて文字列として読みます。`001` のような ID の先頭のゼロも残ります。空欄のある列は、`nullable(text())` と宣言します。次の例は、列が `id,title,category` の CSV を読みます。
+手動スキーマ宣言では CSV の全列を既定で文字列として読み込むため、`001` の先頭ゼロが保持されます。`null` を含む列は `nullable(text())` で宣言します。
 
 ```ts
 // sdb.config.ts
@@ -238,200 +237,115 @@ import { workersAssets } from "static-db-builder/host/workers-assets"
 const items = table({ id: text(), title: text(), category: text() })
 export default {
   source: csv("./items.csv"),
-  indexes: { items: parquet(items, {
-    byId: exact(items.id),
-    suggest: prefix(items.title),
-    search: contains(items.title, { filterBy: items.category }),
-  }) },
+  indexes: {
+    items: parquet(items, {
+      byId: exact(items.id),
+      suggest: prefix(items.title),
+      search: contains(items.title, { filterBy: items.category }),
+    }),
+  },
   destination: {
-    host: workersAssets(), path: "data", manifest: "manifest.json", pin: { bundled: true },
+    host: workersAssets(),
+    path: "data",
+    manifest: "manifest.json",
+    pin: { bundled: true },
   },
   outDir: "./dist",
 } as const
 ```
 
-Parquet を読むときは、`source` を `input("./items.parquet")` に変え、`import { parquet as input } from "static-db-builder/source/parquet"` を追加します。検索の呼び方は、どちらも同じです。
+Parquet に切り替える場合は `source` を `input("./items.parquet")`（`import { parquet as input } from "static-db-builder/source/parquet"`）に変えるだけで、クエリ呼び出しはそのまま動作します（`db.items.byId("001")`、`db.items.suggest("東京")`、`db.items.search("地図", { where: { category: "案内" } })`）。
 
-```ts
-await db.items.byId("001")
-await db.items.suggest("東京")
-await db.items.search("地図", { where: { category: "案内" } })
-```
-
-- CSV の列を数値などで読むときは、`csv("./items.csv", { types: { price: "BIGINT" } })` のように DuckDB の型を書き、`price: bigint()` と宣言します。
-- `contains` で [`select`](search.md#一部の列だけを返す) を使うときは、`contains` と同じパスから `containsSelect` を import し、`containsSelect(items.title, [items.id])` と書きます。`normalize`、`tokenize`、`position`、`order` は 3 つ目の引数に書きます。
-- 複数のテーブルがあるときは、`source: parquet({ items: "items.parquet", cities: "cities.parquet" })` と `table: "items"` を書きます。ほかのテーブルは、`auxiliary` と `documents` で使えます。
-- ビルド中は、元データのファイルを変更しないでください。
-- 元データのコピーが `.sdb/sources/` に残ります。公開しない行も入っているので、`.sdb/` を Git に入れたり、デプロイしたりしないでください。
+- CSV の列を数値等で読む場合は `csv("./items.csv", { types: { price: "BIGINT" } })` と指定し、宣言も `price: bigint()` に揃えます。
+- [`select` 付き `contains`](search.md#一部の列だけを返す) は `static-db-builder/engine/parquet/client` の `containsSelect` を使い、`containsSelect(items.title, [items.id], { normalize, tokenize, position, order })` と記述します。
+- 複数テーブルを扱う場合は `source: parquet({ items: "items.parquet", cities: "cities.parquet" })` と `table: "items"` を指定し、他テーブルを `auxiliary` や `documents` で参照します。
+- ビルド中は元データファイルを変更しないでください。元データのスナップショットが `.sdb/sources/` に残るため、`.sdb/` は Git に含めたりデプロイしたりしないでください。
 
 ### Parquet のファイルを直接指定する
 
-元データの関数を使わずに、Parquet のファイルの一覧とバージョンを書くこともできます。ファイルの内容を変えたら、`version` も変えてください。
+元データ関数を使わず Parquet ファイル配列と手動の `version` を直接指定することもできます（ファイル内容を変えたら `version` も更新してください）。
 
 ```ts
 const source = { files: ["./part-b.parquet", "./part-a.parquet"], version: "v1" }
 const indexes = {
-  byLabel: exact<string, Item>("label", { key: q => q, accept: () => true }),
+  byLabel: exact<string, Item>("label", { key: (q) => q, accept: () => true }),
 }
 await build({ source, indexes, destination, outDir: "./dist" })
 ```
 
-- 列の名前、順番、型は、すべてのファイルで同じにします。
-- `columns` に列の型を書くと、ファイルの型と違うときにビルドが止まります。
-- `schema`、`table`、`documents`、`auxiliary` は使えません。
-- `exact` で検索する列は、文字列にします。
-- 値が同じ行は、書いたファイルの順に、ファイルの中の順で返ります。`order` を書くと、その順番が優先されます。
+全ファイルで列名・順序・型を一致させる必要があります（任意で `columns` で検証可能）。この形式では `schema`、`table`、`documents`、`auxiliary` は使えず、`exact` の検索列は文字列に限られます。同値行は `order` 未指定時はファイル順になります。
 
-## ファイルの分け方
+## インデックスの分割方式
 
-SDB は、1 回の検索で読む量を小さくし、ファイルの数を置く場所の上限に収めるように、行をファイルに分けます。この節では、その規則を説明します。値の多くは SDB が決めた目安で、リリースのたびに変わることがあります。
+SDB はクエリあたりの読み取りデータ量を `limits.maxReadBytes`（既定値 `64 KiB`）以下に抑えつつ、配信先の `maxFiles` と `maxFile` 上限内に収まるよう Parquet インデックスを分割します。具体的なしきい値や内部ディレクトリ構成は実装詳細であり、リリースごとに変更される場合があります。
 
-### 完全一致
-
-検索する値のハッシュで、どのファイルに行を入れるかを決めます。アプリは同じ計算をして、該当するファイルを 1 つ読みます。
-
-- 1 回に読む量の上限は 64 KiB です。`sdb.config.ts` の `limits.maxReadBytes`（コードで宣言するときは `destination.limits`）で変えられます。1 つの値の行だけで上限を超えるときは、その値の行のサイズを上限にします。
-- 1 ファイルの平均は、上限の 4 分の 1 を目安にします。分ける数は 2 のべき乗です。
-- 全体のサイズは、Parquet ではファイルのサイズから、ほかの元データでは先頭の 65,536 行までを圧縮したサイズから見積もります。`rows` に行数を書くこともできます。
-- ファイルが上限を超えたときは、行の多い値を専用のファイルに移します。番号は、manifest の `large` に記録します。それでも上限に収まらないときは、ビルドが止まります。
-
-必要なファイルの数が、置く場所の上限を超えるときは、次のようにします。
-
-- ファイルの一部を読める場所では、平均 1 MiB のファイルにまとめ、値の順に 2,048 行ずつの区切りを作ります。区切りの位置は manifest に記録します。アプリは、必要な区切りだけを 1 回で読みます。アプリの `createClient` に `files` を渡しているときは、`range` も渡してください。
-- 一部を読めない場所では、上限の数までファイルを減らします。1 回に読む量が上限を超えるときは、ビルドが止まります。
-
-[指定したインデックスとの比較](../guides/check.md#指定したインデックスと比較する)を設定すると、すべての検索結果が同じで、読む量、読む回数、往復の回数の合計と 95 パーセンタイルが、どれも増えないときだけ、新しいインデックスに置き換えます。
-
-### 文字列のハッシュ
-
-文字列の値は、[Iceberg の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)でファイルに分けます。17 個に分けたときは、manifest に `"hash": "bucket[17]"` と記録します。数字だけのコードも文字列として扱うので、先頭のゼロは残ります。
-
-### contains と inverted
-
-`contains` と `inverted` は、言葉の一覧（辞書）と、言葉ごとの行（転置テーブル）の 2 種類のファイルを作ります。どちらも、言葉のハッシュでファイルに分けます。次の説明では、1 回に読む量の目安（既定は 64 KiB）を B とします。
-
-| ファイル | 1 ファイルの平均の目安 |
-|---|---|
-| 辞書 | B ÷（2 × `termsPerQuery`）。`contains` と、`termsPerQuery` が 1 のときは B ÷ 8 |
-| 転置テーブル | B ÷ 8 |
-
-- 行の多い言葉は、行の多い順に、専用のファイルに移します。対象は、行のサイズが B ÷ 4 を超える言葉です。番号は、manifest の `large` に記録します。
-- 専用のファイルのサイズが B を超える言葉は、`filterBy` の値でさらに分けます。文書の数が `unfilteredDf` 以下の言葉は、絞り込みなしで読むことがあるので、分けません。`contains` では、`unfilteredDf` が 1 のときと同じです。
-- 絞り込みで読むファイルの番号は、manifest の `filtered` に記録します。空欄の行は別のファイルに入ります。読んだあとに列の値も確認するので、条件に合わない行は返りません。
-- ファイルの数が足りないときは、分ける数を減らします。1 回に読む量は B を超えることがありますが、置く場所の上限は超えません。
-- 行のないファイルは作りません。manifest の `empty` に記録し、アプリは読まずに 0 行を返します。
-- テーブルごとのファイルの数は、manifest の `allocation` に記録します。
-- `select` を書いた `contains` は、1 つの言葉を 1 行にまとめ、行の代わりに言葉の位置を入れます。
+- **`exact()`**: 検索キーのハッシュで分割します（文字列は [Iceberg の bucket 変換](https://iceberg.apache.org/spec/#bucket-transform-details)を使い先頭ゼロを保持）。行数が偏って上限を超えるキーは専用ファイルに分離し manifest に記録します。HTTP Range リクエスト対応の配信先でファイル数が `maxFiles` を超える場合は、manifest にオフセットを記録した大きめの部分読み取りファイルへフォールバックします。
+- **`prefix()`**: 検索対象列でソート（同値行は `order` 順。順序を確定させるため末尾に一意な列を置くのが推奨）して連続範囲ごとに分割します。各ファイルの先頭・末尾キーの一覧はサイズに応じて manifest 内、単一の別ファイル、または分割ファイルに保存されます（`layout.fileList` で明示可能）。
+- **`contains()`・`inverted()`**: トークンのハッシュで分割した辞書ファイルと転置テーブルに分けて保存します。出現頻度が高いトークンは専用ファイルへ分離し、`filterBy` 設定時に `unfilteredDf` を超える大きいトークンは絞り込み値ごとにさらに分割します。空のファイルは出力せず manifest に記録することで読み取りなしで空配列を返します。`select` 付き `contains` は行全体ではなく一致位置をコンパクトに格納します。
+- **圧縮と配置**: Parquet ファイルは Zstandard で圧縮されます（`layout.zstdLevel` は `1`〜`22`、既定値は `filterBy` 付き転置テーブルが `9`、その他が `3`。部分読み取りテーブルでは指定不可）。ファイルは `manifest.json` とともに `<build>/<engine>/<table>/<search>/`（バージョン管理デプロイでは `builds/<revision>/`）以下に配置されます。大文字・小文字のみ異なるテーブル名や検索名は使えません。
 
 ### ファイル枠を確認する
 
-ビルドで使ったファイルの数は、`build(config)` の返り値と、ビルドのログの `SDB audit` の行にある `fileBudget` で確認できます。
+ビルドで使用したファイル数の内訳は、`buildProject()` / `build()` の返り値またはビルドログの `SDB audit` 行にある `fileBudget` で確認できます。
 
-| 項目 | 内容 |
+| 項目 | 説明 |
 |---|---|
-| `limit` | ファイルの数の上限 |
-| `used` | 使ったファイルの数。manifest も含む |
-| `constrained` | 上限のために、分ける数を減らしたテーブル。`requested` は上限がないときの数、`planned` は実際に使った数 |
-| `queries` | 検査で実行したクエリの数 |
+| `limit` | 許容される最大ファイル数 |
+| `used` | manifest を含む使用済みファイル数 |
+| `constrained` | 上限により分割数を抑えたテーブル（`{ requested, planned }`） |
+| `queries` | 検証で実行したクエリ数 |
 
-ファイルの数は、必要な数が少ないテーブルから順に割り当てます。設定に書いた順番は関係ありません。テーブルごとの数は `engines.parquet.allocation`、前方一致のファイルの一覧の数は `engines.parquet.directories` にあります。
+ファイル枠は設定順に関係なく必要数の少ないテーブルから優先配分されます。テーブルごとのファイル数は `engines.parquet.allocation`、前方一致のディレクトリファイル数は `engines.parquet.directories` に記録されます。
 
-### 前方一致
+### フォーマットバージョン
 
-行を検索する列の順に並べ、続いた行を同じファイルに入れます。値が同じ行は `order` の順に並べます。順番をいつも同じにするには、`order` の最後に、値が重ならない列を書いてください。検索する列には、空欄を入れられません。
-
-各ファイルの最初と最後の値を書いた一覧を作ります。アプリは一覧を読み、入力に合うファイルだけを読みます。一覧の置き方は、次の 3 つから SDB が選びます。
-
-| 置き方 | 選ぶ場合 |
-|---|---|
-| manifest の中 | 一覧が小さく、別のファイルにしても最初に読む量が減らない |
-| 別の 1 ファイル | 別のファイルにすると、最初に読む量が減る |
-| 複数のファイル | 分けると、最初に読む量が 1,000,000 バイトより多く減る |
-
-1,000,000 バイトは、通信の 1 往復を 50 ミリ秒、1 秒に送れる量を 20,000,000 バイトとして計算した値です。自分で選ぶときは、`prefix("name", { layout: { fileList: "paged" } })` のように書きます。[`sdb optimize`](../guides/optimize.md) で比較することもできます。
-
-`layout.buckets` を減らすと、多くの行に合う入力では読む回数が減り、ほかの入力では読む量が増えます。
-
-最初の検索までの往復の回数は、次のとおりです。その後の検索では、行のファイルだけを読みます。一覧を複数のファイルに分けたときは、必要な部分を読むために 1 往復増えることがあります。
-
-| manifest | 一覧 | 往復の回数 |
-|---|---|---|
-| アプリに含める | manifest の中 | 1 |
-| アプリに含める | 別のファイル | 2 |
-| ストレージから読む | 別のファイル | 3（使用中のバージョンの確認を含む） |
-
-アプリと一緒に公開したインデックスで、`createClient` に `manifest` を渡さないときは、先に `manifest.json` を読みます。そのため、上の 2 行より 1 往復増えます。
-
-比較の数値は `engines.parquet.directoryCosts` にあります。`inlineBytes` は manifest の中に置く場合、`externalBytes` は別のファイルに置く場合、`splitBytes` は分ける場合のバイト数です。`chosen.reason` は選んだ理由です。
-
-指定したインデックスと比較するときは、どの検索でも往復の回数が増えないことを確認します。読む回数が増えてよいのは、並行して読み、その検索で読む量が減る場合だけです。
-
-短い入力で多くの行が見つかり、上位の数件だけを表示するときは、先に順位を計算したテーブルを作ると、読む量を減らせます。`auxiliary: { ranked: lookup("key", { order: ["rank"] }) }` と書き、アプリで `db.ranked.get(key)` を呼びます。すべての行を使うテーブルは、`all("code")` のように並べる列を書きます。どちらも `static-db-builder/engine/parquet/internals` から import します。
-
-### ストレージへの保存を自分で書く
-
-`sdb deploy` が対応していないストレージに置くときや、列をコードで宣言しているときは、ファイルを保存する関数を、ビルドの結果の `publish` に渡します。
-
-```ts
-import { objectStorage } from "static-db-builder/host/object-storage"
-
-// 公開側。config.destination は host: objectStorage() で入力のバージョンを固定しておく
-const built = await build(config);
-if (!built.publish) throw Error("Object storage host required");
-await built.publish(put);
-
-// アプリ側。files は同じルートから読む
-const db = await createClient({
-  indexes, destination: { host: objectStorage(), path: "data", manifest: "v.json", pin: { current: true } },
-}, { files });
-```
-
-- 保存する関数は、失敗したら必ず例外を投げるようにします。
-- 1 つのインデックスに 1 つのフォルダを使い、2 つの場所から同時に公開しないでください。
-- `publish` は、すべてのファイルを `builds/<revision>/` に保存してから、使用中のバージョンを `current.json` に書きます。`buildProject()` でビルドしたときは、`current/<番号>.json` に書きます。
-- アプリは、最初に `current.json` を 1 回読み、そのバージョンのファイルを読みます。決まったバージョンを読むときは、`pin: { version }` と書きます。
-
-### 圧縮
-
-ファイルは zstd で圧縮します。レベルは、`filterBy` を使う転置テーブルでは 9、ほかでは 3 です。保存する量を減らすには、レベルを上げます。
-
-```ts
-byId: exact("id", { layout: { zstdLevel: 9 } })
-```
-
-- 1 から 22 の整数を書きます。使った値は、manifest の `zstd` に記録します。
-- 列をコードで宣言するときは、ビルドの設定に `tables: { labels: { layout: { zstdLevel: 9 } } }` と書きます。
-- ファイルの一部だけを読む形にしたテーブルでは、指定できません。
-
-### 形式の番号
-
-ファイルの形式には番号が付いています。アプリは、自分が知っている番号のインデックスだけを開きます。
+manifest とバージョン管理ファイルには整数のフォーマットバージョンが記録され、クライアントは自身が対応するバージョンのみを開きます。
 
 | 場所 | 対象 |
 |---|---|
-| `manifest.json` の `format` | SDB が読む項目。今は 6 |
-| `manifest.json` の `engines.<名前>.format` | 1 つのエンジンのファイルとメタデータ |
-| `current/<番号>.json` の `format` | 使用中のバージョンを示すファイル |
-| `versions/<番号>/<revision>.json` の `format` | アップロードしたバージョンの記録 |
+| `manifest.json` の `format` | manifest 全体の構造 |
+| `manifest.json` の `engines.<名前>.format` | 各エンジンのファイルとメタデータ |
+| `current/<番号>.json` の `format` | 使用中バージョンを指すファイル |
+| `versions/<番号>/<revision>.json` の `format` | アップロード済みバージョンの記録 |
 
-SDB を更新して番号が変わったときは、次のようにします。
+SDB の更新でフォーマットバージョンが上がった場合の手順:
 
-1. `npx sdb build` を実行します。実行するまで、`sdb deploy` はエラーで止まります。
-2. インデックスとアプリをデプロイします。それまでは、公開中のアプリは前のバージョンを読み続けます。
+1. `npx sdb build` を実行する（実行するまで `sdb deploy` はエラーで停止）。
+2. 新しいインデックスと更新したアプリをデプロイする（完了まで公開中アプリは旧バージョンを読み続ける）。
 
-- 前の形式のバージョンに戻すときは、そのバージョンをアップロードしたときの SDB で `sdb versions deploy` を実行します。
-- `sdb versions prune` は、公開中のアプリが使っているバージョンを消しません。前の SDB で公開したアプリでも同じです。
-- 複数のプロジェクトがバケットの同じフォルダにデプロイしているときは、すべてのプロジェクトの SDB を同時に更新してください。更新していないプロジェクトでは、`sdb deploy` と `sdb versions` がエラーになることがあります。公開中のアプリは動き続けます。
+- 旧フォーマットのバージョンへ戻す場合は、そのバージョンをアップロードした SDB で `sdb versions deploy` を実行してください。
+- `sdb versions prune` は旧版 SDB で公開中のアプリが参照しているバージョンも保持します。
+- 複数プロジェクトが同じバケットプレフィックスにデプロイしている場合は、すべてのプロジェクトで同時に SDB を更新してください（公開中アプリは動作し続けますが、未更新の CLI はエラーになることがあります）。
 
-### ファイルの配置
+## 独自のアップロード処理を書く
 
-```text
-manifest.json
-<ビルド>/<エンジン>/<テーブル>/<検索>/...
+`sdb deploy` 非対応のストレージへ配信する場合や手動スキーマ宣言を使う場合は、ビルド結果の `built.publish(put)` に保存関数を渡します。
+
+```ts
+import { objectStorage } from "static-db-builder/host/object-storage"
+import { createTableClient } from "static-db-builder/engine/parquet/internals"
+
+// 公開側（config.destination には host: objectStorage() を指定）
+const built = await build(config)
+if (!built.publish) throw Error("Object storage host required")
+await built.publish(put)
+
+// アプリ側（files は同じルートから読む）
+const db = await createTableClient(
+  {
+    indexes,
+    destination: {
+      host: objectStorage(),
+      path: "data",
+      manifest: "v.json",
+      pin: { current: true },
+    },
+  },
+  { files },
+)
 ```
 
-- `<ビルド>` は、manifest の `revision` の先頭 16 文字です。`sdb deploy` では `builds/<revision>/` になり、manifest もその中に置きます。
-- Parquet のエンジンのファイル名は、`0.parquet`、`1.parquet` のような番号です。`all()` と `query()` は、`<テーブル>/<検索>.parquet` という 1 つのファイルを書きます。
-- 前方一致のファイルの一覧を別のファイルに置くときは、検索のフォルダの `list.0.json`、`list.1.json` のようなファイルになります。
-- `contains` と `inverted` は、検索のフォルダの下に `terms`、`rare`、`hot` のフォルダを作ります。`tokenize: "trigram"` の場合や、`normalize` が空でない場合は、その設定の名前のフォルダを間に挟みます。`select` を指定した `contains` が作るのは `rare` だけで、`places` で始まる名前のフォルダに入ります。
-- 大文字と小文字だけが違う名前を、2 つのテーブルや、1 つのテーブルの 2 つの検索に付けることはできません。大文字と小文字を区別しないファイルシステムでは、同じファイルになるためです。
+- `put` はアップロード失敗時に必ず例外をスローしてください。
+- インデックスごとに専用ディレクトリを分け、複数箇所からの同時公開は避けてください。
+- `publish()` は全ファイルを `builds/<revision>/` に保存してから `current.json`（`buildProject()` では `current/<番号>.json`）を更新します。
+- `pin: { current: true }` を指定したクライアントは起動時に `current.json` を 1 回読みます。特定リビジョンに固定する場合は `pin: { version }` を指定してください。

@@ -1,29 +1,29 @@
 ---
-description: 会社と株主のようなつながりを、テーブルに入れて順にたどる方法。
+description: グラフの辺をテーブルに格納し、exact() と many() で複数ホップ先まで探索する方法。
 sidebar:
-  order: 14
+  order: 8
 ---
 
 # グラフ探索
 
-会社と株主、ページとリンク先のような「つながり」を順にたどる方法を説明します。このようなデータをグラフと呼びます。
+グラフとは、会社と株主やページ間のリンクのように、対象を**頂点**、それらの関係を**辺**として表したデータ構造です。このガイドでは、グラフを辺のテーブルとしてインデックス化し、ホップ単位で探索する方法を説明します。
 
-つながり 1 つを 1 行にしたテーブルを用意します。`source` 列につながりの元、`target` 列につながりの先を入れます。両方向にたどるときは、向きごとに 1 行ずつ入れます。
+1 本の辺を 1 行とするテーブルを用意し、始点の頂点を `source` 列、終点の頂点を `target` 列に入れます。無向グラフとして両方向にたどる場合は、向きごとに 1 行ずつ格納してください。
 
-`source` で検索できるように、設定に `exact()` を書きます。
+`sdb.config.ts` で `source` 列に `exact()` の検索インデックスを定義します。
 
 ```ts
 // sdb.config.ts
 import { exact } from "static-db-builder/engine/sstable"
 
-indexes: { links: { from: exact("source") } },
+indexes: { edges: { from: exact("source") } },
 ```
 
-アプリでは、1 段階ずつ、つながりの先を検索します。
+アプリ側では、`many()` を使って 1 ホップずつ探索範囲を広げます。
 
 ```ts
 const step = async (seen: Set<string>, frontier: string[]) => {
-  const rows = await db.links.from.many(frontier)
+  const rows = await db.edges.from.many(frontier)
   return [...new Set(rows.map((row) => row.target))].filter((node) => !seen.has(node))
 }
 
@@ -33,16 +33,15 @@ const within = async (start: string, hops: number, seen = new Set([start]), fron
   return within(start, hops - 1, new Set([...seen, ...next]), next)
 }
 
-const neighbors = await db.links.from("a")  // 1 つの頂点から出る辺
-const near = await within("a", 2)           // 2 ステップ以内のすべての頂点
+const neighbors = await db.edges.from("a") // 頂点 "a" から出る辺
+const near = await within("a", 2)          // 2 ホップ以内で到達できるすべての頂点
 ```
 
-`many()` は、複数の値をまとめて検索します。1 段階に何件あっても、待つのは 1 回分です。
+`many()` は現在のフロンティアに含まれる複数の頂点を 1 回の呼び出しでまとめて取得するため、頂点数が増えても 1 ホップあたりの待機は 1 ラウンドで済みます。
 
-- つながりの多い会社などがあると、段階を進むごとに件数が急に増えます。段階の数を決めて止めるか、つながりの多いものを除いてください。
-- 2 つのものをつなぐ最短の経路は、両端から交互にたどり、同じものに行き着いたところで止めると求められます。どこから来たかを記録しておきます。
-- 例の `engine/sstable` は試験中です。つながりが多くても 1 つのファイルにまとめます。1 件ごとのつながりが少ないデータでは、`engine/parquet` の `exact()` も同じように使えます。
+- **次数の高い頂点（ハブ）に注意**: 多数の辺を持つ頂点を経由すると、ホップを重ねるごとに候補頂点数が急増します。最大ホップ数に上限を設けるか、辺が多すぎる頂点を除外してください。
+- **エンジンの選択**: 例で使っている `engine/sstable`（試験中）は HTTP Range リクエスト対応の配信先が必要ですが、大規模なグラフでも 1 ファイルにまとめられるため更新時の書き込み回数を抑えられます。HTTP Range 非対応の静的ホスティングで動かす場合や小規模なグラフでは、`engine/parquet` の `exact()` でもまったく同じコードで動作します。
 
 ## 向いていないデータ
 
-道路網のように、経路が何百段階にもなるデータには向きません。段階ごとに待ち時間がかかるためです。道路の経路には、近くの道路をまとめて読む [Routes](https://github.com/queria-io/routes) を使ってください。Routes は、SDB の `engine/pmtiles` を使っています。
+ホップごとにネットワークのラウンドトリップが発生するため、道路網のように何百ホップもたどる深い経路探索には適していません。道路の経路探索には、近隣の道路データをタイル単位でまとめて読み込む [Routes](https://github.com/queria-io/routes) を使ってください（Routes は SDB の `engine/pmtiles` を利用しています）。

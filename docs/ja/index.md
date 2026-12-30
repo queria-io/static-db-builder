@@ -1,23 +1,23 @@
 ---
 title: SDB – Static Database Builder
-description: データベースのサーバーを使わずに、CSV などのデータを Web サイトやアプリから検索できるようにするライブラリ。
+description: CSV や Parquet などのデータから検索インデックスと TypeScript の検索関数を生成するライブラリ。
 sidebar:
   label: 概要
   order: 1
 ---
 
-SDB は、データを小さい検索用のファイルに分けます。アプリは、検索に必要なファイルだけを読みます。検索はブラウザや Cloudflare Workers の中で動くので、検索用のサーバーは必要ありません。
+SDB は、CSV や Parquet などのデータから検索インデックスと型付きの TypeScript 検索関数を生成するライブラリです。生成したインデックスを静的サイトやオブジェクトストレージに配置すると、ブラウザや Cloudflare Workers・Node.js から直接検索できます。データベースサーバーは不要です。
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-ja-narrow.png">
-  <img src="https://sdb.staticdatabase.org/concept-ja.png" alt="データから sdb build で検索用のファイルを作り、静的ホスティングに置く。アプリは、多数のファイルのうち検索に必要なものだけを読む。" width="644" height="221" style="width: 100%; height: auto">
+  <img src="https://sdb.staticdatabase.org/concept-ja.png" alt="データから sdb build でインデックスファイルを生成して静的ホスティングに配置し、アプリはクエリに必要なファイルだけを取得する" width="644" height="221" style="width: 100%; height: auto">
 </picture>
 
-[デモ](live-demo.md)で、青空文庫の約 1 万 8,000 作品の検索を試せます。
+[デモ](live-demo.md)で、青空文庫の約 1 万 8,000 作品をブラウザから検索できます。
 
 ## 使い方
 
-1. 設定ファイルに、データの場所と作りたい検索を書きます。
+1. `sdb.config.ts` にデータソースと検索インデックスを定義します。
 
 ```ts
 // sdb.config.ts
@@ -25,23 +25,23 @@ import { csv } from "static-db-builder/source/csv"
 import { contains, exact } from "static-db-builder/engine/parquet"
 
 export default {
-  source: csv("./items.csv"),
+  source: csv("./artworks.csv"),
   indexes: {
-    items: {
+    artworks: {
       byId: exact("id"),
-      search: contains("title", { filterBy: "category" }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
 }
 ```
 
-2. 検索用のファイルと、検索を呼び出すコードを作ります。
+2. 検索インデックスと TypeScript クライアントを生成します。
 
 ```sh
 npx sdb build
 ```
 
-3. 設定に書いた名前で、アプリから検索します。
+3. 設定で定義したインデックス名を使い、アプリからクエリを実行します。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -49,36 +49,31 @@ import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search)
 
-await db.items.byId("001")
-await db.items.search("スピーカー", { where: { category: "音響" } })
+await db.artworks.byId("1962")
+await db.artworks.search("lamp", { where: { department: "Architecture & Design" } })
 ```
 
-[はじめに](getting-started.md)で、動くページを作る手順を説明しています。
+同じデータを使って動く検索ページを作る手順は、[はじめに](getting-started.md)を参照してください。
 
 ## 向いているデータ
 
-商品の一覧、住所、記事など、サイトを運営する人が更新するデータに向いています。
+商品一覧、住所データ、記事など、サイト運営者が更新する読み取り中心のデータに向いています。
 
-次の場合は、データベースのサーバーを使ってください。
+次の要件がある場合は、データベースサーバーを使ってください。
 
-- サイトの利用者がデータを書き込む
-- 更新した内容を、数秒以内に検索結果に出す
-- 利用者によって、見せるデータを変える（サイトに置いたファイルは、誰でもダウンロードできます）
+- ユーザーがデータを書き込む必要がある
+- 更新内容を数秒以内に検索結果へ反映したい
+- ユーザーごとに閲覧可能なデータを制限したい（公開したインデックスファイルは誰でもダウンロードできます）
 
-## AI エージェントで使う
+## 関連ドキュメント
 
-Claude Code、Codex、Cursor などに SDB の使い方を教えるスキルを追加できます。
+- [デモ](live-demo.md): ブラウザ上での動作デモ
+- [はじめに](getting-started.md): CSV から検索ページを作って公開する
+- [エンジンの比較](guides/engines.md): 用途に合った検索関数とエンジンを選ぶ
+- [文字列検索、条件検索、SQL](guides/tables.md): 完全一致・前方一致・部分一致・条件検索・SQL を使う
+- [アプリへの組み込み](guides/apps.md): 既存アプリ、React、検索 API への組み込み
+- [デプロイとロールバック](guides/deploy.md): 静的サイトやクラウドストレージへの配信
+- [トラブルシューティング](guides/troubleshooting.md): エラーの解決や、検索結果に出ない原因の調査
+- [staticdatabase.org](https://staticdatabase.org/ja/): 静的データベース全般の解説
 
-```sh
-npx skills add udus122/static-db-builder
-```
-
-## 次に読むもの
-
-- [はじめに](getting-started.md): CSV から検索ページを作り、公開する
-- [文字列検索、条件検索、SQL](guides/tables.md): 検索の種類を選ぶ
-- [アプリへの組み込み](guides/apps.md): React で使う、検索の API を作る
-- [デプロイとロールバック](guides/deploy.md): サイトや、Amazon S3 などのストレージに置く
-- [トラブルシューティング](guides/troubleshooting.md): エラーを直す、検索結果に出ない原因を見つける
-- [staticdatabase.org](https://staticdatabase.org/ja/): サーバーを使わずに検索する方法全般を知る（同じ開発者のサイト）
-- [llms.txt](https://sdb.staticdatabase.org/llms.txt): 全ページの一覧
+Claude Code、Codex、Cursor などの AI エージェント向けには、`npx skills add udus122/static-db-builder` でスキルを追加するか、[llms.txt](https://sdb.staticdatabase.org/llms.txt) を利用できます。
