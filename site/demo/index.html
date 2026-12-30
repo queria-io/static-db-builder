@@ -9,12 +9,20 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <form>
-      <input name="text" type="search" list="titles" autocomplete="off" />
-      <select name="group"></select>
-    </form>
-    <datalist id="titles"></datalist>
-    <p id="status" role="status"></p>
+    <header>
+      <form id="filters">
+        <input name="text" type="search" list="titles" autocomplete="off" />
+        <select name="group"></select>
+      </form>
+      <datalist id="titles"></datalist>
+      <p id="status" role="status"></p>
+      <form id="pages" hidden>
+        <button type="button" id="prev"></button>
+        <input type="number" min="1" required />
+        <span></span>
+        <button type="button" id="next"></button>
+      </form>
+    </header>
     <ul></ul>
     <script type="module" src="/src/main.ts"></script>
   </body>
