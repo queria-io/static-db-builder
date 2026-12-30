@@ -1,0 +1,91 @@
+name: Research Issue 134 Shared File Allocation Benchmarks
+
+on:
+  push:
+    branches:
+      - research/issue-134-shared-allocation
+    paths:
+      - research/shared-file-allocation/**
+      - .github/workflows/research-134.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset:
+          - jp-addresses
+          - kengdic
+          - english-words
+          - nga-objects
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: node --test research/shared-file-allocation/solver.test.mjs
+      - name: Run study for ${{ matrix.dataset }}
+        run: |
+          set -o pipefail
+          node --import ./research/shared-file-allocation/experiments/writer-hook.mjs \
+            research/shared-file-allocation/experiments/run-study.mjs \
+            --dataset=${{ matrix.dataset }} \
+            --out=research/shared-file-allocation/results/${{ matrix.dataset }}.json \
+            2>&1 | tee /tmp/${{ matrix.dataset }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.dataset }}
+          path: |
+            research/shared-file-allocation/results/${{ matrix.dataset }}.json
+            /tmp/${{ matrix.dataset }}.log
+
+  collect:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/issue-134-shared-allocation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/r134
+      - name: Merge and push results
+        run: |
+          mkdir -p research/shared-file-allocation/results
+          for f in /tmp/r134/results-*/*.json; do
+            [ -f "$f" ] && cp "$f" research/shared-file-allocation/results/
+          done
+          FILES=$(ls research/shared-file-allocation/results/*.json 2>/dev/null | grep -v summary.json | paste -sd, - || true)
+          if [ -n "$FILES" ]; then
+            node research/shared-file-allocation/experiments/merge-results.mjs \
+              --in="$FILES" \
+              --out=research/shared-file-allocation/results/summary.json
+          fi
+          COUNT=$(ls research/shared-file-allocation/results/*.json 2>/dev/null | grep -v summary.json | wc -l)
+          if [ "$COUNT" -lt 4 ]; then
+            tail -n 120 /tmp/r134/results-*/*.log > research/shared-file-allocation/results/ci-debug.log || true
+            git add research/shared-file-allocation/results/ci-debug.log
+          else
+            rm -f research/shared-file-allocation/results/ci-debug.log
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add research/shared-file-allocation/results/summary.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(research): record issue #134 experiment summary [skip ci]"
+            git push origin HEAD:research/issue-134-shared-allocation
+          fi
