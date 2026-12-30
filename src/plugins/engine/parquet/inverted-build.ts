@@ -3,6 +3,7 @@ import { normalizer, type Normalize } from "../../../core/normalize.js";
 import { quoted } from "../../../core/names.js";
 
 type TermSource = {
+  sizing?: import("./prepare.js").BatchSizing;
   key: string;
   id?: string;
   filterBy?: string;
@@ -11,6 +12,8 @@ type TermSource = {
   normalize?: Normalize;
   /** Characters per term. */
   size: number;
+  postingRows?: number | "auto";
+  order?: readonly string[];
 };
 
 // DuckDB has no NFKC function. Running the client's own function keeps both sides equal.
@@ -87,10 +90,12 @@ export async function prepareTerms(
   const text = normalize ? `${normalize}(${key})` : key;
   // Keep one list per source row. Both consumers share it only within this pass.
   const staged = quote("__sdb_tokens_" + names.dictionary);
+  const order = options.order?.length ? "ORDER BY " + options.order.join(", ") : "";
+  const seq = options.postingRows ? `, row_number() OVER (${order}) AS seq` : "";
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
-    SELECT payload, CASE WHEN length(text) BETWEEN 1 AND ${size - 1} THEN [text]
+    SELECT payload${options.postingRows ? ", seq" : ""}, CASE WHEN length(text) BETWEEN 1 AND ${size - 1} THEN [text]
     ELSE list_distinct([substr(text, i, ${size}) FOR i IN range(1, length(text) - ${size - 2})]) END AS tokens
-    FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text
+    FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text${seq}
       FROM (SELECT ${fields?.join(", ") ?? "*"} FROM ${quote(source)}))`);
 
   // Tokens are distinct within a row. With an id, DF counts each document once, while the postings retain every source row.
@@ -100,10 +105,67 @@ export async function prepareTerms(
       FROM (SELECT unnest(tokens) AS g${id ? `, payload.${id} AS doc` : ""} FROM ${staged})
       GROUP BY g
     )
-    SELECT g, df, ln(${total} / df) AS idf
+    SELECT g, df, ${options.postingRows ? "NULL::INTEGER AS first_file" : `ln(${total} / df) AS idf`}
     FROM counts ORDER BY g`);
-  await db.run(`CREATE OR REPLACE TEMP VIEW ${postings} AS
-    SELECT unnest(tokens) AS g, payload.* FROM ${staged}`);
+  let batch = options.postingRows;
+  if (batch === "auto") {
+    const sizing = options.sizing;
+    if (!sizing) throw Error("missing posting budget");
+    // Sample across the table to avoid a clustered prefix. A dedicated batch
+    // repeats one key, so use one representative bigram and include the footer.
+    const path = (sizing.temp + "/posting-sample.parquet").replaceAll("'", "''");
+    const sample = await db.runAndReadAll(`copy (
+      select '0:ab' as g, (row_number() over (order by seq) - 1)::integer as sdb_rank, payload.*
+      from (select seq, payload from ${staged} order by hash(seq), seq limit 256)
+      order by sdb_rank
+    ) to '${path}' (format parquet, parquet_version v2, compression zstd, return_stats)`);
+    const stats = sample.getRowObjects()[0];
+    const bytes = Number(stats.file_size_bytes) / Math.max(1, Number(stats.count));
+    // Reserve headroom for skew and searches that need several batches.
+    const target = Math.max(1, sizing.targetBytes / (10 * bytes));
+    batch = 2 ** Math.floor(Math.log2(Math.min(4096, target)));
+    const budget = sizing.files;
+    while (batch < 2 ** 30) {
+      const demand = await db.runAndReadAll(`select sum(1 + (df - 1) // ${batch})
+        from ${dictionary} where df > ${batch}`);
+      if (Number(demand.value(0, 0)) <= budget) break;
+      batch *= 2;
+    }
+    sizing.sizes[names.postings] = batch;
+  }
+  if (batch) {
+    // Number before expanding the tokens so the same order applies to every term.
+    // Materialize once: the writer may scan the postings several times.
+    await db.run(`CREATE OR REPLACE TEMP TABLE ${postings} AS
+      SELECT (idx // ${batch}) || ':' || term AS g,
+        (idx % ${batch})::INTEGER AS sdb_rank, payload.*
+      FROM (
+        SELECT *, row_number() OVER (PARTITION BY term ORDER BY seq) - 1 AS idx
+        FROM (SELECT unnest(tokens) AS term, payload, seq FROM ${staged})
+      )`);
+    if (filter) {
+      // Only terms spanning multiple chunks need a filter directory.
+      const directory = names.postings + ".filters";
+      await db.run(`CREATE OR REPLACE TEMP TABLE ${quote(directory)} AS
+        SELECT term || ':' || category AS g, list(DISTINCT chunk ORDER BY chunk) AS chunks
+        FROM (
+          SELECT substr(g, strpos(g, ':') + 1) AS term,
+            split_part(g, ':', 1)::INTEGER AS chunk, ${filter} AS category
+          FROM ${postings}
+        ) p JOIN ${dictionary} d ON p.term = d.g
+        WHERE d.df > ${batch} AND category IS NOT NULL
+          AND length(term) = ${size}
+        GROUP BY 1`);
+      return {
+        [names.dictionary]: names.dictionary,
+        [names.postings]: names.postings,
+        [directory]: directory,
+      };
+    }
+  } else {
+    await db.run(`CREATE OR REPLACE TEMP VIEW ${postings} AS
+      SELECT unnest(tokens) AS g, payload.* FROM ${staged}`);
+  }
   return Object.fromEntries([names.dictionary, names.postings].map((name) => [name, name]));
 }
 

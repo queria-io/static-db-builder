@@ -105,7 +105,10 @@ SDB discards any candidate that changes a query result or throws an error, and o
 | `<file>-paged` / `-whole` | Switch `prefix()` `fileList` between `"paged"` and `"whole"` | `"paged"` shrinks cold client startup; `"whole"` saves one round trip on `prefix()` | Opposite trade-off on startup size vs. `prefix()` round trips |
 | `<table>.<search>-sstable` / `-parquet` | Switch `exact()` without `order` between `engine/parquet` and `engine/sstable` (on hosts supporting range reads) | `sstable` writes fewer files on updates; `parquet` saves one round trip on cold clients | Opposite trade-off on write count vs. cold latency |
 | `<table>.<search>-ahead` | Enable `access.readAhead` on `inverted()` | One fewer round trip on short queries | Wasted row reads if callers only invoke `terms()` |
+| `<table>.<search>-postingRows-<count>` | Try a batch size for `contains()` without `select` or `document` | Read fewer candidates for the first page | Smaller batches create more files |
 | `combined` | Combine the best per-index changes | Combines independent wins | — |
+
+For paginated searches, include a call to `search.page()` in your workload and return the row IDs. SDB tries half and twice the batch size chosen at build time or set with `postingRows`. When you omit `postingRows`, the first trials use 128 and 512 rows. Later rounds start from the winning size. Apply the recommended setting and rebuild to use it.
 
 ## Metrics
 

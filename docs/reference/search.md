@@ -31,6 +31,7 @@ Pass these options in the second argument of `static-db-builder/engine/parquet` 
 | Setting | Functions | Description |
 |---|---|---|
 | [`order`](#order-and-number-of-results) | `exact`, `prefix`, `contains`, `inverted`, `all`, `query` | Result row order |
+| [`postingRows`](#substring-pagination) | `contains` | Maximum number of candidate rows per batch for each token |
 | [`filterBy`](#filters) | `contains`, `inverted` | Column available for filtering with `where` |
 | [`normalize`](#case-and-character-width) | `prefix`, `contains`, `inverted` | Character normalization applied when indexing and querying |
 | [`tokenize`](#how-text-is-split) | `contains`, `inverted` | N-gram tokenization length |
@@ -53,6 +54,44 @@ await db.items.search("speaker", { limit: 20 })
 - `prefix` returns rows sorted by the indexed column; `order` breaks ties among equal values.
 - `contains` returns rows in `order`. However, when `filterBy` is set, high-frequency terms may return rows grouped by the `filterBy` value.
 - To take top rows in a custom order, omit `limit`, sort all returned rows, and slice.
+
+### Substring pagination
+
+`db.items.search.page(text, { limit, where, cursor, signal })` is available for Parquet `contains()` indexes without `select`. Pass a positive integer for `limit`. You can omit `where`, `cursor` and `signal`.
+
+- `rows` contains up to `limit` matches. SDB looks for one more match to determine `hasMore`.
+- `nextCursor` is an opaque object held in memory. Pass it to the same search function with the same text and filter. It cannot be serialized. On the last page, `hasMore` is `false` and `nextCursor` is `undefined`.
+
+Omitting `postingRows` keeps candidate lists intact. With `postingRows: "auto"`, the build estimates the batch size from a compressed sample and the read budget. It can increase the size if frequent tokens would need too many files. To override the estimate, set `postingRows` to a positive integer and rebuild. A smaller value can reduce first-page reads but increases the number of files. [Run `sdb optimize`](../guides/optimize.md) to compare sizes on your workload.
+
+Batches can mix different `filterBy` values. Omit `postingRows` to keep frequent terms partitioned by filter value.
+
+SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. You cannot combine `postingRows` with `select` or `document`.
+
+Without a limit, SDB reads up to 32 batches in parallel. For a page or a search with a limit, it uses buffered rows first, then reads one batch. If it still needs matches, it doubles the number of parallel reads up to 32. This can fetch extra rows. The cursor keeps them for the next page.
+
+For automatic and manual batches, SDB reserves the column name `sdb_rank` for ordering. When you specify `where`, SDB skips batches that contain none of the requested values. A query with few matches may still scan every candidate batch. Reading every page can transfer more bytes than a single search on an unsplit index. See the [pagination example](../guides/tables.md#paginate-substring-matches).
+
+### Cancel a search when the input changes
+
+Parquet `contains()` accepts an `AbortSignal` in the search options, including on `page()` and `preload()`. Call `abort()` on the previous controller when the input changes.
+
+```ts
+let active: AbortController | undefined
+
+async function find(text: string) {
+  active?.abort()
+  active = new AbortController()
+  const { signal } = active
+  try {
+    return await db.items.search.page(text, { limit: 20, signal })
+  } catch (error) {
+    if (!signal.aborted) throw error
+  }
+}
+```
+
+A cancelled search rejects with `signal.reason`. A shared HTTP request continues while another search needs the file. You can retry a cancelled page with the same cursor and a fresh signal.
 
 ### Filters
 

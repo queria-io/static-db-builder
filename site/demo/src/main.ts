@@ -1,5 +1,5 @@
 import { pageSize } from "./pages.ts"
-import { type Item, artworks, takeReads, works } from "./search.ts"
+import { type Item, type SearchPage, artworks, takeReads, works } from "./search.ts"
 
 const demos = {
   en: {
@@ -23,8 +23,10 @@ const demos = {
     page: "Page number",
     hint: "Enter at least two characters to search.",
     loading: "Loading…",
-    status: (range: string, count: string, files: number, size: string) =>
-      `${range ? range + " of " : ""}${count} ${count === "1" ? "artwork" : "artworks"} · ${files} ${files === 1 ? "file" : "files"} read (${size})`,
+    status: (range: string, count: string | undefined, files: number, size: string) => {
+      const summary = count === undefined ? `Showing ${range}` : `${range ? range + " of " : ""}${count} ${count === "1" ? "artwork" : "artworks"}`
+      return `${summary} · ${files} ${files === 1 ? "file" : "files"} read (${size})`
+    },
     failed: "The search failed. Reload the page and try again.",
     source: "Data: The Museum of Modern Art collection (CC0)",
     sourceUrl: "https://github.com/MuseumofModernArt/collection",
@@ -41,8 +43,10 @@ const demos = {
     page: "ページ番号",
     hint: "題名は 2 文字以上で検索できます。",
     loading: "読み込み中…",
-    status: (range: string, count: string, files: number, size: string) =>
-      `${count} 件${range ? "中 " + range + " 件を表示" : ""} · 読み取り ${files} ファイル（${size}）`,
+    status: (range: string, count: string | undefined, files: number, size: string) => {
+      const summary = count === undefined ? `${range} 件を表示` : `${count} 件${range ? "中 " + range + " 件を表示" : ""}`
+      return `${summary} · 読み取り ${files} ファイル（${size}）`
+    },
     failed: "検索に失敗しました。ページを再読み込みして、もう一度お試しください。",
     source: "データ: 青空文庫の作品一覧（CC BY 4.0）を加工",
     sourceUrl: "https://www.aozora.gr.jp/",
@@ -75,17 +79,18 @@ const item = ({ title, details }: Item) => {
   return li
 }
 
-let latest = 0
+let current: AbortController | undefined
 let page = 1
-let matches: Item[] | undefined
+let matches: Item[] = []
+let loadNext: SearchPage["next"]
 const format = (n: number) => n.toLocaleString(lang)
 
-const show = async (target: number, current: number) => {
+const show = async (target: number, signal: AbortSignal) => {
   const value = input.value.trim()
   const offset = (target - 1) * pageSize
   prev.disabled = next.disabled = pageInput.disabled = true
   status.textContent = t.loading
-  if (value.length === 1) {
+  if (Array.from(value).length === 1) {
     list.replaceChildren()
     pages.hidden = true
     status.textContent = t.hint
@@ -93,49 +98,56 @@ const show = async (target: number, current: number) => {
   }
 
   let items: Item[]
-  let total: number
+  let total: number | undefined
   if (value) {
-    // contains returns all matches. Reuse them until the filters change.
-    if (!matches) {
-      const [results, options] = await Promise.all([t.data.find(value, select.value), t.data.suggest(value)])
-      if (current !== latest) return
-      titles.replaceChildren(...options.slice(0, 8).map(({ title }) => new Option(title)))
-      matches = results
+    // Keep visited pages for back navigation and only the latest cursor.
+    if (offset >= matches.length) {
+      const result = await (loadNext ? loadNext(signal) : t.data.find(value, select.value, signal))
+      if (signal.aborted) return
+      matches.push(...result.items)
+      // Suggest titles from the current results without fetching a second index.
+      const suggestions = new Set(matches.slice(0, pageSize).map(item => item.title))
+      titles.replaceChildren(...[...suggestions].slice(0, 8).map(title => new Option(title)))
+      loadNext = result.next
     }
     items = matches.slice(offset, offset + pageSize)
-    total = matches.length
+    if (!loadNext) total = matches.length
   } else {
     const result = await t.data.browse(select.value, target)
-    if (current !== latest) return
+    if (signal.aborted) return
     items = result.items
     total = result.total
   }
 
   page = target
-  const last = Math.ceil(total / pageSize)
-  pages.hidden = last <= 1
+  const last = total === undefined ? undefined : Math.ceil(total / pageSize)
+  pages.hidden = last !== undefined && last <= 1
   prev.disabled = page === 1
-  next.disabled = page >= last
+  next.disabled = last !== undefined && page >= last
   pageInput.disabled = false
   pageInput.value = String(page)
-  pageInput.max = String(last)
-  pageCount.textContent = "/ " + format(last)
+  pageInput.max = String(last ?? Math.ceil(matches.length / pageSize))
+  pageCount.textContent = last === undefined ? "" : "/ " + format(last)
   list.replaceChildren(...items.map(item))
   const { files, bytes } = takeReads()
-  const range = total ? `${format(offset + 1)}–${format(offset + items.length)}` : ""
-  status.textContent = t.status(range, format(total), files, size(bytes))
+  const range = items.length ? `${format(offset + 1)}–${format(offset + items.length)}` : ""
+  status.textContent = t.status(range, total === undefined ? undefined : format(total), files, size(bytes))
   window.scrollTo(0, 0)
 }
 
 const run = (target: number) => {
-  const request = ++latest
-  show(target, request).catch((error) => {
-    if (request !== latest) return
+  const previous = current
+  current = new AbortController()
+  const { signal } = current
+  // Let the new query join any dictionary reads it still needs.
+  show(target, signal).catch((error) => {
+    if (signal.aborted) return
     console.error(error)
     list.replaceChildren()
     pages.hidden = true
     status.textContent = t.failed
   })
+  previous?.abort()
 }
 
 // In the docs, follow the light or dark theme that the reader picked there.
@@ -171,8 +183,10 @@ pages.addEventListener("submit", (event) => {
   run(pageInput.valueAsNumber)
 })
 form.addEventListener("input", () => {
-  matches = undefined
+  takeReads()
   titles.replaceChildren()
+  matches = []
+  loadNext = undefined
   run(1)
 })
 form.addEventListener("submit", (event) => event.preventDefault())

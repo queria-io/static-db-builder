@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { exact, inverted, prefix, enginePlugin as parquetPlugin } from "static-db-builder/engine/parquet";
+import { contains, exact, inverted, prefix, enginePlugin as parquetPlugin } from "static-db-builder/engine/parquet";
 import { enginePlugin as sstablePlugin, exact as exactSorted } from "static-db-builder/engine/sstable";
 import { local } from "static-db-builder/host/local";
 import { parquet } from "static-db-builder/source/parquet";
@@ -346,4 +346,50 @@ test("an alternative changes the search that owns the file, whatever the searche
     "items.b.trigram_nfkc_lowercase.rare-2": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 2 } } })',
     "items.b.trigram_nfkc_lowercase.rare-8": 'inverted("name", { tokenize: "trigram", order: ["id"], layout: { postings: { buckets: 8 } } })',
   });
+});
+
+test("optimize measures batch sizes for an automatic substring search", async (t) => {
+  const { config } = await setup(t, 1024);
+  const report = await runWorkload(
+    config({ items: { find: contains("id", { postingRows: "auto", order: ["id"] }) } }),
+    {
+      operations: {
+        page: {
+          queries: ["k0"],
+          run: async (db, q) => (await db.items.find.page(q, { limit: 20 })).rows.map((r) => r.id),
+        },
+      },
+      pick: { minimize: "bytes" },
+    },
+    "page",
+    pool,
+  );
+  for (const rows of [64, 256]) {
+    const trial = report.candidates.find((c) => c.name === "items.find-postingRows-" + rows);
+    assert.equal(trial.changed, 0, trial.error);
+    assert.equal(trial.failed, 0);
+    assert.equal(trial.metrics.bytes < report.candidates[0].metrics.bytes, rows === 64);
+  }
+  assert.match(printed(report), /postingRows: /);
+});
+
+test("batch alternatives preserve options and skip unsupported searches", () => {
+  const offered = parquetPlugin.alternatives({
+    searches: { items: {
+      paged: contains("name", { postingRows: 17, filterBy: "area", order: ["id"] }),
+      projected: contains("name", { select: ["id"] }),
+      documents: contains("name", { document: "id" }),
+    } },
+  });
+  assert.deepEqual(offered.map(({ searches }) => {
+    const { postingRows, filterBy, order } = searches.items.paged;
+    return [postingRows, filterBy, order];
+  }), [[8, "area", ["id"]], [34, "area", ["id"]]]);
+});
+
+test("unbatched substring searches start with the default trials", () => {
+  const offered = parquetPlugin.alternatives({
+    searches: { items: { find: contains("name", { order: ["id"] }) } },
+  });
+  assert.deepEqual(offered.map(c => c.searches.items.find.postingRows), [128, 512]);
 });

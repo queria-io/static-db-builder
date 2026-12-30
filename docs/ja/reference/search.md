@@ -31,6 +31,7 @@ sidebar:
 | 設定 | 対象関数 | 説明 |
 |---|---|---|
 | [`order`](#結果の順番と件数) | `exact`、`prefix`、`contains`、`inverted`、`all`、`query` | 結果の並び順 |
+| [`postingRows`](#部分一致検索のページネーション) | `contains` | トークンごとの候補リストを何行ずつに分けるか |
 | [`filterBy`](#絞り込み) | `contains`、`inverted` | クエリ時に `where` で絞り込む列 |
 | [`normalize`](#大文字と小文字全角と半角) | `prefix`、`contains`、`inverted` | インデックス作成・クエリ時の文字正規化 |
 | [`tokenize`](#文字列の分け方) | `contains`、`inverted` | n-gram 分割の文字数 |
@@ -53,6 +54,44 @@ await db.items.search("スピーカー", { limit: 20 })
 - `prefix` は検索対象列の順に返します。`order` は同値行の並び順だけを決めます。
 - `contains` は `order` 順に返しますが、`filterBy` を指定していて出現頻度の高いトークンでは `filterBy` の値ごとにまとまって返ることがあります。
 - 独自の順序で上位行を取得したい場合は `limit` を渡さず全行をソートしてから切り出してください。
+
+### 部分一致検索のページネーション
+
+Parquet の `contains()` で `select` を省略すると、`db.items.search.page(text, { limit, where, cursor, signal })` を使えます。`limit` には正の整数を指定します。`where`、`cursor`、`signal` は省略できます。
+
+- `rows` には最大 `limit` 件の検索結果が入ります。SDB はさらに 1 件の一致を探し、次のページがあるかどうかを `hasMore` で返します。
+- `nextCursor` はメモリ上で保持するオブジェクトです。同じ検索関数に同じ検索語と絞り込み条件で渡してください。シリアライズはできません。最終ページでは `hasMore` が `false`、`nextCursor` が `undefined` になります。
+
+`postingRows` を省略すると候補リストを分割しません。`postingRows: "auto"` を指定すると、ビルド時にサンプルの圧縮後のサイズと読み取り量の目安から、候補を何件ずつに分けるかを決めます。頻出語のファイルが多くなりすぎる場合は、まとめる件数を増やします。手動で調整するときは `postingRows` に正の整数を指定して再ビルドします。値を小さくすると、先頭ページの読み取り量を抑えられる一方、ファイル数が増えます。実際の検索例に合う値は [`sdb optimize`](../guides/optimize.md) で比較できます。
+
+絞り込みを使う場合、候補を分割すると複数の値が同じファイルに入ることがあります。絞り込みの値ごとに頻出語の候補を分けるには `postingRows` を省略します。
+
+保存形式は Parquet V2 です。候補が多く、リストを分割した場合は、ファイル数の上限に余裕があれば分割した単位ごとに専用ファイルを作ります。短いリストは複数まとめて保存します。専用ファイルは連番です。検索時に、トークンの辞書から候補数と先頭のファイル番号をまとめて読み取ります。`postingRows` は `select`、`document` と併用できません。
+
+件数を制限しない検索では、最大 32 個の候補ファイルを並列に読みます。`limit` を指定した検索とページ送りでは、読み込み済みの候補を使い、足りなければまず 1 つ読みます。その後も足りない場合は、同時に読む数を 2、4、8 と最大 32 まで増やします。ページに収まらなかった候補は次のページで再利用します。
+
+自動設定でも手動設定でも、並び順の記録用に列名 `sdb_rank` が予約されます。`where` を指定すると、該当する値がない候補のまとまりを読み飛ばします。一致する行が少ない場合は、候補をすべて読むことがあります。最終ページまで読むと、分割前の検索より読み取りデータ量が増える場合もあります。[ページごとの表示例](../guides/tables.md#部分一致の結果をページごとに表示する)も参照してください。
+
+### 入力が変わったら検索を中止する
+
+Parquet の `contains()` では、検索時に `signal` を渡せます。`page()` と `preload()` でも使えます。入力が変わったら、前の検索に使った `AbortController` の `abort()` を呼びます。
+
+```ts
+let active: AbortController | undefined
+
+async function find(text: string) {
+  active?.abort()
+  active = new AbortController()
+  const { signal } = active
+  try {
+    return await db.items.search.page(text, { limit: 20, signal })
+  } catch (error) {
+    if (!signal.aborted) throw error
+  }
+}
+```
+
+中止すると、検索の Promise は `signal.reason` で拒否されます。ほかの検索が同じファイルを読んでいる間は、その通信を続けます。ページの取得をやり直すときは、同じカーソルと新しいシグナルを渡せます。
 
 ### 絞り込み
 

@@ -1,5 +1,5 @@
-import { createClient, httpFiles } from "static-db-builder/client"
-import { pageKey } from "./pages.ts"
+import { createClient } from "static-db-builder/client"
+import { pageKey, pageSize } from "./pages.ts"
 import { search, type Rows } from "./sdb.generated.ts"
 
 // Bytes of the index files read since the last call, to show in the page.
@@ -11,17 +11,13 @@ export const takeReads = () => {
   return { files: taken.length, bytes: taken.reduce((sum, bytes) => sum + bytes, 0) }
 }
 
-const files = httpFiles(import.meta.env.BASE_URL)
-
 const db = await createClient(search, {
-  files: async (path) => {
-    const data = await files(path)
-    if (data) reads.push(data.byteLength)
-    return data
-  },
+  from: import.meta.env.BASE_URL,
+  onRead: (_path, bytes) => reads.push(bytes),
 })
 
 export type Item = { title: string; details: string[] }
+export type SearchPage = { items: Item[]; next?: (signal: AbortSignal) => Promise<SearchPage> }
 
 const artworkItem = ({ title, artist, department }: Rows["artworks"]): Item =>
   ({ title, details: [artist, department] })
@@ -31,9 +27,15 @@ export const artworks = {
     const rows = await db.artwork_pages.browse(pageKey(group, page))
     return { items: rows.map(artworkItem), total: rows[0]?.total ?? 0 }
   },
-  find: async (text: string, department: string) =>
-    (await db.artworks.search(text, department ? { where: { department } } : {})).map(artworkItem),
-  suggest: (text: string) => db.titles.suggest(text.toLowerCase()),
+  find(text: string, department: string, signal: AbortSignal) {
+    const where = department ? { department } : undefined
+    type Cursor = Awaited<ReturnType<typeof db.artworks.search.page>>["nextCursor"]
+    const load = async (signal: AbortSignal, cursor?: Cursor): Promise<SearchPage> => {
+      const { rows, nextCursor, hasMore } = await db.artworks.search.page(text, { where, limit: pageSize, cursor, signal })
+      return { items: rows.map(artworkItem), next: hasMore ? signal => load(signal, nextCursor) : undefined }
+    }
+    return load(signal)
+  },
 }
 
 const workItem = ({ title, author, category, spelling }: Rows["works"]): Item =>
@@ -44,7 +46,13 @@ export const works = {
     const rows = await db.work_pages.browse(pageKey(group, page))
     return { items: rows.map(workItem), total: rows[0]?.total ?? 0 }
   },
-  find: async (text: string, category: string) =>
-    (await db.works.search(text, category ? { where: { category } } : {})).map(workItem),
-  suggest: (text: string) => db.work_titles.suggest(text.toLowerCase()),
+  find(text: string, category: string, signal: AbortSignal) {
+    const where = category ? { category } : undefined
+    type Cursor = Awaited<ReturnType<typeof db.works.search.page>>["nextCursor"]
+    const load = async (signal: AbortSignal, cursor?: Cursor): Promise<SearchPage> => {
+      const { rows, nextCursor, hasMore } = await db.works.search.page(text, { where, limit: pageSize, cursor, signal })
+      return { items: rows.map(workItem), next: hasMore ? signal => load(signal, nextCursor) : undefined }
+    }
+    return load(signal)
+  },
 }

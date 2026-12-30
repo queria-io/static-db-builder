@@ -105,7 +105,10 @@ indexes.companies.suggest
 | `<ファイル>-paged` / `-whole` | `prefix()` の `fileList` を `"paged"` と `"whole"` で切り替え | `"paged"` は初回起動の読み取り量を削減、`"whole"` は `prefix()` の通信を 1 往復削減 | 初回読み取り量と `prefix()` の往復数のトレードオフ |
 | `<テーブル>.<検索>-sstable` / `-parquet` | `order` 未指定の `exact()` を `engine/parquet` と `engine/sstable` で切り替え（Range 読み取り対応の配信先のみ） | `sstable` は更新時の書き込みファイル数を削減、`parquet` は初回クライアントの通信を 1 往復削減 | 書き込みファイル数と初回遅延のトレードオフ |
 | `<テーブル>.<検索>-ahead` | `inverted()` に `access.readAhead` を有効化 | 短い入力の検索で通信を 1 往復削減 | `terms()` のみ呼ぶと不要な行を読み取る |
+| `<テーブル>.<検索>-postingRows-<件数>` | `select` と `document` を使わない `contains()` で候補の分割単位を変更 | 先頭ページの読み取り量を削減 | 値を小さくするとファイル数が増える |
 | `combined` | 各検索の最適な変更を組み合わせる | 独立した改善効果を合算できる | — |
+
+ページごとの検索を比較するには、ワークロードで `search.page()` を呼び出し、結果の行 ID を返します。ビルド時に自動で決めた件数、または `postingRows` に指定した件数の半分と 2 倍を試します。`postingRows` を省略した場合は、最初に 128 件と 512 件を試します。次の比較では、前回選ばれた件数を基準にします。提案を採用するには、設定を変更して再ビルドします。
 
 ## 指標
 

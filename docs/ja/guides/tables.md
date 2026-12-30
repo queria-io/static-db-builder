@@ -109,6 +109,28 @@ indexes: {
 },
 ```
 
+## 部分一致の結果をページごとに表示する
+
+候補は既定では分割しません。次の例では `postingRows: "auto"` を指定して、ビルド時に分割件数を決めます。128 件ずつにする場合は `postingRows: 128` に変更し、`npx sdb build` を実行します。
+
+```ts
+search: contains("title", { postingRows: "auto", order: ["id"], filterBy: "category" })
+```
+
+1 ページの表示件数は検索時に指定します。最初に `page.rows` を表示し、`page.hasMore` が `true` のときだけ「次へ」ボタンを表示します。
+
+```ts
+const options = { limit: 20, where: { category: "音響" } }
+let page = await db.items.search.page("スピーカー", options)
+
+async function loadNext() {
+  if (!page.hasMore) return
+  page = await db.items.search.page("スピーカー", { ...options, cursor: page.nextCursor })
+}
+```
+
+次のページを取得するたびに、その直前のページの `nextCursor` を渡します。検索語や絞り込み条件を変えたら、カーソルを省略して先頭から検索します。総件数は最終ページで確定します。読み取りデータ量については[部分一致検索のページネーション](../reference/search.md#部分一致検索のページネーション)を参照してください。
+
 ## 自由な条件で検索する
 
 価格帯や並び順をクエリごとに動的に変えたい場合は `query()` を使います。

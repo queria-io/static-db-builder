@@ -19,6 +19,7 @@ export type Tables = Record<
     batchSize?: number;
     /** See list in Access. */
     list?: string;
+    postings?: { dictionary: string; rows: number | "auto" };
     secondary?: boolean;
     unfiltered?: { table: string; column: string; max: number };
     blankValues?: true;
@@ -55,6 +56,7 @@ export function layoutOf(
             optional: _optional,
             batchSize: _batch,
             list: _list,
+            postings: _postings,
             secondary: _secondary,
             unfiltered: _unfiltered,
             ...t
@@ -114,6 +116,7 @@ export function physical(a: Access): Tables[string] {
   const batchSize = filterBy ? 1 : a.keysPerQuery;
   const hints = {
     ...(batchSize ? { batchSize } : {}),
+    ...(a.postings ? { postings: a.postings } : {}),
     ...(a.list ? { list: a.list } : {}),
     ...(filterBy ? { filterBy, unfiltered, ...(blankValues ? { blankValues } : {}) } : {}),
   };

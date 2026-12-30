@@ -18,7 +18,7 @@ export type OpenContext = {
   ready: boolean;
   /** Names the engine asked to read early, when the release pointer listed them. */
   preload?: ReadonlySet<string>;
-  files(path: string): Promise<ArrayBuffer | null>;
+  files(path: string, signal?: AbortSignal): Promise<ArrayBuffer | null>;
   range?: RangeFiles;
   /**
    * The value of load, which runs once per client, or once per version when the app passes memory

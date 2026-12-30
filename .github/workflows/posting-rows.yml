@@ -1,0 +1,34 @@
+name: Substring pagination
+on:
+  pull_request:
+    paths:
+      - 'src/plugins/engine/parquet/**'
+      - 'benchmarks/**'
+      - '.github/workflows/posting-rows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts && npm run build
+      - run: node benchmarks/posting-rows.mjs benchmarks/synthetic.mjs synthetic.json
+      - run: npm --prefix site run demo:data
+      - run: node benchmarks/posting-rows.mjs benchmarks/public.mjs collections.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: posting-rows
+          path: |
+            synthetic.json
+            collections.json

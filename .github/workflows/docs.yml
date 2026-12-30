@@ -33,6 +33,11 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: site/package-lock.json
+      # Build the demo against the same library revision as the docs.
+      - run: npm ci --ignore-scripts
+        working-directory: .
+      - run: npm run build
+        working-directory: .
       - run: npm ci --ignore-scripts
       - run: npm run demo:data
       - run: npm run demo

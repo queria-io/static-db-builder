@@ -64,6 +64,8 @@ await db.artworks.search("lamp", { where: { department: "Architecture & Design" 
 type Artwork = Rows["artworks"]
 ```
 
+For [paginated title searches](https://sdb.staticdatabase.org/guides/tables/#paginate-substring-matches), call `db.artworks.search.page("lamp", { limit: 20 })`. By default, candidate lists stay intact. Set `postingRows: "auto"` in `contains()` to choose a batch size at build time, or specify a positive integer. Smaller batches can reduce first-page reads but increase file count. [Run `sdb optimize`](docs/guides/optimize.md) to compare batch sizes on your queries. Pass [`signal` to cancel an earlier search](docs/reference/search.md#cancel-a-search-when-the-input-changes) as the user types.
+
 By default, every column in the dataset is published in the index files. See [Getting started](https://sdb.staticdatabase.org/getting-started/) for restricting columns with `select` and building a deployable search page from scratch.
 
 ## Use with an AI agent

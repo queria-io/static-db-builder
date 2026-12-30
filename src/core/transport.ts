@@ -48,7 +48,7 @@ export async function reported<T extends ArrayBuffer | null>(
 }
 export type Transport = {
   manifest?: Manifest;
-  files: (path: string) => Promise<ArrayBuffer | null>;
+  files: (path: string, signal?: AbortSignal) => Promise<ArrayBuffer | null>;
   baseURL?: string;
   onRead?: (path: string, bytes: number, detail: ReadDetail) => void;
   range?: (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
@@ -208,7 +208,7 @@ export async function resolveClient(from: ClientDestination, io: Placed) {
     const range = io.range;
     const pinned: Transport = {
       manifest,
-      files: (path) => io.files(base + path),
+      files: (path, signal) => io.files(base + path, signal),
       baseURL: io.baseURL && new URL(base, io.baseURL).href,
       range: range && ((path, offset, length) => range(base + path, offset, length)),
       onRead: io.onRead,

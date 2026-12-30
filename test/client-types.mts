@@ -77,6 +77,16 @@ const city: string | null = (await typed.find(1))[0].zone;
 const published: Date = (await typed.articles.all())[0].published;
 const size: bigint = (await typed.search("ab", { where: { zone: "Z" } }))[0].bytes;
 await typed.search("ab", { where: { zone: "Z" }, limit: 10 });
+const signal = new AbortController().signal;
+await typed.search.preload("ab", { signal });
+await typed.search("ab", { signal, limit: 2 });
+const firstPage = await typed.search.page("ab", { limit: 10, where: { zone: "Z" } });
+const pagedBytes: bigint = firstPage.rows[0].bytes;
+await typed.search.page("ab", { limit: 10, where: { zone: "Z" }, cursor: firstPage.nextCursor, signal });
+// @ts-expect-error a page must have a limit
+await typed.search.page("ab", {});
+// @ts-expect-error only the configured filter can be used
+await typed.search.page("ab", { limit: 10, where: { id: 1 } });
 await typed.suggest("ab", { limit: 10 });
 // @ts-expect-error a numeric key cannot be looked up as a string
 await typed.find("1");
@@ -113,7 +123,7 @@ const ids = await createClient(
   { destination, indexes: { ids: containsSelect(articles.title, [articles.id]) } },
   { files: async () => null },
 );
-const chosen: { id: number } = (await ids.ids("ab", { limit: 1 }))[0];
+const chosen: { id: number } = (await ids.ids("ab", { limit: 1, signal }))[0];
 void chosen;
 // @ts-expect-error the text is not in the index
 void (await ids.ids("ab"))[0].title;

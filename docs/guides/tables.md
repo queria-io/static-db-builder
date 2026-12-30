@@ -110,6 +110,28 @@ indexes: {
 },
 ```
 
+## Paginate substring matches
+
+By default, SDB keeps each candidate list intact. Use `postingRows: "auto"` to estimate the batch size at build time. To use 128 rows per batch, change the setting to `postingRows: 128` and run `npx sdb build`.
+
+```ts
+search: contains("title", { postingRows: "auto", order: ["id"], filterBy: "category" })
+```
+
+Choose the page size when you query. Display `page.rows` and offer a Next button only if `page.hasMore` is true.
+
+```ts
+const options = { limit: 20, where: { category: "audio" } }
+let page = await db.items.search.page("speaker", options)
+
+async function loadNext() {
+  if (!page.hasMore) return
+  page = await db.items.search.page("speaker", { ...options, cursor: page.nextCursor })
+}
+```
+
+Each page supplies the cursor for the next one. Start over without a cursor when the text or filter changes. The total count is unknown until you reach the last page. See [how paging affects reads](../reference/search.md#substring-pagination).
+
 ## Search with any condition
 
 Use `query()` when filter ranges or sort orders vary dynamically per request:

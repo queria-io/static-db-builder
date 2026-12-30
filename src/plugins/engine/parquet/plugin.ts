@@ -47,6 +47,8 @@ type TermSettings<C = string> = Order & Spelling & Written<TermLayout> & {
   tokenize?: Tokenize;
 };
 export type ContainsSettings<C = string> = TermSettings<C> & {
+  /** Rows per term batch. Omit to keep lists intact or use "auto" to estimate at build time. */
+  postingRows?: number | "auto";
   /**
    * Columns to return, without the searched one. The index then holds no copy of the text, so it
    * is much smaller.
@@ -82,7 +84,7 @@ const known = {
   exact: ["order", "layout"],
   prefix: ["order", "layout", "normalize"],
   covers: ["level", "layout"],
-  contains: [...termSettings, "select", "position"],
+  contains: [...termSettings, "select", "position", "postingRows"],
   inverted: [...termSettings, "access"],
   all: ["order", "layout"],
   query: ["order", "layout"],
@@ -197,6 +199,10 @@ function ordered<I extends { tables(name: string): Record<string, Access> }>(
   return { ...index, tables };
 }
 
+function batchSize(setting: TermSearch) {
+  return setting.type === "contains" ? setting.postingRows : undefined;
+}
+
 /** Layouts of one search, by the name of its files. */
 function layoutsOf(file: string, setting: Search): Layouts {
   const { layout } = setting;
@@ -209,7 +215,9 @@ function layoutsOf(file: string, setting: Search): Layouts {
   return {
     ...(dictionary && { [files.dictionary]: { layout: dictionary } }),
     ...(postings && { [files.postings]: { layout: postings } }),
-    ...(setting.filterBy && postings && { [filteredTable(files.postings)]: { layout: split } }),
+    ...(setting.filterBy &&
+      !batchSize(setting) &&
+      postings && { [filteredTable(files.postings)]: { layout: split } }),
   };
 }
 const layoutFields = {
@@ -236,6 +244,7 @@ function validateLayout(label: string, setting: Search) {
 const filesOf = (file: string, setting: TermSearch) =>
   termFiles(file, {
     ...setting,
+    postingRows: batchSize(setting),
     normalize: setting.normalize ?? ignoreCase,
     places: !!selected(setting),
   });
@@ -253,7 +262,9 @@ function termOptions(setting: TermSearch) {
   const values = {
     ...spelling(setting),
     tokenize: setting.tokenize,
-    ...(setting.type === "inverted" ? { access: setting.access } : { position: setting.position }),
+    ...(setting.type === "inverted"
+      ? { access: setting.access }
+      : { position: setting.position, postingRows: batchSize(setting) }),
   };
   return { columns, values };
 }
@@ -305,7 +316,7 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
         }
       }
       return setting.type === "contains"
-        ? ordered(client.contains(text, options), order)
+        ? ordered(client.contains(text, { ...options, order }), order)
         : ordered(client.inverted(text, options), order);
     }
     default:
@@ -341,10 +352,11 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
     };
   };
   type Built = {
+    postingRows?: Record<string, number>;
     hashBuckets?: Record<string, number>;
     bucketOverrides?: Record<string, { defaultBuckets: number }>;
   };
-  const { hashBuckets = {}, bucketOverrides = {} } = (built ?? {}) as Built;
+  const { hashBuckets = {}, bucketOverrides = {}, postingRows: automatic = {} } = (built ?? {}) as Built;
   for (const [file, buckets] of Object.entries(hashBuckets)) {
     const owner = owners.get(file);
     if (!owner) continue;
@@ -381,11 +393,27 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
         : `the list of files in ${cost.candidatePages} pages: a new client reads less, a prefix search takes one more round trip`,
     });
   }
-  // The rows of the terms depend on the dictionary only for which terms to use.
+  // Try different batch sizes for substring searches and read-ahead for inverted indexes.
   for (const [table, group] of Object.entries(searches))
     for (const [id, setting] of Object.entries(group as Record<string, ParquetSetting>)) {
-      if (setting.plugin !== enginePlugin || setting.type !== "inverted" || setting.access?.readAhead)
-        continue;
+      if (setting.plugin !== enginePlugin) continue;
+      if (setting.type === "contains" && !setting.document && !setting.select) {
+        // Compare the sizes on either side of the actual build.
+        const n = typeof setting.postingRows === "number"
+          ? setting.postingRows
+          : automatic[filesOf(table + "." + id, setting).postings];
+        const sizes = n === undefined ? [128, 512] : [Math.floor(n / 2), n * 2];
+        for (const postingRows of sizes) {
+          if (!Number.isSafeInteger(postingRows) || postingRows < 1) continue;
+          found.push({
+            of: `indexes.${table}.${id}`,
+            name: `${table}.${id}-postingRows-${postingRows}`,
+            about: `up to ${postingRows} candidates per batch for each term`,
+            searches: { [table]: { [id]: withOptions(setting, { postingRows }) } },
+          });
+        }
+      }
+      if (setting.type !== "inverted" || setting.access?.readAhead) continue;
       found.push({
         of: `indexes.${table}.${id}`,
         name: `${table}.${id}-ahead`,
@@ -433,6 +461,12 @@ async function validate({ tables, queries }: PluginSettings) {
         normalizer(setting.normalize);
         if (setting.type === "prefix") continue;
         if (setting.tokenize !== undefined) termSize(setting.tokenize);
+        if (setting.type === "contains" && setting.postingRows !== undefined) {
+          if (setting.postingRows !== "auto" && (!Number.isSafeInteger(setting.postingRows) || setting.postingRows < 1))
+            throw Error("postingRows must be a positive integer or auto");
+          if (setting.document || setting.select)
+            throw Error("postingRows cannot be used with document or select");
+        }
         if (selected(setting))
           for (const [name, value] of Object.entries({
             filterBy: setting.filterBy,
@@ -537,11 +571,11 @@ async function compile({
     tables: planned,
     logical: schemas(planned, contracts(indexes)),
     overrides: layouts,
-    async prepare({ db, rows }) {
+    async prepare({ db, rows, sizing }) {
       const relations: Record<string, string> = {};
       // Each table feeds its own searches.
       for (const [name, index] of Object.entries(indexes))
-        Object.assign(relations, await index.prepare(name, { db, rows: rows(name) }));
+        Object.assign(relations, await index.prepare(name, { db, rows: rows(name), sizing }));
       return relations;
     },
   });

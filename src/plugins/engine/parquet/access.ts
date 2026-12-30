@@ -12,6 +12,8 @@ export type Access =
       keysPerQuery?: number;
       /** Each key has one row, made of lists. This one has the most items, so it tells the size. */
       list?: string;
+      /** Numbered batches keyed by "batch:term". The dictionary gives each term’s row count. */
+      postings?: { dictionary: string; rows: number | "auto" };
       filterBy?: string;
       /** Accept blank text as a filter value. Rejected by default. */
       blankValues?: true;

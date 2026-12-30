@@ -79,7 +79,7 @@ function compile<Q>(
             if (input.unnamed) for (const name of Object.keys(auxiliary ?? {})) names.add(name);
             return names;
           },
-          prepare: ({ tables, rows }) => prepare(config, context, declared, tables, rows("")),
+          prepare: ({ tables, rows, sizing }) => prepare(config, context, declared, tables, rows(""), sizing),
         }),
       }),
     });
@@ -108,6 +108,7 @@ async function prepare<Q>(
   declared: Record<string, BuildIndex>,
   selected: Tables,
   rows: string,
+  sizing: import("./prepare.js").BatchSizing,
 ) {
   const table = (name: string) => {
     if (!Object.hasOwn(input.tables, name)) throw Error("Missing source table " + name);
@@ -135,6 +136,7 @@ async function prepare<Q>(
     rows,
     documents,
     input.unnamed ? undefined : input.primary,
+    sizing,
   );
   // Bind other snapshot relations by name for the planner. A search can
   // also use a secondary table without creating a new relation.

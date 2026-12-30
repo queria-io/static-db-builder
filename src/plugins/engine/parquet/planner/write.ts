@@ -77,10 +77,12 @@ export function defaultPlanner({
       console.warn("SDB layout override", name, { defaultLevel, level });
     compression[name] = { defaultLevel, level };
   }
-  // Lists of numbers in ascending order are several times smaller with the delta encoding of V2.
+  // V2 delta encoding compresses sorted posting ranks and lists of numbers.
   // Rows of lists differ in size, so limit a row group by bytes to bound the memory it takes.
-  const codec = (name: string) =>
-    `zstd, compression_level ${compression[name].level}${selected[name].list ? ", parquet_version v2, row_group_size_bytes '16MB'" : ""}`;
+  const codec = (name: string) => {
+    const v2 = selected[name].list || selected[name].postings;
+    return `zstd, compression_level ${compression[name].level}${v2 ? ", parquet_version v2, row_group_size_bytes '16MB'" : ""}`;
+  };
 
   // Validate paths and the version before writing. Automatic counts are resolved below.
   const preview = layoutOf(selected, version, destination, () => 1);
@@ -97,6 +99,7 @@ export function defaultPlanner({
     prepared,
     copied = new Set(),
     verify: verifyRows,
+    postingRows = {},
     reservedFiles = 0,
   }: {
     out: string;
@@ -106,6 +109,7 @@ export function defaultPlanner({
     copied?: ReadonlySet<string>;
     verify: boolean;
     /** Files already written by other plugins, taken from the same limit. */
+    postingRows?: Record<string, number>;
     reservedFiles?: number;
   }) {
     const limits = { ...configured, maxFiles: configured.maxFiles - reservedFiles };
@@ -518,10 +522,16 @@ export function defaultPlanner({
           wanted(t, knownBytes(t) ?? (await measure(name, relation(name))).bytes);
     }
 
+    // Write a paged dictionary only after its posting files have been assigned.
+    const dictionaries = new Set(
+      Object.values(selected).flatMap((t) => t.postings ? [t.postings.dictionary] : []),
+    );
     // Reserve the manifest and account for fixed outputs before dividing remaining slots.
     for (const [name, t] of Object.entries(selected).sort(
       ([x, a], [y, b]) =>
-        priority(a) - priority(b) || (demand[x] ?? 0) - (demand[y] ?? 0) || (x < y ? -1 : 1),
+        priority(a) - priority(b) ||
+        Number(dictionaries.has(x)) - Number(dictionaries.has(y)) ||
+        (demand[x] ?? 0) - (demand[y] ?? 0) || (x < y ? -1 : 1),
     )) {
       // Materialize one table so verification never scans remote data a second time.
       // Rows that are already here are not copied again: large tables would fill the disk.
@@ -603,7 +613,27 @@ export function defaultPlanner({
             if (override !== undefined) overridden(defaultBuckets, buckets);
             if (defaultBuckets < requested && buckets < requested)
               constrained[name] = { requested, planned: buckets };
-            if (t.batchSize === 1 && bytes && buckets < slots) {
+            if (t.postings && buckets < slots) {
+              // Give each batch of a frequent term its own file, including its short tail.
+              // The dictionary already counts candidates, so avoid scanning postings again.
+              const { dictionary } = t.postings;
+              const rows = t.postings.rows === "auto" ? postingRows[name] : t.postings.rows;
+              if (!rows) throw Error("missing batch size for " + name);
+              const terms = await db.runAndReadAll(
+                `select g, df from ${relation(dictionary)} where df > ${rows} order by df desc, g limit ${slots - buckets}`,
+              );
+              for (const [term, df] of terms.getRows()) {
+                const chunks = Math.ceil(Number(df) / rows);
+                if (chunks > slots - buckets - overrides.size) continue;
+                for (let i = 0; i < chunks; i++)
+                  overrides.set(i + ":" + term, buckets + overrides.size);
+              }
+              // With one hash bucket every shared key maps to zero. Dedicated
+              // files start at one or higher and are consecutive for each term.
+              if (overrides.size)
+                await db.run(`update ${relation(dictionary)}
+                  set first_file = nullif(sdb_lookup('0:' || g, 1), 0) where df > ${rows}`);
+            } else if (t.batchSize === 1 && bytes && buckets < slots) {
               // Estimate skew from actual posting counts (not document frequency).
               const items = t.list ? `sum(len(${id(t.list)}))` : "count(*)";
               const total = t.list
@@ -690,6 +720,7 @@ export function defaultPlanner({
     if (Object.keys(inline).length) manifest.bounds = inline;
     manifest.allocation = allocated;
     manifest.zstd = codecs;
+    if (Object.keys(postingRows).length) manifest.postingRows = postingRows;
     if (Object.keys(filtered).length) manifest.filtered = filtered;
     if (Object.keys(empty).length) manifest.empty = empty;
     if (Object.keys(large).length) manifest.large = large;

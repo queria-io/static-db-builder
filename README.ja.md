@@ -64,6 +64,8 @@ await db.artworks.search("lamp", { where: { department: "Architecture & Design" 
 type Artwork = Rows["artworks"]
 ```
 
+題名の[検索結果をページごとに表示する](https://sdb.staticdatabase.org/ja/guides/tables/#部分一致の結果をページごとに表示する)には、`db.artworks.search.page("lamp", { limit: 20 })` を使います。候補は既定では分割しません。`contains()` に `postingRows: "auto"` を指定するとビルド時に分割件数を決めます。正の整数で件数を指定することもできます。値を小さくすると先頭ページの読み取り量を抑えられる一方、ファイル数が増えます。[`sdb optimize`](docs/ja/guides/optimize.md) で実際の検索例に合う値を比較できます。入力中に検索する場合は、[`signal` を渡して前の検索を中止](docs/ja/reference/search.md#入力が変わったら検索を中止する)できます。
+
 デフォルトでは元データの全列がインデックスに含まれます。`select` で公開する列を限定する方法や、空のディレクトリから検索ページを作って公開する手順は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)を参照してください。
 
 ## AI エージェントで使う
