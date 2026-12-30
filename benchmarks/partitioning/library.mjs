@@ -22,8 +22,9 @@ export async function workspace(rows) {
   await symlink(resolve(import.meta.dirname, "../.."), join(root, "node_modules/static-db-builder"), "junction");
   const categorized = rows.some((row) => row.category !== undefined);
   const file = join(root, "items.csv");
-  const data = ["id,title" + (categorized ? ",category" : ""), ...rows.map((row, i) =>
-    [i + 1, quote(row.title), ...(categorized ? [quote(row.category)] : [])].join(","))].join("\n") + "\n";
+  const more = (rows[0].more ?? []).map((_, i) => "more" + i);
+  const data = [["id", "title", ...(categorized ? ["category"] : []), ...more].join(","), ...rows.map((row, i) =>
+    [i + 1, quote(row.title), ...(categorized ? [quote(row.category)] : []), ...(row.more ?? []).map(quote)].join(","))].join("\n") + "\n";
   await writeFile(file, data);
   return { root, file, data, categorized, close: () => rm(root, { recursive: true, force: true }) };
 }
@@ -50,13 +51,13 @@ async function build({ root, file, categorized, maxFiles }, setting) {
  * process sizes shared files by sizing.mjs.
  */
 export async function buildLibrary({ root, file, categorized }, setting, excess, { maxFiles, timeout } = {}) {
-  if (excess) await mkdir(root = join(root, "excess-" + excess));
+  if (excess) await mkdir(root = join(root, "excess-" + JSON.stringify(excess).replace(/\W+/g, "-")), { recursive: true });
   const dir = join(root, String(setting));
   const folder = join(dir, "public/sdb");
   const { stdout } = await promisify(execFile)(process.execPath,
     [...(excess ? ["--import", resolve(import.meta.dirname, "sizing.mjs")] : []),
       import.meta.filename, JSON.stringify({ root, file, categorized, maxFiles }), JSON.stringify(setting)],
-    { timeout, env: { ...process.env, SIZING: excess ?? "" } });
+    { timeout, env: { ...process.env, SIZING: excess ? JSON.stringify(excess) : "" } });
   const measured = JSON.parse(stdout.trim().split("\n").at(-1));
   const files = (await readdir(folder, { recursive: true, withFileTypes: true }))
     .filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));

@@ -1,0 +1,444 @@
+{
+ "name": "tatewide",
+ "rows": 15000,
+ "sha256": "caa4e077ff413411b938b799ce21ba46ae437afaf4c154708888a178f7431ebd",
+ "node": "v22.24.0",
+ "categorized": true,
+ "columns": 11,
+ "networks": {
+  "mobile": [
+   80,
+   10
+  ],
+  "fast": [
+   20,
+   100
+  ],
+  "slow": [
+   200,
+   2
+  ]
+ },
+ "settings": {
+  "auto": {
+   "files": 7189,
+   "indexBytes": 56367458,
+   "buildMs": 20121,
+   "blockRows": 64,
+   "shared": {
+    "terms": 1,
+    "filters": 64,
+    "rare": 2048
+   },
+   "mixes": {
+    "typing": {
+     "first": 16106700,
+     "all": 51292866,
+     "parts": {
+      "manifest": 1028400,
+      "dictionary": 1977600,
+      "filters": 1210656,
+      "postings": 11890044
+     },
+     "requests": 2105,
+     "rounds": 1371,
+     "over10": 0,
+     "worst": 1,
+     "times": {
+      "h1 mobile": {
+       "mean": 419.835,
+       "p95": 766.322,
+       "over10": 0
+      },
+      "h1 fast": {
+       "mean": 98.264,
+       "p95": 172.632,
+       "over10": 0
+      },
+      "h1 slow": {
+       "mean": 1161.176,
+       "p95": 2231.608,
+       "over10": 0
+      },
+      "h2 mobile": {
+       "mean": 410.235,
+       "p95": 686.322,
+       "over10": 0
+      },
+      "h2 fast": {
+       "mean": 95.864,
+       "p95": 152.632,
+       "over10": 0
+      },
+      "h2 slow": {
+       "mean": 1137.176,
+       "p95": 2031.608,
+       "over10": 0
+      }
+     }
+    },
+    "lookup": {
+     "first": 16958428,
+     "all": 33389855,
+     "parts": {
+      "manifest": 1028400,
+      "dictionary": 1977600,
+      "filters": 1211804,
+      "postings": 12740624
+     },
+     "requests": 2271,
+     "rounds": 1441,
+     "over10": 0,
+     "worst": 1,
+     "times": {
+      "h1 mobile": {
+       "mean": 440.373,
+       "p95": 764.843,
+       "over10": 0
+      },
+      "h1 fast": {
+       "mean": 103.037,
+       "p95": 172.484,
+       "over10": 0
+      },
+      "h1 slow": {
+       "mean": 1218.53,
+       "p95": 2224.216,
+       "over10": 0
+      },
+      "h2 mobile": {
+       "mean": 431.306,
+       "p95": 684.843,
+       "over10": 0
+      },
+      "h2 fast": {
+       "mean": 100.771,
+       "p95": 152.484,
+       "over10": 0
+      },
+      "h2 slow": {
+       "mean": 1195.863,
+       "p95": 2024.216,
+       "over10": 0
+      }
+     }
+    }
+   }
+  },
+  "excess 1": {
+   "files": 7079,
+   "indexBytes": 54841353,
+   "buildMs": 16176,
+   "blockRows": 64,
+   "shared": {
+    "terms": 8,
+    "filters": 512,
+    "rare": 256
+   },
+   "mixes": {
+    "typing": {
+     "first": 14171701,
+     "all": 49357867,
+     "parts": {
+      "manifest": 938700,
+      "dictionary": 1005226,
+      "filters": 258347,
+      "postings": 11969428
+     },
+     "requests": 2499,
+     "rounds": 1371,
+     "over10": 0.02,
+     "worst": 1.633,
+     "times": {
+      "h1 mobile": {
+       "mean": 416.857,
+       "p95": 756.663,
+       "over10": 0.023
+      },
+      "h1 fast": {
+       "mean": 98.246,
+       "p95": 171.666,
+       "over10": 0.023
+      },
+      "h1 slow": {
+       "mean": 1141.619,
+       "p95": 2183.316,
+       "over10": 0.023
+      },
+      "h2 mobile": {
+       "mean": 405.39,
+       "p95": 676.663,
+       "over10": 0
+      },
+      "h2 fast": {
+       "mean": 95.379,
+       "p95": 151.666,
+       "over10": 0
+      },
+      "h2 slow": {
+       "mean": 1112.952,
+       "p95": 1983.316,
+       "over10": 0
+      }
+     }
+    },
+    "lookup": {
+     "first": 15841459,
+     "all": 32272886,
+     "parts": {
+      "manifest": 938700,
+      "dictionary": 1806387,
+      "filters": 260505,
+      "postings": 12835867
+     },
+     "requests": 3217,
+     "rounds": 1441,
+     "over10": 0.09,
+     "worst": 1.773,
+     "times": {
+      "h1 mobile": {
+       "mean": 448.017,
+       "p95": 755.16,
+       "over10": 0.123
+      },
+      "h1 fast": {
+       "mean": 105.282,
+       "p95": 171.516,
+       "over10": 0.123
+      },
+      "h1 slow": {
+       "mean": 1232.087,
+       "p95": 2175.8,
+       "over10": 0.123
+      },
+      "h2 mobile": {
+       "mean": 429.084,
+       "p95": 675.16,
+       "over10": 0
+      },
+      "h2 fast": {
+       "mean": 100.548,
+       "p95": 151.516,
+       "over10": 0
+      },
+      "h2 slow": {
+       "mean": 1184.754,
+       "p95": 1975.8,
+       "over10": 0
+      }
+     }
+    }
+   }
+  },
+  "excess 1, six files": {
+   "files": 7079,
+   "indexBytes": 54841353,
+   "buildMs": 16176,
+   "blockRows": 64,
+   "shared": {
+    "terms": 8,
+    "filters": 512,
+    "rare": 256
+   },
+   "mixes": {
+    "typing": {
+     "first": 14174305,
+     "all": 49360471,
+     "parts": {
+      "manifest": 938700,
+      "dictionary": 989425,
+      "filters": 258518,
+      "postings": 11987662
+     },
+     "requests": 2490,
+     "rounds": 1372,
+     "over10": 0.023,
+     "worst": 1.633,
+     "times": {
+      "h1 mobile": {
+       "mean": 415.257,
+       "p95": 756.663,
+       "over10": 0.003
+      },
+      "h1 fast": {
+       "mean": 97.846,
+       "p95": 171.666,
+       "over10": 0.003
+      },
+      "h1 slow": {
+       "mean": 1137.617,
+       "p95": 2183.316,
+       "over10": 0.003
+      },
+      "h2 mobile": {
+       "mean": 405.657,
+       "p95": 676.663,
+       "over10": 0.003
+      },
+      "h2 fast": {
+       "mean": 95.446,
+       "p95": 151.666,
+       "over10": 0.003
+      },
+      "h2 slow": {
+       "mean": 1113.617,
+       "p95": 1983.316,
+       "over10": 0.003
+      }
+     }
+    },
+    "lookup": {
+     "first": 15810953,
+     "all": 32242380,
+     "parts": {
+      "manifest": 938700,
+      "dictionary": 1739230,
+      "filters": 260505,
+      "postings": 12872518
+     },
+     "requests": 3174,
+     "rounds": 1443,
+     "over10": 0.073,
+     "worst": 3.08,
+     "times": {
+      "h1 mobile": {
+       "mean": 438.568,
+       "p95": 755.16,
+       "over10": 0.003
+      },
+      "h1 fast": {
+       "mean": 102.937,
+       "p95": 171.516,
+       "over10": 0.003
+      },
+      "h1 slow": {
+       "mean": 1208.175,
+       "p95": 2175.8,
+       "over10": 0.003
+      },
+      "h2 mobile": {
+       "mean": 429.502,
+       "p95": 675.16,
+       "over10": 0.003
+      },
+      "h2 fast": {
+       "mean": 100.67,
+       "p95": 151.516,
+       "over10": 0.003
+      },
+      "h2 slow": {
+       "mean": 1185.509,
+       "p95": 1975.8,
+       "over10": 0.003
+      }
+     }
+    }
+   }
+  },
+  "round trips": {
+   "files": 2505,
+   "indexBytes": 34749499,
+   "buildMs": 7214,
+   "blockRows": 256,
+   "shared": {
+    "terms": 8,
+    "filters": 512,
+    "rare": 256
+   },
+   "mixes": {
+    "typing": {
+     "first": 13786199,
+     "all": 33036281,
+     "parts": {
+      "manifest": 939000,
+      "dictionary": 972421,
+      "filters": 216607,
+      "postings": 11658171
+     },
+     "requests": 1691,
+     "rounds": 1159,
+     "over10": 0.347,
+     "worst": 1.71,
+     "times": {
+      "h1 mobile": {
+       "mean": 347.183,
+       "p95": 579.868,
+       "over10": 0
+      },
+      "h1 fast": {
+       "mean": 81.078,
+       "p95": 129.987,
+       "over10": 0
+      },
+      "h1 slow": {
+       "mean": 963.247,
+       "p95": 1699.34,
+       "over10": 0.007
+      },
+      "h2 mobile": {
+       "mean": 347.183,
+       "p95": 579.868,
+       "over10": 0
+      },
+      "h2 fast": {
+       "mean": 81.078,
+       "p95": 129.987,
+       "over10": 0
+      },
+      "h2 slow": {
+       "mean": 963.247,
+       "p95": 1699.34,
+       "over10": 0.007
+      }
+     }
+    },
+    "lookup": {
+     "first": 13518430,
+     "all": 22684320,
+     "parts": {
+      "manifest": 939000,
+      "dictionary": 1709571,
+      "filters": 201965,
+      "postings": 10667894
+     },
+     "requests": 2193,
+     "rounds": 1167,
+     "over10": 0.25,
+     "worst": 2.306,
+     "times": {
+      "h1 mobile": {
+       "mean": 349.004,
+       "p95": 551.394,
+       "over10": 0.003
+      },
+      "h1 fast": {
+       "mean": 81.58,
+       "p95": 127.139,
+       "over10": 0.003
+      },
+      "h1 slow": {
+       "mean": 967.018,
+       "p95": 1581.672,
+       "over10": 0.003
+      },
+      "h2 mobile": {
+       "mean": 349.004,
+       "p95": 551.394,
+       "over10": 0.003
+      },
+      "h2 fast": {
+       "mean": 81.58,
+       "p95": 127.139,
+       "over10": 0.003
+      },
+      "h2 slow": {
+       "mean": 967.018,
+       "p95": 1581.672,
+       "over10": 0.003
+      }
+     }
+    }
+   }
+  }
+ }
+}

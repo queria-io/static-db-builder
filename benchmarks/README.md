@@ -53,3 +53,16 @@ done
 node sizes.mjs holdout addresses addresses.json
 node sizes-summary.mjs addresses.json
 ```
+
+[TRIPS.md](partitioning/TRIPS.md) is a third study. It counts round trips as well as bytes and also sizes the blocks of long lists. Most sets take one to two minutes.
+
+```sh
+for w in kowiki ruwiki; do
+  curl -fsSL https://dumps.wikimedia.org/$w/20261201/$w-20261201-all-titles-in-ns0.gz | gunzip > data/$w-titles.tsv
+done
+curl -fsSL https://adresse.data.gouv.fr/data/ban/adresses/latest/csv/adresses-35.csv.gz | gunzip > data/adresses-35.csv
+curl -fsSL https://raw.githubusercontent.com/NationalGalleryOfArt/opendata/main/data/objects.csv -o data/nga-objects.csv
+curl -fsSL https://media.githubusercontent.com/media/metmuseum/openaccess/master/MetObjects.csv -o data/MetObjects.csv
+node --import ./capped.mjs trips.mjs unseen nga nga.json
+node trips-summary.mjs nga.json
+```

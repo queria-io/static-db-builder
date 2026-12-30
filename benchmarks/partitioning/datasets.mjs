@@ -11,8 +11,8 @@ async function select(sql, file) {
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();
   try {
-    return (await db.runAndReadAll(sql, [file])).getRows().map(([title, category]) =>
-      ({ title, ...(category != null && { category }) }));
+    return (await db.runAndReadAll(sql, [file])).getRows().map(([title, category, ...more]) =>
+      ({ title, ...(category != null && { category }), ...(more.length && { more: more.map((value) => value ?? "") }) }));
   } finally {
     db.closeSync();
     instance.closeSync();
@@ -68,6 +68,36 @@ export const datasets = {
     // Short names without spaces, by downloads.
     pypi: () => select(`select project, null from (select unnest(rows, recursive := true) from read_json(?))
       order by download_count desc, project limit ${sample}`, data("pypi.json")),
+  },
+  // For the third study: tables with more columns, from the publishers above.
+  wide: {
+    tatewide: () => select(`select title, medium, artist, "artistRole", "dateText", "creditLine", year, dimensions, "thumbnailUrl", url
+      from read_csv(?, all_varchar=true) where title is not null and medium is not null
+      qualify row_number() over (order by md5(id), id) <= 15000 order by id::bigint`, data("tate.csv")),
+    momawide: () => select(`select Title, Department, Artist, ArtistBio, Date, Medium, Dimensions, CreditLine, Classification, URL
+      from read_csv(?, all_varchar=true) where Title is not null and Department is not null
+      qualify row_number() over (order by md5(ObjectID), ObjectID) <= 15000 order by ObjectID::bigint`, demo("moma")),
+    airportswide: () => select(`select name, null, ident, type, latitude_deg, longitude_deg, elevation_ft, iso_country, iso_region, municipality
+      from read_csv(?, all_varchar=true) where name is not null
+      qualify row_number() over (order by md5(id), id) <= ${sample} order by id::bigint`, data("airports.csv")),
+  },
+  // For the third study. Not read until TRIPS-PLAN.md was committed.
+  unseen: {
+    // Korean and Russian article titles.
+    kowiki: () => titles("kowiki"),
+    ruwiki: () => titles("ruwiki"),
+    // French streets with their town, without house numbers.
+    streets: () => select(`select distinct nom_voie || ', ' || nom_commune as title, null
+      from read_csv(?, delim=';', header=true, all_varchar=true) where nom_voie is not null and nom_commune is not null
+      qualify row_number() over (order by md5(title), title) <= ${sample} order by title`, data("adresses-35.csv")),
+    // Two museums with ten columns or more. The first has the department as a filter.
+    met: () => select(`select Title, Department, "Object Name", Culture, Period, "Artist Display Name", "Artist Display Bio",
+        "Object Date", Medium, Dimensions, "Credit Line", Classification, "Link Resource"
+      from read_csv(?, all_varchar=true) where Title is not null and Department is not null
+      qualify row_number() over (order by md5("Object ID"), "Object ID") <= 15000 order by "Object ID"::bigint`, data("MetObjects.csv")),
+    nga: () => select(`select title, null, accessionnum, displaydate, medium, dimensions, attributioninverted, attribution, creditline, classification
+      from read_csv(?, all_varchar=true) where title is not null
+      qualify row_number() over (order by md5(objectid), objectid) <= 15000 order by objectid::bigint`, data("nga-objects.csv")),
   },
   final: {
     // Book titles in the order of their numbers, with their language as a filter.
