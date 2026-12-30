@@ -1,0 +1,2261 @@
+{
+  "generatedAt": "2026-12-30T09:59:28.334Z",
+  "dataset": {
+    "id": "jp-addresses",
+    "role": "mandated-benchmark",
+    "label": "Geolonia Japanese Addresses (CJK high-cardinality + prefecture filter)",
+    "url": "https://raw.githubusercontent.com/geolonia/japanese-addresses/384a5b52472363416275ac6c3e30a678b6b1252d/data/latest.csv",
+    "rowCount": 20000,
+    "columns": [
+      "id",
+      "title",
+      "pref",
+      "city"
+    ],
+    "filterColumn": "pref",
+    "distinctBigrams": 25137,
+    "sha256": "f2e46b895dba96e5692bf6ae0a387ff26e09c17d144c472f27af25101bc7da2f"
+  },
+  "queryCounts": {
+    "typing": 155,
+    "lookup": 155,
+    "filtered": 30
+  },
+  "budgets": {
+    "B2": {
+      "auto-baseline": {
+        "strategy": "auto-baseline",
+        "budgetId": "B2",
+        "buildMs": 2050.7,
+        "footprint": {
+          "files": 1169,
+          "indexBytes": 5820443,
+          "manifestBytes": 2444,
+          "partBytes": {
+            "manifest": 2444,
+            "dictionary": 131421,
+            "postings": 5672514,
+            "filters": 14064
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 16,
+            "postings": 1150,
+            "filters": 2
+          },
+          "chosenPostingRows": 128,
+          "constrained": null
+        },
+        "telemetry": {
+          "postings": {
+            "mode": "auto-baseline",
+            "B_S": 256,
+            "promotedShort": 0
+          },
+          "dictionary": {
+            "mode": "auto-baseline",
+            "B_D": 16
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 3795459,
+            "firstBytesMean": 24487,
+            "firstBytesP50": 24444,
+            "firstBytesP95": 33614,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 1988596,
+            "firstPostingTotal": 1428043,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 553,
+            "firstDictReadsTotal": 242,
+            "firstPostingReadsTotal": 156,
+            "firstRoundsMean": 1.99,
+            "fullBytesTotal": 4632212,
+            "fullBytesMean": 29885,
+            "fullBytesP95": 54862,
+            "fullReadsTotal": 844,
+            "fullRoundsMean": 3.86
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 9084622,
+            "firstBytesMean": 58610,
+            "firstBytesP50": 56638,
+            "firstBytesP95": 80333,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 6850891,
+            "firstPostingTotal": 1854911,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1139,
+            "firstDictReadsTotal": 833,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 9102404,
+            "fullBytesMean": 58725,
+            "fullBytesP95": 80333,
+            "fullReadsTotal": 1146,
+            "fullRoundsMean": 2.02
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 1217178,
+            "firstBytesMean": 40573,
+            "firstBytesP50": 33672,
+            "firstBytesP95": 71074,
+            "firstManifestTotal": 73320,
+            "firstDictTotal": 787098,
+            "firstPostingTotal": 328632,
+            "firstFilterTotal": 28128,
+            "firstReadsTotal": 158,
+            "firstDictReadsTotal": 96,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 1217178,
+            "fullBytesMean": 40573,
+            "fullBytesP95": 71074,
+            "fullReadsTotal": 158,
+            "fullRoundsMean": 2.07
+          }
+        },
+        "regressionsVsAuto": {
+          "typing": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1,
+              "term": "福島市",
+              "candBytes": 21327,
+              "baseBytes": 21327
+            },
+            "worstAnyPage": {
+              "ratio": 1,
+              "term": "福島市",
+              "page": 1,
+              "candBytes": 21327,
+              "baseBytes": 21327
+            }
+          },
+          "lookup": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1,
+              "term": "川郡大郷町粕川西",
+              "candBytes": 74628,
+              "baseBytes": 74628
+            },
+            "worstAnyPage": {
+              "ratio": 1,
+              "term": "川郡大郷町粕川西",
+              "page": 1,
+              "candBytes": 74628,
+              "baseBytes": 74628
+            }
+          },
+          "filtered": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1,
+              "term": "賀県長浜市今川町",
+              "candBytes": 63027,
+              "baseBytes": 63027
+            },
+            "worstAnyPage": {
+              "ratio": 1,
+              "term": "賀県長浜市今川町",
+              "page": 1,
+              "candBytes": 63027,
+              "baseBytes": 63027
+            }
+          }
+        }
+      },
+      "fixed-thresh-32": {
+        "strategy": "fixed-thresh-32",
+        "budgetId": "B2",
+        "buildMs": 2325.6,
+        "footprint": {
+          "files": 1960,
+          "indexBytes": 6930225,
+          "manifestBytes": 2444,
+          "partBytes": {
+            "manifest": 2444,
+            "dictionary": 136470,
+            "postings": 6777247,
+            "filters": 14064
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 16,
+            "postings": 1941,
+            "filters": 2
+          },
+          "chosenPostingRows": 128,
+          "constrained": null
+        },
+        "telemetry": {
+          "postings": {
+            "mode": "fixed-thresh-32",
+            "B_S": 256,
+            "batch": 128,
+            "longFiles": 894,
+            "promotedShort": 791,
+            "availableExtra": 46348
+          },
+          "dictionary": {
+            "mode": "fixed-thresh-32",
+            "B_D": 16,
+            "rows": 25137
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 3300570,
+            "firstBytesMean": 21294,
+            "firstBytesP50": 21748,
+            "firstBytesP95": 29618,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 2064156,
+            "firstPostingTotal": 857594,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 553,
+            "firstDictReadsTotal": 242,
+            "firstPostingReadsTotal": 156,
+            "firstRoundsMean": 1.99,
+            "fullBytesTotal": 4137323,
+            "fullBytesMean": 26692,
+            "fullBytesP95": 55251,
+            "fullReadsTotal": 844,
+            "fullRoundsMean": 3.86
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 8793012,
+            "firstBytesMean": 56729,
+            "firstBytesP50": 54931,
+            "firstBytesP95": 80621,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 7116480,
+            "firstPostingTotal": 1297712,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1139,
+            "firstDictReadsTotal": 833,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 8810794,
+            "fullBytesMean": 56844,
+            "fullBytesP95": 80621,
+            "fullReadsTotal": 1146,
+            "fullRoundsMean": 2.02
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 1115982,
+            "firstBytesMean": 37199,
+            "firstBytesP50": 30818,
+            "firstBytesP95": 70858,
+            "firstManifestTotal": 73320,
+            "firstDictTotal": 816700,
+            "firstPostingTotal": 197834,
+            "firstFilterTotal": 28128,
+            "firstReadsTotal": 158,
+            "firstDictReadsTotal": 96,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 1115982,
+            "fullBytesMean": 37199,
+            "fullBytesP95": 70858,
+            "fullReadsTotal": 158,
+            "fullRoundsMean": 2.07
+          }
+        },
+        "regressionsVsAuto": {
+          "typing": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.041,
+              "term": "xk7j",
+              "candBytes": 20035,
+              "baseBytes": 19243
+            },
+            "worstAnyPage": {
+              "ratio": 1.041,
+              "term": "xk7j",
+              "page": 1,
+              "candBytes": 20035,
+              "baseBytes": 19243
+            }
+          },
+          "lookup": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.042,
+              "term": "yy2qxx9m",
+              "candBytes": 54283,
+              "baseBytes": 52089
+            },
+            "worstAnyPage": {
+              "ratio": 1.042,
+              "term": "yy2qxx9m",
+              "page": 1,
+              "candBytes": 54283,
+              "baseBytes": 52089
+            }
+          },
+          "filtered": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.019,
+              "term": "町三",
+              "candBytes": 22533,
+              "baseBytes": 22114
+            },
+            "worstAnyPage": {
+              "ratio": 1.019,
+              "term": "町三",
+              "page": 1,
+              "candBytes": 22533,
+              "baseBytes": 22114
+            }
+          }
+        }
+      },
+      "df-budget": {
+        "strategy": "df-budget",
+        "budgetId": "B2",
+        "buildMs": 2145.8,
+        "footprint": {
+          "files": 1681,
+          "indexBytes": 6529744,
+          "manifestBytes": 2444,
+          "partBytes": {
+            "manifest": 2444,
+            "dictionary": 134684,
+            "postings": 6378552,
+            "filters": 14064
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 16,
+            "postings": 1662,
+            "filters": 2
+          },
+          "chosenPostingRows": 128,
+          "constrained": null
+        },
+        "telemetry": {
+          "postings": {
+            "mode": "df-budget",
+            "B_S": 256,
+            "batch": 128,
+            "longFiles": 894,
+            "promotedShort": 512,
+            "availableExtra": 46348
+          },
+          "dictionary": {
+            "mode": "df-budget",
+            "B_D": 16,
+            "rows": 25137
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 3374353,
+            "firstBytesMean": 21770,
+            "firstBytesP50": 21836,
+            "firstBytesP95": 30395,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 2037468,
+            "firstPostingTotal": 958065,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 553,
+            "firstDictReadsTotal": 242,
+            "firstPostingReadsTotal": 156,
+            "firstRoundsMean": 1.99,
+            "fullBytesTotal": 4211106,
+            "fullBytesMean": 27168,
+            "fullBytesP95": 55144,
+            "fullReadsTotal": 844,
+            "fullRoundsMean": 3.86
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 8838441,
+            "firstBytesMean": 57022,
+            "firstBytesP50": 55078,
+            "firstBytesP95": 80318,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 7023152,
+            "firstPostingTotal": 1436469,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1139,
+            "firstDictReadsTotal": 833,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 8856223,
+            "fullBytesMean": 57137,
+            "fullBytesP95": 80318,
+            "fullReadsTotal": 1146,
+            "fullRoundsMean": 2.02
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 1144920,
+            "firstBytesMean": 38164,
+            "firstBytesP50": 30694,
+            "firstBytesP95": 70019,
+            "firstManifestTotal": 73320,
+            "firstDictTotal": 806184,
+            "firstPostingTotal": 237288,
+            "firstFilterTotal": 28128,
+            "firstReadsTotal": 158,
+            "firstDictReadsTotal": 96,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 1144920,
+            "fullBytesMean": 38164,
+            "fullBytesP95": 70019,
+            "fullReadsTotal": 158,
+            "fullRoundsMean": 2.07
+          }
+        },
+        "regressionsVsAuto": {
+          "typing": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.026,
+              "term": "xk7j",
+              "candBytes": 19750,
+              "baseBytes": 19243
+            },
+            "worstAnyPage": {
+              "ratio": 1.026,
+              "term": "xk7j",
+              "page": 1,
+              "candBytes": 19750,
+              "baseBytes": 19243
+            }
+          },
+          "lookup": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.027,
+              "term": "qz9xvv8w",
+              "candBytes": 45182,
+              "baseBytes": 44010
+            },
+            "worstAnyPage": {
+              "ratio": 1.027,
+              "term": "qz9xvv8w",
+              "page": 1,
+              "candBytes": 45182,
+              "baseBytes": 44010
+            }
+          },
+          "filtered": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.021,
+              "term": "区小金町一",
+              "candBytes": 45738,
+              "baseBytes": 44813
+            },
+            "worstAnyPage": {
+              "ratio": 1.021,
+              "term": "区小金町一",
+              "page": 1,
+              "candBytes": 45738,
+              "baseBytes": 44813
+            }
+          }
+        }
+      },
+      "bucket-aware-budget": {
+        "strategy": "bucket-aware-budget",
+        "budgetId": "B2",
+        "buildMs": 2255.3,
+        "footprint": {
+          "files": 1681,
+          "indexBytes": 6527429,
+          "manifestBytes": 2444,
+          "partBytes": {
+            "manifest": 2444,
+            "dictionary": 134597,
+            "postings": 6376324,
+            "filters": 14064
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 16,
+            "postings": 1662,
+            "filters": 2
+          },
+          "chosenPostingRows": 128,
+          "constrained": null
+        },
+        "telemetry": {
+          "postings": {
+            "mode": "bucket-aware-budget",
+            "B_S": 256,
+            "batch": 128,
+            "longFiles": 894,
+            "promotedShort": 512,
+            "availableExtra": 46348
+          },
+          "dictionary": {
+            "mode": "bucket-aware-budget",
+            "B_D": 16,
+            "rows": 25137
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 3346298,
+            "firstBytesMean": 21589,
+            "firstBytesP50": 21736,
+            "firstBytesP95": 29982,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 2036472,
+            "firstPostingTotal": 931006,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 553,
+            "firstDictReadsTotal": 242,
+            "firstPostingReadsTotal": 156,
+            "firstRoundsMean": 1.99,
+            "fullBytesTotal": 4183051,
+            "fullBytesMean": 26987,
+            "fullBytesP95": 55130,
+            "fullReadsTotal": 844,
+            "fullRoundsMean": 3.86
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 8815149,
+            "firstBytesMean": 56872,
+            "firstBytesP50": 55085,
+            "firstBytesP95": 80572,
+            "firstManifestTotal": 378820,
+            "firstDictTotal": 7018680,
+            "firstPostingTotal": 1417649,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1139,
+            "firstDictReadsTotal": 833,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 8832931,
+            "fullBytesMean": 56987,
+            "fullBytesP95": 80572,
+            "fullReadsTotal": 1146,
+            "fullRoundsMean": 2.02
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 1133071,
+            "firstBytesMean": 37769,
+            "firstBytesP50": 30706,
+            "firstBytesP95": 69988,
+            "firstManifestTotal": 73320,
+            "firstDictTotal": 805737,
+            "firstPostingTotal": 225886,
+            "firstFilterTotal": 28128,
+            "firstReadsTotal": 158,
+            "firstDictReadsTotal": 96,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 1133071,
+            "fullBytesMean": 37769,
+            "fullBytesP95": 69988,
+            "fullReadsTotal": 158,
+            "fullRoundsMean": 2.07
+          }
+        },
+        "regressionsVsAuto": {
+          "typing": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.026,
+              "term": "qz9x",
+              "candBytes": 28023,
+              "baseBytes": 27323
+            },
+            "worstAnyPage": {
+              "ratio": 1.026,
+              "term": "qz9x",
+              "page": 1,
+              "candBytes": 28023,
+              "baseBytes": 27323
+            }
+          },
+          "lookup": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.026,
+              "term": "qz9xvv8w",
+              "candBytes": 45169,
+              "baseBytes": 44010
+            },
+            "worstAnyPage": {
+              "ratio": 1.026,
+              "term": "qz9xvv8w",
+              "page": 1,
+              "candBytes": 45169,
+              "baseBytes": 44010
+            }
+          },
+          "filtered": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 1.019,
+              "term": "区小金町一",
+              "candBytes": 45647,
+              "baseBytes": 44813
+            },
+            "worstAnyPage": {
+              "ratio": 1.019,
+              "term": "区小金町一",
+              "page": 1,
+              "candBytes": 45647,
+              "baseBytes": 44813
+            }
+          }
+        }
+      },
+      "sizing-excess1": {
+        "strategy": "sizing-excess1",
+        "budgetId": "B2",
+        "buildMs": 3624,
+        "footprint": {
+          "files": 3924,
+          "indexBytes": 9684720,
+          "manifestBytes": 2452,
+          "partBytes": {
+            "manifest": 2452,
+            "dictionary": 330215,
+            "postings": 9308191,
+            "filters": 43862
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 256,
+            "postings": 3635,
+            "filters": 32
+          },
+          "chosenPostingRows": 128,
+          "constrained": null
+        },
+        "telemetry": {
+          "filters": {
+            "mode": "sizing-excess1",
+            "B_F": 32,
+            "rows": 3180
+          },
+          "postings": {
+            "mode": "sizing-excess1",
+            "B_S": 2048,
+            "batch": 128,
+            "H_S": 1056,
+            "r_S": 28.7,
+            "own": 37,
+            "excess": 1,
+            "longFiles": 894,
+            "promotedShort": 693
+          },
+          "dictionary": {
+            "mode": "sizing-excess1",
+            "B_D": 256,
+            "rows": 25137,
+            "H_D": 718,
+            "V_D": 151346
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 1123217,
+            "firstBytesMean": 7247,
+            "firstBytesP50": 7187,
+            "firstBytesP95": 8462,
+            "firstManifestTotal": 380060,
+            "firstDictTotal": 321490,
+            "firstPostingTotal": 421667,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 559,
+            "firstDictReadsTotal": 248,
+            "firstPostingReadsTotal": 156,
+            "firstRoundsMean": 1.99,
+            "fullBytesTotal": 1959970,
+            "fullBytesMean": 12645,
+            "fullBytesP95": 44415,
+            "fullReadsTotal": 850,
+            "fullRoundsMean": 3.86
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 2053716,
+            "firstBytesMean": 13250,
+            "firstBytesP50": 13213,
+            "firstBytesP95": 16901,
+            "firstManifestTotal": 380060,
+            "firstDictTotal": 1279155,
+            "firstPostingTotal": 394501,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1291,
+            "firstDictReadsTotal": 985,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 2071498,
+            "fullBytesMean": 13365,
+            "fullBytesP95": 16901,
+            "fullReadsTotal": 1298,
+            "fullRoundsMean": 2.02
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 292135,
+            "firstBytesMean": 9738,
+            "firstBytesP50": 9197,
+            "firstBytesP95": 15396,
+            "firstManifestTotal": 73560,
+            "firstDictTotal": 135922,
+            "firstPostingTotal": 77228,
+            "firstFilterTotal": 5425,
+            "firstReadsTotal": 167,
+            "firstDictReadsTotal": 105,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 292135,
+            "fullBytesMean": 9738,
+            "fullBytesP95": 15396,
+            "fullReadsTotal": 167,
+            "fullRoundsMean": 2.07
+          }
+        },
+        "regressionsVsAuto": {
+          "typing": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.545,
+              "term": "山市南",
+              "candBytes": 16806,
+              "baseBytes": 30842
+            },
+            "worstAnyPage": {
+              "ratio": 0.958,
+              "term": "丁目",
+              "page": 327,
+              "candBytes": 154063,
+              "baseBytes": 160820
+            }
+          },
+          "lookup": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.37,
+              "term": "府枚方市西禁野一",
+              "candBytes": 13566,
+              "baseBytes": 36702
+            },
+            "worstAnyPage": {
+              "ratio": 0.449,
+              "term": "福島県福島",
+              "page": 14,
+              "candBytes": 16725,
+              "baseBytes": 37229
+            }
+          },
+          "filtered": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.416,
+              "term": "町三",
+              "candBytes": 9197,
+              "baseBytes": 22114
+            },
+            "worstAnyPage": {
+              "ratio": 0.416,
+              "term": "町三",
+              "page": 1,
+              "candBytes": 9197,
+              "baseBytes": 22114
+            }
+          }
+        }
+      },
+      "shared-only-unified": {
+        "strategy": "shared-only-unified",
+        "budgetId": "B2",
+        "buildMs": 5354.2,
+        "footprint": {
+          "files": 5266,
+          "indexBytes": 11361153,
+          "manifestBytes": 3194,
+          "partBytes": {
+            "manifest": 3194,
+            "dictionary": 313503,
+            "postings": 11000594,
+            "filters": 43862
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 256,
+            "postings": 4977,
+            "filters": 32
+          },
+          "chosenPostingRows": 128,
+          "constrained": null
+        },
+        "telemetry": {
+          "filters": {
+            "mode": "shared-only-unified",
+            "B_F": 32,
+            "rows": 3180
+          },
+          "postings": {
+            "mode": "shared-only-unified",
+            "B_S": 4096,
+            "batch": 128,
+            "H_S": 1056,
+            "r_S": 28.7,
+            "own": 128,
+            "longFiles": 894,
+            "promotedShort": 0
+          },
+          "dictionary": {
+            "mode": "shared-only-unified",
+            "B_D": 256,
+            "rows": 25137,
+            "H_D": 555,
+            "V_D": 165092,
+            "worstKLatencyRatio": 0.793,
+            "worstKBytesRatio": 0.057
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 1227913,
+            "firstBytesMean": 7922,
+            "firstBytesP50": 7670,
+            "firstBytesP95": 9876,
+            "firstManifestTotal": 495070,
+            "firstDictTotal": 310230,
+            "firstPostingTotal": 422613,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 559,
+            "firstDictReadsTotal": 248,
+            "firstPostingReadsTotal": 156,
+            "firstRoundsMean": 1.99,
+            "fullBytesTotal": 2064666,
+            "fullBytesMean": 13320,
+            "fullBytesP95": 45125,
+            "fullReadsTotal": 850,
+            "fullRoundsMean": 3.86
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 2092343,
+            "firstBytesMean": 13499,
+            "firstBytesP50": 13533,
+            "firstBytesP95": 16914,
+            "firstManifestTotal": 495070,
+            "firstDictTotal": 1230810,
+            "firstPostingTotal": 366463,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1291,
+            "firstDictReadsTotal": 985,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 2110125,
+            "fullBytesMean": 13614,
+            "fullBytesP95": 16929,
+            "fullReadsTotal": 1298,
+            "fullRoundsMean": 2.02
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 304914,
+            "firstBytesMean": 10164,
+            "firstBytesP50": 9928,
+            "firstBytesP95": 15456,
+            "firstManifestTotal": 95820,
+            "firstDictTotal": 130350,
+            "firstPostingTotal": 73319,
+            "firstFilterTotal": 5425,
+            "firstReadsTotal": 167,
+            "firstDictReadsTotal": 105,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 304914,
+            "fullBytesMean": 10164,
+            "fullBytesP95": 15456,
+            "fullReadsTotal": 167,
+            "fullRoundsMean": 2.07
+          }
+        },
+        "regressionsVsAuto": {
+          "typing": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.583,
+              "term": "山町",
+              "candBytes": 8425,
+              "baseBytes": 14440
+            },
+            "worstAnyPage": {
+              "ratio": 0.962,
+              "term": "丁目",
+              "page": 333,
+              "candBytes": 154780,
+              "baseBytes": 160820
+            }
+          },
+          "lookup": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.376,
+              "term": "府枚方市西禁野一",
+              "candBytes": 13813,
+              "baseBytes": 36702
+            },
+            "worstAnyPage": {
+              "ratio": 0.468,
+              "term": "福島県福島",
+              "page": 14,
+              "candBytes": 17428,
+              "baseBytes": 37229
+            }
+          },
+          "filtered": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.449,
+              "term": "町三",
+              "candBytes": 9928,
+              "baseBytes": 22114
+            },
+            "worstAnyPage": {
+              "ratio": 0.449,
+              "term": "町三",
+              "page": 1,
+              "candBytes": 9928,
+              "baseBytes": 22114
+            }
+          }
+        }
+      },
+      "unified-joint": {
+        "strategy": "unified-joint",
+        "budgetId": "B2",
+        "buildMs": 4662.4,
+        "footprint": {
+          "files": 5266,
+          "indexBytes": 11361153,
+          "manifestBytes": 3194,
+          "partBytes": {
+            "manifest": 3194,
+            "dictionary": 313503,
+            "postings": 11000594,
+            "filters": 43862
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 256,
+            "postings": 4977,
+            "filters": 32
+          },
+          "chosenPostingRows": 128,
+          "constrained": null
+        },
+        "telemetry": {
+          "filters": {
+            "mode": "unified-joint",
+            "B_F": 32,
+            "rows": 3180
+          },
+          "postings": {
+            "mode": "unified-joint",
+            "B_S": 4096,
+            "B_S0": 4096,
+            "candBS": 2048,
+            "batch": 128,
+            "H_S": 1056,
+            "r_S": 28.7,
+            "own": 128,
+            "candOwn": 37,
+            "longFiles": 894,
+            "candPromotedCount": 693,
+            "promotedShort": 0,
+            "probeDictBaseBytes": 88445,
+            "probeDictPromotedBytes": 93236,
+            "measuredDeltaVD": 4791,
+            "estPostingSavings": 140,
+            "estDictPenalty": 1168,
+            "promotionAccepted": false
+          },
+          "dictionary": {
+            "mode": "unified-joint",
+            "B_D": 256,
+            "rows": 25137,
+            "H_D": 555,
+            "V_D": 165092,
+            "worstKLatencyRatio": 0.793,
+            "worstKBytesRatio": 0.057
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 1227913,
+            "firstBytesMean": 7922,
+            "firstBytesP50": 7670,
+            "firstBytesP95": 9876,
+            "firstManifestTotal": 495070,
+            "firstDictTotal": 310230,
+            "firstPostingTotal": 422613,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 559,
+            "firstDictReadsTotal": 248,
+            "firstPostingReadsTotal": 156,
+            "firstRoundsMean": 1.99,
+            "fullBytesTotal": 2064666,
+            "fullBytesMean": 13320,
+            "fullBytesP95": 45125,
+            "fullReadsTotal": 850,
+            "fullRoundsMean": 3.86
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 2092343,
+            "firstBytesMean": 13499,
+            "firstBytesP50": 13533,
+            "firstBytesP95": 16914,
+            "firstManifestTotal": 495070,
+            "firstDictTotal": 1230810,
+            "firstPostingTotal": 366463,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1291,
+            "firstDictReadsTotal": 985,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 2110125,
+            "fullBytesMean": 13614,
+            "fullBytesP95": 16929,
+            "fullReadsTotal": 1298,
+            "fullRoundsMean": 2.02
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 304914,
+            "firstBytesMean": 10164,
+            "firstBytesP50": 9928,
+            "firstBytesP95": 15456,
+            "firstManifestTotal": 95820,
+            "firstDictTotal": 130350,
+            "firstPostingTotal": 73319,
+            "firstFilterTotal": 5425,
+            "firstReadsTotal": 167,
+            "firstDictReadsTotal": 105,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 304914,
+            "fullBytesMean": 10164,
+            "fullBytesP95": 15456,
+            "fullReadsTotal": 167,
+            "fullRoundsMean": 2.07
+          }
+        },
+        "regressionsVsAuto": {
+          "typing": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.583,
+              "term": "山町",
+              "candBytes": 8425,
+              "baseBytes": 14440
+            },
+            "worstAnyPage": {
+              "ratio": 0.962,
+              "term": "丁目",
+              "page": 333,
+              "candBytes": 154780,
+              "baseBytes": 160820
+            }
+          },
+          "lookup": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.376,
+              "term": "府枚方市西禁野一",
+              "candBytes": 13813,
+              "baseBytes": 36702
+            },
+            "worstAnyPage": {
+              "ratio": 0.468,
+              "term": "福島県福島",
+              "page": 14,
+              "candBytes": 17428,
+              "baseBytes": 37229
+            }
+          },
+          "filtered": {
+            "firstPagePctOver10": 0,
+            "anyPagePctOver10": 0,
+            "worstFirst": {
+              "ratio": 0.449,
+              "term": "町三",
+              "candBytes": 9928,
+              "baseBytes": 22114
+            },
+            "worstAnyPage": {
+              "ratio": 0.449,
+              "term": "町三",
+              "page": 1,
+              "candBytes": 9928,
+              "baseBytes": 22114
+            }
+          }
+        }
+      }
+    },
+    "B1": {
+      "auto-baseline": {
+        "strategy": "auto-baseline",
+        "budgetId": "B1",
+        "buildMs": 1564.8,
+        "footprint": {
+          "files": 611,
+          "indexBytes": 4942703,
+          "manifestBytes": 2442,
+          "partBytes": {
+            "manifest": 2442,
+            "dictionary": 130441,
+            "postings": 4804471,
+            "filters": 5349
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 16,
+            "postings": 593,
+            "filters": 1
+          },
+          "chosenPostingRows": 256,
+          "constrained": null
+        },
+        "telemetry": {
+          "postings": {
+            "mode": "auto-baseline",
+            "B_S": 256,
+            "promotedShort": 0
+          },
+          "dictionary": {
+            "mode": "auto-baseline",
+            "B_D": 16
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 4089968,
+            "firstBytesMean": 26387,
+            "firstBytesP50": 26627,
+            "firstBytesP95": 36456,
+            "firstManifestTotal": 378510,
+            "firstDictTotal": 1973504,
+            "firstPostingTotal": 1737954,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 548,
+            "firstDictReadsTotal": 242,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 4630505,
+            "fullBytesMean": 29874,
+            "fullBytesP95": 45456,
+            "fullReadsTotal": 678,
+            "fullRoundsMean": 2.81
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 9244878,
+            "firstBytesMean": 59644,
+            "firstBytesP50": 57858,
+            "firstBytesP95": 81365,
+            "firstManifestTotal": 378510,
+            "firstDictTotal": 6799446,
+            "firstPostingTotal": 2066922,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1138,
+            "firstDictReadsTotal": 833,
+            "firstPostingReadsTotal": 150,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 9250387,
+            "fullBytesMean": 59680,
+            "fullBytesP95": 81365,
+            "fullReadsTotal": 1140,
+            "fullRoundsMean": 1.98
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 1244126,
+            "firstBytesMean": 41471,
+            "firstBytesP50": 35614,
+            "firstBytesP95": 73315,
+            "firstManifestTotal": 73260,
+            "firstDictTotal": 781120,
+            "firstPostingTotal": 368350,
+            "firstFilterTotal": 21396,
+            "firstReadsTotal": 158,
+            "firstDictReadsTotal": 96,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 1244126,
+            "fullBytesMean": 41471,
+            "fullBytesP95": 73315,
+            "fullReadsTotal": 158,
+            "fullRoundsMean": 2.07
+          }
+        }
+      },
+      "bucket-aware-budget": {
+        "strategy": "bucket-aware-budget",
+        "budgetId": "B1",
+        "buildMs": 1861.6,
+        "footprint": {
+          "files": 1017,
+          "indexBytes": 5549937,
+          "manifestBytes": 2443,
+          "partBytes": {
+            "manifest": 2443,
+            "dictionary": 133124,
+            "postings": 5409021,
+            "filters": 5349
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 16,
+            "postings": 999,
+            "filters": 1
+          },
+          "chosenPostingRows": 256,
+          "constrained": null
+        },
+        "telemetry": {
+          "postings": {
+            "mode": "bucket-aware-budget",
+            "B_S": 256,
+            "batch": 256,
+            "longFiles": 337,
+            "promotedShort": 406,
+            "availableExtra": 406
+          },
+          "dictionary": {
+            "mode": "bucket-aware-budget",
+            "B_D": 16,
+            "rows": 25137
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 3521308,
+            "firstBytesMean": 22718,
+            "firstBytesP50": 22460,
+            "firstBytesP95": 30522,
+            "firstManifestTotal": 378665,
+            "firstDictTotal": 2013655,
+            "firstPostingTotal": 1128988,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 548,
+            "firstDictReadsTotal": 242,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 4061845,
+            "fullBytesMean": 26205,
+            "fullBytesP95": 45689,
+            "fullReadsTotal": 678,
+            "fullRoundsMean": 2.81
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 8911505,
+            "firstBytesMean": 57494,
+            "firstBytesP50": 55535,
+            "firstBytesP95": 80773,
+            "firstManifestTotal": 378665,
+            "firstDictTotal": 6940370,
+            "firstPostingTotal": 1592470,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1138,
+            "firstDictReadsTotal": 833,
+            "firstPostingReadsTotal": 150,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 8917014,
+            "fullBytesMean": 57529,
+            "fullBytesP95": 80773,
+            "fullReadsTotal": 1140,
+            "fullRoundsMean": 1.98
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 1156104,
+            "firstBytesMean": 38537,
+            "firstBytesP50": 30854,
+            "firstBytesP95": 70435,
+            "firstManifestTotal": 73290,
+            "firstDictTotal": 796919,
+            "firstPostingTotal": 264499,
+            "firstFilterTotal": 21396,
+            "firstReadsTotal": 158,
+            "firstDictReadsTotal": 96,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 1156104,
+            "fullBytesMean": 38537,
+            "fullBytesP95": 70435,
+            "fullReadsTotal": 158,
+            "fullRoundsMean": 2.07
+          }
+        }
+      },
+      "sizing-excess1": {
+        "strategy": "sizing-excess1",
+        "budgetId": "B1",
+        "buildMs": 1916.6,
+        "footprint": {
+          "files": 1260,
+          "indexBytes": 4615551,
+          "manifestBytes": 2442,
+          "partBytes": {
+            "manifest": 2442,
+            "dictionary": 328155,
+            "postings": 4271247,
+            "filters": 13707
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 256,
+            "postings": 995,
+            "filters": 8
+          },
+          "chosenPostingRows": 256,
+          "constrained": null
+        },
+        "telemetry": {
+          "filters": {
+            "mode": "sizing-excess1",
+            "B_F": 8,
+            "rows": 1610
+          },
+          "postings": {
+            "mode": "sizing-excess1",
+            "B_S": 1,
+            "batch": 256,
+            "H_S": 1056,
+            "r_S": 28.7,
+            "own": 37,
+            "excess": 1,
+            "longFiles": 337,
+            "promotedShort": 657
+          },
+          "dictionary": {
+            "mode": "sizing-excess1",
+            "B_D": 256,
+            "rows": 25137,
+            "H_D": 718,
+            "V_D": 151346
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 77552282,
+            "firstBytesMean": 500337,
+            "firstBytesP50": 9622,
+            "firstBytesP95": 1068585,
+            "firstManifestTotal": 378510,
+            "firstDictTotal": 319945,
+            "firstPostingTotal": 76853827,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 554,
+            "firstDictReadsTotal": 248,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 78092819,
+            "fullBytesMean": 503825,
+            "fullBytesP95": 1068585,
+            "fullReadsTotal": 684,
+            "fullRoundsMean": 2.81
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 145266825,
+            "firstBytesMean": 937205,
+            "firstBytesP50": 1073791,
+            "firstBytesP95": 1077699,
+            "firstManifestTotal": 378510,
+            "firstDictTotal": 1272183,
+            "firstPostingTotal": 143616132,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1290,
+            "firstDictReadsTotal": 985,
+            "firstPostingReadsTotal": 150,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 145272334,
+            "fullBytesMean": 937241,
+            "fullBytesP95": 1077699,
+            "fullReadsTotal": 1292,
+            "fullRoundsMean": 1.98
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 22571177,
+            "firstBytesMean": 752373,
+            "firstBytesP50": 1068507,
+            "firstBytesP95": 1076038,
+            "firstManifestTotal": 73260,
+            "firstDictTotal": 134821,
+            "firstPostingTotal": 22356437,
+            "firstFilterTotal": 6659,
+            "firstReadsTotal": 167,
+            "firstDictReadsTotal": 105,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 22571177,
+            "fullBytesMean": 752373,
+            "fullBytesP95": 1076038,
+            "fullReadsTotal": 167,
+            "fullRoundsMean": 2.07
+          }
+        }
+      },
+      "shared-only-unified": {
+        "strategy": "shared-only-unified",
+        "budgetId": "B1",
+        "buildMs": 1990.7,
+        "footprint": {
+          "files": 1114,
+          "indexBytes": 5634340,
+          "manifestBytes": 2446,
+          "partBytes": {
+            "manifest": 2446,
+            "dictionary": 304203,
+            "postings": 5313984,
+            "filters": 13707
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 256,
+            "postings": 849,
+            "filters": 8
+          },
+          "chosenPostingRows": 256,
+          "constrained": null
+        },
+        "telemetry": {
+          "filters": {
+            "mode": "shared-only-unified",
+            "B_F": 8,
+            "rows": 1610
+          },
+          "postings": {
+            "mode": "shared-only-unified",
+            "B_S": 512,
+            "batch": 256,
+            "H_S": 1056,
+            "r_S": 28.7,
+            "own": 256,
+            "longFiles": 337,
+            "promotedShort": 0
+          },
+          "dictionary": {
+            "mode": "shared-only-unified",
+            "B_D": 256,
+            "rows": 25137,
+            "H_D": 556,
+            "V_D": 164569,
+            "worstKLatencyRatio": 0.794,
+            "worstKBytesRatio": 0.057
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 1769174,
+            "firstBytesMean": 11414,
+            "firstBytesP50": 11452,
+            "firstBytesP95": 15575,
+            "firstManifestTotal": 379130,
+            "firstDictTotal": 302328,
+            "firstPostingTotal": 1087716,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 554,
+            "firstDictReadsTotal": 248,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 2309711,
+            "fullBytesMean": 14901,
+            "fullBytesP95": 33915,
+            "fullReadsTotal": 684,
+            "fullRoundsMean": 2.81
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 2757586,
+            "firstBytesMean": 17791,
+            "firstBytesP50": 17819,
+            "firstBytesP95": 23097,
+            "firstManifestTotal": 379130,
+            "firstDictTotal": 1197416,
+            "firstPostingTotal": 1181040,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1290,
+            "firstDictReadsTotal": 985,
+            "firstPostingReadsTotal": 150,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 2763095,
+            "fullBytesMean": 17826,
+            "fullBytesP95": 23097,
+            "fullReadsTotal": 1292,
+            "fullRoundsMean": 1.98
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 421153,
+            "firstBytesMean": 14038,
+            "firstBytesP50": 14154,
+            "firstBytesP95": 19763,
+            "firstManifestTotal": 73380,
+            "firstDictTotal": 127317,
+            "firstPostingTotal": 213797,
+            "firstFilterTotal": 6659,
+            "firstReadsTotal": 167,
+            "firstDictReadsTotal": 105,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 421153,
+            "fullBytesMean": 14038,
+            "fullBytesP95": 19763,
+            "fullReadsTotal": 167,
+            "fullRoundsMean": 2.07
+          }
+        }
+      },
+      "unified-joint": {
+        "strategy": "unified-joint",
+        "budgetId": "B1",
+        "buildMs": 1877.1,
+        "footprint": {
+          "files": 1114,
+          "indexBytes": 5634340,
+          "manifestBytes": 2446,
+          "partBytes": {
+            "manifest": 2446,
+            "dictionary": 304203,
+            "postings": 5313984,
+            "filters": 13707
+          },
+          "partFiles": {
+            "manifest": 1,
+            "dictionary": 256,
+            "postings": 849,
+            "filters": 8
+          },
+          "chosenPostingRows": 256,
+          "constrained": null
+        },
+        "telemetry": {
+          "filters": {
+            "mode": "unified-joint",
+            "B_F": 8,
+            "rows": 1610
+          },
+          "postings": {
+            "mode": "unified-joint",
+            "B_S": 512,
+            "B_S0": 512,
+            "candBS": 1,
+            "batch": 256,
+            "H_S": 1056,
+            "r_S": 28.7,
+            "own": 256,
+            "candOwn": 37,
+            "longFiles": 337,
+            "candPromotedCount": 833,
+            "promotedShort": 0,
+            "probeDictBaseBytes": 0,
+            "probeDictPromotedBytes": 0,
+            "measuredDeltaVD": 0,
+            "estPostingSavings": 0,
+            "estDictPenalty": 0,
+            "promotionAccepted": false
+          },
+          "dictionary": {
+            "mode": "unified-joint",
+            "B_D": 256,
+            "rows": 25137,
+            "H_D": 556,
+            "V_D": 164569,
+            "worstKLatencyRatio": 0.794,
+            "worstKBytesRatio": 0.057
+          }
+        },
+        "mixes": {
+          "typing": {
+            "queries": 155,
+            "firstBytesTotal": 1769174,
+            "firstBytesMean": 11414,
+            "firstBytesP50": 11452,
+            "firstBytesP95": 15575,
+            "firstManifestTotal": 379130,
+            "firstDictTotal": 302328,
+            "firstPostingTotal": 1087716,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 554,
+            "firstDictReadsTotal": 248,
+            "firstPostingReadsTotal": 151,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 2309711,
+            "fullBytesMean": 14901,
+            "fullBytesP95": 33915,
+            "fullReadsTotal": 684,
+            "fullRoundsMean": 2.81
+          },
+          "lookup": {
+            "queries": 155,
+            "firstBytesTotal": 2757586,
+            "firstBytesMean": 17791,
+            "firstBytesP50": 17819,
+            "firstBytesP95": 23097,
+            "firstManifestTotal": 379130,
+            "firstDictTotal": 1197416,
+            "firstPostingTotal": 1181040,
+            "firstFilterTotal": 0,
+            "firstReadsTotal": 1290,
+            "firstDictReadsTotal": 985,
+            "firstPostingReadsTotal": 150,
+            "firstRoundsMean": 1.97,
+            "fullBytesTotal": 2763095,
+            "fullBytesMean": 17826,
+            "fullBytesP95": 23097,
+            "fullReadsTotal": 1292,
+            "fullRoundsMean": 1.98
+          },
+          "filtered": {
+            "queries": 30,
+            "firstBytesTotal": 421153,
+            "firstBytesMean": 14038,
+            "firstBytesP50": 14154,
+            "firstBytesP95": 19763,
+            "firstManifestTotal": 73380,
+            "firstDictTotal": 127317,
+            "firstPostingTotal": 213797,
+            "firstFilterTotal": 6659,
+            "firstReadsTotal": 167,
+            "firstDictReadsTotal": 105,
+            "firstPostingReadsTotal": 28,
+            "firstRoundsMean": 2.07,
+            "fullBytesTotal": 421153,
+            "fullBytesMean": 14038,
+            "fullBytesP95": 19763,
+            "fullReadsTotal": 167,
+            "fullRoundsMean": 2.07
+          }
+        }
+      }
+    }
+  },
+  "httpBench": {
+    "N1-broadband": {
+      "profile": {
+        "id": "N1-broadband",
+        "label": "Broadband (15ms / 50Mbps, H2)",
+        "rttMs": 15,
+        "bwMbps": 50,
+        "protocol": "h2",
+        "maxConns": 32
+      },
+      "measuredTrials": 3,
+      "queriesPerMix": 20,
+      "candidates": {
+        "auto-baseline": {
+          "typing": {
+            "p50Ms": 52.3,
+            "p95Ms": 55.4,
+            "p99Ms": 61.4,
+            "meanMs": 51.8,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 486956,
+            "headerBytesEstPerTrial": 9465
+          },
+          "lookup": {
+            "p50Ms": 58.3,
+            "p95Ms": 65.2,
+            "p99Ms": 72.3,
+            "meanMs": 58.2,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1162214,
+            "headerBytesEstPerTrial": 19881
+          }
+        },
+        "bucket-aware-budget": {
+          "typing": {
+            "p50Ms": 51.1,
+            "p95Ms": 53.3,
+            "p99Ms": 61.6,
+            "meanMs": 51,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 413652,
+            "headerBytesEstPerTrial": 9456
+          },
+          "lookup": {
+            "p50Ms": 57.4,
+            "p95Ms": 62,
+            "p99Ms": 67.6,
+            "meanMs": 57.3,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1136780,
+            "headerBytesEstPerTrial": 19875
+          }
+        },
+        "sizing-excess1": {
+          "typing": {
+            "p50Ms": 48.1,
+            "p95Ms": 49.3,
+            "p99Ms": 58.7,
+            "meanMs": 47.8,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 140314,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 49.5,
+            "p95Ms": 56.1,
+            "p99Ms": 60.5,
+            "meanMs": 49.5,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 263251,
+            "headerBytesEstPerTrial": 22742
+          }
+        },
+        "shared-only-unified": {
+          "typing": {
+            "p50Ms": 48,
+            "p95Ms": 48.9,
+            "p99Ms": 54.5,
+            "meanMs": 47.6,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 49.8,
+            "p95Ms": 54.6,
+            "p99Ms": 60.7,
+            "meanMs": 49.6,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 22742
+          }
+        },
+        "unified-joint": {
+          "typing": {
+            "p50Ms": 48.1,
+            "p95Ms": 49.4,
+            "p99Ms": 58.6,
+            "meanMs": 47.8,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 49.7,
+            "p95Ms": 55.7,
+            "p99Ms": 58.9,
+            "meanMs": 49.5,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 22742
+          }
+        }
+      }
+    },
+    "N2-edge-cdn": {
+      "profile": {
+        "id": "N2-edge-cdn",
+        "label": "Edge/CDN (40ms / 20Mbps, H2)",
+        "rttMs": 40,
+        "bwMbps": 20,
+        "protocol": "h2",
+        "maxConns": 32
+      },
+      "measuredTrials": 3,
+      "queriesPerMix": 20,
+      "candidates": {
+        "auto-baseline": {
+          "typing": {
+            "p50Ms": 132.9,
+            "p95Ms": 136.9,
+            "p99Ms": 144.9,
+            "meanMs": 131.2,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 486956,
+            "headerBytesEstPerTrial": 9465
+          },
+          "lookup": {
+            "p50Ms": 146.4,
+            "p95Ms": 155.5,
+            "p99Ms": 167.6,
+            "meanMs": 145.6,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1162214,
+            "headerBytesEstPerTrial": 19881
+          }
+        },
+        "bucket-aware-budget": {
+          "typing": {
+            "p50Ms": 130.7,
+            "p95Ms": 136.3,
+            "p99Ms": 140.6,
+            "meanMs": 129.4,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 413652,
+            "headerBytesEstPerTrial": 9456
+          },
+          "lookup": {
+            "p50Ms": 146,
+            "p95Ms": 152.9,
+            "p99Ms": 160.5,
+            "meanMs": 144.4,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1136780,
+            "headerBytesEstPerTrial": 19875
+          }
+        },
+        "sizing-excess1": {
+          "typing": {
+            "p50Ms": 124.2,
+            "p95Ms": 125.8,
+            "p99Ms": 131.9,
+            "meanMs": 122.6,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 140314,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 126.8,
+            "p95Ms": 133.1,
+            "p99Ms": 141.7,
+            "meanMs": 125.6,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 263251,
+            "headerBytesEstPerTrial": 22742
+          }
+        },
+        "shared-only-unified": {
+          "typing": {
+            "p50Ms": 125.3,
+            "p95Ms": 127.1,
+            "p99Ms": 135.3,
+            "meanMs": 123.7,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 127.7,
+            "p95Ms": 130.9,
+            "p99Ms": 140.8,
+            "meanMs": 126.2,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 22742
+          }
+        },
+        "unified-joint": {
+          "typing": {
+            "p50Ms": 125,
+            "p95Ms": 126.5,
+            "p99Ms": 134.5,
+            "meanMs": 123.3,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 127.5,
+            "p95Ms": 133.4,
+            "p99Ms": 140.6,
+            "meanMs": 126.1,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 22742
+          }
+        }
+      }
+    },
+    "N3-mobile4g-h1": {
+      "profile": {
+        "id": "N3-mobile4g-h1",
+        "label": "Mobile 4G (80ms / 10Mbps, H1/6)",
+        "rttMs": 80,
+        "bwMbps": 10,
+        "protocol": "h1",
+        "maxConns": 6
+      },
+      "measuredTrials": 3,
+      "queriesPerMix": 20,
+      "candidates": {
+        "auto-baseline": {
+          "typing": {
+            "p50Ms": 262.2,
+            "p95Ms": 269.8,
+            "p99Ms": 271.4,
+            "meanMs": 258.9,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 486956,
+            "headerBytesEstPerTrial": 13122
+          },
+          "lookup": {
+            "p50Ms": 287.4,
+            "p95Ms": 352.7,
+            "p99Ms": 355.7,
+            "meanMs": 293.6,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1162214,
+            "headerBytesEstPerTrial": 27566
+          }
+        },
+        "bucket-aware-budget": {
+          "typing": {
+            "p50Ms": 259.4,
+            "p95Ms": 266.9,
+            "p99Ms": 272.2,
+            "meanMs": 255.7,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 413652,
+            "headerBytesEstPerTrial": 13113
+          },
+          "lookup": {
+            "p50Ms": 288.2,
+            "p95Ms": 349.9,
+            "p99Ms": 356.7,
+            "meanMs": 292.6,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1136780,
+            "headerBytesEstPerTrial": 27560
+          }
+        },
+        "sizing-excess1": {
+          "typing": {
+            "p50Ms": 247.5,
+            "p95Ms": 249.4,
+            "p99Ms": 260.6,
+            "meanMs": 244,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 140314,
+            "headerBytesEstPerTrial": 13300
+          },
+          "lookup": {
+            "p50Ms": 252.6,
+            "p95Ms": 332.3,
+            "p99Ms": 339.5,
+            "meanMs": 283.3,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 263251,
+            "headerBytesEstPerTrial": 31540
+          }
+        },
+        "shared-only-unified": {
+          "typing": {
+            "p50Ms": 248.1,
+            "p95Ms": 251.1,
+            "p99Ms": 262.4,
+            "meanMs": 244.7,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 13300
+          },
+          "lookup": {
+            "p50Ms": 253.1,
+            "p95Ms": 331.6,
+            "p99Ms": 341.1,
+            "meanMs": 283.6,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 31540
+          }
+        },
+        "unified-joint": {
+          "typing": {
+            "p50Ms": 247.9,
+            "p95Ms": 250.2,
+            "p99Ms": 251.1,
+            "meanMs": 244.2,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 13300
+          },
+          "lookup": {
+            "p50Ms": 253.3,
+            "p95Ms": 332.3,
+            "p99Ms": 339.4,
+            "meanMs": 284,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 31540
+          }
+        }
+      }
+    },
+    "N3-mobile4g-h2": {
+      "profile": {
+        "id": "N3-mobile4g-h2",
+        "label": "Mobile 4G (80ms / 10Mbps, H2)",
+        "rttMs": 80,
+        "bwMbps": 10,
+        "protocol": "h2",
+        "maxConns": 32
+      },
+      "measuredTrials": 3,
+      "queriesPerMix": 20,
+      "candidates": {
+        "auto-baseline": {
+          "typing": {
+            "p50Ms": 263,
+            "p95Ms": 271.7,
+            "p99Ms": 273.8,
+            "meanMs": 259.9,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 486956,
+            "headerBytesEstPerTrial": 9465
+          },
+          "lookup": {
+            "p50Ms": 290,
+            "p95Ms": 305.3,
+            "p99Ms": 307.3,
+            "meanMs": 287.6,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1162214,
+            "headerBytesEstPerTrial": 19881
+          }
+        },
+        "bucket-aware-budget": {
+          "typing": {
+            "p50Ms": 260.1,
+            "p95Ms": 267.6,
+            "p99Ms": 268.8,
+            "meanMs": 256.5,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 413652,
+            "headerBytesEstPerTrial": 9456
+          },
+          "lookup": {
+            "p50Ms": 288.7,
+            "p95Ms": 304.6,
+            "p99Ms": 308.2,
+            "meanMs": 286.1,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1136780,
+            "headerBytesEstPerTrial": 19875
+          }
+        },
+        "sizing-excess1": {
+          "typing": {
+            "p50Ms": 248.3,
+            "p95Ms": 250.3,
+            "p99Ms": 294.8,
+            "meanMs": 245.4,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 140314,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 253.3,
+            "p95Ms": 256.9,
+            "p99Ms": 263.7,
+            "meanMs": 249.6,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 263251,
+            "headerBytesEstPerTrial": 22742
+          }
+        },
+        "shared-only-unified": {
+          "typing": {
+            "p50Ms": 248.7,
+            "p95Ms": 251.1,
+            "p99Ms": 251.7,
+            "meanMs": 244.9,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 253.7,
+            "p95Ms": 256.1,
+            "p99Ms": 259.9,
+            "meanMs": 249.8,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 22742
+          }
+        },
+        "unified-joint": {
+          "typing": {
+            "p50Ms": 248.8,
+            "p95Ms": 251.2,
+            "p99Ms": 260.1,
+            "meanMs": 245.4,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 9590
+          },
+          "lookup": {
+            "p50Ms": 253.4,
+            "p95Ms": 260.3,
+            "p99Ms": 265.4,
+            "meanMs": 249.9,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 22742
+          }
+        }
+      }
+    },
+    "N4-3g-h1": {
+      "profile": {
+        "id": "N4-3g-h1",
+        "label": "Constrained 3G (200ms / 2Mbps, H1/6)",
+        "rttMs": 200,
+        "bwMbps": 2,
+        "protocol": "h1",
+        "maxConns": 6
+      },
+      "measuredTrials": 3,
+      "queriesPerMix": 20,
+      "candidates": {
+        "auto-baseline": {
+          "typing": {
+            "p50Ms": 696.2,
+            "p95Ms": 736.8,
+            "p99Ms": 738,
+            "meanMs": 691.8,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 486956,
+            "headerBytesEstPerTrial": 13122
+          },
+          "lookup": {
+            "p50Ms": 825.4,
+            "p95Ms": 939.7,
+            "p99Ms": 956.9,
+            "meanMs": 833,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1162214,
+            "headerBytesEstPerTrial": 27566
+          }
+        },
+        "bucket-aware-budget": {
+          "typing": {
+            "p50Ms": 687.2,
+            "p95Ms": 720.8,
+            "p99Ms": 723.7,
+            "meanMs": 676.9,
+            "requestsPerTrial": 69,
+            "payloadBytesPerTrial": 413652,
+            "headerBytesEstPerTrial": 13113
+          },
+          "lookup": {
+            "p50Ms": 825.4,
+            "p95Ms": 926.6,
+            "p99Ms": 959.6,
+            "meanMs": 827.4,
+            "requestsPerTrial": 145,
+            "payloadBytesPerTrial": 1136780,
+            "headerBytesEstPerTrial": 27560
+          }
+        },
+        "sizing-excess1": {
+          "typing": {
+            "p50Ms": 629.9,
+            "p95Ms": 635.6,
+            "p99Ms": 639,
+            "meanMs": 620.8,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 140314,
+            "headerBytesEstPerTrial": 13300
+          },
+          "lookup": {
+            "p50Ms": 654,
+            "p95Ms": 844,
+            "p99Ms": 845.9,
+            "meanMs": 724.5,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 263251,
+            "headerBytesEstPerTrial": 31540
+          }
+        },
+        "shared-only-unified": {
+          "typing": {
+            "p50Ms": 632,
+            "p95Ms": 644.5,
+            "p99Ms": 647.8,
+            "meanMs": 623.6,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 13300
+          },
+          "lookup": {
+            "p50Ms": 655.8,
+            "p95Ms": 843.1,
+            "p99Ms": 845.8,
+            "meanMs": 726,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 31540
+          }
+        },
+        "unified-joint": {
+          "typing": {
+            "p50Ms": 631.8,
+            "p95Ms": 643.4,
+            "p99Ms": 646,
+            "meanMs": 623.7,
+            "requestsPerTrial": 70,
+            "payloadBytesPerTrial": 153801,
+            "headerBytesEstPerTrial": 13300
+          },
+          "lookup": {
+            "p50Ms": 656.6,
+            "p95Ms": 845.1,
+            "p99Ms": 852,
+            "meanMs": 726,
+            "requestsPerTrial": 166,
+            "payloadBytesPerTrial": 267697,
+            "headerBytesEstPerTrial": 31540
+          }
+        }
+      }
+    }
+  }
+}
