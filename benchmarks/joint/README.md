@@ -5,6 +5,8 @@ This is a research prototype. The [pre-measurement plan](PLAN.md)
 defines the decision and the comparison groups. These corpora were used
 in earlier work. No product code or defaults change.
 
+See the [independent HTTP holdout](holdout/README.md) for the follow-up.
+
 ## Decision
 
 Advance the frozen policy to an independent holdout. Keep stock auto.

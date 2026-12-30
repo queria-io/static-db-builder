@@ -29,7 +29,10 @@ export async function lookup(load, keys, batch) {
   if (pending.length) {
     policy.partial++;
     const min = entries.reduce((d, entry) => Math.min(d, Number(entry.df)), Infinity);
-    if (policy.adaptive && refine(min, batch, pending.length)) {
+    const reopen = policy.decide
+      ? policy.decide(min, batch, pending.length)
+      : policy.adaptive && refine(min, batch, pending.length);
+    if (reopen) {
       policy.extra++;
       entries.push(...await load(deferred));
       if (entries.length < keys.length) return [];
