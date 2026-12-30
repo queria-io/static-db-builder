@@ -1,5 +1,5 @@
 import { SdbError, checkKey, invalid, parseFile, withoutOptions, type KeyKind } from "../../../core/errors.js";
-import { decompress } from "fzstd";
+import { decompress } from "#sdb-sstable-decode";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import {
   columnName,

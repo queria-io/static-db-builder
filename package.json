@@ -48,6 +48,11 @@
       "node": "./dist/plugins/engine/pagefind/build.js",
       "default": "./dist/plugins/engine/pagefind/no-build.js"
     },
+    "#sdb-sstable-decode": {
+      "types": "./dist/plugins/engine/sstable/portable.d.ts",
+      "sdb-native-zstd": "./dist/plugins/engine/sstable/native.js",
+      "default": "./dist/plugins/engine/sstable/portable.js"
+    },
     "#sdb-sstable-build": {
       "types": "./dist/plugins/engine/sstable/build.d.ts",
       "workerd": "./dist/plugins/engine/sstable/no-build.js",

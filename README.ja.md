@@ -23,6 +23,8 @@ npm install static-db-builder
 
 Node.js 22.18 以降が必要です。
 
+SSTable の展開には既定で `fzstd` を使います。`node:zlib` の `zstdDecompressSync` が使える環境では、Node.js の起動時に `--conditions=sdb-native-zstd` を付けるか、バンドラーの解決条件に `sdb-native-zstd` を加えると、ネイティブの展開処理を使えます。索引の再作成は不要です。ブラウザーでは既定の設定を使ってください。
+
 ## 使い方
 
 設定ファイル `sdb.config.ts` に、データの場所と、作りたい検索を書きます。

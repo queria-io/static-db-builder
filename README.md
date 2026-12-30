@@ -23,6 +23,8 @@ npm install static-db-builder
 
 You need Node.js 22.18 or later.
 
+SSTable reads use `fzstd` by default. On runtimes that support `zstdDecompressSync` in `node:zlib`, pass `--conditions=sdb-native-zstd` to Node.js or add `sdb-native-zstd` to your bundler’s resolution conditions to opt into native decoding. Existing files work without a rebuild. Keep the default for browsers.
+
 ## Usage
 
 In the config file `sdb.config.ts`, write where the data is and which searches you want.

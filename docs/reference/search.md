@@ -186,6 +186,8 @@ const rows = await db.items.byId("a1")
 - When you pass `files` to `createClient`, also pass `range`.
 - The file format may change in any release. When it changes, build the index again.
 
+SSTable reads use `fzstd` by default. On runtimes that support `zstdDecompressSync` in `node:zlib`, pass `--conditions=sdb-native-zstd` to Node.js or add `sdb-native-zstd` to your bundler’s resolution conditions to opt into native decoding. Existing files work without a rebuild. Keep the default for browsers.
+
 ## Find the nearest vectors
 
 `nearest()` from `static-db-builder/engine/vector` returns the rows closest to the list of numbers (vector) you pass, closest first. Use it to find text with a similar meaning, or places with similar features.

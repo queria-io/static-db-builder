@@ -186,6 +186,8 @@ const rows = await db.items.byId("a1")
 - `createClient` に `files` を渡すときは、`range` も渡します。
 - ファイルの形式は、リリースのたびに変わることがあります。変わったときは、インデックスを作り直します。
 
+SSTable の展開には既定で `fzstd` を使います。`node:zlib` の `zstdDecompressSync` が使える環境では、Node.js の起動時に `--conditions=sdb-native-zstd` を付けるか、バンドラーの解決条件に `sdb-native-zstd` を加えると、ネイティブの展開処理を使えます。索引の再作成は不要です。ブラウザーでは既定の設定を使ってください。
+
 ## 近いベクトルを検索する
 
 `static-db-builder/engine/vector` の `nearest()` は、渡した数値の並び（ベクトル）に近い行を、近い順に返します。意味の近い文章や、特徴の似た場所を探すときに使います。
