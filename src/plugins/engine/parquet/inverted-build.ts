@@ -3,6 +3,7 @@ import { normalizer, type Normalize } from "../../../core/normalize.js";
 import { quoted } from "../../../core/names.js";
 
 type TermSource = {
+  sizing?: import("./prepare.js").BatchSizing;
   key: string;
   id?: string;
   filterBy?: string;
@@ -11,7 +12,7 @@ type TermSource = {
   normalize?: Normalize;
   /** Characters per term. */
   size: number;
-  postingRows?: number;
+  postingRows?: number | "auto";
   order?: readonly string[];
 };
 
@@ -106,12 +107,38 @@ export async function prepareTerms(
     )
     SELECT g, df, ${options.postingRows ? "NULL::INTEGER AS first_file" : `ln(${total} / df) AS idf`}
     FROM counts ORDER BY g`);
-  if (options.postingRows) {
+  let batch = options.postingRows;
+  if (batch === "auto") {
+    const sizing = options.sizing;
+    if (!sizing) throw Error("missing posting budget");
+    // Sample across the table to avoid a clustered prefix. A dedicated batch
+    // repeats one key, so use one representative bigram and include the footer.
+    const path = (sizing.temp + "/posting-sample.parquet").replaceAll("'", "''");
+    const sample = await db.runAndReadAll(`copy (
+      select '0:ab' as g, (row_number() over (order by seq) - 1)::integer as sdb_rank, payload.*
+      from (select seq, payload from ${staged} order by hash(seq), seq limit 256)
+      order by sdb_rank
+    ) to '${path}' (format parquet, parquet_version v2, compression zstd, return_stats)`);
+    const stats = sample.getRowObjects()[0];
+    const bytes = Number(stats.file_size_bytes) / Math.max(1, Number(stats.count));
+    // Reserve headroom for skew and searches that need several batches.
+    const target = Math.max(1, sizing.targetBytes / (10 * bytes));
+    batch = 2 ** Math.floor(Math.log2(Math.min(4096, target)));
+    const budget = sizing.files;
+    while (batch < 2 ** 30) {
+      const demand = await db.runAndReadAll(`select sum(1 + (df - 1) // ${batch})
+        from ${dictionary} where df > ${batch}`);
+      if (Number(demand.value(0, 0)) <= budget) break;
+      batch *= 2;
+    }
+    sizing.sizes[names.postings] = batch;
+  }
+  if (batch) {
     // Number before expanding the tokens so the same order applies to every term.
     // Materialize once: the writer may scan the postings several times.
     await db.run(`CREATE OR REPLACE TEMP TABLE ${postings} AS
-      SELECT (idx // ${options.postingRows}) || ':' || term AS g,
-        (idx % ${options.postingRows})::INTEGER AS sdb_rank, payload.*
+      SELECT (idx // ${batch}) || ':' || term AS g,
+        (idx % ${batch})::INTEGER AS sdb_rank, payload.*
       FROM (
         SELECT *, row_number() OVER (PARTITION BY term ORDER BY seq) - 1 AS idx
         FROM (SELECT unnest(tokens) AS term, payload, seq FROM ${staged})
@@ -126,7 +153,7 @@ export async function prepareTerms(
             split_part(g, ':', 1)::INTEGER AS chunk, ${filter} AS category
           FROM ${postings}
         ) p JOIN ${dictionary} d ON p.term = d.g
-        WHERE d.df > ${options.postingRows} AND category IS NOT NULL
+        WHERE d.df > ${batch} AND category IS NOT NULL
           AND length(term) = ${size}
         GROUP BY 1`);
       return {

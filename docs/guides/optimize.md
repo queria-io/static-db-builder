@@ -108,7 +108,7 @@ SDB discards any candidate that changes a query result or throws an error, and o
 | `<table>.<search>-postingRows-<count>` | Try a batch size for `contains()` without `select` or `document` | Read fewer candidates for the first page | Smaller batches create more files |
 | `combined` | Combine the best per-index changes | Combines independent wins | — |
 
-For paginated searches, include a call to `search.page()` in your workload and return the row IDs. If you omit `postingRows`, SDB compares the current index with batches of 128 and 512 candidates. For a configured size or a winner from a previous round, SDB tries half and twice that size. Apply the recommended setting and rebuild to use it.
+For paginated searches, include a call to `search.page()` in your workload and return the row IDs. SDB tries half and twice the batch size chosen at build time or set with `postingRows`. Later rounds start from the winning size. Apply the recommended setting and rebuild to use it.
 
 ## Metrics
 

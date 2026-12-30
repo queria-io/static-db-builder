@@ -99,6 +99,7 @@ export function defaultPlanner({
     prepared,
     copied = new Set(),
     verify: verifyRows,
+    postingRows = {},
     reservedFiles = 0,
   }: {
     out: string;
@@ -108,6 +109,7 @@ export function defaultPlanner({
     copied?: ReadonlySet<string>;
     verify: boolean;
     /** Files already written by other plugins, taken from the same limit. */
+    postingRows?: Record<string, number>;
     reservedFiles?: number;
   }) {
     const limits = { ...configured, maxFiles: configured.maxFiles - reservedFiles };
@@ -614,7 +616,9 @@ export function defaultPlanner({
             if (t.postings && buckets < slots) {
               // Give each batch of a frequent term its own file, including its short tail.
               // The dictionary already counts candidates, so avoid scanning postings again.
-              const { dictionary, rows } = t.postings;
+              const { dictionary } = t.postings;
+              const rows = t.postings.rows === "auto" ? postingRows[name] : t.postings.rows;
+              if (!rows) throw Error("missing batch size for " + name);
               const terms = await db.runAndReadAll(
                 `select g, df from ${relation(dictionary)} where df > ${rows} order by df desc, g limit ${slots - buckets}`,
               );
@@ -716,6 +720,7 @@ export function defaultPlanner({
     if (Object.keys(inline).length) manifest.bounds = inline;
     manifest.allocation = allocated;
     manifest.zstd = codecs;
+    if (Object.keys(postingRows).length) manifest.postingRows = postingRows;
     if (Object.keys(filtered).length) manifest.filtered = filtered;
     if (Object.keys(empty).length) manifest.empty = empty;
     if (Object.keys(large).length) manifest.large = large;

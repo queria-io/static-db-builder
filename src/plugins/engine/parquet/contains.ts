@@ -12,11 +12,11 @@ export function contains<
   C extends Column<S> & { kind: "text" } = Column<S> & { kind: "text" },
 >(
   column: C & Column<S>,
-  options: TermOptions<NoInfer<S>, F> & { postingRows?: number; order?: readonly string[] } = {},
+  options: TermOptions<NoInfer<S>, F> & { postingRows?: number | "auto"; order?: readonly string[] } = {},
 ) {
   const { postingRows } = options;
   if (postingRows !== undefined) {
-    if (!Number.isSafeInteger(postingRows) || postingRows < 1)
+    if (postingRows !== "auto" && (!Number.isSafeInteger(postingRows) || postingRows < 1))
       throw Error("postingRows must be a positive integer");
     if (options.document) throw Error("postingRows cannot be used with document");
   }
@@ -33,7 +33,7 @@ export function contains<
   return {
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
-      const { candidates, rows, matchingChunks } = openTerms(db, name, read, stream);
+      const { candidates, rows, matchingChunks, batchRows } = openTerms(db, name, read, stream);
       type Filter = TermWhere<S, F>;
       type State = {
         query: string;
@@ -69,7 +69,7 @@ export function contains<
           if (found.length < termsOf(wanted, size).length)
             return { rows: [], nextCursor: undefined };
           const [rarest] = found.sort((a, b) => a.df - b.df || (a.text < b.text ? -1 : 1));
-          const chunks = postingRows ? Math.ceil(rarest.df / postingRows) : 1;
+          const chunks = batchRows ? Math.ceil(rarest.df / batchRows) : 1;
           const selected =
             chunks > 1 && values ? await matchingChunks(rarest.text, values) : undefined;
           state = {

@@ -24,6 +24,7 @@ export type Partition =
 export const filteredTable = (name: string) =>
   name.endsWith(".rare") ? name.slice(0, -5) + ".hot" : name + ".hot";
 export type Layout = {
+  postingRows?: Record<string, number>;
   directories?: Record<string, Directory>;
   bounds?: Record<string, { min: string; max: string }[]>;
   zstd?: Record<string, { defaultLevel: number; level: number }>;
@@ -198,6 +199,12 @@ export function openWith(
       return read<T>(t.path + suffix);
     },
     getMany,
+    postingRows(name: string) {
+      const rows = layout.postingRows?.[name];
+      if (!rows || !Number.isSafeInteger(rows) || rows < 1)
+        throw Error("invalid batch size for " + name);
+      return rows;
+    },
     /** Whether the rows of a key are split by filter value, so that reading them all is large. */
     split(name: string, key: string) {
       return typeof layout.filtered?.[name]?.[key] === "number";

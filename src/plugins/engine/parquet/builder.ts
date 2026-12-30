@@ -15,6 +15,7 @@ export type ParquetBuild = {
   planner?: Planner & { write?: WritePlanner };
   /** Makes the rows of each physical table, by table name. */
   prepare?(source: {
+    sizing: import("./prepare.js").BatchSizing;
     db: DuckDBConnection;
     tables: Tables;
     rows(table: string): string;
@@ -53,9 +54,17 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
       });
       let prepared: Record<string, string> = {};
       return async ({ out, temp, rows, copied, usedFiles, verify }) => {
-        prepared = (await config.prepare?.({ db, tables: selected, rows })) ?? {};
+        const sizes: Record<string, number> = Object.create(null);
+        const sizing = {
+          temp,
+          targetBytes: Math.min(limits.maxReadBytes, limits.maxFile),
+          files: Math.max(1, Math.floor((limits.maxFiles - usedFiles) / kinds.length)),
+          sizes,
+        };
+        prepared = (await config.prepare?.({ db, tables: selected, rows, sizing })) ?? {};
         const written = await write({
           // The planner counts the manifest itself.
+          postingRows: sizes,
           reservedFiles: usedFiles - 1,
           out,
           temp,
@@ -77,6 +86,7 @@ export function parquetBuilder(config: ParquetBuild): EngineBuilder {
           checked: written.checked,
           verifyMs: written.verifyMs,
           details: {
+            postingRows: sizes,
             directories: directories.length,
             allocation: layout.allocation,
             directoryCosts: written.directoryCosts,

@@ -19,7 +19,7 @@ export type Tables = Record<
     batchSize?: number;
     /** See list in Access. */
     list?: string;
-    postings?: { dictionary: string; rows: number };
+    postings?: { dictionary: string; rows: number | "auto" };
     secondary?: boolean;
     unfiltered?: { table: string; column: string; max: number };
     blankValues?: true;

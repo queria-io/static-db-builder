@@ -65,14 +65,14 @@ export const search = {
     artworks: parquet(
       columns.artworks,
       {
-        search: contains(columns.artworks.title, { filterBy: columns.artworks.department, normalize: ["nfkc","lowercase"], postingRows: 512 }),
+        search: contains(columns.artworks.title, { filterBy: columns.artworks.department, normalize: ["nfkc","lowercase"], postingRows: "auto" }),
       },
       { namespace: "artworks" },
     ),
     works: parquet(
       columns.works,
       {
-        search: contains(columns.works.title, { filterBy: columns.works.category, normalize: ["nfkc","lowercase"], postingRows: 128 }),
+        search: contains(columns.works.title, { filterBy: columns.works.category, normalize: ["nfkc","lowercase"], postingRows: "auto" }),
       },
       { namespace: "works" },
     ),

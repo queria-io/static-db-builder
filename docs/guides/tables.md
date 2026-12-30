@@ -112,7 +112,7 @@ indexes: {
 
 ## Paginate substring matches
 
-If users usually read only the first few results, set `postingRows` on the `search` index above and run `npx sdb build`. This example groups candidates into batches of up to 128 rows, ordered by ID.
+Run `npx sdb build` to let SDB choose a batch size. Set `postingRows` only if you want to override it. This example groups candidates into batches of up to 128 rows, ordered by ID.
 
 ```ts
 search: contains("title", { postingRows: 128, order: ["id"], filterBy: "category" })

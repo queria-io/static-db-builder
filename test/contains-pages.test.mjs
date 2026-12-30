@@ -272,3 +272,35 @@ test("contains pages resume in order after filtering and checking the entire tit
     }, /postingRows/);
   }
 });
+
+test("automatic batches respond to read and file budgets without changing the client", async (t) => {
+  const root = await projectRoot(t);
+  const file = join(root, "items.csv");
+  const ids = Array.from({ length: 512 }, (_, i) => i + 1);
+  await writeFile(file, "id,title\n" + ids.map((id) => id + ",ab").join("\n") + "\n");
+  const output = join(root, "sdb.generated.ts");
+  const folder = join(root, "public/sdb");
+  async function build(maxReadBytes, maxFiles) {
+    await buildProject({
+      source: csv({ items: file }, { snapshotDir: join(root, "cache") }),
+      host: { ...local(folder), maxFiles },
+      limits: { maxReadBytes },
+      output,
+      indexes: { items: { search: contains("title", { order: ["id"] }) } },
+    });
+    const manifest = JSON.parse(await readFile(join(folder, "manifest.json"), "utf8"));
+    const [size] = Object.values(manifest.engines.parquet.metadata.postingRows);
+    const { search } = await import(pathToFileURL(output).href);
+    const db = await createClient(search, {
+      async files(path) {
+        return new Uint8Array(await readFile(join(root, "public", path))).buffer;
+      },
+    });
+    assert.deepEqual((await db.items.search("ab")).map((row) => row.id), ids);
+    return size;
+  }
+  const small = await build(2048, 1000);
+  assert.ok(small > 0);
+  assert.ok((await build(65536, 1000)) > small);
+  assert.ok((await build(2048, 8)) > small);
+});

@@ -199,6 +199,11 @@ function ordered<I extends { tables(name: string): Record<string, Access> }>(
   return { ...index, tables };
 }
 
+function batchSize(setting: TermSearch) {
+  if (setting.type !== "contains" || setting.select || setting.document) return undefined;
+  return setting.postingRows ?? ("auto" as const);
+}
+
 /** Layouts of one search, by the name of its files. */
 function layoutsOf(file: string, setting: Search): Layouts {
   const { layout } = setting;
@@ -212,7 +217,7 @@ function layoutsOf(file: string, setting: Search): Layouts {
     ...(dictionary && { [files.dictionary]: { layout: dictionary } }),
     ...(postings && { [files.postings]: { layout: postings } }),
     ...(setting.filterBy &&
-      !(setting.type === "contains" && setting.postingRows) &&
+      !batchSize(setting) &&
       postings && { [filteredTable(files.postings)]: { layout: split } }),
   };
 }
@@ -240,6 +245,7 @@ function validateLayout(label: string, setting: Search) {
 const filesOf = (file: string, setting: TermSearch) =>
   termFiles(file, {
     ...setting,
+    postingRows: batchSize(setting),
     normalize: setting.normalize ?? ignoreCase,
     places: !!selected(setting),
   });
@@ -259,7 +265,7 @@ function termOptions(setting: TermSearch) {
     tokenize: setting.tokenize,
     ...(setting.type === "inverted"
       ? { access: setting.access }
-      : { position: setting.position, postingRows: setting.postingRows }),
+      : { position: setting.position, postingRows: batchSize(setting) }),
   };
   return { columns, values };
 }
@@ -347,10 +353,11 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
     };
   };
   type Built = {
+    postingRows?: Record<string, number>;
     hashBuckets?: Record<string, number>;
     bucketOverrides?: Record<string, { defaultBuckets: number }>;
   };
-  const { hashBuckets = {}, bucketOverrides = {} } = (built ?? {}) as Built;
+  const { hashBuckets = {}, bucketOverrides = {}, postingRows: automatic = {} } = (built ?? {}) as Built;
   for (const [file, buckets] of Object.entries(hashBuckets)) {
     const owner = owners.get(file);
     if (!owner) continue;
@@ -392,8 +399,8 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
     for (const [id, setting] of Object.entries(group as Record<string, ParquetSetting>)) {
       if (setting.plugin !== enginePlugin) continue;
       if (setting.type === "contains" && !setting.document && !setting.select) {
-        // Start with two batch sizes, then refine around the winner in later rounds.
-        const n = setting.postingRows;
+        // Compare the sizes on either side of the actual build.
+        const n = setting.postingRows ?? automatic[filesOf(table + "." + id, setting).postings];
         const sizes = n === undefined ? [128, 512] : [Math.floor(n / 2), n * 2];
         for (const postingRows of sizes) {
           if (!Number.isSafeInteger(postingRows) || postingRows < 1) continue;
@@ -563,11 +570,11 @@ async function compile({
     tables: planned,
     logical: schemas(planned, contracts(indexes)),
     overrides: layouts,
-    async prepare({ db, rows }) {
+    async prepare({ db, rows, sizing }) {
       const relations: Record<string, string> = {};
       // Each table feeds its own searches.
       for (const [name, index] of Object.entries(indexes))
-        Object.assign(relations, await index.prepare(name, { db, rows: rows(name) }));
+        Object.assign(relations, await index.prepare(name, { db, rows: rows(name), sizing }));
       return relations;
     },
   });

@@ -32,7 +32,7 @@ export function termFiles(
     normalize = [],
     places = false,
     postingRows,
-  }: { tokenize?: Tokenize; normalize?: Normalize; places?: boolean; postingRows?: number },
+  }: { tokenize?: Tokenize; normalize?: Normalize; places?: boolean; postingRows?: number | "auto" },
 ) {
   const steps = [
     ...(postingRows ? ["chunks" + postingRows] : []),
@@ -105,7 +105,7 @@ export function checkAccess(access: TermAccess = {}, filterBy?: string) {
 /** Term dictionary and postings shared by inverted() and contains(). */
 export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
-  options: TermOptions<S, F> & { postingRows?: number; order?: readonly string[] },
+  options: TermOptions<S, F> & { postingRows?: number | "auto"; order?: readonly string[] },
   { termsPerQuery = 8, unfilteredDf, readAhead = false }: TermAccess = {},
 ) {
   const { logical, name: key } = column;
@@ -186,7 +186,7 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
         },
       };
     },
-    async prepare(name: string, { db, rows, documents }: PrepareContext) {
+    async prepare(name: string, { db, rows, documents, sizing }: PrepareContext) {
       const { prepareTerms } = await import("#sdb-inverted-build");
       const projection = Object.keys(logical);
       return prepareTerms(
@@ -200,6 +200,7 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           documents,
           normalize,
           size,
+          sizing,
           postingRows: options.postingRows,
           order: options.order,
         },
@@ -242,6 +243,7 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           const entries = await db.getMany<Entry>(read, dictionary, tokens);
           return entries.map(({ g, df, idf }) => ({ text: g, df: Number(df), idf }));
         },
+        batchRows: options.postingRows === "auto" ? db.postingRows(postings) : options.postingRows,
         async candidates(input: string) {
           checkKey(key, "text", input);
           const tokens = termsOf(spell(input), size);

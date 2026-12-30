@@ -1,7 +1,15 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { Index } from "./access.js";
 
+export type BatchSizing = {
+  temp: string;
+  targetBytes: number;
+  files: number;
+  sizes: Record<string, number>;
+};
+
 export type PrepareContext = {
+  sizing?: BatchSizing;
   db: DuckDBConnection;
   rows: string;
   documents?: number;
@@ -18,9 +26,10 @@ export async function prepareIndexes(
   rows: string,
   documents?: number,
   primaryTable?: string,
+  sizing?: BatchSizing,
 ) {
   const prepared: Record<string, string> = {};
-  const context = { db, rows, documents, primaryTable };
+  const context = { db, rows, documents, primaryTable, sizing };
   for (const [name, index] of Object.entries(indexes))
     Object.assign(prepared, await index.prepare(name, context));
   return prepared;
