@@ -1,5 +1,5 @@
 import { SdbError, invalid, parseFile } from "../../../core/errors.js";
-import { decompress } from "fzstd";
+import { decompress } from "../../../core/zstd.js";
 import { decodeEmpty } from "../../../core/empty.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { schemaKey, type LogicalSchema, type Table } from "../../../core/logical.js";

@@ -247,7 +247,7 @@ await db.items.total() // 2
 | `logical` | テーブルの列の型。アプリが使うコードでは、`static-db-builder/plugin` の `logicalOf(table)` で取得する |
 | `contract` | 変えるとファイルの内容が変わる設定。JSON で表せる値で書く。アプリの設定と違うときは、ファイルを読まずにエラーになる。省略できる |
 | `write({ db, rows, out, limits })` | DuckDB の接続 `db` で、テーブル `rows` の行を読み、フォルダ `out` に 1 つ以上のファイルを書く。ファイル名に使えるのは、半角の英数字と `_`、`.`、`-`。オブジェクトを返すと、manifest に入る |
-| `bind({ files, range, baseURL, remember, layout })` | 検索の名前と関数のオブジェクトを返す。`layout` は `write()` が返した値。一度読んだ値を使い続けるときは、`remember(key, load)` を使う。`load` は、クライアントごとに 1 回だけ呼ばれる。アプリが [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡したときは、バージョンごとに 1 回だけ呼ばれる |
+| `bind({ files, range, baseURL, remember, layout, name, shared })` | 検索の名前と関数のオブジェクトを返す。`layout` は `write()` が返した値。一度読んだ値を使い続けるときは、`remember(key, load)` を使う。`load` は、クライアントごとに 1 回だけ呼ばれる。アプリが [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡したときは、バージョンごとに 1 回だけ呼ばれる。`name` は表の名前。`shared` は、同じエンジンの表が、クライアントを使うあいだ共有する `Map` |
 | `verify(published, next)` | [前回のインデックスとの比較](../guides/check.md#指定したインデックスと比較する)の前に、2 つのインデックスで `write()` が返した値を受け取る。比較できないときは例外を投げる。省略できる |
 
 ### Engine と EngineBuilder

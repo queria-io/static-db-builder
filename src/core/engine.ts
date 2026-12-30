@@ -187,6 +187,10 @@ export type SeparateOutput = {
   limits: Pick<Limits, "maxReadBytes" | "maxFile" | "maxFiles" | "range">;
 };
 export type SeparateFiles = Pick<OpenContext, "files" | "range" | "baseURL" | "remember"> & {
+  /** The name of the table in the config. */
+  name: string;
+  /** Lives as long as the client. The tables of the engine share it. */
+  shared: Map<string, unknown>;
   layout?: Record<string, unknown>;
 };
 export type SeparateMetadata = Record<
@@ -199,11 +203,14 @@ async function openSeparate(indexes: Record<string, SeparateIndex>, context: Ope
   const metadata = (await context.metadata) as SeparateMetadata;
   const { range, baseURL } = context;
   const opened: Record<string, unknown> = Object.create(null);
+  const shared = new Map<string, unknown>();
   for (const [name, index] of Object.entries(indexes)) {
     const { layout, ...contract } = metadata[name] ?? {};
     if (JSON.stringify(contract) !== JSON.stringify(contractOf(index)))
       throw new SdbError("SDB_INCOMPATIBLE_INDEX", "incompatible engine declaration " + name);
     opened[name] = index.bind({
+      name,
+      shared,
       layout,
       files: (path) => context.files(name + "/" + path),
       range: range && ((path, offset, length) => range(name + "/" + path, offset, length)),
