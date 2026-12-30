@@ -88,6 +88,15 @@ On a new connection this can cross the limit of the first round trip. On the dev
 
 Two repairs in the writer failed. Taking the smallest worst ratio over 1 to 16 keys chose the same files. Counting everything below 14.6 KB as equal kept the dictionary in one file, and the first page of GeoNames grew by 20%. The better place is the reader: it does not need every pair to find a rare one. That is untested.
 
+## What two parallel studies add
+
+[#132](https://github.com/udus122/static-db-builder/pull/132) and [#135](https://github.com/udus122/static-db-builder/pull/135) asked the same question with their own code and also keep the cuts of `auto`. They stay unmerged. These results are not in the sections above. We read their reports and did not run them again.
+
+- **Fewer bytes can be slower.** In [#135](https://github.com/udus122/static-db-builder/blob/c8389906e57c87c4d198564d717e378c39a98168/research/posting-partitioning/decision-record.md) blocks of 64 instead of 256 rows on Japanese addresses saved 4.5% of the bytes and raised p95 by 21% at 40 ms and 20 Mbps, because rare matches needed one more round trip.
+- **Wide rows need larger blocks.** On Tate with ten columns `auto` chose 64 rows. Blocks of 512 rows read 23% less for the first page with a quarter of the files. At 80 ms and 10 Mbps p95 fell from 936 to 427 ms with HTTP/1.1 and from 802 to 426 ms with HTTP/2. Our sets have narrow rows, so an implementation should also be judged on a wide table.
+- **How to read its network tables.** Two profiles are labelled 20 ms / 50 Mbps and 50 ms / 25 Mbps, but the [code](https://github.com/udus122/static-db-builder/blob/c8389906e57c87c4d198564d717e378c39a98168/research/posting-partitioning/experiments/http-bench.mjs) ran 15 ms / 50 Mbps and 40 ms / 20 Mbps. HTTP/2 header bytes are estimates, not the compressed bytes on the wire. The network was simulated on one machine.
+- **Cuts for the first page have an exact solution.** For a fixed number of files [#132](https://github.com/udus122/static-db-builder/blob/3798f8d3a412aa17e8e4c21202ea3ce6af2ed5ea/benchmarks/placement/windows.md) finds the cuts with the smallest worst ratio, counting the windows of 1, 2, 4 and more files that the client requests together. They improved the mean on its four sets but cost up to 69% more on one page, so it is no default.
+
 ## If you choose otherwise
 
 | Situation | Choice |
