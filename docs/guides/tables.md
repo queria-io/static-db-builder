@@ -110,6 +110,28 @@ indexes: {
 },
 ```
 
+## Paginate substring matches
+
+If users usually read only the first few results, set `postingRows` on the `search` index above and run `npx sdb build`. This example groups candidates into batches of up to 128 rows, ordered by ID.
+
+```ts
+search: contains("title", { postingRows: 128, order: ["id"], filterBy: "category" })
+```
+
+Choose the page size when you query. Display `page.rows` and offer a Next button only if `page.hasMore` is true.
+
+```ts
+const options = { limit: 20, where: { category: "audio" } }
+let page = await db.items.search.page("speaker", options)
+
+async function loadNext() {
+  if (!page.hasMore) return
+  page = await db.items.search.page("speaker", { ...options, cursor: page.nextCursor })
+}
+```
+
+Each page supplies the cursor for the next one. Start over without a cursor when the text or filter changes. The total count is unknown until you reach the last page. See [how paging affects reads](../reference/search.md#substring-pagination).
+
 ## Search with any condition
 
 Use `query()` when filter ranges or sort orders vary dynamically per request:

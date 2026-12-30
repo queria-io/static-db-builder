@@ -6,6 +6,8 @@ import type { PrepareContext } from "./prepare.js";
 import {
   text,
   bigint,
+  integer,
+  list,
   real,
   columnName,
   type LogicalSchema,
@@ -28,9 +30,11 @@ export function termFiles(
     tokenize = "bigram",
     normalize = [],
     places = false,
-  }: { tokenize?: Tokenize; normalize?: Normalize; places?: boolean },
+    postingRows,
+  }: { tokenize?: Tokenize; normalize?: Normalize; places?: boolean; postingRows?: number },
 ) {
   const steps = [
+    ...(postingRows ? ["chunks" + postingRows] : []),
     ...(places ? ["places"] : []),
     ...(tokenize === "bigram" ? [] : [tokenize]),
     ...normalize,
@@ -100,12 +104,14 @@ export function checkAccess(access: TermAccess = {}, filterBy?: string) {
 /** Term dictionary and postings shared by inverted() and contains(). */
 export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
   column: Column<S>,
-  options: TermOptions<S, F>,
+  options: TermOptions<S, F> & { postingRows?: number; order?: readonly string[] },
   { termsPerQuery = 8, unfilteredDf, readAhead = false }: TermAccess = {},
 ) {
   const { logical, name: key } = column;
   if (Object.keys(logical).some((k) => k.toLowerCase() === "g"))
     throw Error('Column "g" is reserved by the term index');
+  if (options.postingRows && Object.keys(logical).some((k) => k.toLowerCase() === "sdb_rank"))
+    throw Error('Column "sdb_rank" is reserved with postingRows');
   const { tokenize = "bigram", normalize } = options;
   const size = termSize(tokenize);
   const spell = normalizer(normalize);
@@ -148,18 +154,31 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           order: [],
           logical: { g: text(), df: bigint(), idf: real() },
         },
+        ...(options.postingRows &&
+          filterBy && {
+            [postings + ".filters"]: {
+              by: "key" as const,
+              key: "g",
+              distinct: true,
+              keysPerQuery: 1,
+              order: [],
+              list: "chunks",
+              logical: { g: text(), chunks: list(integer()) },
+            },
+          }),
         [postings]: {
           by: "key",
           key: "g",
           // Rows repeat per term, so size this table from its own rows.
           keysPerQuery: 1,
           order: [],
-          logical: { g: text(), ...logical },
-          ...(filterBy && {
-            filterBy,
-            blankValues: true,
-            unfiltered: { table: dictionary, column: "df", max: unfilteredDf ?? 1 },
-          }),
+          logical: { g: text(), ...(options.postingRows && { sdb_rank: integer() }), ...logical },
+          ...(filterBy &&
+            !options.postingRows && {
+              filterBy,
+              blankValues: true,
+              unfiltered: { table: dictionary, column: "df", max: unfilteredDf ?? 1 },
+            }),
         },
       };
     },
@@ -169,7 +188,17 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
       return prepareTerms(
         db,
         rows,
-        { key, id, filterBy, projection, documents, normalize, size },
+        {
+          key,
+          id,
+          filterBy,
+          projection,
+          documents,
+          normalize,
+          size,
+          postingRows: options.postingRows,
+          order: options.order,
+        },
         names(name),
       );
     },
@@ -209,13 +238,27 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           const entries = await db.getMany<Entry>(read, dictionary, tokens);
           return entries.map(({ g, df, idf }) => ({ text: g, df: Number(df), idf }));
         },
+        /** Skip chunks that contain none of the requested filter values. */
+        async matchingChunks(term: string, values: Set<string>) {
+          const keys = [...values].map((value) => term + ":" + value);
+          const groups = await db.getMany<{ chunks: number[] }>(read, postings + ".filters", keys);
+          return [...new Set(groups.flatMap((row) => row.chunks))].sort((a, b) => a - b);
+        },
         /** Rows with one term, as many times as the source has them. */
-        async rows(term: string, options?: TermWhere<S, F>): Promise<Row<S>[]> {
-          const values = filterValues(options);
+        async rows(term: string, filter?: TermWhere<S, F>): Promise<Row<S>[]> {
+          const values = filterValues(filter);
           if (values && !values.size) return [];
           const key = readAhead && aheadKey(term, db.split(postings, term) ? values : undefined);
           const early = key ? await ahead.get(key)?.catch(() => undefined) : undefined;
           const found = early ?? (await db.get<Posting>(stream, postings, term, values));
+          // Partitioned writes can reorder rows within a file.
+          if (options.postingRows) {
+            const ranked = found as (Posting & { sdb_rank: number })[];
+            return ranked
+              .filter((row) => !values || values.has(row[filterBy!] as string))
+              .sort((a, b) => a.sdb_rank - b.sdb_rank)
+              .map(({ g: _, sdb_rank, ...row }) => copyRow(row) as unknown as Row<S>);
+          }
           return found
             .filter((row) => !values || values.has(row[filterBy!] as string))
             .map(({ g: _, ...row }) => copyRow(row) as unknown as Row<S>);

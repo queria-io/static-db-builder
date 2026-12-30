@@ -64,6 +64,8 @@ await db.artworks.search("lamp", { where: { department: "Architecture & Design" 
 type Artwork = Rows["artworks"]
 ```
 
+For [paginated title searches](https://sdb.staticdatabase.org/guides/tables/#paginate-substring-matches), call `db.artworks.search.page("lamp", { limit: 20 })`. To let SDB read long candidate lists in batches, set `postingRows` on `contains()` and rebuild the index.
+
 By default, every column in the dataset is published in the index files. See [Getting started](https://sdb.staticdatabase.org/getting-started/) for restricting columns with `select` and building a deployable search page from scratch.
 
 ## Use with an AI agent

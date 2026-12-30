@@ -31,6 +31,7 @@ sidebar:
 | 設定 | 対象関数 | 説明 |
 |---|---|---|
 | [`order`](#結果の順番と件数) | `exact`、`prefix`、`contains`、`inverted`、`all`、`query` | 結果の並び順 |
+| [`postingRows`](#部分一致検索のページネーション) | `contains` | トークンごとの候補リストを何行ずつに分けるか |
 | [`filterBy`](#絞り込み) | `contains`、`inverted` | クエリ時に `where` で絞り込む列 |
 | [`normalize`](#大文字と小文字全角と半角) | `prefix`、`contains`、`inverted` | インデックス作成・クエリ時の文字正規化 |
 | [`tokenize`](#文字列の分け方) | `contains`、`inverted` | n-gram 分割の文字数 |
@@ -53,6 +54,17 @@ await db.items.search("スピーカー", { limit: 20 })
 - `prefix` は検索対象列の順に返します。`order` は同値行の並び順だけを決めます。
 - `contains` は `order` 順に返しますが、`filterBy` を指定していて出現頻度の高いトークンでは `filterBy` の値ごとにまとまって返ることがあります。
 - 独自の順序で上位行を取得したい場合は `limit` を渡さず全行をソートしてから切り出してください。
+
+### 部分一致検索のページネーション
+
+Parquet の `contains()` で `select` を省略すると、`db.items.search.page(text, { limit, where, cursor })` を使えます。`limit` には正の整数を指定します。`where` と `cursor` は省略できます。
+
+- `rows` には最大 `limit` 件の検索結果が入ります。SDB はさらに 1 件の一致を探し、次のページがあるかどうかを `hasMore` で返します。
+- `nextCursor` はメモリ上で保持するオブジェクトです。同じ検索関数に同じ検索語と絞り込み条件で渡してください。シリアライズはできません。最終ページでは `hasMore` が `false`、`nextCursor` が `undefined` になります。
+
+既定では、最初のページを表示するだけでも候補をすべて読み込むことがあります。`postingRows` に正の整数を指定して再ビルドすると、トークンごとの候補リストを指定した行数ずつに分けて保存します。複数のリストが同じファイルに入ることもあります。`postingRows` は `select`、`document` と併用できません。
+
+`postingRows` を指定すると、並び順の記録用に列名 `sdb_rank` が予約されます。`where` を指定すると、該当する値がない候補のまとまりを読み飛ばします。一致する行が少ない場合は、候補をすべて読むことがあります。最終ページまで読むと、分割前の検索より読み取りデータ量が増える場合もあります。[ページごとの表示例](../guides/tables.md#部分一致の結果をページごとに表示する)も参照してください。
 
 ### 絞り込み
 

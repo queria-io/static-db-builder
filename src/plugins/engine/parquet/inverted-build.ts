@@ -11,6 +11,8 @@ type TermSource = {
   normalize?: Normalize;
   /** Characters per term. */
   size: number;
+  postingRows?: number;
+  order?: readonly string[];
 };
 
 // DuckDB has no NFKC function. Running the client's own function keeps both sides equal.
@@ -87,10 +89,12 @@ export async function prepareTerms(
   const text = normalize ? `${normalize}(${key})` : key;
   // Keep one list per source row. Both consumers share it only within this pass.
   const staged = quote("__sdb_tokens_" + names.dictionary);
+  const order = options.order?.length ? "ORDER BY " + options.order.join(", ") : "";
+  const seq = options.postingRows ? `, row_number() OVER (${order}) AS seq` : "";
   await db.run(`CREATE OR REPLACE TEMP TABLE ${staged} AS
-    SELECT payload, CASE WHEN length(text) BETWEEN 1 AND ${size - 1} THEN [text]
+    SELECT payload${options.postingRows ? ", seq" : ""}, CASE WHEN length(text) BETWEEN 1 AND ${size - 1} THEN [text]
     ELSE list_distinct([substr(text, i, ${size}) FOR i IN range(1, length(text) - ${size - 2})]) END AS tokens
-    FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text
+    FROM (SELECT struct_pack(*columns(*)) AS payload, ${text} AS text${seq}
       FROM (SELECT ${fields?.join(", ") ?? "*"} FROM ${quote(source)}))`);
 
   // Tokens are distinct within a row. With an id, DF counts each document once, while the postings retain every source row.
@@ -102,8 +106,39 @@ export async function prepareTerms(
     )
     SELECT g, df, ln(${total} / df) AS idf
     FROM counts ORDER BY g`);
-  await db.run(`CREATE OR REPLACE TEMP VIEW ${postings} AS
-    SELECT unnest(tokens) AS g, payload.* FROM ${staged}`);
+  if (options.postingRows) {
+    // Number before expanding the tokens so the same order applies to every term.
+    // Materialize once: the writer may scan the postings several times.
+    await db.run(`CREATE OR REPLACE TEMP TABLE ${postings} AS
+      SELECT (idx // ${options.postingRows}) || ':' || term AS g,
+        (idx % ${options.postingRows})::INTEGER AS sdb_rank, payload.*
+      FROM (
+        SELECT *, row_number() OVER (PARTITION BY term ORDER BY seq) - 1 AS idx
+        FROM (SELECT unnest(tokens) AS term, payload, seq FROM ${staged})
+      )`);
+    if (filter) {
+      // Only terms spanning multiple chunks need a filter directory.
+      const directory = names.postings + ".filters";
+      await db.run(`CREATE OR REPLACE TEMP TABLE ${quote(directory)} AS
+        SELECT term || ':' || category AS g, list(DISTINCT chunk ORDER BY chunk) AS chunks
+        FROM (
+          SELECT substr(g, strpos(g, ':') + 1) AS term,
+            split_part(g, ':', 1)::INTEGER AS chunk, ${filter} AS category
+          FROM ${postings}
+        ) p JOIN ${dictionary} d ON p.term = d.g
+        WHERE d.df > ${options.postingRows} AND category IS NOT NULL
+          AND length(term) = ${size}
+        GROUP BY 1`);
+      return {
+        [names.dictionary]: names.dictionary,
+        [names.postings]: names.postings,
+        [directory]: directory,
+      };
+    }
+  } else {
+    await db.run(`CREATE OR REPLACE TEMP VIEW ${postings} AS
+      SELECT unnest(tokens) AS g, payload.* FROM ${staged}`);
+  }
   return Object.fromEntries([names.dictionary, names.postings].map((name) => [name, name]));
 }
 

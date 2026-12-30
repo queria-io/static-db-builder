@@ -77,6 +77,13 @@ const city: string | null = (await typed.find(1))[0].zone;
 const published: Date = (await typed.articles.all())[0].published;
 const size: bigint = (await typed.search("ab", { where: { zone: "Z" } }))[0].bytes;
 await typed.search("ab", { where: { zone: "Z" }, limit: 10 });
+const firstPage = await typed.search.page("ab", { limit: 10, where: { zone: "Z" } });
+const pagedBytes: bigint = firstPage.rows[0].bytes;
+await typed.search.page("ab", { limit: 10, where: { zone: "Z" }, cursor: firstPage.nextCursor });
+// @ts-expect-error a page must have a limit
+await typed.search.page("ab", {});
+// @ts-expect-error only the configured filter can be used
+await typed.search.page("ab", { limit: 10, where: { id: 1 } });
 await typed.suggest("ab", { limit: 10 });
 // @ts-expect-error a numeric key cannot be looked up as a string
 await typed.find("1");

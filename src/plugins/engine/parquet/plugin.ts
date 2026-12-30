@@ -47,6 +47,8 @@ type TermSettings<C = string> = Order & Spelling & Written<TermLayout> & {
   tokenize?: Tokenize;
 };
 export type ContainsSettings<C = string> = TermSettings<C> & {
+  /** Split the rows for each term into independently addressable chunks. */
+  postingRows?: number;
   /**
    * Columns to return, without the searched one. The index then holds no copy of the text, so it
    * is much smaller.
@@ -82,7 +84,7 @@ const known = {
   exact: ["order", "layout"],
   prefix: ["order", "layout", "normalize"],
   covers: ["level", "layout"],
-  contains: [...termSettings, "select", "position"],
+  contains: [...termSettings, "select", "position", "postingRows"],
   inverted: [...termSettings, "access"],
   all: ["order", "layout"],
   query: ["order", "layout"],
@@ -209,7 +211,9 @@ function layoutsOf(file: string, setting: Search): Layouts {
   return {
     ...(dictionary && { [files.dictionary]: { layout: dictionary } }),
     ...(postings && { [files.postings]: { layout: postings } }),
-    ...(setting.filterBy && postings && { [filteredTable(files.postings)]: { layout: split } }),
+    ...(setting.filterBy &&
+      !(setting.type === "contains" && setting.postingRows) &&
+      postings && { [filteredTable(files.postings)]: { layout: split } }),
   };
 }
 const layoutFields = {
@@ -253,7 +257,9 @@ function termOptions(setting: TermSearch) {
   const values = {
     ...spelling(setting),
     tokenize: setting.tokenize,
-    ...(setting.type === "inverted" ? { access: setting.access } : { position: setting.position }),
+    ...(setting.type === "inverted"
+      ? { access: setting.access }
+      : { position: setting.position, postingRows: setting.postingRows }),
   };
   return { columns, values };
 }
@@ -305,7 +311,7 @@ function declare(label: string, schema: LogicalSchema, setting: Search) {
         }
       }
       return setting.type === "contains"
-        ? ordered(client.contains(text, options), order)
+        ? ordered(client.contains(text, { ...options, order }), order)
         : ordered(client.inverted(text, options), order);
     }
     default:
@@ -433,6 +439,12 @@ async function validate({ tables, queries }: PluginSettings) {
         normalizer(setting.normalize);
         if (setting.type === "prefix") continue;
         if (setting.tokenize !== undefined) termSize(setting.tokenize);
+        if (setting.type === "contains" && setting.postingRows !== undefined) {
+          if (!Number.isSafeInteger(setting.postingRows) || setting.postingRows < 1)
+            throw Error("postingRows must be a positive integer");
+          if (setting.document || setting.select)
+            throw Error("postingRows cannot be used with document or select");
+        }
         if (selected(setting))
           for (const [name, value] of Object.entries({
             filterBy: setting.filterBy,

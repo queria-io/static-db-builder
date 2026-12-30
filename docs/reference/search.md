@@ -31,6 +31,7 @@ Pass these options in the second argument of `static-db-builder/engine/parquet` 
 | Setting | Functions | Description |
 |---|---|---|
 | [`order`](#order-and-number-of-results) | `exact`, `prefix`, `contains`, `inverted`, `all`, `query` | Result row order |
+| [`postingRows`](#substring-pagination) | `contains` | Maximum number of candidate rows per batch for each token |
 | [`filterBy`](#filters) | `contains`, `inverted` | Column available for filtering with `where` |
 | [`normalize`](#case-and-character-width) | `prefix`, `contains`, `inverted` | Character normalization applied when indexing and querying |
 | [`tokenize`](#how-text-is-split) | `contains`, `inverted` | N-gram tokenization length |
@@ -53,6 +54,17 @@ await db.items.search("speaker", { limit: 20 })
 - `prefix` returns rows sorted by the indexed column; `order` breaks ties among equal values.
 - `contains` returns rows in `order`. However, when `filterBy` is set, high-frequency terms may return rows grouped by the `filterBy` value.
 - To take top rows in a custom order, omit `limit`, sort all returned rows, and slice.
+
+### Substring pagination
+
+`db.items.search.page(text, { limit, where, cursor })` is available for Parquet `contains()` indexes without `select`. Pass a positive integer for `limit`. Both `where` and `cursor` are optional.
+
+- `rows` contains up to `limit` matches. SDB looks for one more match to determine `hasMore`.
+- `nextCursor` is an opaque object held in memory. Pass it to the same search function with the same text and filter. It cannot be serialized. On the last page, `hasMore` is `false` and `nextCursor` is `undefined`.
+
+By default, even the first page can read the entire candidate list. Set `postingRows` to a positive integer and rebuild to split each token’s list into numbered batches. A file may contain several batches. You cannot combine `postingRows` with `select` or `document`.
+
+With `postingRows`, SDB reserves the column name `sdb_rank` for ordering. When you specify `where`, SDB skips batches that contain none of the requested values. A query with few matches may still scan every candidate batch. Reading every page can transfer more bytes than a single search on an unsplit index. See the [pagination example](../guides/tables.md#paginate-substring-matches).
 
 ### Filters
 

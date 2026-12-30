@@ -7,12 +7,12 @@
     "build": "blume build --strict",
     "check": "blume build --strict && blume validate --strict",
     "demo:data": "curl -fsSLo demo/moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv && curl -fsSL --retry 3 -o demo/aozora.zip https://www.aozora.gr.jp/index_pages/list_person_all_extended_utf8.zip && unzip -p demo/aozora.zip > demo/aozora.csv",
-    "demo": "cd demo && sdb build && vite build"
+    "demo": "cd demo && node ../../dist/cli/main.js build && vite build"
   },
   "devDependencies": {
     "blume": "^2.3.2",
     "cf": "^1.4.0",
-    "static-db-builder": "^0.16.0",
+    "static-db-builder": "file:..",
     "vite": "^8.4.6"
   }
 }

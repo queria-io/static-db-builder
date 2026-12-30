@@ -1,4 +1,5 @@
 import { checkKey, checkOptions, countRows, invalid, type Limit } from "../../../core/errors.js";
+import { copyRow } from "../../../core/copy.js";
 import type { Column, LogicalSchema, Row } from "../../../core/logical.js";
 import { termIndex, type TermOptions, type TermWhere } from "./inverted.js";
 import type { Read, open } from "./planner/reader.js";
@@ -9,7 +10,16 @@ export function contains<
   S extends LogicalSchema,
   F extends keyof S & string = never,
   C extends Column<S> & { kind: "text" } = Column<S> & { kind: "text" },
->(column: C & Column<S>, options: TermOptions<NoInfer<S>, F> = {}) {
+>(
+  column: C & Column<S>,
+  options: TermOptions<NoInfer<S>, F> & { postingRows?: number; order?: readonly string[] } = {},
+) {
+  const { postingRows } = options;
+  if (postingRows !== undefined) {
+    if (!Number.isSafeInteger(postingRows) || postingRows < 1)
+      throw Error("postingRows must be a positive integer");
+    if (options.document) throw Error("postingRows cannot be used with document");
+  }
   // Every term is looked up, but only the rarest one is read.
   const {
     size,
@@ -23,28 +33,95 @@ export function contains<
   return {
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
-      const { terms, rows } = openTerms(db, name, read, stream);
-      async function search(text: string, options?: TermWhere<S, F> & Limit): Promise<Row<S>[]> {
+      const { terms, rows, matchingChunks } = openTerms(db, name, read, stream);
+      type Filter = TermWhere<S, F>;
+      type State = {
+        query: string;
+        term: string;
+        chunks: number;
+        selected?: number[];
+        next: number;
+        buffer: Row<S>[];
+        offset: number;
+      };
+      // Bind cursors to this index and version. Never mutate a previous page's state:
+      // repeating a request after a failed fetch must not skip any candidates.
+      const cursors = new WeakMap<object, State>();
+
+      async function scan(text: string, filter: Filter, limit: number, page?: { cursor?: object }) {
         checkKey(column.name, "text", text);
-        // Checked also when no row can match.
-        checkOptions(options, ["where", "limit"]);
-        const { limit, ...filter } = options ?? {};
-        const most = countRows(limit);
-        filterValues(filter);
+        const values = filterValues(filter);
         const wanted = spell(text);
         if (Array.from(wanted).length < size)
           throw invalid(`contains requires at least ${size} characters`);
-        const found = await terms(text);
-        // A term missing from the index means that no row contains the text.
-        if (found.length < termsOf(wanted, size).length) return [];
-        const [rarest] = found.sort((a, b) => a.df - b.df || (a.text < b.text ? -1 : 1));
-        const matched = (await rows(rarest.text, filter)).filter((row) => {
-          const value = row[column.name];
-          return value != null && spell(String(value)).includes(wanted);
-        });
-        return matched.slice(0, most);
+        const cursor = page?.cursor;
+        const query = page ? JSON.stringify([text, values && [...values].sort()]) : "";
+        let state: State;
+        if (cursor !== undefined) {
+          const previous = cursors.get(cursor);
+          if (!previous || previous.query !== query)
+            throw invalid("invalid cursor for this search");
+          state = { ...previous };
+        } else {
+          if (!limit || values?.size === 0) return { rows: [], nextCursor: undefined };
+          const found = await terms(text);
+          if (found.length < termsOf(wanted, size).length)
+            return { rows: [], nextCursor: undefined };
+          const [rarest] = found.sort((a, b) => a.df - b.df || (a.text < b.text ? -1 : 1));
+          const chunks = postingRows ? Math.ceil(rarest.df / postingRows) : 1;
+          const selected =
+            chunks > 1 && values ? await matchingChunks(rarest.text, values) : undefined;
+          state = {
+            query,
+            term: rarest.text,
+            chunks: selected?.length ?? chunks,
+            selected,
+            next: 0,
+            buffer: [],
+            offset: 0,
+          };
+        }
+
+        const result: Row<S>[] = [];
+        for (;;) {
+          while (state.offset < state.buffer.length) {
+            const row = state.buffer[state.offset];
+            const value = row[column.name];
+            if (value != null && spell(String(value)).includes(wanted)) {
+              // Leave the first extra match in the buffer for the next page.
+              if (result.length === limit) {
+                const nextCursor = {};
+                cursors.set(nextCursor, state);
+                return { rows: result, nextCursor };
+              }
+              result.push(cursor ? copyRow(row) : row);
+              if (!page && result.length === limit) return { rows: result, nextCursor: undefined };
+            }
+            state.offset++;
+          }
+          if (state.next === state.chunks) return { rows: result, nextCursor: undefined };
+          const chunk = state.selected?.[state.next] ?? state.next;
+          const key = postingRows ? chunk + ":" + state.term : state.term;
+          state.buffer = await rows(key, filter);
+          state.next++;
+          state.offset = 0;
+        }
+      }
+
+      async function search(text: string, options?: Filter & Limit): Promise<Row<S>[]> {
+        checkOptions(options, ["where", "limit"]);
+        const { limit, ...filter } = options ?? {};
+        return (await scan(text, filter, countRows(limit))).rows;
       }
       return Object.assign(search, {
+        async page(text: string, options: Filter & { limit: number; cursor?: object }) {
+          checkOptions(options, ["where", "limit", "cursor"]);
+          if (!options || !Number.isSafeInteger(options.limit) || options.limit < 1)
+            throw invalid("limit must be a positive integer");
+          const { limit, cursor, ...filter } = options;
+          const result = await scan(text, filter, limit, { cursor });
+          return { ...result, hasMore: result.nextCursor !== undefined };
+        },
         /** Read the terms ahead of a search that may follow. The client keeps them. */
         async preload(text: string) {
           await terms(text);

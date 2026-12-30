@@ -64,6 +64,8 @@ await db.artworks.search("lamp", { where: { department: "Architecture & Design" 
 type Artwork = Rows["artworks"]
 ```
 
+題名の[検索結果をページごとに表示する](https://sdb.staticdatabase.org/ja/guides/tables/#部分一致の結果をページごとに表示する)には、`db.artworks.search.page("lamp", { limit: 20 })` を使います。`contains()` に `postingRows` を指定して再ビルドすると、候補が多い場合に分割して読み込めます。
+
 デフォルトでは元データの全列がインデックスに含まれます。`select` で公開する列を限定する方法や、空のディレクトリから検索ページを作って公開する手順は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)を参照してください。
 
 ## AI エージェントで使う
