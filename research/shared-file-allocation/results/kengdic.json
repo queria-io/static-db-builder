@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T10:01:27.534Z",
+  "generatedAt": "2026-12-30T10:41:44.878Z",
   "dataset": {
     "id": "kengdic",
     "role": "unseen-holdout-u1",
@@ -870,7 +870,7 @@
       "auto-baseline": {
         "strategy": "auto-baseline",
         "budgetId": "B1",
-        "buildMs": 2091.9,
+        "buildMs": 1836.4,
         "footprint": {
           "files": 1016,
           "indexBytes": 12317370,
@@ -947,7 +947,7 @@
       "bucket-aware-budget": {
         "strategy": "bucket-aware-budget",
         "budgetId": "B1",
-        "buildMs": 2075.4,
+        "buildMs": 1685.9,
         "footprint": {
           "files": 1016,
           "indexBytes": 12317370,
@@ -1028,21 +1028,21 @@
       "sizing-excess1": {
         "strategy": "sizing-excess1",
         "budgetId": "B1",
-        "buildMs": 2084,
+        "buildMs": 1611.4,
         "footprint": {
-          "files": 1128,
-          "indexBytes": 10765279,
-          "manifestBytes": 1833,
+          "files": 1102,
+          "indexBytes": 12147781,
+          "manifestBytes": 1835,
           "partBytes": {
-            "manifest": 1833,
-            "dictionary": 230311,
-            "postings": 10533135,
+            "manifest": 1835,
+            "dictionary": 227904,
+            "postings": 11918042,
             "filters": 0
           },
           "partFiles": {
             "manifest": 1,
             "dictionary": 128,
-            "postings": 999,
+            "postings": 973,
             "filters": 0
           },
           "chosenPostingRows": 256,
@@ -1051,61 +1051,61 @@
         "telemetry": {
           "postings": {
             "mode": "sizing-excess1",
-            "B_S": 1,
+            "B_S": 64,
             "batch": 256,
             "H_S": 1213,
             "r_S": 38.12,
-            "own": 32,
-            "excess": 1,
+            "own": 256,
+            "excess": 64,
             "longFiles": 909,
-            "promotedShort": 89
+            "promotedShort": 0
           },
           "dictionary": {
             "mode": "sizing-excess1",
             "B_D": 128,
             "rows": 25940,
-            "H_D": 797,
-            "V_D": 140643
+            "H_D": 786,
+            "V_D": 140373
           }
         },
         "mixes": {
           "typing": {
             "queries": 155,
-            "firstBytesTotal": 96410662,
-            "firstBytesMean": 622004,
-            "firstBytesP50": 36490,
-            "firstBytesP95": 1337730,
-            "firstManifestTotal": 284115,
-            "firstDictTotal": 419963,
-            "firstPostingTotal": 95706584,
+            "firstBytesTotal": 6175455,
+            "firstBytesMean": 39842,
+            "firstBytesP50": 42030,
+            "firstBytesP95": 71700,
+            "firstManifestTotal": 284425,
+            "firstDictTotal": 417698,
+            "firstPostingTotal": 5473332,
             "firstFilterTotal": 0,
             "firstReadsTotal": 568,
             "firstDictReadsTotal": 231,
             "firstPostingReadsTotal": 182,
             "firstRoundsMean": 2.09,
-            "fullBytesTotal": 98485026,
-            "fullBytesMean": 635387,
-            "fullBytesP95": 1337730,
+            "fullBytesTotal": 8249819,
+            "fullBytesMean": 53225,
+            "fullBytesP95": 87482,
             "fullReadsTotal": 791,
             "fullRoundsMean": 3.51
           },
           "lookup": {
             "queries": 155,
-            "firstBytesTotal": 129489330,
-            "firstBytesMean": 835415,
-            "firstBytesP50": 1342867,
-            "firstBytesP95": 1350322,
-            "firstManifestTotal": 284115,
-            "firstDictTotal": 1719155,
-            "firstPostingTotal": 127486060,
+            "firstBytesTotal": 9389575,
+            "firstBytesMean": 60578,
+            "firstBytesP50": 65094,
+            "firstBytesP95": 84246,
+            "firstManifestTotal": 284425,
+            "firstDictTotal": 1709453,
+            "firstPostingTotal": 7395697,
             "firstFilterTotal": 0,
             "firstReadsTotal": 1301,
             "firstDictReadsTotal": 945,
             "firstPostingReadsTotal": 201,
             "firstRoundsMean": 2.19,
-            "fullBytesTotal": 129521841,
-            "fullBytesMean": 835625,
-            "fullBytesP95": 1350322,
+            "fullBytesTotal": 9422086,
+            "fullBytesMean": 60788,
+            "fullBytesP95": 84246,
             "fullReadsTotal": 1304,
             "fullRoundsMean": 2.21
           }
@@ -1114,7 +1114,7 @@
       "shared-only-unified": {
         "strategy": "shared-only-unified",
         "budgetId": "B1",
-        "buildMs": 2087.3,
+        "buildMs": 1636.6,
         "footprint": {
           "files": 1102,
           "indexBytes": 12147781,
@@ -1201,7 +1201,7 @@
       "unified-joint": {
         "strategy": "unified-joint",
         "budgetId": "B1",
-        "buildMs": 2120.8,
+        "buildMs": 1592.6,
         "footprint": {
           "files": 1102,
           "indexBytes": 12147781,
@@ -1226,14 +1226,14 @@
             "mode": "unified-joint",
             "B_S": 64,
             "B_S0": 64,
-            "candBS": 1,
+            "candBS": 64,
             "batch": 256,
             "H_S": 1213,
             "r_S": 38.12,
             "own": 256,
-            "candOwn": 32,
+            "candOwn": 256,
             "longFiles": 909,
-            "candPromotedCount": 454,
+            "candPromotedCount": 0,
             "promotedShort": 0,
             "probeDictBaseBytes": 0,
             "probeDictPromotedBytes": 0,
