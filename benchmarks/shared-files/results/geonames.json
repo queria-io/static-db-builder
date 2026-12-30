@@ -1,0 +1,351 @@
+{
+  "name": "geonames",
+  "transport": "local",
+  "node": "v24.8.0",
+  "sha256": "8f9299aac29d8e129dc14fb6a841b15e7f8ce7ee7e4079bc021ab16f990c42d7",
+  "queries": "e18742034d8c564d7a060f64100bb7e6c288cdad61a8ae556c12367e6b8ae80d",
+  "reports": [
+    {
+      "mode": "auto",
+      "rows": 512,
+      "buckets": 512,
+      "spare": 46396,
+      "promotions": 0,
+      "shortKeys": 2622,
+      "files": 1103,
+      "indexBytes": 4012548,
+      "buildMs": 931,
+      "peakMB": 318,
+      "feasible": true,
+      "typing": {
+        "first": {
+          "bytes": 5385682,
+          "requests": 1163,
+          "posting": 1610530,
+          "dictionary": 3230952,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 6134707,
+          "requests": 1340,
+          "posting": 2359555,
+          "dictionary": 3230952,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1,
+        "worstQuery": 1,
+        "worstPage": 1,
+        "moreReads": 0
+      },
+      "lookup": {
+        "first": {
+          "bytes": 5689893,
+          "requests": 1221,
+          "posting": 1488061,
+          "dictionary": 3657632,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 5818782,
+          "requests": 1251,
+          "posting": 1616950,
+          "dictionary": 3657632,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1,
+        "worstQuery": 1,
+        "worstPage": 1,
+        "moreReads": 0
+      }
+    },
+    {
+      "mode": "32",
+      "rows": 512,
+      "buckets": 512,
+      "spare": 46396,
+      "promotions": 510,
+      "shortKeys": 2622,
+      "files": 1605,
+      "indexBytes": 4365749,
+      "buildMs": 1202,
+      "peakMB": 358,
+      "feasible": true,
+      "typing": {
+        "first": {
+          "bytes": 5286002,
+          "requests": 1163,
+          "posting": 1345292,
+          "dictionary": 3396510,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 6035027,
+          "requests": 1340,
+          "posting": 2094317,
+          "dictionary": 3396510,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.0428942533105239,
+        "worstQuery": 281,
+        "worstPage": 1,
+        "moreReads": 0
+      },
+      "lookup": {
+        "first": {
+          "bytes": 5504102,
+          "requests": 1221,
+          "posting": 1114294,
+          "dictionary": 3845608,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 5632991,
+          "requests": 1251,
+          "posting": 1243183,
+          "dictionary": 3845608,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.0427560944802323,
+        "worstQuery": 221,
+        "worstPage": 1,
+        "moreReads": 0
+      }
+    },
+    {
+      "mode": "82",
+      "rows": 512,
+      "buckets": 512,
+      "spare": 46396,
+      "promotions": 280,
+      "shortKeys": 2622,
+      "files": 1379,
+      "indexBytes": 4207684,
+      "buildMs": 1092,
+      "peakMB": 341,
+      "feasible": true,
+      "typing": {
+        "first": {
+          "bytes": 5569304,
+          "requests": 1163,
+          "posting": 1367669,
+          "dictionary": 3657435,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 6318329,
+          "requests": 1340,
+          "posting": 2116694,
+          "dictionary": 3657435,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.1098016853576633,
+        "worstQuery": 281,
+        "worstPage": 1,
+        "moreReads": 0
+      },
+      "lookup": {
+        "first": {
+          "bytes": 5835874,
+          "requests": 1221,
+          "posting": 1152390,
+          "dictionary": 4139284,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 5964763,
+          "requests": 1251,
+          "posting": 1281279,
+          "dictionary": 4139284,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.1094480232411268,
+        "worstQuery": 221,
+        "worstPage": 1,
+        "moreReads": 0
+      }
+    },
+    {
+      "mode": "df",
+      "rows": 512,
+      "buckets": 512,
+      "spare": 46396,
+      "promotions": 512,
+      "shortKeys": 2622,
+      "files": 1615,
+      "indexBytes": 4372513,
+      "buildMs": 1253,
+      "peakMB": 360,
+      "feasible": true,
+      "typing": {
+        "first": {
+          "bytes": 5281695,
+          "requests": 1163,
+          "posting": 1344482,
+          "dictionary": 3393013,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 6030720,
+          "requests": 1340,
+          "posting": 2093507,
+          "dictionary": 3393013,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.0420072229614141,
+        "worstQuery": 281,
+        "worstPage": 1,
+        "moreReads": 0
+      },
+      "lookup": {
+        "first": {
+          "bytes": 5500080,
+          "requests": 1221,
+          "posting": 1114172,
+          "dictionary": 3841708,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 5628969,
+          "requests": 1251,
+          "posting": 1243061,
+          "dictionary": 3841708,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.041871921182266,
+        "worstQuery": 221,
+        "worstPage": 1,
+        "moreReads": 0
+      }
+    },
+    {
+      "mode": "uniform",
+      "rows": 512,
+      "buckets": 512,
+      "spare": 46396,
+      "promotions": 512,
+      "shortKeys": 2622,
+      "files": 1615,
+      "indexBytes": 4374660,
+      "buildMs": 1233,
+      "peakMB": 357,
+      "feasible": true,
+      "typing": {
+        "first": {
+          "bytes": 5280485,
+          "requests": 1163,
+          "posting": 1342807,
+          "dictionary": 3393478,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 6029510,
+          "requests": 1340,
+          "posting": 2091832,
+          "dictionary": 3393478,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.0420705822720648,
+        "worstQuery": 281,
+        "worstPage": 1,
+        "moreReads": 0
+      },
+      "lookup": {
+        "first": {
+          "bytes": 5498057,
+          "requests": 1221,
+          "posting": 1111833,
+          "dictionary": 3842024,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 5626946,
+          "requests": 1251,
+          "posting": 1240722,
+          "dictionary": 3842024,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.041935076417835,
+        "worstQuery": 221,
+        "worstPage": 1,
+        "moreReads": 0
+      }
+    },
+    {
+      "mode": "weighted",
+      "rows": 512,
+      "buckets": 512,
+      "spare": 46396,
+      "promotions": 512,
+      "shortKeys": 2622,
+      "files": 1615,
+      "indexBytes": 4378941,
+      "buildMs": 1203,
+      "peakMB": 350,
+      "feasible": true,
+      "typing": {
+        "first": {
+          "bytes": 5287938,
+          "requests": 1163,
+          "posting": 1343136,
+          "dictionary": 3400602,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 6036963,
+          "requests": 1340,
+          "posting": 2092161,
+          "dictionary": 3400602,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.0440347209022365,
+        "worstQuery": 281,
+        "worstPage": 1,
+        "moreReads": 0
+      },
+      "lookup": {
+        "first": {
+          "bytes": 5505702,
+          "requests": 1221,
+          "posting": 1110950,
+          "dictionary": 3850552,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "full": {
+          "bytes": 5634591,
+          "requests": 1251,
+          "posting": 1239839,
+          "dictionary": 3850552,
+          "filters": 0,
+          "manifest": 544200
+        },
+        "worst": 1.043892888720475,
+        "worstQuery": 221,
+        "worstPage": 1,
+        "moreReads": 0
+      }
+    }
+  ]
+}
