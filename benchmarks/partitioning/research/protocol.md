@@ -51,3 +51,13 @@ report the largest cumulative per-page byte, request and round ratios
 versus auto across the sampled queries. This is an exploratory diagnostic
 of whether mean improvements protect individual users. No adoption based
 on these observations.
+
+## Exploratory placement control
+
+Four postal queries in 33..auto contributed most of the earlier variable
+rule's first-20 savings. To separate file placement from cutting, lower
+only the dedicated-file eligibility threshold to 32 (as in variable)
+while retaining auto cuts. Repeat with window cuts. Keep the stock slot
+limit. Add both arms to all four exploratory comparisons. Report any
+regressions in other query groups, metadata and total files. This is a
+diagnostic contrast. Do not infer a general threshold from 32.
