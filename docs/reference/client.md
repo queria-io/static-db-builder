@@ -33,7 +33,7 @@ Pass the storage location and runtime options in the second argument to `createC
 | `files(path)` | Reads an entire file (such as `sdb/manifest.json`) as an `ArrayBuffer`. Must return `null` when missing and throw on transport errors |
 | `range(path, offset, length)` | Reads a byte range of a file. Required by range-based engines such as `sqlite()`, `sstable`, `nearest()`, and `pmtiles()` |
 | `baseURL` | Base URL of the index directory for `pagefind()` in browsers. Optional when `from` is same-origin. Because the browser executes Pagefind code from this URL, never construct it from user input |
-| `onRead(path, bytes)` | Callback invoked on each read with the file path and bytes transferred |
+| `onRead(path, bytes, { start, end, offset })` | Callback invoked on each read with the file path, the bytes transferred, and the start and end times in milliseconds. `offset` is the first byte of a range read. See [Searches are slow or read too much](../guides/troubleshooting.md#searches-are-slow-or-read-too-much) |
 | `memory` | A `Map` caching version metadata and reads across requests. See [Reuse a version between requests](#reuse-a-version-between-requests) |
 | `maxAge` | Version revalidation interval in milliseconds when using `memory`. Default: `60_000` (1 minute) |
 | `cache` | A [Cache API store](#keep-files-in-the-cache-of-cloudflare-workers) such as Cloudflare Workers' `caches.default` that caches read files for one day |

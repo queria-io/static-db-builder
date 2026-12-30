@@ -169,7 +169,19 @@ SQL 検索は読み取りデータ量が 4 MiB を超えると停止します。
 3. 常に `where` で絞り込む列を `filterBy` に指定していますか？
 4. 大きなテーブルで `query()` を使っていませんか？`query()` はテーブル全体を読み込むため、検索対象の列が決まっている場合は `exact`・`prefix`・`contains` を使用してください。
 
-`createClient` に `onRead` を渡すと読み込まれたファイルとサイズを確認できます。また、[`sdb optimize`](optimize.md) を使って応答時間やコストを抑えられる設定を探索することもできます。
+`createClient` に `onRead` を渡すと、読み取りごとのファイル、サイズ、時刻を確認できます。
+
+```ts
+const db = await createClient(search, {
+  from: "https://data.example.com/",
+  onRead: (path, bytes, { start, end, offset }) =>
+    console.log(path, offset ?? "", bytes, start.toFixed(), end.toFixed()),
+})
+```
+
+別の読み取りが終わったあとに始まった読み取りは、その結果を待っています。時間が重なる読み取りは並行して実行されています。最初に読むのは manifest とインデックスのファイルで、行のデータは最後に読みます。
+
+応答時間やコストを抑えられる設定は、[`sdb optimize`](optimize.md) で探索できます。
 
 ## 解決しない場合
 

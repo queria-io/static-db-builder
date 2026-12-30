@@ -14,6 +14,7 @@ import {
   assertManifest,
   keptManifest,
   loadManifest as manifestAt,
+  reported,
   resolveClient,
   type ClientDestination,
   type Manifest,
@@ -100,7 +101,7 @@ export async function bindClient(
   const ready = !!pinned.manifest;
   // The manifest of an index that ships with the app is always read first.
   const root = filesRoot(destination, pinned.manifest?.revision);
-  const manifest = Promise.resolve(pinned.manifest ?? manifestAt(destination, pinned.files)).then(
+  const manifest = Promise.resolve(pinned.manifest ?? manifestAt(destination, pinned.files, pinned.onRead)).then(
     (found) => {
       assertManifest(destination, found, revision);
       return found;
@@ -136,17 +137,13 @@ export async function bindClient(
       preload: preload && new Set(preload[engine.name] ?? []),
       async files(path) {
         const full = locate(path);
-        const data = await pinned.files(full);
-        if (data) onRead?.(full, data.byteLength);
-        return data;
+        return reported(onRead, full, () => pinned.files(full));
       },
       range:
         range &&
         (async (path, offset, length) => {
           const full = locate(path);
-          const data = await range(full, offset, length);
-          onRead?.(full, data.byteLength);
-          return data;
+          return reported(onRead, full, () => range(full, offset, length), offset);
         }),
       baseURL: baseURL && new URL(root + "/" + engine.name + "/", baseURL).href,
       remember: (key, load) => remember(own.path + "/" + key, load),
