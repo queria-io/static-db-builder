@@ -1,9 +1,9 @@
 /**
  * Controlled localhost HTTP/1.1 & HTTP/2 experiment harness for Phase 2.
  *
- * Strictly separates HTTP network experiments (actual HTTP headers, wire bytes,
- * connection pooling / multiplexing, RTT + downstream bandwidth shaping, cold vs
- * warm HTTP cache) from local filesystem payload measurements.
+ * Strictly separates HTTP network experiments (payload bytes, response header
+ * byte estimates, connection pooling / multiplexing, RTT + downstream bandwidth
+ * shaping, cold vs warm HTTP cache) from local filesystem payload measurements.
  */
 
 import { execFileSync } from "node:child_process";
@@ -124,7 +124,9 @@ export async function startShapedServer(rootDir, profile) {
 /**
  * Creates a client transport (`fetchFile(path) -> Promise<ArrayBuffer>`) backed by
  * real HTTP/1.1 (`maxSockets = 6`) or HTTP/2 multiplexed streams, recording exact
- * payload bytes, HTTP header wire bytes, request count, and optional client HTTP cache.
+ * payload bytes, response header bytes (uncompressed rawHeaders for HTTP/1.1;
+ * uncompressed-length estimate + 9-byte HEADERS prefix for HTTP/2, not post-HPACK
+ * wire bytes), request count, and optional client HTTP cache.
  */
 export function createHttpTransport(serverInfo, profile, { warmCache = false } = {}) {
   const stats = {
@@ -178,7 +180,9 @@ export function createHttpTransport(serverInfo, profile, { warmCache = false } =
       ({ body, headerLen } = await new Promise((resolve, reject) => {
         const req = h2Session.request({ ":path": urlPath });
         let status = 200;
-        let hBytes = 9; // HTTP/2 HEADERS frame framing
+        // Estimate response header bytes from uncompressed header lengths + 9-byte HEADERS frame prefix
+        // (does not measure actual post-HPACK compressed HTTP/2 wire bytes).
+        let hBytes = 9;
         const chunks = [];
         req.on("response", (headers) => {
           status = Number(headers[":status"] ?? 200);

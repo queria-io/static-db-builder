@@ -188,34 +188,34 @@ Under B3 (`maxFiles = null`), `auto-current` and `auto-fc` behaved identically t
 
 ## 5. Controlled Localhost HTTP/1.1 & HTTP/2 Experiments
 
-> **Scope note**: Latency and wire-byte numbers below come from controlled localhost HTTP/1.1 (`maxSockets = 6`) and HTTP/2 (`maxConcurrentStreams = 32`, ephemeral TLS) benchmarks with per-request RTT and shared downstream bandwidth shaping (5 alternating trials per profile, first warm-up discarded, 15 stratified queries per trial, plus a warm-cache session run). They capture network RTT, protocol header overhead, connection-pool queuing, and browser-like cache reuse, without modeling real CDN edge variance or geographic routing.
+> **Scope note**: Latency and transfer-byte numbers below come from controlled localhost HTTP/1.1 (`maxSockets = 6`) and HTTP/2 (`maxConcurrentStreams = 32`, ephemeral TLS) benchmarks with per-request RTT and shared downstream bandwidth shaping (5 alternating trials per profile, first warm-up discarded, 15 stratified queries per trial, plus a warm-cache session run). They capture network RTT, connection-pool queuing, and browser-like cache reuse, without modeling real CDN edge variance or geographic routing. **Header accounting caveat**: HTTP/1.1 header bytes sum `res.rawHeaders` + status line/CRLFs (uncompressed response headers only), whereas HTTP/2 header bytes in [`http-bench.mjs`](./experiments/http-bench.mjs) are **estimated** from uncompressed response header name/value lengths plus a 9-byte `HEADERS` frame prefix — actual post-HPACK compressed HTTP/2 wire bytes were not measured.
 
-### 5.1 Cold First-Page Latency (p50 / p95 / p99 in ms) & Wire Bytes Across N1–N4
+### 5.1 Cold First-Page Latency (p50 / p95 / p99 in ms) Across N1–N4
 
 | Dataset | Profile | `unbatched` p50 / p95 | `auto-current` p50 / p95 | `auto-fc` p50 / p95 (vs auto) | `fixed-32` p50 / p95 | `fixed-512` p50 / p95 | `proto-auto-fc` p50 / p95 | `var-geom-seq` p50 / p95 (vs proto) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| `h1-optd` | N1 (20ms/50M, H2) | 53.6 / 64.1 | 49.7 / **82.4** | 49.6 / 100.8 (**+22.3%**) | 65.2 / 117.5 | 50.7 / **66.5** | 48.2 / 100.6 | 48.3 / 96.7 (-3.9%) |
-| `h1-optd` | N2 (50ms/25M, H2) | 138.6 / 161.3 | 127.5 / **212.5** | 127.4 / 256.8 (**+20.8%**) | 166.7 / 303.6 | 128.6 / **172.1** | 125.7 / 256.2 | 125.0 / 254.4 (-0.7%) |
+| `h1-optd` | N1 (15ms/50M, H2) | 53.6 / 64.1 | 49.7 / **82.4** | 49.6 / 100.8 (**+22.3%**) | 65.2 / 117.5 | 50.7 / **66.5** | 48.2 / 100.6 | 48.3 / 96.7 (-3.9%) |
+| `h1-optd` | N2 (40ms/20M, H2) | 138.6 / 161.3 | 127.5 / **212.5** | 127.4 / 256.8 (**+20.8%**) | 166.7 / 303.6 | 128.6 / **172.1** | 125.7 / 256.2 | 125.0 / 254.4 (-0.7%) |
 | `h1-optd` | N3-H1 (80ms/10M, H1/6) | 274.1 / 354.8 | 253.6 / **423.4** | 252.7 / 513.7 (**+21.3%**) | 333.6 / 752.5 | 255.7 / **341.4** | 249.7 / 511.9 | 249.2 / 504.4 (-1.5%) |
 | `h1-optd` | N3-H2 (80ms/10M, H2) | 274.9 / 317.4 | 253.7 / **422.6** | 252.6 / 511.9 (**+21.1%**) | 332.9 / 602.8 | 255.9 / **340.8** | 249.8 / 510.4 | 249.7 / 504.6 (-1.1%) |
 | `h1-optd` | N4-H1 (200ms/2M, H1/6) | 756.5 / 966.7 | 657.3 / **1,100.9** | 650.9 / 1,344.4 (**+22.1%**) | 852.4 / 1,935.8 | 666.4 / **888.4** | 640.6 / 1,347.3 | 640.3 / 1,308.4 (-2.9%) |
-| `h2-jp` | N1 (20ms/50M, H2) | 55.9 / 60.0 | 52.4 / **58.8** | 52.1 / 68.0 (**+15.6%**) | 52.8 / 83.3 | 52.5 / 64.0 | 49.5 / 64.5 | 49.5 / 63.8 (-1.1%) |
-| `h2-jp` | N2 (50ms/25M, H2) | 141.6 / 150.5 | 133.7 / **142.6** | 133.1 / 172.4 (**+20.9%**) | 133.5 / 214.5 | 134.3 / **142.3** | 126.8 / 165.6 | 127.0 / 165.2 (-0.2%) |
+| `h2-jp` | N1 (15ms/50M, H2) | 55.9 / 60.0 | 52.4 / **58.8** | 52.1 / 68.0 (**+15.6%**) | 52.8 / 83.3 | 52.5 / 64.0 | 49.5 / 64.5 | 49.5 / 63.8 (-1.1%) |
+| `h2-jp` | N2 (40ms/20M, H2) | 141.6 / 150.5 | 133.7 / **142.6** | 133.1 / 172.4 (**+20.9%**) | 133.5 / 214.5 | 134.3 / **142.3** | 126.8 / 165.6 | 127.0 / 165.2 (-0.2%) |
 | `h2-jp` | N3-H1 (80ms/10M, H1/6) | 282.3 / 294.7 | 266.7 / **277.0** | 265.6 / 343.8 (**+24.1%**) | 266.4 / 427.7 | 266.8 / 278.0 | 252.3 / 330.0 | 252.3 / 329.3 (-0.2%) |
 | `h2-jp` | N3-H2 (80ms/10M, H2) | 281.2 / 293.3 | 265.6 / **276.8** | 265.5 / 344.3 (**+24.4%**) | 265.9 / 427.9 | 266.6 / **276.6** | 252.4 / 330.1 | 252.1 / 330.1 (0.0%) |
 | `h2-jp` | N4-H1 (200ms/2M, H1/6) | 792.0 / 846.6 | 716.0 / **771.3** | 714.0 / 908.1 (**+17.7%**) | 716.4 / 1,123.8 | 721.0 / **769.5** | 648.6 / 842.3 | 653.5 / 836.7 (-0.7%) |
-| `h3-tate` | N1 (20ms/50M, H2) | 65.5 / 92.0 | 67.4 / 155.7 | 67.3 / 156.1 (+0.3%) | 69.0 / 198.0 | 56.7 / **85.6** | 64.8 / 153.1 | 66.1 / 137.8 (-10.0%) |
-| `h3-tate` | N2 (50ms/25M, H2) | 165.8 / 222.9 | 173.9 / 400.7 | 173.7 / 401.6 (+0.2%) | 179.0 / 494.9 | 144.0 / **215.9** | 170.3 / 400.7 | 170.3 / 351.0 (-12.4%) |
+| `h3-tate` | N1 (15ms/50M, H2) | 65.5 / 92.0 | 67.4 / 155.7 | 67.3 / 156.1 (+0.3%) | 69.0 / 198.0 | 56.7 / **85.6** | 64.8 / 153.1 | 66.1 / 137.8 (-10.0%) |
+| `h3-tate` | N2 (40ms/20M, H2) | 165.8 / 222.9 | 173.9 / 400.7 | 173.7 / 401.6 (+0.2%) | 179.0 / 494.9 | 144.0 / **215.9** | 170.3 / 400.7 | 170.3 / 351.0 (-12.4%) |
 | `h3-tate` | N3-H1 (80ms/10M, H1/6) | 323.9 / 437.1 | 345.5 / **936.0** | 344.5 / 936.2 (0.0%) | 352.3 / **1,426.6** | 283.8 / **426.5** | 340.6 / 928.5 | 340.7 / 696.1 (-25.0%) |
 | `h3-tate` | N3-H2 (80ms/10M, H2) | 323.0 / 436.7 | 344.5 / **801.8** | 345.1 / 798.2 (-0.4%) | 348.3 / **981.8** | 283.7 / **425.5** | 340.8 / 797.1 | 340.5 / 695.4 (-12.8%) |
 | `h3-tate` | N4-H1 (200ms/2M, H1/6) | 1,006.0 / 1,565.4 | 905.6 / 2,634.5 | 904.4 / 2,633.4 (0.0%) | 923.6 / 3,853.8 | 803.2 / **1,304.5** | 890.0 / 2,617.7 | 893.4 / 2,041.2 (-22.0%) |
 
 ### 5.2 Key HTTP Findings
 
-1. **Why byte-optimal small $B$ regresses real tail latency**: On `h2-jp`, `auto-fc` ($B=64$) saved 4.5% total wire bytes over `auto-current` ($B=256$) (413.5 KB vs 433.5 KB on N2), **yet regressed p95 latency by +20.9% on N2 and +24.1% on N3-H1** because sparse queries required an extra RTT wave!
-2. **HTTP/1.1 6-connection queuing under SDB's `width = 8` speculative wave**: On `h3-tate` under identical 80 ms / 10 Mbps network parameters (`N3-mobile4g-h1` vs `N3-mobile4g-h2`), `auto-current` ($B=64$, 129 requests) jumped from **801.8 ms (H2)** to **936.0 ms (H1)** (+16.7% queuing penalty), and `fixed-32` (223 requests) jumped from **981.8 ms (H2)** to **1,426.6 ms (H1)** (+45.3%!). In contrast, `fixed-512` (50 requests) had **zero H1/H2 queuing gap** (**426.5 ms vs 425.5 ms**) and beat `auto-current` by **2.2× on H1** and **1.9× on H2**.
-3. **Sequential `var-geom-seq` vs `fixed-512` on wide rows**: On `h3-tate`, `var-geom-seq` cut wire bytes to 672.9 KB (vs 993.4 KB for `proto-auto-fc` and 796.2 KB for `fixed-512`) and avoided H1/H2 queuing (696.1 ms H1 vs 695.4 ms H2), **yet still trailed `fixed-512` by +63% on N2/N3 p95 latency** because sequential `width = 1` fetches pay extra serial RTT rounds on low-selectivity queries.
-4. **Warm-cache session reuse**: Replaying the 15-query session with SDB's in-memory client cache eliminated 100% of repeat manifest/dictionary/filter fetches, dropping warm p95 latency to **1.4–18.5 ms** and saving **13%–62%** of total session wire bytes (`h1-optd` `auto-current`: 84.7 KB warm vs 221.4 KB cold; `h2-jp`: 194.5 KB vs 433.5 KB; `h3-tate`: 926.7 KB vs 1,068.0 KB).
+1. **Why byte-optimal small $B$ regresses real tail latency**: On `h2-jp`, `auto-fc` ($B=64$) saved 4.6% estimated total transfer bytes over `auto-current` ($B=256$) (413.5 KB vs 433.5 KB on N2, payload + estimated headers), **yet regressed p95 latency by +20.9% on N2 and +24.1% on N3-H1** because sparse queries required an extra RTT wave!
+2. **HTTP/1.1 6-connection queuing under SDB's `width = 8` speculative wave**: On `h3-tate` under identical 80 ms / 10 Mbps network parameters (`N3-mobile4g-h1` vs `N3-mobile4g-h2`), `auto-current` ($B=64$, 129 requests) jumped from **801.8 ms (H2)** to **936.0 ms (H1)** (+16.7% queuing penalty), and `fixed-32` (223 requests) jumped from **981.8 ms (H2)** to **1,426.6 ms (H1)** (+45.3%!). In contrast, `fixed-512` (50 requests) showed **virtually no H1/H2 queuing penalty** (**426.5 ms H1 vs 425.5 ms H2**, a 1.0 ms / +0.2% difference) and beat `auto-current` by **2.2× on H1** and **1.9× on H2**.
+3. **Sequential `var-geom-seq` vs `fixed-512` on wide rows**: On `h3-tate`, `var-geom-seq` cut estimated transfer bytes to 672.9 KB (vs 993.4 KB for `proto-auto-fc` and 796.2 KB for `fixed-512`) and avoided H1/H2 queuing (**696.1 ms H1 vs 695.4 ms H2**, a 0.7 ms / +0.1% difference), **yet still trailed `fixed-512` by +63% on N2/N3 p95 latency** because sequential `width = 1` fetches pay extra serial RTT rounds on low-selectivity queries.
+4. **Warm-cache session reuse**: Replaying the 15-query session with SDB's in-memory client cache eliminated 100% of repeat manifest/dictionary/filter fetches, dropping warm p95 latency to **1.4–18.5 ms** and saving **13%–62%** of estimated session transfer bytes (`h1-optd` `auto-current`: 84.7 KB warm vs 221.4 KB cold; `h2-jp`: 194.5 KB vs 433.5 KB; `h3-tate`: 926.7 KB vs 1,068.0 KB).
 
 ---
 
@@ -268,5 +268,5 @@ Rather than changing chunk-boundary geometry today, our findings point to three 
 - **Regression on `var-geom-seq`**: Large geometric tail blocks degraded filtered-query pruning up to **3.57×** on `h3-tate` (`"ter"` where `"attributed to"`) and increased peak buffered rows up to **2,048 rows**.
 - **Limitations**:
   - Experiments used 15,000-row holdouts (`h1-optd`, `h2-jp`, `h3-tate`) and 4,096-row stress tables; million-row scale behavior (where $m$ hits Cloudflare's 20k/100k file caps more aggressively) was modeled theoretically (Theorem 3) and tested via tight `B1 = 2,000` budgets, not benchmarked at 1M rows.
-  - HTTP benchmarks ran on controlled localhost HTTP/1.1 & HTTP/2 with synthetic RTT/BW shaping, not live public CDNs (Cloudflare Pages, S3 + CloudFront) where TLS handshakes, cold edge-cache misses, and TCP slow-start add variance.
+  - HTTP benchmarks ran on controlled localhost HTTP/1.1 & HTTP/2 with synthetic RTT/BW shaping, not live public CDNs (Cloudflare Pages, S3 + CloudFront) where TLS handshakes, cold edge-cache misses, and TCP slow-start add variance. In addition, HTTP/2 header bytes in `http-bench.mjs` are estimated from uncompressed response header lengths rather than measured post-HPACK compressed wire frames.
   - Prototype variable-chunk / per-token rules were evaluated in a standalone real Parquet V2+Zstd harness (`prototype-index.mjs`) rather than inside SDB's `src/`, so they are strictly compared against `proto-auto-fc` rather than raw SDB totals.
