@@ -1,25 +1,124 @@
 === artifacts/phase2-h1-optd/h1-optd.log ===
-
-=== Evaluating dataset: h1-optd (15000 rows, sha256=88a3cb18c71a) ===
-  Queries: unseen=49, stratified=50, filtered=20, train=80, vocab=1651
-  Two-point probe: F_hat=971.1 B, c_hat=12.25 B/row, F/c=79.3, autoFcBase=64
-items.id  integer()
-items.title  text()
-items.category  text()
-Error: Cannot find package '/tmp/sdb-res131-h1-optd-xdbAIl/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-h1-optd-xdbAIl/sdb_B2_unbatched/sdb.generated.ts
-    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
-    at packageResolve (node:internal/modules/esm/resolve:796:12)
-    at moduleResolve (node:internal/modules/esm/resolve:873:18)
-    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
-    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
-    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
-    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
-    at #resolve (node:internal/modules/esm/loader:687:17)
-    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
-    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
-  code: 'ERR_MODULE_NOT_FOUND'
-}
-=== artifacts/phase2-h2-jp/h2-jp.log ===
+    10286,
+    10289,
+-   10290,
+-   10292,
+    10295,
+-   10296,
+    10299,
+    10304,
+-   10306,
+-   10307,
+    10312,
+-   10315,
+-   10322,
+-   10329,
+    10332,
+-   10333,
+-   10334,
+-   10338,
+    10340,
+    10343,
+    10345,
+    10346,
+-   10350,
+-   10352,
+-   10354,
+-   10355,
+-   10356,
+-   10357,
+    10365,
+-   10366,
+    10369,
+-   10373,
+-   10383,
+-   10384,
+-   10385,
+-   10386,
+    10392,
+    10394,
+-   10395,
+    10396,
+    10398,
+-   10407,
+    10408,
+-   10410,
+    10411,
+-   10412,
+    10416,
+-   10419,
+    10420,
+-   10421,
+-   10422,
+-   10425,
+-   10433,
+    10434,
+    10438,
+-   10445,
+-   10447,
+-   10450,
+-   10451,
+-   10452,
+-   10453,
+    10455,
+-   10459,
+-   10460,
+-   10465,
+-   10468,
+    10469,
+-   10471,
+    10476,
+-   10481,
+-   10482,
+-   10486,
+    10491,
+    10493,
+-   10496,
+-   10499,
+-   10501,
+    10502,
+-   10505,
+-   10509,
+    10510,
+-   10511,
+-   10513,
+-   10516,
+-   10518,
+-   10519,
+-   10524,
+    10525,
+    10527,
+-   10529,
+    10530,
+-   10537,
+    10542,
+-   10547,
+-   10551,
+-   10554,
+    10558,
+    10561,
+-   10562,
+-   10565,
+-   10566,
+-   10570,
+    10572,
+-   10573,
+-   10580,
+    10583,
+-   10584,
+    10585,
+-   10586,
+-   10587,
+-   10589,
+    10591,
+-   10597,
+-   10603,
+    10604,
+-   10606,
+    10607,
+    10608,
+    10613,
+-   106=== artifacts/phase2-h2-jp/h2-jp.log ===
 
 === Evaluating dataset: h2-jp (15000 rows, sha256=dbb01397232a) ===
   Queries: unseen=46, stratified=44, filtered=20, train=68, vocab=18114
@@ -27,19 +126,94 @@ Error: Cannot find package '/tmp/sdb-res131-h1-optd-xdbAIl/node_modules/static-d
 items.id  integer()
 items.title  text()
 items.category  text()
-Error: Cannot find package '/tmp/sdb-res131-h2-jp-FUl1Qs/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-h2-jp-FUl1Qs/sdb_B2_unbatched/sdb.generated.ts
-    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
-    at packageResolve (node:internal/modules/esm/resolve:796:12)
-    at moduleResolve (node:internal/modules/esm/resolve:873:18)
-    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
-    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
-    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
-    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
-    at #resolve (node:internal/modules/esm/loader:687:17)
-    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
-    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
-  code: 'ERR_MODULE_NOT_FOUND'
-}
+  [SDB B2] unbatched     chosen=null  unseenFirst=1856431 unseenFull=1856431 files=146 buildMs=815.6
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] auto-current  chosen=256   unseenFirst=1251133 unseenFull=1266314 files=509 buildMs=796.6
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] auto-fc       chosen=64    unseenFirst=1174938 unseenFull=1248555 files=1762 buildMs=1183.5
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-32      chosen=32    unseenFirst=1176320 unseenFull=1312331 files=3822 buildMs=2170.5
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-64      chosen=64    unseenFirst=1174938 unseenFull=1248555 files=1762 buildMs=1344.4
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-128     chosen=128   unseenFirst=1193574 unseenFull=1234805 files=906 buildMs=878.8
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-256     chosen=256   unseenFirst=1247499 unseenFull=1262680 files=509 buildMs=746.5
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-512     chosen=512   unseenFirst=1301945 unseenFull=1301945 files=346 buildMs=740
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-1024    chosen=1024  unseenFirst=1292101 unseenFull=1292101 files=299 buildMs=685.6
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-2048    chosen=2048  unseenFirst=1313716 unseenFull=1313716 files=281 buildMs=713.5
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] unbatched     chosen=null  unseenFirst=1856431 files=146
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] auto-current  chosen=256   unseenFirst=1251133 files=509
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] auto-fc       chosen=128   unseenFirst=1193574 files=906
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] fixed-64      chosen=64    unseenFirst=1310458 files=1017
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] fixed-256     chosen=256   unseenFirst=1247499 files=509
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B3] auto-current  chosen=256   unseenFirst=1251133 files=509
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B3] auto-fc       chosen=64    unseenFirst=1174938 files=1762
+  [Proto B2] proto-fixed-128  unseenFirst=600903 unseenFull=644500 files=1017 dictB=142911
+  [Proto B2] per-token-budget unseenFirst=683865 unseenFull=723935 files=733 dictB=156015
+  [Proto B2] per-token-oracle unseenFirst=675473 unseenFull=747418 files=970 dictB=156688
+  [Proto B2] var-geom-seq     unseenFirst=564973 unseenFull=615147 files=1247 dictB=144562
+  [Proto B2] var-geom-spec    unseenFirst=565019 unseenFull=615193 files=1247 dictB=144562
+  [Proto B2] var-dp-train     unseenFirst=607278 unseenFull=654725 files=1215 dictB=162963
+  [Proto B1] per-token-budget unseenFirst=683873 unseenFull=723943 files=733
+  [Proto B1] var-geom-seq     unseenFirst=564973 unseenFull=615147 files=1247
+  [Proto B1] var-geom-spec    unseenFirst=565027 unseenFull=615201 files=1247
+  [HTTP] Completed 5 profiles x 6 candidates x 5 alternating trials.
+Wrote report to out/h2-jp.json
 === artifacts/phase2-h3-tate/h3-tate.log ===
 
 === Evaluating dataset: h3-tate (15000 rows, sha256=09a6d8b8a49b) ===
@@ -55,37 +229,220 @@ items.dateText  text()
 items.dimensions  nullable(text())
 items.accession_number  text()
 items.url  text()
-Error: Cannot find package '/tmp/sdb-res131-h3-tate-PqFZwk/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-h3-tate-PqFZwk/sdb_B2_unbatched/sdb.generated.ts
-    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
-    at packageResolve (node:internal/modules/esm/resolve:796:12)
-    at moduleResolve (node:internal/modules/esm/resolve:873:18)
-    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
-    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
-    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
-    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
-    at #resolve (node:internal/modules/esm/loader:687:17)
-    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
-    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
-  code: 'ERR_MODULE_NOT_FOUND'
+AssertionError [ERR_ASSERTION]: unbatched/ain: ID or order mismatch
++ actual - expected
+... Skipped lines
+
+  [
+    24,
+    59,
+    94,
+    102,
+...
+    335,
+-   384,
+    400,
+    411,
+    413,
+    462,
+    466,
+...
+    1368,
+-   1373,
+    1417,
+    1458,
+    1466,
+    1485,
+    1490,
+...
+    1850,
+-   1853,
+    1866,
+    1886,
+    1889,
+    1897,
+    1899,
+...
+    2890,
+-   2944,
+    2986,
+    3014,
+    3016,
+    3020,
+    3026,
+...
+    6432,
+-   6444,
+    6449,
+    6499,
+    6515,
+    6519,
+    6557,
+...
+    12211,
+-   12216,
+    12243,
+    12253,
+    12256,
+    12276,
+    12289,
+...
+    12517,
+-   12526,
+    12546,
+    12560,
+    12561,
+    12570,
+    12581,
+...
+    12697,
+-   12698,
+    12716,
+    12727,
+    12733,
+    12750,
+    12759,
+...
+    14984,
++   384,
++   1373,
++   1853,
++   2944,
++   6444,
++   12216,
++   12526,
++   12698
+  ]
+
+    at evalSuite (file:///home/runner/work/static-db-builder/static-db-builder/research/posting-partitioning/experiments/run-phase2.mjs:283:14)
+    at async buildAndEvalSdb (file:///home/runner/work/static-db-builder/static-db-builder/research/posting-partitioning/experiments/run-phase2.mjs:333:15)
+    at async evaluateDataset (file:///home/runner/work/static-db-builder/static-db-builder/research/posting-partitioning/experiments/run-phase2.mjs:762:19)
+    at async main (file:///home/runner/work/static-db-builder/static-db-builder/research/posting-partitioning/experiments/run-phase2.mjs:970:22) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [Array],
+  expected: [Array],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
 }
 === artifacts/phase2-stress/stress.log ===
-
-=== Evaluating dataset: stress-front (4096 rows, sha256=34f84a60317e) ===
-  Queries: unseen=8, stratified=6, filtered=2, train=8, vocab=135
-  Two-point probe: F_hat=1029.9 B, c_hat=5.6 B/row, F/c=184, autoFcBase=256
+  [SDB B1] auto-fc       chosen=256   unseenFirst=41316 files=255
 items.id  integer()
 items.title  text()
 items.category  text()
-Error: Cannot find package '/tmp/sdb-res131-stress-front-H5WgMj/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-stress-front-H5WgMj/sdb_B2_unbatched/sdb.generated.ts
-    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
-    at packageResolve (node:internal/modules/esm/resolve:796:12)
-    at moduleResolve (node:internal/modules/esm/resolve:873:18)
-    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
-    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
-    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
-    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
-    at #resolve (node:internal/modules/esm/loader:687:17)
-    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
-    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
-  code: 'ERR_MODULE_NOT_FOUND'
-}
+  [SDB B1] fixed-64      chosen=64    unseenFirst=62887 files=1002
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] fixed-256     chosen=256   unseenFirst=41316 files=255
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B3] auto-current  chosen=512   unseenFirst=48899 files=137
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B3] auto-fc       chosen=256   unseenFirst=41316 files=255
+  [Proto B2] proto-fixed-128  unseenFirst=32713 unseenFull=108121 files=558 dictB=986
+  [Proto B2] per-token-budget unseenFirst=33552 unseenFull=67107 files=186 dictB=1392
+  [Proto B2] per-token-oracle unseenFirst=26616 unseenFull=259743 files=370 dictB=1433
+  [Proto B2] var-geom-seq     unseenFirst=30772 unseenFull=57526 files=113 dictB=1120
+  [Proto B2] var-geom-spec    unseenFirst=30780 unseenFull=57534 files=113 dictB=1120
+  [Proto B2] var-dp-train     unseenFirst=32305 unseenFull=55536 files=108 dictB=1452
+  [Proto B1] per-token-budget unseenFirst=33552 unseenFull=67107 files=186
+  [Proto B1] var-geom-seq     unseenFirst=30772 unseenFull=57526 files=113
+  [Proto B1] var-geom-spec    unseenFirst=30780 unseenFull=57534 files=113
+
+=== Evaluating dataset: stress-skew (4096 rows, sha256=f8264d8ce2f8) ===
+  Queries: unseen=50, stratified=50, filtered=20, train=73, vocab=265
+  Two-point probe: F_hat=1097.6 B, c_hat=12.7 B/row, F/c=86.4, autoFcBase=64
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] unbatched     chosen=null  unseenFirst=1555534 unseenFull=1555534 files=34 buildMs=584.7
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] auto-current  chosen=256   unseenFirst=473564 unseenFull=752351 files=340 buildMs=590
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] auto-fc       chosen=64    unseenFirst=547292 unseenFull=1145869 files=1417 buildMs=1042.6
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-32      chosen=32    unseenFirst=631457 unseenFull=1590134 files=2720 buildMs=1778.3
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-64      chosen=64    unseenFirst=547292 unseenFull=1145869 files=1417 buildMs=1031.7
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-128     chosen=128   unseenFirst=458868 unseenFull=864971 files=678 buildMs=740.5
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-256     chosen=256   unseenFirst=469564 unseenFull=748351 files=340 buildMs=566.9
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-512     chosen=512   unseenFirst=527926 unseenFull=713638 files=193 buildMs=501.5
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-1024    chosen=1024  unseenFirst=636306 unseenFull=756613 files=118 buildMs=485.4
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B2] fixed-2048    chosen=2048  unseenFirst=815934 unseenFull=886943 files=85 buildMs=466.2
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] unbatched     chosen=null  unseenFirst=1555534 files=34
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] auto-current  chosen=256   unseenFirst=473564 files=340
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] auto-fc       chosen=128   unseenFirst=458868 files=678
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] fixed-64      chosen=64    unseenFirst=733198 files=1001
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B1] fixed-256     chosen=256   unseenFirst=469564 files=340
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B3] auto-current  chosen=256   unseenFirst=473564 files=340
+items.id  integer()
+items.title  text()
+items.category  text()
+  [SDB B3] auto-fc       chosen=64    unseenFirst=547292 files=1417
+  [Proto B2] proto-fixed-128  unseenFirst=401581 unseenFull=830514 files=650 dictB=1348
+  [Proto B2] per-token-budget unseenFirst=461877 unseenFull=766944 files=326 dictB=1619
+  [Proto B2] per-token-oracle unseenFirst=546091 unseenFull=987299 files=919 dictB=1681
+  [Proto B2] var-geom-seq     unseenFirst=369348 unseenFull=666740 files=577 dictB=1328
+  [Proto B2] var-geom-spec    unseenFirst=379939 unseenFull=666790 files=577 dictB=1328
+  [Proto B2] var-dp-train     unseenFirst=388465 unseenFull=661291 files=491 dictB=1992
+  [Proto B1] per-token-budget unseenFirst=461877 unseenFull=766944 files=326
+  [Proto B1] var-geom-seq     unseenFirst=369348 unseenFull=666740 files=577
+  [Proto B1] var-geom-spec    unseenFirst=379939 unseenFull=666790 files=577
+Wrote report to out/stress.json
