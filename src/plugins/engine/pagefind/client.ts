@@ -216,8 +216,10 @@ export function pagefindSearches<
       return Object.fromEntries(
         entries.map(([id, index]) => {
           const { search, attach } = index.bind({
+            ...ctx,
             layout: ctx.layout?.[id] as Record<string, unknown>,
             files: (path) => ctx.files(id + "/" + path),
+            range: undefined,
             baseURL: ctx.baseURL && new URL(id + "/", ctx.baseURL).href,
             remember: (key, load) => ctx.remember(id + "/" + key, load),
           });

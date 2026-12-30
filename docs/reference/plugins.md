@@ -193,7 +193,7 @@ export function mySearch<K extends string>(column: NoInfer<K>): SearchSetting<K>
 | `logical` | Table column types (obtain in generated client code via `logicalOf(table)` from `static-db-builder/plugin`) |
 | `contract` | Optional JSON-serializable settings hashed into the build contract; mismatches fail before reading files |
 | `write({ db, rows, out, limits })` | Reads `rows` via DuckDB `db` and writes one or more files into `out` (file names may use ASCII letters, digits, `_`, `.`, `-`). Any returned object is saved in the manifest |
-| `bind({ files, range, baseURL, remember, layout })` | Returns search methods for the table. `layout` is what `write()` returned. Use `remember(key, load)` to cache decoded metadata per client (or per version when [`memory`](client.md#reuse-a-version-between-requests) is passed) |
+| `bind({ files, range, baseURL, remember, layout, name, shared })` | Returns search methods for the table. `layout` is what `write()` returned. Use `remember(key, load)` to cache decoded metadata per client (or per version when [`memory`](client.md#reuse-a-version-between-requests) is passed). `name` is the configured table name. Tables that use the same engine share the `shared` map for the lifetime of the client |
 | `verify(published, next)` | Optional hook receiving `write()` outputs of two indexes before a [reference comparison](../guides/check.md#compare-with-an-index-that-you-choose); throw if incompatible |
 
 ### Engine and EngineBuilder

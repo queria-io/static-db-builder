@@ -201,6 +201,8 @@ const rows = await db.items.byId("a1")
 - The key column must be text or integers without `null` values.
 - Order among rows with the same key is unspecified.
 - The first lookup reads the block index before subsequent lookups become cheaper. In a long-running search API where data updates without restarting, call `createClient` per request with a shared [`memory`](client.md#reuse-a-version-between-requests) `Map` (reusing a single `db` instance is suitable only for static bundled apps or short-lived scripts).
+- Concurrent queries on the same `db` read a shared block only once.
+- On Cloudflare Workers, enable [`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) to reduce CPU time by using the runtime’s native Zstandard decoder. SDB uses a JavaScript decoder in browsers and when the flag is off.
 - Pass `{ zstdLevel }` (`1` to `19`, default `3`) to tune Zstandard compression.
 - For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the largest row size.
 - When passing custom `files` to `createClient`, also pass `range`.

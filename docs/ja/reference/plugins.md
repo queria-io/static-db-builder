@@ -193,7 +193,7 @@ export function mySearch<K extends string>(column: NoInfer<K>): SearchSetting<K>
 | `logical` | テーブルの列型（アプリ側コードでは `static-db-builder/plugin` の `logicalOf(table)` で取得） |
 | `contract` | ファイル内容に影響する設定を JSON シリアライズ可能な値で指定（省略可）。不一致時はファイルを読まずにエラーになる |
 | `write({ db, rows, out, limits })` | DuckDB 接続 `db` でテーブル `rows` を読み、`out` に 1 つ以上のファイルを出力（ファイル名は半角英数字・`_`・`.`・`-`）。返したオブジェクトは manifest に記録される |
-| `bind({ files, range, baseURL, remember, layout })` | 検索メソッドのオブジェクトを返す。`layout` は `write()` の戻り値。`remember(key, load)` でデコード済みメタデータをクライアント単位（[`memory`](client.md#リクエストの間でバージョンを再利用する) 利用時はバージョン単位）にキャッシュ可能 |
+| `bind({ files, range, baseURL, remember, layout, name, shared })` | 検索メソッドのオブジェクトを返す。`layout` は `write()` の戻り値。`remember(key, load)` でデコード済みメタデータをクライアント単位（[`memory`](client.md#リクエストの間でバージョンを再利用する) 利用時はバージョン単位）にキャッシュ可能。`name` は設定で指定したテーブル名。`shared` は同じクライアント内で同一エンジンのテーブルが共有する `Map` |
 | `verify(published, next)` | [指定したインデックスとの比較](../guides/check.md#指定したインデックスと比較する)前に 2 つの `write()` 戻り値を受け取るフック（省略可）。比較不可なら例外をスロー |
 
 ### Engine と EngineBuilder
