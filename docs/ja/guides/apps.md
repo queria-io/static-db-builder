@@ -168,7 +168,8 @@ const memory = new Map()
 createServer(async (request, response) => {
   try {
     const { searchParams } = new URL(request.url ?? "/", "http://localhost")
-    const id = Number(searchParams.get("id"))
+    const rawId = searchParams.get("id")?.trim()
+    const id = rawId ? Number(rawId) : NaN
     if (!Number.isInteger(id)) {
       response.writeHead(400).end("Invalid id")
       return
@@ -253,7 +254,8 @@ Google Cloud Storage を使う場合は `s3()` の代わりに `gcs()` を指定
 import { open } from "./db.ts"
 
 export async function handler(event: { queryStringParameters?: { id?: string } }) {
-  const id = Number(event.queryStringParameters?.id)
+  const rawId = event.queryStringParameters?.id?.trim()
+  const id = rawId ? Number(rawId) : NaN
   if (!Number.isInteger(id)) return { statusCode: 400, body: "Invalid id" }
   const db = await open()
   const rows = await db.artworks.byId(id)
@@ -271,7 +273,8 @@ import { open } from "./db.ts"
 createServer(async (request, response) => {
   try {
     const { searchParams } = new URL(request.url ?? "/", "http://localhost")
-    const id = Number(searchParams.get("id"))
+    const rawId = searchParams.get("id")?.trim()
+    const id = rawId ? Number(rawId) : NaN
     if (!Number.isInteger(id)) {
       response.writeHead(400).end("Invalid id")
       return

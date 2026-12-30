@@ -6,7 +6,7 @@ sidebar:
   order: 1
 ---
 
-SDB は、CSV や Parquet などのデータから検索インデックスと型付きの TypeScript 検索関数を生成するライブラリです。生成したインデックスを静的サイトやオブジェクトストレージに配置すると、ブラウザや Cloudflare Workers・Node.js から直接検索できます。データベースサーバーは不要です。
+生成したインデックスを静的サイトやオブジェクトストレージに配置すると、ブラウザ、Cloudflare Workers、Node.js から直接検索できます。データベースサーバーは不要です。
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-ja-narrow.png">
@@ -49,7 +49,7 @@ import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search)
 
-await db.artworks.byId("1962")
+await db.artworks.byId(1962)
 await db.artworks.search("lamp", { where: { department: "Architecture & Design" } })
 ```
 

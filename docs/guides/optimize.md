@@ -32,6 +32,7 @@ export default defineWorkload({
       run: async (db: Database, q) => (await db.companies.suggest(q)).map((row) => row.id),
     },
   },
+  network: { latencyMs: 30 },
   pick: { minimize: "wait", require: { wait: 110 } },
 })
 ```
@@ -75,7 +76,7 @@ companies.byId-4096         75.0 ms   78.5 ms  292.3 KiB  361.1 KiB            2
 companies.suggest-paged *   67.4 ms   95.1 ms   26.5 KiB  100.3 KiB          2.2    3.4  4,149  38.7 MiB
 companies.byId-sstable     100.4 ms  106.2 ms  320.3 KiB  361.1 KiB          2.8   3.93  2,045  37.8 MiB
 
-* companies.suggest-paged has the lowest wait, with the same results for every query.
+* companies.suggest-paged has the lowest wait where wait <= 110, with the same results for every query.
   open: 74.6 ms -> 60.8 ms, 14.7 KiB, 2 round trips
   suggest: 77.3 ms -> 93.8 ms, 73.7 KiB, 3 round trips
 

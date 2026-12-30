@@ -6,7 +6,7 @@ sidebar:
   order: 1
 ---
 
-SDB generates search indexes and typed TypeScript search functions from CSV, Parquet, and other tabular datasets. Host the generated index files on a static site or object storage to query them directly from the browser, Cloudflare Workers, or Node.js—no database server required.
+Host the indexes on a static site or in object storage. Your app can query them directly from a browser, Cloudflare Workers, or Node.js without a database server.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://sdb.staticdatabase.org/concept-narrow.png">
@@ -49,7 +49,7 @@ import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search)
 
-await db.artworks.byId("1962")
+await db.artworks.byId(1962)
 await db.artworks.search("lamp", { where: { department: "Architecture & Design" } })
 ```
 

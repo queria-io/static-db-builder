@@ -58,7 +58,7 @@ import { search, type Rows } from "./sdb.generated.ts"
 
 const db = await createClient(search)
 
-await db.artworks.byId("1962")
+await db.artworks.byId(1962)
 await db.artworks.suggest("Lamp")
 await db.artworks.search("lamp", { where: { department: "Architecture & Design" } })
 type Artwork = Rows["artworks"]
