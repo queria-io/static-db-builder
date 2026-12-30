@@ -31,3 +31,23 @@ and without speculative windows. Test a second model with an explicit
 10% pointwise constraint versus auto across both payload and high
 request overhead. Report whether that constraint leaves room to move
 the first cut. Do not use the holdout to choose a new constraint.
+
+## Separate exploratory diagnosis after the stop
+
+The new text contained 430 distinct eligible bigrams and 2,713 trigrams.
+The frozen run stopped at term selection, before any search on that
+corpus. It has no holdout result. Keep the same text for an exploratory
+run only, clipping rank 450 to the last available rank for bigrams.
+Retain 450 for trigrams. No replacement dataset.
+
+The small-list test found speculation could exceed the sequential ratio.
+Add a second proposal using the same fit and file count. Apply the
+minimax rule to the ends of the actual 1,2,4,...,32 first-page windows.
+Space interior cuts evenly within each window, rounding endpoints down.
+Check the first-page ratio against exhaustive search again. Compare all
+five on the text. On controls add only the new variant and reuse the
+previous four runs. Treat all timing differences as descriptive. Also
+report the largest cumulative per-page byte, request and round ratios
+versus auto across the sampled queries. This is an exploratory diagnostic
+of whether mean improvements protect individual users. No adoption based
+on these observations.
