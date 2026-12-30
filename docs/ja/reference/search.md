@@ -57,7 +57,7 @@ await db.items.search("スピーカー", { limit: 20 })
 
 ### 部分一致検索のページネーション
 
-Parquet の `contains()` で `select` を省略すると、`db.items.search.page(text, { limit, where, cursor })` を使えます。`limit` には正の整数を指定します。`where` と `cursor` は省略できます。
+Parquet の `contains()` で `select` を省略すると、`db.items.search.page(text, { limit, where, cursor, signal })` を使えます。`limit` には正の整数を指定します。`where`、`cursor`、`signal` は省略できます。
 
 - `rows` には最大 `limit` 件の検索結果が入ります。SDB はさらに 1 件の一致を探し、次のページがあるかどうかを `hasMore` で返します。
 - `nextCursor` はメモリ上で保持するオブジェクトです。同じ検索関数に同じ検索語と絞り込み条件で渡してください。シリアライズはできません。最終ページでは `hasMore` が `false`、`nextCursor` が `undefined` になります。
@@ -71,6 +71,27 @@ Parquet の `contains()` で `select` を省略すると、`db.items.search.page
 件数を制限しない検索では、最大 32 個の候補ファイルを並列に読みます。`limit` を指定した検索とページ送りでは、読み込み済みの候補を使い、足りなければまず 1 つ読みます。その後も足りない場合は、同時に読む数を 2、4、8 と最大 32 まで増やします。ページに収まらなかった候補は次のページで再利用します。
 
 自動設定でも手動設定でも、並び順の記録用に列名 `sdb_rank` が予約されます。`where` を指定すると、該当する値がない候補のまとまりを読み飛ばします。一致する行が少ない場合は、候補をすべて読むことがあります。最終ページまで読むと、分割前の検索より読み取りデータ量が増える場合もあります。[ページごとの表示例](../guides/tables.md#部分一致の結果をページごとに表示する)も参照してください。
+
+### 入力が変わったら検索を中止する
+
+Parquet の `contains()` では、検索時に `signal` を渡せます。`page()` と `preload()` でも使えます。入力が変わったら、前の検索に使った `AbortController` の `abort()` を呼びます。
+
+```ts
+let active: AbortController | undefined
+
+async function find(text: string) {
+  active?.abort()
+  active = new AbortController()
+  const { signal } = active
+  try {
+    return await db.items.search.page(text, { limit: 20, signal })
+  } catch (error) {
+    if (!signal.aborted) throw error
+  }
+}
+```
+
+中止すると、検索の Promise は `signal.reason` で拒否されます。ほかの検索が同じファイルを読んでいる間は、その通信を続けます。ページの取得をやり直すときは、同じカーソルと新しいシグナルを渡せます。
 
 ### 絞り込み
 

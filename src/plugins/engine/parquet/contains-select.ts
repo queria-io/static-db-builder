@@ -1,4 +1,5 @@
 import { checkKey, checkOptions, countRows, invalid, type Limit } from "../../../core/errors.js";
+import { withSignal } from "../../../core/read.js";
 import { copyRow } from "../../../core/copy.js";
 import {
   columnName,
@@ -127,19 +128,20 @@ export function containsSelect<
       return { [table(name)]: await preparePlaces(db, rows, options, table(name)) };
     },
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
-      return async (input: string, options?: Limit): Promise<Found[]> => {
+      return async (input: string, options?: Limit & { signal?: AbortSignal }): Promise<Found[]> => {
         checkKey(key, "text", input);
-        checkOptions(options, ["limit"]);
+        checkOptions(options, ["limit", "signal"]);
         const most = countRows(options?.limit);
         const wanted = spell(input);
         if (Array.from(wanted).length < size)
           throw invalid(`contains requires at least ${size} characters`);
         const parts = cover(wanted, size);
         const found = new Map(
-          (await db.getMany<Postings>(stream, table(name), parts.map(({ term }) => term))).map(
+          (await db.getMany<Postings>(withSignal(stream, options?.signal), table(name), parts.map(({ term }) => term))).map(
             (postings) => [postings.g, postings],
           ),
         );
+        options?.signal?.throwIfAborted();
         if (parts.some(({ term }) => !found.has(term))) return [];
         // Start from the rarest term, and keep the places that every other term agrees with.
         const [rarest, ...others] = parts

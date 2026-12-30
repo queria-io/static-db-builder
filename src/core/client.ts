@@ -135,9 +135,9 @@ export async function bindClient(
       metadata,
       ready,
       preload: preload && new Set(preload[engine.name] ?? []),
-      async files(path) {
+      async files(path, signal) {
         const full = locate(path);
-        return reported(onRead, full, () => pinned.files(full));
+        return reported(onRead, full, () => pinned.files(full, signal));
       },
       range:
         range &&
@@ -356,7 +356,7 @@ function throughCache(
     return data;
   };
   return {
-    files: (path) => through(path, "", () => files(path)),
+    files: (path, signal) => through(path, "", () => files(path, signal)),
     range: (path, offset, length) =>
       through(path, `?offset=${offset}&length=${length}`, () => range(path, offset, length)),
   };
@@ -431,8 +431,8 @@ function overHttp(base: string | URL, own?: Fetch): FileReader {
   const request = async (path: string, init?: RequestInit) =>
     init ? fetcher(root + path, init) : fetcher(root + path);
   return {
-    async files(path) {
-      const response = await request(path).catch(failed(path));
+    async files(path, signal) {
+      const response = await request(path, signal ? { signal } : undefined).catch(failed(path));
       if (response.status === 404) return null;
       if (!response.ok) throw new SdbError("SDB_READ_FAILED", response.status + " " + path);
       return body(path, response);

@@ -12,7 +12,7 @@ const compressors = { ZSTD: (data: Uint8Array) => decompress(data) };
 const tableOf = (destination: Destination, path: string) =>
   tableOfFile(path.slice(destination.path.length + 1));
 
-type Files = (path: string) => Promise<ArrayBuffer | null>;
+type Files = (path: string, signal?: AbortSignal) => Promise<ArrayBuffer | null>;
 export type TableFiles = { layout: Promise<Layout>; files: Files; range?: RangeRead };
 
 /** Rows as stored, before the logical types are applied. */
@@ -64,33 +64,54 @@ export async function connect(
     : { layout: await io.layout, directoryFiles: undefined };
   for (const name of Object.keys(layout.tables))
     if (!Array.isArray(layout.columns?.[name])) throw Error("missing columns " + name);
-  const cache = new Map<string, Promise<unknown[]>>();
-  const load = async <T>(path: string) => {
-    const file = await io.files(path);
+  const cache = new Map<string, unknown[]>();
+  const load = async <T>(path: string, signal?: AbortSignal) => {
+    const file = await io.files(path, signal);
+    signal?.throwIfAborted();
     checkFile(path, file);
     const name = tableOf(destination, path);
     const rows = await parseFile(path, () => decodeFile<T>(layout, name, file));
     return decodeRows(rows, layout.logical?.[name], name);
   };
-  // Searches running together often need the same file. Share the read, not the memory.
-  const active = new Map<string, Promise<unknown[]>>();
-  const stream: Read = <T>(path: string) => {
+  // One fetch can serve several searches. Abort it only when the last caller leaves.
+  type Pending = { data: Promise<unknown[]>; controller?: AbortController; users: number };
+  const active = new Map<string, Pending>();
+  const stream: Read = <T>(path: string, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
     let pending = active.get(path);
     if (!pending) {
-      pending = load(path).finally(() => active.delete(path));
+      const controller = signal ? new AbortController() : undefined;
+      const data = load(path, controller?.signal).finally(() => {
+        if (active.get(path)?.data === data) active.delete(path);
+      });
+      pending = { data, controller, users: 0 };
       active.set(path, pending);
     }
-    return pending as Promise<T[]>;
+    const request = pending;
+    request.users++;
+    const data = request.data as Promise<T[]>;
+    if (!signal) return data;
+    return new Promise<T[]>((resolve, reject) => {
+      const abort = () => {
+        if (--request.users === 0 && active.get(path) === request) {
+          active.delete(path);
+          request.controller?.abort(signal.reason);
+        }
+        reject(signal.reason);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      data.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+      if (signal.aborted) abort();
+    });
   };
   stream.uncached = true;
-  const read: Read = <T>(path: string) => {
-    let pending = cache.get(path);
-    if (!pending) {
-      pending = stream(path);
-      cache.set(path, pending);
-      pending.catch(() => cache.delete(path));
-    }
-    return pending as Promise<T[]>;
+  const read: Read = async <T>(path: string, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    const cached = cache.get(path);
+    if (cached) return cached as T[];
+    const rows = await stream<T>(path, signal);
+    cache.set(path, rows);
+    return rows;
   };
   return { layout, read, stream, range: io.range, directoryFiles };
 }

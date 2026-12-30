@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
@@ -99,10 +100,10 @@ test("contains pages share files when the remaining budget cannot fit the whole 
   assert.equal(files.size, 1);
 });
 
-test("contains reads up to 32 batches in parallel and ramps up for limits and pages", async (t) => {
+async function singleRowBatches(t, count) {
   const root = await projectRoot(t);
   const file = join(root, "items.csv");
-  const ids = Array.from({ length: 98 }, (_, i) => i + 1);
+  const ids = Array.from({ length: count }, (_, i) => i + 1);
   await writeFile(file, "id,title\n" + ids.map((id) => id + ",ab\n").join(""));
   const output = join(root, "sdb.generated.ts");
   await buildProject({
@@ -112,6 +113,11 @@ test("contains reads up to 32 batches in parallel and ramps up for limits and pa
     indexes: { items: { paged: contains("title", { postingRows: 1, order: ["id"] }) } },
   });
   const { search } = await import(pathToFileURL(output).href);
+  return { root, search, ids };
+}
+
+test("contains reads up to 32 batches in parallel and ramps up for limits and pages", async (t) => {
+  const { root, search, ids } = await singleRowBatches(t, 98);
   const pending = [];
   const waves = [];
   const db = await createClient(search, {
@@ -146,6 +152,99 @@ test("contains reads up to 32 batches in parallel and ramps up for limits and pa
   assert.deepEqual(last.rows.map(id), ids.slice(84));
   assert.equal(last.hasMore, false);
   assert.deepEqual(waves, [1, 2]);
+});
+
+test("contains cancels HTTP reads without affecting retries or other searches", async (t) => {
+  const { root, search } = await singleRowBatches(t, 40);
+  const open = async (intercept) => {
+    const db = await createClient(search, {
+      from: "https://example.test/",
+      async fetch(url, init) {
+        const path = new URL(url).pathname;
+        if (path.endsWith(".parquet")) await intercept(path, init?.signal);
+        return new Response(readFileSync(join(root, "public", path)));
+      },
+    });
+    return db.items.paged;
+  };
+
+  await t.test("an already aborted signal starts no requests", async () => {
+    const reads = [];
+    const paged = await open((path) => reads.push(path));
+    const signal = AbortSignal.abort();
+    await assert.rejects(paged("ab", { signal }), { name: "AbortError" });
+    await assert.rejects(paged.page("ab", { limit: 1, signal }), { name: "AbortError" });
+    assert.deepEqual(reads, []);
+  });
+
+  await t.test("a cancelled dictionary read does not poison the cache", async () => {
+    const controller = new AbortController();
+    let dictionaries = 0;
+    const paged = await open(async (path, signal) => {
+      if (path.includes("/terms/") && ++dictionaries === 1) {
+        await nextTurn();
+        controller.abort(new Error("superseded"));
+        signal.throwIfAborted();
+      }
+    });
+    await assert.rejects(paged("ab", { signal: controller.signal }), (e) => e === controller.signal.reason);
+    assert.deepEqual((await paged("ab", { limit: 1 })).map((r) => r.id), [1]);
+    assert.equal(dictionaries, 2);
+  });
+
+  await t.test("abort stops every pending request and prevents the next batch", async () => {
+    const controller = new AbortController();
+    const reads = [];
+    const paged = await open(async (path, signal) => {
+      if (!path.includes("/rare/")) return;
+      reads.push(signal);
+      await nextTurn();
+      controller.abort();
+      signal.throwIfAborted();
+    });
+    await assert.rejects(paged("ab", { signal: controller.signal }), { name: "AbortError" });
+    assert.equal(reads.length, 32);
+    assert.ok(reads.every((signal) => signal.aborted));
+  });
+
+  await t.test("cancelling a page does not consume its cursor", async () => {
+    const controller = new AbortController();
+    let interrupt = false;
+    const paged = await open(async (path, signal) => {
+      if (!interrupt || !path.includes("/rare/")) return;
+      await nextTurn();
+      controller.abort();
+      signal.throwIfAborted();
+    });
+    const { nextCursor: cursor } = await paged.page("ab", { limit: 1 });
+    interrupt = true;
+    await assert.rejects(paged.page("ab", { limit: 3, cursor, signal: controller.signal }), {
+      name: "AbortError",
+    });
+    interrupt = false;
+    const retry = await paged.page("ab", { limit: 3, cursor });
+    assert.deepEqual(retry.rows.map((r) => r.id), [2, 3, 4]);
+  });
+
+  await t.test("another consumer can finish a shared request", async () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    let requests = 0;
+    const paged = await open(async (path, signal) => {
+      if (!path.includes("/rare/")) return;
+      requests++;
+      await nextTurn();
+      first.abort();
+      assert.ok(!signal.aborted);
+    });
+    await paged.preload("ab");
+    const [, result] = await Promise.all([
+      assert.rejects(paged("ab", { limit: 1, signal: first.signal }), { name: "AbortError" }),
+      paged("ab", { limit: 1, signal: second.signal }),
+    ]);
+    assert.deepEqual(result.map((r) => r.id), [1]);
+    assert.equal(requests, 1);
+  });
 });
 
 test("contains pages resume in order after filtering and checking the entire title", async (t) => {

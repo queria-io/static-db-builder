@@ -79,13 +79,13 @@ const item = ({ title, details }: Item) => {
   return li
 }
 
-let latest = 0
+let current: AbortController | undefined
 let page = 1
 let matches: Item[] = []
 let loadNext: SearchPage["next"]
 const format = (n: number) => n.toLocaleString(lang)
 
-const show = async (target: number, current: number) => {
+const show = async (target: number, signal: AbortSignal) => {
   const value = input.value.trim()
   const offset = (target - 1) * pageSize
   prev.disabled = next.disabled = pageInput.disabled = true
@@ -102,8 +102,8 @@ const show = async (target: number, current: number) => {
   if (value) {
     // Keep visited pages for back navigation and only the latest cursor.
     if (offset >= matches.length) {
-      const result = await (loadNext ? loadNext() : t.data.find(value, select.value))
-      if (current !== latest) return
+      const result = await (loadNext ? loadNext(signal) : t.data.find(value, select.value, signal))
+      if (signal.aborted) return
       matches.push(...result.items)
       // Suggest titles from the current results without fetching a second index.
       const suggestions = new Set(matches.slice(0, pageSize).map(item => item.title))
@@ -114,7 +114,7 @@ const show = async (target: number, current: number) => {
     if (!loadNext) total = matches.length
   } else {
     const result = await t.data.browse(select.value, target)
-    if (current !== latest) return
+    if (signal.aborted) return
     items = result.items
     total = result.total
   }
@@ -136,14 +136,18 @@ const show = async (target: number, current: number) => {
 }
 
 const run = (target: number) => {
-  const request = ++latest
-  show(target, request).catch((error) => {
-    if (request !== latest) return
+  const previous = current
+  current = new AbortController()
+  const { signal } = current
+  // Let the new query join any dictionary reads it still needs.
+  show(target, signal).catch((error) => {
+    if (signal.aborted) return
     console.error(error)
     list.replaceChildren()
     pages.hidden = true
     status.textContent = t.failed
   })
+  previous?.abort()
 }
 
 // In the docs, follow the light or dark theme that the reader picked there.
@@ -179,6 +183,7 @@ pages.addEventListener("submit", (event) => {
   run(pageInput.valueAsNumber)
 })
 form.addEventListener("input", () => {
+  takeReads()
   titles.replaceChildren()
   matches = []
   loadNext = undefined

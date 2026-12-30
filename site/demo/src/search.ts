@@ -17,7 +17,7 @@ const db = await createClient(search, {
 })
 
 export type Item = { title: string; details: string[] }
-export type SearchPage = { items: Item[]; next?: () => Promise<SearchPage> }
+export type SearchPage = { items: Item[]; next?: (signal: AbortSignal) => Promise<SearchPage> }
 
 const artworkItem = ({ title, artist, department }: Rows["artworks"]): Item =>
   ({ title, details: [artist, department] })
@@ -27,14 +27,14 @@ export const artworks = {
     const rows = await db.artwork_pages.browse(pageKey(group, page))
     return { items: rows.map(artworkItem), total: rows[0]?.total ?? 0 }
   },
-  find(text: string, department: string) {
+  find(text: string, department: string, signal: AbortSignal) {
     const where = department ? { department } : undefined
     type Cursor = Awaited<ReturnType<typeof db.artworks.search.page>>["nextCursor"]
-    const load = async (cursor?: Cursor): Promise<SearchPage> => {
-      const { rows, nextCursor, hasMore } = await db.artworks.search.page(text, { where, limit: pageSize, cursor })
-      return { items: rows.map(artworkItem), next: hasMore ? () => load(nextCursor) : undefined }
+    const load = async (signal: AbortSignal, cursor?: Cursor): Promise<SearchPage> => {
+      const { rows, nextCursor, hasMore } = await db.artworks.search.page(text, { where, limit: pageSize, cursor, signal })
+      return { items: rows.map(artworkItem), next: hasMore ? signal => load(signal, nextCursor) : undefined }
     }
-    return load()
+    return load(signal)
   },
 }
 
@@ -46,13 +46,13 @@ export const works = {
     const rows = await db.work_pages.browse(pageKey(group, page))
     return { items: rows.map(workItem), total: rows[0]?.total ?? 0 }
   },
-  find(text: string, category: string) {
+  find(text: string, category: string, signal: AbortSignal) {
     const where = category ? { category } : undefined
     type Cursor = Awaited<ReturnType<typeof db.works.search.page>>["nextCursor"]
-    const load = async (cursor?: Cursor): Promise<SearchPage> => {
-      const { rows, nextCursor, hasMore } = await db.works.search.page(text, { where, limit: pageSize, cursor })
-      return { items: rows.map(workItem), next: hasMore ? () => load(nextCursor) : undefined }
+    const load = async (signal: AbortSignal, cursor?: Cursor): Promise<SearchPage> => {
+      const { rows, nextCursor, hasMore } = await db.works.search.page(text, { where, limit: pageSize, cursor, signal })
+      return { items: rows.map(workItem), next: hasMore ? signal => load(signal, nextCursor) : undefined }
     }
-    return load()
+    return load(signal)
   },
 }

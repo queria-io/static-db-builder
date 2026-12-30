@@ -34,7 +34,7 @@ async function openTables(
     destination,
     {
       layout: metadata as Promise<Layout>,
-      files: (path) => files(own(path)),
+      files: (path, signal) => files(own(path), signal),
       range: range && ((path, offset, length) => range(own(path), offset, length)),
     },
     features.preloadDirectory,

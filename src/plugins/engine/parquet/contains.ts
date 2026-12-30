@@ -1,4 +1,5 @@
 import { checkKey, checkOptions, countRows, invalid, type Limit } from "../../../core/errors.js";
+import { withSignal } from "../../../core/read.js";
 import { copyRow } from "../../../core/copy.js";
 import type { Column, LogicalSchema, Row } from "../../../core/logical.js";
 import { termIndex, type TermOptions, type TermWhere } from "./inverted.js";
@@ -33,7 +34,9 @@ export function contains<
   return {
     ...index,
     bind(db: ReturnType<typeof open>, name: string, read: Read, stream: Read = read) {
-      const { candidates, rows, matchingChunks, batchRows } = openTerms(db, name, read, stream);
+      const terms = (signal?: AbortSignal) =>
+        openTerms(db, name, withSignal(read, signal), withSignal(stream, signal));
+      type Cancel = { signal?: AbortSignal };
       type Filter = TermWhere<S, F>;
       type State = {
         query: string;
@@ -49,7 +52,14 @@ export function contains<
       // repeating a request after a failed fetch must not skip any candidates.
       const cursors = new WeakMap<object, State>();
 
-      async function scan(text: string, filter: Filter, limit: number, page?: { cursor?: object }) {
+      async function scan(
+        text: string,
+        filter: Filter,
+        limit: number,
+        signal?: AbortSignal,
+        page?: { cursor?: object },
+      ) {
+        const { candidates, rows, matchingChunks, batchRows } = terms(signal);
         checkKey(column.name, "text", text);
         const values = filterValues(filter);
         const wanted = spell(text);
@@ -66,6 +76,7 @@ export function contains<
         } else {
           if (!limit || values?.size === 0) return { rows: [], nextCursor: undefined };
           const found = await candidates(text);
+          signal?.throwIfAborted();
           if (found.length < termsOf(wanted, size).length)
             return { rows: [], nextCursor: undefined };
           const [rarest] = found.sort((a, b) => a.df - b.df || (a.text < b.text ? -1 : 1));
@@ -89,6 +100,7 @@ export function contains<
         let width = limit === Infinity ? maxParallel : 1;
         const result: Row<S>[] = [];
         for (;;) {
+          signal?.throwIfAborted();
           while (state.offset < state.buffer.length) {
             const row = state.buffer[state.offset];
             const value = row[column.name];
@@ -121,23 +133,25 @@ export function contains<
         }
       }
 
-      async function search(text: string, options?: Filter & Limit): Promise<Row<S>[]> {
-        checkOptions(options, ["where", "limit"]);
-        const { limit, ...filter } = options ?? {};
-        return (await scan(text, filter, countRows(limit))).rows;
+      async function search(text: string, options?: Filter & Limit & Cancel): Promise<Row<S>[]> {
+        checkOptions(options, ["where", "limit", "signal"]);
+        const { limit, signal, ...filter } = options ?? {};
+        return (await scan(text, filter, countRows(limit), signal)).rows;
       }
       return Object.assign(search, {
-        async page(text: string, options: Filter & { limit: number; cursor?: object }) {
-          checkOptions(options, ["where", "limit", "cursor"]);
+        async page(text: string, options: Filter & Cancel & { limit: number; cursor?: object }) {
+          checkOptions(options, ["where", "limit", "cursor", "signal"]);
           if (!options || !Number.isSafeInteger(options.limit) || options.limit < 1)
             throw invalid("limit must be a positive integer");
-          const { limit, cursor, ...filter } = options;
-          const result = await scan(text, filter, limit, { cursor });
+          const { limit, cursor, signal, ...filter } = options;
+          const result = await scan(text, filter, limit, signal, { cursor });
           return { ...result, hasMore: result.nextCursor !== undefined };
         },
         /** Read the terms ahead of a search that may follow. The client keeps them. */
-        async preload(text: string) {
-          await candidates(text);
+        async preload(text: string, options?: Cancel) {
+          checkOptions(options, ["signal"]);
+          await terms(options?.signal).candidates(text);
+          options?.signal?.throwIfAborted();
         },
       });
     },

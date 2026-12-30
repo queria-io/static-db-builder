@@ -30,7 +30,7 @@ Pass the storage location and runtime options in the second argument to `createC
 |---|---|
 | `from` | Index location: a [URL](#read-over-http), a [cloud host](#read-from-cloud-storage-on-a-server) such as `s3()`, or a [Worker R2 binding](#read-from-r2-in-cloudflare-workers) |
 | `fetch(url, init)` | Custom `fetch` implementation used when `from` is a URL |
-| `files(path)` | Reads an entire file (such as `sdb/manifest.json`) as an `ArrayBuffer`. Must return `null` when missing and throw on transport errors |
+| `files(path, signal?)` | Reads an entire file (such as `sdb/manifest.json`) as an `ArrayBuffer`. Must return `null` when missing and throw on transport errors |
 | `range(path, offset, length)` | Reads a byte range of a file. Required by range-based engines such as `sqlite()`, `sstable`, `nearest()`, and `pmtiles()` |
 | `baseURL` | Base URL of the index directory for `pagefind()` in browsers. Optional when `from` is same-origin. Because the browser executes Pagefind code from this URL, never construct it from user input |
 | `onRead(path, bytes, { start, end, offset })` | Callback invoked on each read with the file path, the bytes transferred, and the start and end times in milliseconds. `offset` is the first byte of a range read. See [Searches are slow or read too much](../guides/troubleshooting.md#searches-are-slow-or-read-too-much) |
@@ -39,6 +39,8 @@ Pass the storage location and runtime options in the second argument to `createC
 | `cache` | A [Cache API store](#keep-files-in-the-cache-of-cloudflare-workers) such as Cloudflare Workers' `caches.default` that caches read files for one day |
 | `waitUntil(work)` | Schedules background work after returning a response, allowing `cache` writes and version checks to finish asynchronously |
 | `manifest` | A [manifest](#manifest) preloaded with `loadManifest`; pins the client to that version |
+
+To stop a transfer when a search is cancelled, forward `init.signal` in a custom `fetch` or pass the optional second argument of `files` to your transport. `onRead` reports completed reads and excludes partial transfers that were cancelled.
 
 ## Read over HTTP
 

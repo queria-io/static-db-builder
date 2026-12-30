@@ -64,7 +64,7 @@ await db.artworks.search("lamp", { where: { department: "Architecture & Design" 
 type Artwork = Rows["artworks"]
 ```
 
-For [paginated title searches](https://sdb.staticdatabase.org/guides/tables/#paginate-substring-matches), call `db.artworks.search.page("lamp", { limit: 20 })`. For ordered `contains()` searches without `select` or `document`, SDB chooses a batch size at build time. Set `postingRows` only to override it. Smaller batches can reduce first-page reads but increase file count. [Run `sdb optimize`](docs/guides/optimize.md) to compare batch sizes on your queries.
+For [paginated title searches](https://sdb.staticdatabase.org/guides/tables/#paginate-substring-matches), call `db.artworks.search.page("lamp", { limit: 20 })`. For ordered `contains()` searches without `select` or `document`, SDB chooses a batch size at build time. Set `postingRows` only to override it. Smaller batches can reduce first-page reads but increase file count. [Run `sdb optimize`](docs/guides/optimize.md) to compare batch sizes on your queries. Pass [`signal` to cancel an earlier search](docs/reference/search.md#cancel-a-search-when-the-input-changes) as the user types.
 
 By default, every column in the dataset is published in the index files. See [Getting started](https://sdb.staticdatabase.org/getting-started/) for restricting columns with `select` and building a deployable search page from scratch.
 

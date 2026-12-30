@@ -57,7 +57,7 @@ await db.items.search("speaker", { limit: 20 })
 
 ### Substring pagination
 
-`db.items.search.page(text, { limit, where, cursor })` is available for Parquet `contains()` indexes without `select`. Pass a positive integer for `limit`. Both `where` and `cursor` are optional.
+`db.items.search.page(text, { limit, where, cursor, signal })` is available for Parquet `contains()` indexes without `select`. Pass a positive integer for `limit`. You can omit `where`, `cursor` and `signal`.
 
 - `rows` contains up to `limit` matches. SDB looks for one more match to determine `hasMore`.
 - `nextCursor` is an opaque object held in memory. Pass it to the same search function with the same text and filter. It cannot be serialized. On the last page, `hasMore` is `false` and `nextCursor` is `undefined`.
@@ -71,6 +71,27 @@ SDB writes these batches in Parquet V2. When a token spans multiple batches, eac
 Without a limit, SDB reads up to 32 batches in parallel. For a page or a search with a limit, it uses buffered rows first, then reads one batch. If it still needs matches, it doubles the number of parallel reads up to 32. This can fetch extra rows. The cursor keeps them for the next page.
 
 For automatic and manual batches, SDB reserves the column name `sdb_rank` for ordering. When you specify `where`, SDB skips batches that contain none of the requested values. A query with few matches may still scan every candidate batch. Reading every page can transfer more bytes than a single search on an unsplit index. See the [pagination example](../guides/tables.md#paginate-substring-matches).
+
+### Cancel a search when the input changes
+
+Parquet `contains()` accepts an `AbortSignal` in the search options, including on `page()` and `preload()`. Call `abort()` on the previous controller when the input changes.
+
+```ts
+let active: AbortController | undefined
+
+async function find(text: string) {
+  active?.abort()
+  active = new AbortController()
+  const { signal } = active
+  try {
+    return await db.items.search.page(text, { limit: 20, signal })
+  } catch (error) {
+    if (!signal.aborted) throw error
+  }
+}
+```
+
+A cancelled search rejects with `signal.reason`. A shared HTTP request continues while another search needs the file. You can retry a cancelled page with the same cursor and a fresh signal.
 
 ### Filters
 
