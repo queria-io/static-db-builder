@@ -136,6 +136,23 @@ export function openWith(
     const value = (row as Record<string, unknown>)[column];
     return value != null && values.has(String(value));
   }
+  /** The keys to look up when only some of them are needed: those in the files with most keys. */
+  function within(name: string, keys: readonly string[], maxFiles: number) {
+    const t = tables.get(name);
+    if (t?.kind !== "hash") throw Error("expected hash table " + name);
+    const files = new Map<number, string[]>();
+    for (const key of new Set(keys)) {
+      const file = layout.large?.[name]?.[key] ?? hash(key, t.buckets);
+      const group = files.get(file);
+      if (group) group.push(key);
+      else files.set(file, [key]);
+    }
+    if (files.size <= maxFiles) return keys;
+    return [...files]
+      .sort(([x, a], [y, b]) => b.length - a.length || x - y)
+      .slice(0, maxFiles)
+      .flatMap(([, group]) => group);
+  }
   async function getMany<T>(
     read: Read,
     name: string,
@@ -199,6 +216,7 @@ export function openWith(
       return read<T>(t.path + suffix);
     },
     getMany,
+    within,
     postingRows(name: string) {
       const rows = layout.postingRows?.[name];
       if (!rows || !Number.isSafeInteger(rows) || rows < 1)

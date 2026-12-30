@@ -364,11 +364,12 @@ test("optimize measures batch sizes for an automatic substring search", async (t
     "page",
     pool,
   );
-  for (const rows of [64, 256]) {
+  // The page has more matches than its limit, so batches below the automatic size read less.
+  for (const rows of [64, 128]) {
     const trial = report.candidates.find((c) => c.name === "items.find-postingRows-" + rows);
     assert.equal(trial.changed, 0, trial.error);
     assert.equal(trial.failed, 0);
-    assert.equal(trial.metrics.bytes < report.candidates[0].metrics.bytes, rows === 64);
+    assert.ok(trial.metrics.bytes < report.candidates[0].metrics.bytes);
   }
   assert.match(printed(report), /postingRows: /);
 });

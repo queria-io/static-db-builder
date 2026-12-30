@@ -112,7 +112,7 @@ indexes: {
 
 ## Paginate substring matches
 
-By default, SDB keeps each candidate list intact. Use `postingRows: "auto"` to estimate the batch size at build time. To use 128 rows per batch, change the setting to `postingRows: 128` and run `npx sdb build`.
+By default, SDB keeps each candidate list intact. Use `postingRows: "auto"` to choose the batch size and the size of the other index files at build time. To use 128 rows per batch, change the setting to `postingRows: 128` and run `npx sdb build`.
 
 ```ts
 search: contains("title", { postingRows: "auto", order: ["id"], filterBy: "category" })

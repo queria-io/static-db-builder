@@ -47,6 +47,8 @@ node sizes.mjs holdout addresses addresses.json
 node sizes-summary.mjs addresses.json
 ```
 
+The rules of the second and third study are now what `postingRows: "auto"` does. Their scripts change the library as it was before that and stop with an error on a newer one, so run them in a checkout of `f5018a8` (`git fetch origin pull/138/head`).
+
 [TRIPS.md](partitioning/TRIPS.md) is a third study. It counts round trips as well as bytes and also sizes the blocks of long lists. Most sets take one to two minutes.
 
 ```sh

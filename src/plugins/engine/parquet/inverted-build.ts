@@ -1,3 +1,4 @@
+import { batchRows, fit } from "./planner/balance.js";
 import { DuckDBScalarFunction, VARCHAR, type DuckDBConnection } from "@duckdb/node-api";
 import { normalizer, type Normalize } from "../../../core/normalize.js";
 import { quoted } from "../../../core/names.js";
@@ -114,16 +115,17 @@ export async function prepareTerms(
     // Sample across the table to avoid a clustered prefix. A dedicated batch
     // repeats one key, so use one representative bigram and include the footer.
     const path = (sizing.temp + "/posting-sample.parquet").replaceAll("'", "''");
-    const sample = await db.runAndReadAll(`copy (
-      select '0:ab' as g, (row_number() over (order by seq) - 1)::integer as sdb_rank, payload.*
-      from (select seq, payload from ${staged} order by hash(seq), seq limit 256)
-      order by sdb_rank
-    ) to '${path}' (format parquet, parquet_version v2, compression zstd, return_stats)`);
-    const stats = sample.getRowObjects()[0];
-    const bytes = Number(stats.file_size_bytes) / Math.max(1, Number(stats.count));
-    // Reserve headroom for skew and searches that need several batches.
-    const target = Math.max(1, sizing.targetBytes / (10 * bytes));
-    batch = 2 ** Math.floor(Math.log2(Math.min(4096, target)));
+    const fitted = await fit(async (rows) => {
+      const sample = await db.runAndReadAll(`copy (
+        select '0:ab' as g, (row_number() over (order by seq) - 1)::integer as sdb_rank, payload.*
+        from (select seq, payload from ${staged} order by hash(seq), seq limit ${rows})
+        order by sdb_rank
+      ) to '${path}' (format parquet, parquet_version v2, compression zstd, return_stats)`);
+      const stats = sample.getRowObjects()[0];
+      return { bytes: Number(stats.file_size_bytes), rows: Number(stats.count) };
+    });
+    // Leave half of the read limit for rows that are larger than the sample.
+    batch = fitted ? batchRows(fitted, sizing.targetBytes / 2) : 64;
     const budget = sizing.files;
     while (batch < 2 ** 30) {
       const demand = await db.runAndReadAll(`select sum(1 + (df - 1) // ${batch})

@@ -14,6 +14,8 @@ export type Access =
       list?: string;
       /** Numbered batches keyed by "batch:term". The dictionary gives each term’s row count. */
       postings?: { dictionary: string; rows: number | "auto" };
+      /** Share files so that the rows in each cost about as much as its fixed part. */
+      balanced?: true;
       filterBy?: string;
       /** Accept blank text as a filter value. Rejected by default. */
       blankValues?: true;
