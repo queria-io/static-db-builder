@@ -201,7 +201,7 @@ const rows = await db.items.byId("a1")
 - The key column must be text or integers without `null` values.
 - Order among rows with the same key is unspecified.
 - The first lookup reads the block index before subsequent lookups become cheaper. On large tables the index is split into pages, so the first lookup makes one more request, and each lookup reads only the pages it needs. In a long-running search API where data updates without restarting, call `createClient` per request with a shared [`memory`](client.md#reuse-a-version-between-requests) `Map` (reusing a single `db` instance is suitable only for static bundled apps or short-lived scripts).
-- Concurrent queries on the same `db` read a shared block only once.
+- Queries on the same `db` (including concurrent lookups) read and decode each recently accessed block only once.
 - On Cloudflare Workers, enable [`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) to reduce CPU time by using the runtime’s native Zstandard decoder. SDB uses a JavaScript decoder in browsers and when the flag is off.
 - Pass `{ zstdLevel }` (`1` to `19`, default `3`) to tune Zstandard compression.
 - For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the largest row size.
@@ -326,7 +326,7 @@ const { shape, data } = await db.meshes.population([100, 200], [40, 80])
 // shape: [100, 40], data: Float32Array of 4,000 values in row-major order
 ```
 
-To derive integer grid coordinates from latitude and longitude, use [`views()`](../guides/tables.md#make-tables-with-sql) in `sdb.config.ts` and apply the same formula when querying:
+To derive integer grid coordinates from latitude and longitude, use [`views()`](../guides/sources.md#make-tables-with-sql) in `sdb.config.ts` and apply the same formula when querying:
 
 ```ts
 // sdb.config.ts (0.01° cells starting at 20°N, 122°E)

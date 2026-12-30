@@ -39,11 +39,11 @@ const demos = {
     prev: "前へ",
     next: "次へ",
     page: "ページ番号",
-    hint: "題名は2文字以上で検索できます。",
+    hint: "題名は 2 文字以上で検索できます。",
     loading: "読み込み中…",
     status: (range: string, count: string, files: number, size: string) =>
       `${count} 件${range ? "中 " + range + " 件を表示" : ""} · 読み取り ${files} ファイル（${size}）`,
-    failed: "検索できませんでした。ページを読み込み直して、もう一度試してください。",
+    failed: "検索に失敗しました。ページを再読み込みして、もう一度お試しください。",
     source: "データ: 青空文庫の作品一覧（CC BY 4.0）を加工",
     sourceUrl: "https://www.aozora.gr.jp/",
   },

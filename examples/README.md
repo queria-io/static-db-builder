@@ -1,26 +1,26 @@
-# Examples that infer types from declarations
+# Type-inference examples
 
 English | [日本語](README.ja.md)
 
-Each file has the columns, the searches, and the calls. You can check the types without the source data or a network connection.
+Each file defines table columns, index declarations, and typed queries. You can type-check them without source data or network access.
 
-| Example | Input | Searches |
+| Example | Input | Indexes |
 | --- | --- | --- |
-| [Company Resolver](company-resolver.ts) | Seven columns of `forward.exact_names` | Exact match on corporate number and trade name, and substring match within a municipality |
-| [Geocoder](geocoder.ts) | The town name table `town.index_town_name` with an added array of numbers | List of candidates for a normalized town name |
-| [udus.dev](udus.dev.ts) | URL, title, and search title of articles | Prefix match on the title. Returns the full list when the input is empty |
+| [Company Resolver](company-resolver.ts) | Seven columns of `forward.exact_names` | Exact lookup by corporate number and trade name; substring search filtered by municipality |
+| [Geocoder](geocoder.ts) | Town name table `town.index_town_name` with an added numeric array column | Candidate list for a normalized town name |
+| [udus.dev](udus.dev.ts) | Article URL, title, and normalized search title | Prefix search on title; returns all articles when input is empty |
 
-[Searching the text of articles](udus-articles.ts) uses Pagefind. In the browser, if you pass your own `files`, also pass the root from which it reads as `baseURL`. It must be an absolute URL that ends with `/`.
+[Article full-text search](udus-articles.ts) uses Pagefind. In the browser, if you pass a custom `files` adapter to `createClient`, also pass the index root as `baseURL` (an absolute URL ending with `/`).
 
-Each example contains only the part used for search. Scoring companies, matching full addresses, and fetching the HTML of the site are not included. To build from real data, pass `indexes` and `destination` of the example to the config, and `auxiliary` too for the article example.
+Each example includes only the search-definition portion—company scoring, full address matching, and site HTML fetching are omitted. To build from real data, pass `indexes` and `destination` from the example (plus `auxiliary` for the article example) to your build config.
 
-## Measure type-checking time
+## Measuring type-check time
 
-Install the dependencies, and run this at the root of the repository.
+Install dependencies and run the benchmark from the repository root:
 
 ```sh
 npm run build
 node examples/typecheck.mjs
 ```
 
-This checks each example three times, each time in a separate TypeScript process and in a different order. It prints the wall time from start to exit, and the median, in milliseconds. Incremental caching and type-checking of the declaration files of dependencies are turned off. The file cache of the OS is kept. It covers the declarations and calls in the three files, and does not include the time to build a whole service or to search.
+The script type-checks each example three times in separate TypeScript processes in randomized order, printing wall-clock time and median in milliseconds. Incremental caching and dependency `.d.ts` checks are disabled while the OS file cache remains warm. Results cover only the declarations and query calls in the three files, not full service builds or runtime queries.

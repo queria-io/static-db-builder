@@ -34,7 +34,7 @@ sidebar:
 | `static-db-builder/host/gcs` | `gcs`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/r2` | `r2`。[デプロイ先](hosts.md)を参照 |
 | `static-db-builder/host/object-storage` | `objectStorage`。[デプロイ先](hosts.md)を参照 |
-| `static-db-builder/preset/data-folder` | `dataFolder`。[フォルダに置いたファイルをすべて検索する](../guides/tables.md#フォルダに置いたファイルをすべて検索する)を参照 |
+| `static-db-builder/preset/data-folder` | `dataFolder`。[フォルダに置いたファイルをすべて検索する](../guides/sources.md#フォルダに置いたファイルをすべて検索する)を参照 |
 
 ## アプリで使うもの
 

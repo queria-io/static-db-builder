@@ -50,7 +50,7 @@ Both `engine/parquet` and `engine/sstable` provide `exact()`. They return the ex
 - **Parquet** splits rows across many small files and fetches one file per lookup. It works on any static host and has a fast cold-start first query.
 - **sstable** packs all rows into a single sorted file and fetches only the needed byte range via HTTP Range requests. It requires far fewer writes on each update, though the first query reads more metadata.
 
-Because cloud object storage charges per write operation, `sstable` is significantly cheaper when you rebuild and upload a large table frequently (for example, 11 writes vs. 32,771 writes on a 5.8M-row table). See [Engine boundaries](../design.md#engine-boundaries) for the architectural trade-offs.
+Because cloud object storage charges per write operation, `sstable` is significantly cheaper when you rebuild and upload a large table frequently (for example, 11 writes vs. 32,771 writes on a 5.8M-row table). See [Engine boundaries](../(developers)/design.md#engine-boundaries) for the architectural trade-offs.
 
 ## Arbitrary queries: `query()`, `sql()`, and `sqlite()`
 
