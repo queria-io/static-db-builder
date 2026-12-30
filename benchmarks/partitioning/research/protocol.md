@@ -61,3 +61,18 @@ while retaining auto cuts. Repeat with window cuts. Keep the stock slot
 limit. Add both arms to all four exploratory comparisons. Report any
 regressions in other query groups, metadata and total files. This is a
 diagnostic contrast. Do not infer a general threshold from 32.
+
+## Out-of-query validation of the frozen selector
+
+This separate test assesses transfer to different queries on the same
+four corpora. It does not replace the failed corpus holdout. Freeze the
+selection made by compare.mjs with the observed 10% cumulative guard:
+dedicated for postal, airports and control, auto for prose. Compare the
+selected layout with auto only, reusing the same run if identical. Do
+not change the selection. Use the same sampling and HTTP checks with
+previously unused ranks 4, 8, 20, 60, 180 and 350 for both lengths on
+all four corpora. Assert disjoint query strings from the training sample.
+Reject transfer for a corpus if any sampled page exceeds the reference
+by over 10% on bytes, requests or local rounds. Also report changes in
+mean first-page bytes pooled across both limits. A tie on auto provides
+no evidence for a new layout. Stop on correctness or rank failure.
