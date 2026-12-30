@@ -1,7 +1,7 @@
 ---
 description: Diagnose and fix SDB build errors, runtime client errors, missing search results, and slow queries.
 sidebar:
-  order: 15
+  order: 16
 ---
 
 # Troubleshooting

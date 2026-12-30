@@ -1,7 +1,7 @@
 ---
 description: 検索クエリと利用頻度をもとに、応答時間やコストを抑えられる設定を sdb optimize で探索する方法。
 sidebar:
-  order: 14
+  order: 15
 ---
 
 # 設定の最適化

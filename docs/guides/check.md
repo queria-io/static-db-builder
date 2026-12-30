@@ -1,7 +1,7 @@
 ---
 description: Verify search results on every build and fail the build before publishing unexpected changes.
 sidebar:
-  order: 10
+  order: 11
 ---
 
 # Testing search results

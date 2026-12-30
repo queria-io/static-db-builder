@@ -1,7 +1,7 @@
 ---
 description: Publish an index with your site or in cloud storage, update data independently, and roll back to an earlier version.
 sidebar:
-  order: 11
+  order: 12
 ---
 
 # Deployment and rollback

@@ -19,7 +19,7 @@ sidebar:
 | `manifest` | クライアントが最初に読むインデックス一覧のファイル名 | `"manifest.json"` |
 | `limits` | ビルドと読み取りの上限（`maxReadBytes`、`buildMemoryBytes`）。[上限](#上限)を参照 | `64 KiB` / `2 GiB` |
 | `check` | 新しいインデックスに置き換える前に実行する検査。[検索結果のテスト](../guides/check.md)を参照。`false` で無効化 | なし |
-| `plugins` | ほかの設定を自動で補うプラグイン（[`dataFolder()`](../guides/tables.md#フォルダに置いたファイルをすべて検索する) など）。[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
+| `plugins` | ほかの設定を自動で補うプラグイン（[`dataFolder()`](../guides/sources.md#フォルダに置いたファイルをすべて検索する) など）。[設定を決めるプラグイン](plugins.md#設定を決めるプラグイン)を参照 | なし |
 
 ### 上限
 
@@ -36,7 +36,7 @@ sidebar:
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Parquet を読む |
 | `folder("./data")` | `static-db-builder/source/folder` | フォルダ直下の CSV と Parquet を読む。ファイル名がテーブル名になるため半角英数字と `_` のみ使う |
 | `fdl(url)` | `static-db-builder/source/fdl` | FDL データセットのテーブルを読む。[FDL のテーブルを読む](#fdl-のテーブルを読む)を参照 |
-| `views(source, { … })` | `static-db-builder/source/views` | ほかの元データから SQL でテーブルを作る。[SQL でテーブルを作る](../guides/tables.md#sql-でテーブルを作る)を参照 |
+| `views(source, { … })` | `static-db-builder/source/views` | ほかの元データから SQL でテーブルを作る。[SQL でテーブルを作る](../guides/sources.md#sql-でテーブルを作る)を参照 |
 
 第 2 引数で以下のオプションを指定できます。
 
@@ -120,7 +120,7 @@ source: csv({ items: "./items.csv", shops: "./shops.csv" }, { types: { items: { 
 
 ### null が含まれる日と含まれない日がある列
 
-日によって `null` の有無が変わる列があると定期ビルドが失敗することがあります。[`views()`](../guides/tables.md#sql-でテーブルを作る) で `null` の行を除外するか、`coalesce(price, '0')::integer as price` のように別の値で埋めてください。以下は `price` が `null` の行を除外する例です。
+日によって `null` の有無が変わる列があると定期ビルドが失敗することがあります。[`views()`](../guides/sources.md#sql-でテーブルを作る) で `null` の行を除外するか、`coalesce(price, '0')::integer as price` のように別の値で埋めてください。以下は `price` が `null` の行を除外する例です。
 
 ```ts
 source: views(csv("./items.csv"), {

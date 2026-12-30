@@ -2,7 +2,7 @@
 description: Automate downloading data, building the index, and publishing updates on a schedule with GitHub Actions.
 sidebar:
   label: Scheduled updates
-  order: 12
+  order: 13
 ---
 
 # Scheduled updates with GitHub Actions
