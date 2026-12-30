@@ -1,19 +1,19 @@
 ---
-description: Use a latitude and longitude to find the areas that contain a point, or the places near it.
+description: Query areas containing a coordinate or find the nearest places to a latitude and longitude.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 # Geospatial search
 
-This guide explains two searches that use a latitude and longitude.
+This guide covers two geospatial query patterns using latitude and longitude:
 
-- [Find the area of a point](#find-the-area-of-a-point): look up which city a point is in
-- [Find the nearest places](#find-the-nearest-places): list the shops near the user
+- [Find the area of a point](#find-the-area-of-a-point): look up which municipality or zone contains a coordinate
+- [Find the nearest places](#find-the-nearest-places): list the closest shops or landmarks to a user
 
 ## Find the area of a point
 
-Add `covers()` to the column that holds the shapes of the areas. Pass a latitude and longitude, and you get the rows of the areas that contain the point.
+Add a `covers()` index on your geometry column. Passing a latitude and longitude returns every area polygon that contains that point:
 
 ```ts
 import { covers } from "static-db-builder/engine/parquet"
@@ -25,28 +25,28 @@ indexes: { areas: { at: covers("geometry") } }
 const rows = await db.areas.at({ latitude: 35.6812, longitude: 139.7671 })
 ```
 
-For a point outside every area, the result is an empty array. Where areas overlap, you get several rows. The results do not include the shape column.
+If the point falls outside all areas, the query returns an empty array. Where areas overlap, all matching rows are returned. The geometry column itself is omitted from query results.
 
-Put a GeoJSON `Polygon` or `MultiPolygon` in the shape column, as text. Coordinates are WGS 84, longitude first. With the DuckDB `spatial` extension, you can make this value with `ST_AsGeoJSON(geometry)::VARCHAR`.
+Store GeoJSON `Polygon` or `MultiPolygon` strings in the geometry column using WGS 84 coordinates (`[longitude, latitude]`). With the DuckDB `spatial` extension, you can generate this column via `ST_AsGeoJSON(geometry)::VARCHAR`.
 
 ### Details
 
-- A point on the border of two areas belongs to only one of them.
-- Rows with an empty shape, and areas without coordinates, cannot be found.
-- If an area crosses the 180th meridian, split it there into a `MultiPolygon`.
-- Points beyond about ±85.05 degrees of latitude are not supported. The result is an empty array.
-- Areas are split along a grid. Set its size from 1 to 15, as in `covers("geometry", { level: 14 })`. A smaller number makes larger cells. Default: 15.
+- A point lying on a shared boundary between two areas belongs to only one of them.
+- Rows with a `null` geometry or empty coordinates are not indexed.
+- Split polygons that cross the 180th meridian into a `MultiPolygon` at ±180°.
+- Because the grid uses Web Mercator projection, latitudes beyond approximately ±85.05° are not supported and return an empty array.
+- Polygons are indexed onto a grid whose resolution is controlled by `level` (`1`–`15`, default `15`), as in `covers("geometry", { level: 14 })`. Lower levels produce larger cells—useful for reducing index size when indexing very large areas—while higher levels narrow candidate cells for smaller areas.
 
 ## Find the nearest places
 
-SDB has no function that searches by distance. You can do it like this:
+SDB does not provide a built-in distance search function, but you can implement exact nearest-neighbor lookup using grid cells:
 
-1. Divide the map into cells of 0.1 degrees, and give each shop the name of its cell.
-2. When you search, read only the shops in the cells near the point, calculate the distances, and sort.
+1. Partition the map into 0.1° grid cells and tag each shop with its cell key.
+2. At query time, read only the shops inside cells close enough to contain the top `limit` results, compute exact distances, and sort.
 
-If you have few shops, and all the rows together are only a few hundred KB, it is simpler to read them all with [`all()`](../reference/search.md) and sort them.
+If your dataset is small (a few hundred KB total), it is simpler to load all rows with [`all()`](../reference/search.md) and sort them in memory.
 
-The config makes a table of the shops with the names of their cells, and a table that lists the cells.
+In `sdb.config.ts`, use `views()` to build two tables: `shops` (indexed by cell key) and `cells` (a small summary table of cell bounds and shop counts):
 
 ```ts
 // sdb.config.ts
@@ -69,7 +69,7 @@ export default {
 }
 ```
 
-The app first reads the list of cells. Then it picks the cells that can hold the 20 nearest shops, and reads only the shops in them.
+At query time, the client loads `cells` and bounds the possible distance to any shop inside each cell between `min` and `max` (using the cell's center and bounding radius). Sorting cells by `max` lets us find the cutoff cell where cumulative shop count reaches `limit`; any cell whose `min` exceeds that cutoff's `max` cannot contain a closer shop and is skipped. Finally, `db.shops.byCell.many(...)` fetches the shops from all surviving candidate cells in a single batched lookup:
 
 ```ts
 // src/nearby.ts
@@ -78,7 +78,7 @@ import { search } from "./sdb.generated.ts"
 
 const db = await createClient(search)
 
-/** Meters between two points. */
+/** Great-circle distance in meters between two WGS 84 points. */
 const distance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   const [a, b, c, d] = [lat1, lon1, lat2, lon2].map((degrees) => (degrees * Math.PI) / 180)
   const h = Math.sin((c - a) / 2) ** 2 + Math.cos(a) * Math.cos(c) * Math.sin((d - b) / 2) ** 2
@@ -86,7 +86,7 @@ const distance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
 }
 
 export const nearby = async (lat: number, lon: number, limit = 20) => {
-  // The distance to the shops of a cell is between min and max
+  // Bound the distance from (lat, lon) to every shop in each cell between min and max
   const cells = (await db.cells.all())
     .map(({ cell, shops, south, north, west, east }) => {
       const middle = [(south + north) / 2, (west + east) / 2] as const
@@ -96,7 +96,7 @@ export const nearby = async (lat: number, lon: number, limit = 20) => {
       return { cell, shops, min: center - radius, max: center + radius }
     })
     .sort((a, b) => a.max - b.max)
-  // The nearest cells that have enough shops. A cell that starts farther away cannot have a nearer one
+  // Find the first cell where cumulative shop count reaches limit, and prune cells starting farther away
   let found = 0
   const last = cells.find(({ shops }) => (found += shops) >= limit)
   const near = cells.filter(({ min }) => !last || min <= last.max)
@@ -108,8 +108,8 @@ export const nearby = async (lat: number, lon: number, limit = 20) => {
 }
 ```
 
-The results are correct even when every shop is far away.
+This pruning strategy guarantees exact results even when the nearest shops are far away.
 
-- If some rows have no latitude or longitude, leave them out with `where lat is not null`.
-- With larger cells, a search reads fewer files and more rows. For cells of 0.2 degrees, change `* 10` in the config to `* 5`. The app does not change.
-- This code runs in a browser. To try it in Node.js, pass `files` to `createClient`, as `try.ts` in [Search API on Node.js](apps.md#search-api-on-nodejs) does.
+- Filter out rows missing coordinates in the SQL view using `where lat is not null and lon is not null`.
+- Larger cells reduce the number of reads at the cost of reading more rows per cell. To switch to 0.2° cells, change `* 10` to `* 5` in `sdb.config.ts`—no app changes are required.
+- The snippet runs directly in browsers. To run it in Node.js, pass a custom `files` loader to `createClient()`, as shown in `try.ts` in [Search API on Node.js](apps.md#search-api-on-nodejs).

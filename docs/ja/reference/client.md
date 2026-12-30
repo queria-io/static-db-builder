@@ -1,12 +1,12 @@
 ---
-description: アプリでインデックスを開く createClient と、ファイルの読み方。
+description: インデックスを開く createClient のオプション、読み込み方法、キャッシュ、エラー、manifest のリファレンス。
 sidebar:
   order: 3
 ---
 
 # クライアント API
 
-アプリでは、`createClient` でインデックスを開き、返ってきた `db` で検索します。1 つ目の引数には、`sdb build` が作った `search` を渡します。
+アプリからは `createClient` でインデックスを開き、返された `db` 経由でクエリを実行します。第 1 引数には `sdb build` が生成した `search` を渡します。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -16,38 +16,38 @@ const db = await createClient(search)
 await db.items.byId("001")
 ```
 
-`static-db-builder/client` に DuckDB は含まれません。DuckDB を使うのは、ビルドのときだけです。
+`static-db-builder/client` に DuckDB は含まれません。DuckDB を使用するのはビルド時のみです。
 
-## 渡すもの
+## オプション
 
-`createClient` の 2 つ目の引数には、読む場所などを書きます。
+`createClient` の第 2 引数でインデックスの参照先や動作オプションを指定します。
 
-- インデックスがサイトの直下の `sdb/` にあるときは、何も書かなくてもかまいません。
-- ほかの場所にあるときは、`from` を書きます。
-- 読む方法を自分で作るときは、`files` と `range` を書きます。
+- インデックスがサイト直下の `sdb/` にある場合は省略できます。
+- 別の URL、クラウドストレージ、Worker バインディングから読む場合は `from` を指定します。
+- 独自の読み込み処理を使う場合は `files`（必要に応じて `range`）を指定します。
 
-| 項目 | 内容 |
+| オプション | 説明 |
 |---|---|
-| `from` | インデックスを読む場所。[URL](#http-で読む)、`s3()` などの[デプロイ先](#サーバーでクラウドのストレージから読む)、[Worker につないだバケット](#cloudflare-workers-で-r2-から読む)のどれか |
-| `fetch(url, init)` | `from` が URL のときに、標準の `fetch` の代わりに使う関数 |
-| `files(path)` | ファイル全体を読む関数。`sdb/manifest.json` のようなパスを受け取り、内容を `ArrayBuffer` で返す。ファイルがなければ `null` を返し、通信に失敗したら例外を投げる |
-| `range(path, offset, length)` | ファイルの一部を読む関数。`sqlite()` や `nearest()` などの検索で必要 |
-| `baseURL` | ブラウザで `pagefind()` を使うときの、インデックスがあるフォルダの URL。`from` がページと同じサイトの URL なら省略できる。ブラウザはここにある Pagefind のコードを実行するので、利用者の入力から URL を作らない |
-| `onRead(path, bytes)` | ファイルを読むたびに呼ばれる関数。読んだファイルのパスとバイト数を受け取る |
-| `memory` | 前に読んだものを覚えておく `Map`。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
-| `maxAge` | `memory` を使うときに、新しいバージョンがあるかを確認する間隔（ミリ秒）。既定は `60_000`（1 分） |
-| `cache` | 読んだファイルを 1 日保存する[キャッシュ](#cloudflare-workers-のキャッシュに保存する)。Cloudflare Workers の `caches.default` など |
-| `waitUntil(work)` | 応答を返したあとも処理を続ける関数。渡すと、`cache` への保存と新しいバージョンの確認が終わる前に、応答を返せる |
-| `manifest` | `loadManifest` で読んだ [manifest](#manifest)。渡すと、そのバージョンを読む |
+| `from` | インデックスの参照先。[URL](#http-で読む)、`s3()` などの[クラウドストレージ](#サーバーでクラウドストレージから読む)、または [Worker の R2 バインディング](#cloudflare-workers-で-r2-から読む) |
+| `fetch(url, init)` | `from` が URL のときに標準 `fetch` の代わりに使う関数 |
+| `files(path)` | ファイル全体（例: `sdb/manifest.json`）を `ArrayBuffer` として読む関数。ファイルが存在しない場合は `null` を返し、通信失敗時は例外をスローする |
+| `range(path, offset, length)` | ファイルの指定バイト範囲を読む関数。`sqlite()`、`sstable`、`nearest()`、`pmtiles()` などの検索関数で必要 |
+| `baseURL` | ブラウザで `pagefind()` を使う場合のインデックスディレクトリ URL。`from` が同一オリジンなら省略可。ブラウザがこの URL の Pagefind コードを実行するため、ユーザー入力から組み立てないこと |
+| `onRead(path, bytes)` | 読み取りごとに呼ばれるコールバック。ファイルパスと読み取りデータ量（バイト数）を受け取る |
+| `memory` | バージョン情報や読み取り結果をリクエスト間で保持する `Map`。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
+| `maxAge` | `memory` 利用時に新バージョンを確認する間隔（ミリ秒）。既定値: `60_000`（1 分） |
+| `cache` | 読み込んだファイルを 1 日保持する[キャッシュ](#cloudflare-workers-のキャッシュに保存する)（Cloudflare Workers の `caches.default` など） |
+| `waitUntil(work)` | レスポンス返却後もバックグラウンド処理を継続する関数。`cache` への書き込みやバージョン確認の完了を待たずに応答できる |
+| `manifest` | `loadManifest` で取得済みの [manifest](#manifest)。指定するとそのバージョンに固定して読む |
 
 ## HTTP で読む
 
-`from` に、インデックスを置いた場所の URL を渡します。
+`from` にインデックス配信先のベース URL を渡します。
 
-| インデックスを置いた場所 | 渡す URL |
+| 配信方法 | 渡す URL |
 |---|---|
-| サイトと一緒に公開した | `sdb/` フォルダがある場所の URL |
-| `sdb deploy` でアップロードした | バケットか CDN の URL。`prefix` を設定したときは、末尾に付ける |
+| サイトと一緒に公開 | `sdb/` ディレクトリがあるベース URL |
+| `sdb deploy` でアップロード | バケットまたは CDN の URL（`prefix` を設定している場合は末尾に付加） |
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -55,13 +55,13 @@ import { createClient } from "static-db-builder/client"
 const db = await createClient(search, { from: "https://data.example.com/" })
 ```
 
-- GitHub Pages のように `/<リポジトリ名>/` で公開する場合は、`from: "/<リポジトリ名>/"` にします。
-- Node.js などのサーバーで読むときは、`"/"` ではなく、`https://data.example.com/` のように `https://` から書きます。
-- Cloudflare Workers の静的アセットから読む場合は、`{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }` と書きます。Cloudflare の Vite プラグインを使うときは、このホスト名では 403 になります。[Cloudflare Workers の検索 API](../guides/apps.md#cloudflare-workers-の検索-api) の例のように、リクエストの URL を使ってください。
+- GitHub Pages のように `/<リポジトリ名>/` 配下で公開する場合は `from: "/<リポジトリ名>/"` を指定します。
+- Node.js などのサーバー環境では `"/"` ではなく `https://data.example.com/` のような絶対 URL を指定します。
+- Cloudflare Workers の静的アセットから読む場合は `{ from: "https://assets.local/", fetch: (url) => env.ASSETS.fetch(url) }` と記述します。Cloudflare の Vite プラグイン使用時はこのホスト名で 403 になるため、[Cloudflare Workers の検索 API](../guides/apps.md#cloudflare-workers-の検索-api) の例のようにリクエスト URL を使ってください。
 
-## サーバーでクラウドのストレージから読む
+## サーバーでクラウドストレージから読む
 
-`from` に、`sdb.config.ts` の `host` と同じ `s3()`、`gcs()`、`r2()`、`local(directory, { versioned: true })` を渡します。[認証情報](hosts.md#認証情報)を使って読むので、バケットを公開する必要はありません。
+`from` に `sdb.config.ts` の `host` と同じ `s3()`、`gcs()`、`r2()`、または `local(directory, { versioned: true })` を渡します。[認証情報](hosts.md#認証情報)を使ってアクセスするためバケットを公開する必要はありません。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -71,13 +71,13 @@ const host = gcs({ bucket: "my-data" })
 const db = await createClient(search, { from: host })
 ```
 
-- ブラウザでは使わないでください。認証情報が、サイトを見る人に渡ってしまいます。[AWS Lambda と Cloud Run](../guides/apps.md#aws-lambda-と-cloud-run-の検索-api) など、サーバーの Node.js で使います。
-- 例の `host` は、リクエストを処理する関数の外で 1 回だけ作ります。取得した認証情報を、次のリクエストでも使えます。
-- 読み込みに失敗したときは、3 回まで試します。それでも失敗すると、`SDB_READ_FAILED` のエラーになります。
+- ブラウザでは使用しないでください（認証情報がクライアントに露出します）。[AWS Lambda と Cloud Run](../guides/apps.md#aws-lambda-と-cloud-run-の検索-api) などサーバー側の Node.js 環境で使用します。
+- `host` はリクエストハンドラの外で 1 回だけ生成してください。取得済みの認証情報を後続リクエストで再利用できます。
+- 読み取りに失敗した場合は最大 3 回リトライし、それでも失敗すると `SDB_READ_FAILED` をスローします。
 
 ## Cloudflare Workers で R2 から読む
 
-Worker の設定で R2 のバケットに `BUCKET` という名前を付け、`from` に渡します。バケットを公開する必要はありません。
+Worker の設定で R2 バケットを `BUCKET` などの名前でバインドし、`from` に渡します。バケットを公開する必要はありません。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -88,15 +88,15 @@ const db = await createClient(search, { from: env.BUCKET })
 
 ## 読むバージョン
 
-`db` は、作ったときのバージョンを読み続けます。データを更新したあとで新しいバージョンを読むには、`createClient` をもう一度呼びます。
+`db` は `createClient` を呼んだ時点で有効だったバージョンを読み続けます。データ更新後に新バージョンを読むには `createClient` を再度呼び出してください。
 
-クラウドのストレージに置くときは、検索の設定や列を変えると、アプリのデプロイも必要です。[検索や列を変えたとき](../guides/deploy.md#検索や列を変えたとき)を参照してください。
+クラウドストレージ配信時、検索関数の設定や列構成を変更した場合はアプリの再デプロイも必要です。[検索や列を変えたとき](../guides/deploy.md#検索や列を変えたとき)を参照してください。
 
 ## リクエストの間でバージョンを再利用する
 
-検索の API では、リクエストのたびに `createClient` を呼びます。1 つの `db` を使い続けると、データを更新しても前のバージョンを読むためです。
+検索 API ではリクエストごとに `createClient` を呼びます。単一の `db` インスタンスを使い続けるとデータ更新後も旧バージョンを読み続けてしまうためです。
 
-`createClient` を呼ぶと、使用中のバージョンを確認するためにファイルを読みます。`memory` に `Map` を渡すと、前のリクエストで読んだものを使うので、2 回目からの待ち時間が短くなります。
+`memory` に共通の `Map` を渡すと、以前のクエリで確認したバージョン情報やメタデータを再利用でき、2 回目以降のオーバーヘッドを抑えられます。
 
 ```ts
 // Cloudflare Workers
@@ -114,21 +114,21 @@ export default {
 }
 ```
 
-使うときは、次のことを守ってください。
+利用時の注意点:
 
-- `Map` は、リクエストを処理する関数の外で、インデックスごとに 1 つ作ります。
-- 顧客ごとにインデックスを分けていて、`files` や `fetch` を自分で書いているときは、`Map` も顧客ごとに分けます。同じ `Map` を使うと、別の顧客のデータを返すことがあります。
-- `from` に `s3()` などを渡すときは、関数の外で 1 回だけ作ったものを渡します。リクエストのたびに作ると、`memory` が使われません。
-- Cloudflare Workers では、`createClient` が返す Promise を、ほかのリクエストで使わないでください。別のリクエストが始めた読み込みは待てません。
+- `Map` はリクエストハンドラの外（モジュールスコープ）でインデックスごとに 1 つ作成します。
+- テナントごとにインデックスを分けて独自の `files` や `fetch` を使う場合は、`Map` もテナントごとに分離してください。共有すると別テナントのデータを返すおそれがあります。
+- `from` に `s3()` などを渡す場合はハンドラの外で 1 回だけ生成します。リクエストごとに生成すると `memory` が効きません。
+- Cloudflare Workers では `createClient` が返す Promise を別リクエスト間で共有しないでください。別のリクエストで開始された I/O は待機できません。
 
-新しいバージョンがあるかは、1 分ごとに確認します。間隔は `maxAge` で変えられます。
+新バージョンの確認は既定で 1 分ごと（`maxAge`）に行われます。
 
-- 確認の時間になると、そのとき来たリクエストが、確認が終わるまで待ちます。`waitUntil` を渡すと、待たずに前のバージョンで応答し、次のリクエストから新しいバージョンを使います。
-- 確認に失敗したときは、前のバージョンを使い続け、`maxAge` の時間が過ぎたらもう一度確認します。
+- `waitUntil` を渡さない場合、確認タイミングに当たったリクエストが確認完了まで待機します。`waitUntil` を渡すとキャッシュ済みバージョンで即座に応答し、裏側で更新して次回リクエストから新バージョンを使います。
+- 確認に失敗した場合はキャッシュ済みバージョンを使い続け、`maxAge` 経過後に再確認します。
 
 ### Cloudflare Workers のキャッシュに保存する
 
-Cloudflare が Worker を起動し直すと、`memory` は空になります。`cache` を渡すと、読んだファイルを Cloudflare の [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) にも保存するので、起動し直したあとも R2 から読まずに済みます。
+Worker が再起動すると `memory` は空になります。`cache` を渡すと読み込んだファイルを Cloudflare の [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) にも保存し、コールドスタート時の R2 読み取り回数を減らせます。
 
 ```ts
 import { waitUntil } from "cloudflare:workers"
@@ -136,15 +136,17 @@ import { waitUntil } from "cloudflare:workers"
 const db = await createClient(search, { from: env.BUCKET, memory, cache: caches.default, waitUntil })
 ```
 
-- カスタムドメインで公開してください。`*.workers.dev` では、Cache API に何も保存されません。
-- `from` にバケットか、`s3()` などを渡したときに使えます。
-- `ctx` の `waitUntil` を使うときは、`waitUntil: (work) => ctx.waitUntil(work)` と書きます。`ctx.waitUntil` をそのまま渡すと、エラーになります。
+- カスタムドメインが必要です（`*.workers.dev` では Cache API に保存されません）。
+- `from` に R2 バインディングまたはクラウドストレージ（`s3()`、`gcs()`、`r2()`）を渡した場合に有効です。
+- `ctx.waitUntil` を使う場合は `waitUntil: (work) => ctx.waitUntil(work)` とラップして渡してください（そのまま渡すとエラーになります）。
 
 ### バージョンを応答に含める
 
-どのバージョンのデータで検索したかを応答に入れるときは、先に [manifest](#manifest) を読み、それを `createClient` に渡します。
+どのバージョンのデータで検索したかをレスポンスに含めるには、先に `loadManifest` で [manifest](#manifest) を取得し、`createClient` に渡します。
 
 ```ts
+import { createClient, loadManifest } from "static-db-builder/client"
+
 const options = { from: env.BUCKET, memory }
 const manifest = await loadManifest(search, options)
 const db = await createClient(search, { ...options, manifest })
@@ -152,14 +154,14 @@ const db = await createClient(search, { ...options, manifest })
 
 ## エラー
 
-検索や `createClient` に失敗すると、`SdbError` を投げます。エラーの種類は `code` で判定してください。メッセージは、SDB を更新すると変わることがあります。
+クエリや `createClient` が失敗すると `SdbError` がスローされます。エラーメッセージはリリースで変わる可能性があるため、必ず `code` で判定してください。
 
 | `code` | 意味 | 対処 |
 |---|---|---|
-| `SDB_INVALID_ARGUMENT` | 渡した値の型が違う。存在しない項目を渡した。`range` など、必要なものを渡していない | コードを直す。利用者が入力した値なら、400 エラーを返す |
-| `SDB_MISSING_FILE` | インデックスのファイルがない | アップロードしたか確認する。古いバージョンが消されたときは、`createClient` をもう一度呼ぶ |
-| `SDB_INCOMPATIBLE_INDEX` | アプリとインデックスを、違う設定か、違うバージョンの SDB で作っている | ビルドし直し、インデックスとアプリをデプロイする |
-| `SDB_READ_FAILED` | サーバーに接続できない。サーバーがエラーや、インデックスではない内容を返した | もう一度試す。続くときは、サーバーがファイルを正しく返し、存在しないファイルに 404 を返すか確認する |
+| `SDB_INVALID_ARGUMENT` | 引数の型不正、未定義オプション、または `range` など必須オプションの不足 | 呼び出し側のコードを修正する。ユーザー入力由来であれば 400 を返す |
+| `SDB_MISSING_FILE` | インデックスファイルが見つからない | アップロード漏れを確認する。古いバージョンが削除された場合は `createClient` を再実行する |
+| `SDB_INCOMPATIBLE_INDEX` | アプリとインデックスの設定または SDB バージョンが不整合 | 再ビルドし、インデックスとアプリを併せてデプロイする |
+| `SDB_READ_FAILED` | サーバー到達不能、HTTP エラー、または不正なレスポンス | リトライする。継続する場合はファイル配信設定と欠損時の 404 応答を確認する |
 
 ```ts
 try {
@@ -171,21 +173,21 @@ try {
 }
 ```
 
-- `message` を利用者に見せないでください。バケットの名前やファイルのパスが入ることがあります。
-- 整数の列は、`byId("1")` ではなく `byId(1)` のように数値で検索します。URL から取り出した値は文字列なので、先に変換してください。
-- 通信に失敗したときは、`SDB_READ_FAILED` のエラーの `cause` に、元のエラーが入ります。
-- 自分で書いた `files` と `range` が投げたエラーは、`SdbError` に変わらず、そのまま届きます。
-- 型の `SdbError` と `SdbErrorCode` は、`static-db-builder/client` から import できます。
+- `message` にはバケット名やファイルパスが含まれる場合があるため、エンドユーザーに直接表示しないでください。
+- 整数列は `byId("1")` ではなく `byId(1)` のように数値で検索します。URL パラメータは数値に変換してから渡してください。
+- 通信失敗時は `SDB_READ_FAILED` の `cause` に元のエラーが格納されます。
+- 独自の `files` や `range` が投げたエラーは `SdbError` に変換されず、そのままスローされます。
+- 型 `SdbError` と `SdbErrorCode` は `static-db-builder/client` から import できます。
 
 ## manifest
 
-manifest は、インデックスの作成元やファイルの数を書いたファイルです。`loadManifest(search)` で、使用中のバージョンの内容を取得できます。2 つ目の引数は `createClient` と同じです。データの更新日を画面に出すときなどに使います。
+manifest はインデックスの元データやファイル数などを記録したメタデータファイルです。`loadManifest(search, options)`（第 2 引数は `createClient` と同じ）で有効なバージョンの内容を取得でき、データ更新日時の表示などに使えます。
 
-| 項目 | 内容 |
+| 項目 | 説明 |
 |---|---|
-| `sourceVersion` | 元データのバージョン |
-| `sourceCreatedAt` | 元データが作られた日時の文字列。CSV や Parquet では分からないので `null` |
-| `revision` | インデックスのバージョンを表す SHA-256。`sdb versions list` には、先頭の 8 文字が出る |
-| `files`、`bytes` | ファイルの数と合計のサイズ |
-| `format` | manifest の形式の番号。[形式の番号](internals.md#形式の番号)を参照 |
-| `engines` | 検索のために SDB が使う情報。内容は、SDB を更新すると変わることがある |
+| `sourceVersion` | 元データのバージョン識別子 |
+| `sourceCreatedAt` | 元データの作成日時文字列（CSV・Parquet では不明のため `null`） |
+| `revision` | インデックスバージョンの SHA-256 ハッシュ（`sdb versions list` では先頭 8 文字を表示） |
+| `files`、`bytes` | ファイル数と合計サイズ（バイト数） |
+| `format` | manifest のフォーマットバージョン。[フォーマットバージョン](internals.md#フォーマットバージョン)を参照 |
+| `engines` | クエリ実行時に SDB が使うエンジン固有のメタデータ（SDB の更新で変更される場合あり） |

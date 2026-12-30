@@ -1,16 +1,14 @@
 ---
-description: Build a page that searches museum artworks, from an empty folder to a site you can publish.
+description: Build a museum artwork search page from an empty directory to a deployable static site.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 # Getting started
 
-In this tutorial, you build a page that searches museum artworks by title, and get it ready to publish. You do not need a database or an API server.
+This tutorial builds a search page using six artworks from The Museum of Modern Art (MoMA) collection. Node.js 22.18 or later is required.
 
 ![The finished page: a search box with LAMP, a department menu, and three matching artworks with their artists](getting-started.png)
-
-Install Node.js 22.18 or later before you start.
 
 ## 1. Create a project
 
@@ -21,20 +19,18 @@ npm install
 npm run dev
 ```
 
-Open the address it prints, which is usually `http://localhost:5173`, and type `LAMP`. Three artworks appear. If you choose Painting & Sculpture, one is left.
+Open the URL printed in the terminal (usually `http://localhost:5173`) and type `LAMP`. Three artworks appear. Select **Painting & Sculpture** from the department menu, and only one remains.
 
-## 2. Look at the config
+## 2. Configure search indexes
 
-The project has these files.
+The generated project contains four main files:
 
-| File | What it is |
+| File | Purpose |
 |---|---|
-| `artworks.csv` | The data. Six artworks |
-| `sdb.config.ts` | Where the data is, and which searches you want |
-| `src/search.ts` | Calls the search |
-| `index.html`, `src/main.ts` | The page: the search box, the department menu, and the results |
-
-The six artworks are from the [collection data](https://github.com/MuseumofModernArt/collection) that The Museum of Modern Art (MoMA) in New York publishes under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ([DOI](https://doi.org/10.5281/zenodo.25529495)).
+| `artworks.csv` | Sample dataset (6 artworks) |
+| `sdb.config.ts` | Data source and index definitions |
+| `src/search.ts` | Client initialization and query wrapper |
+| `index.html`, `src/main.ts` | UI with search input, department filter, and results |
 
 ```ts
 // sdb.config.ts
@@ -52,14 +48,14 @@ export default {
 }
 ```
 
-List the searches you want in `indexes`. This config makes two searches for the table `artworks`. The table is named after the CSV file.
+This configuration defines two indexes on the `artworks` table (named after `artworks.csv`):
 
-- `byId` returns the artwork with the same `id`.
-- `search` returns the artworks whose title contains the search text. You can also filter by `department`, because it is in `filterBy`. Upper and lower case are treated as the same.
+- `byId` looks up an artwork by exact `id`.
+- `search` performs substring matching on `title`, ignoring case and full-width/half-width differences. Setting `filterBy: "department"` also enables filtering by department.
 
-`byId` and `search` are names you choose.
+`byId` and `search` become the method names on your typed client.
 
-`src/search.ts` calls `search` by its name in the config. `contains` needs at least two characters, so the code does not search for a single one.
+`src/search.ts` initializes the client and calls `db.artworks.search`. Because `contains` requires at least two characters, single-character inputs return an empty array without issuing a query.
 
 ```ts
 // src/search.ts
@@ -72,29 +68,29 @@ export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 ```
 
-## 3. Change the data
+## 3. Update the dataset
 
-Add a line to `artworks.csv`.
+Append a row to `artworks.csv`:
 
 ```csv
 1,Paper Lamp,Your Name,Architecture & Design
 ```
 
-Keep the page running, open another terminal in `art-search`, and build the search files again. Then reload the page and search for `lamp`. The new line appears.
+Leaving the dev server running, open another terminal in `art-search` and rebuild the index. Reload the page and search for `lamp` to see the new artwork.
 
 ```sh
 npx sdb build
 ```
 
-To use your own CSV, put it in the project, and change `source`, the table name, and the column names in `sdb.config.ts`. Then change the names in `src/search.ts` and `src/main.ts` to match, and the choices of the menu in `index.html`.
+To use your own CSV, place it in the project and update `source`, the table name, and the column names in `sdb.config.ts`, then update the matching references in `src/search.ts`, `src/main.ts`, and `index.html`.
 
-Watch for columns that must stay private. By default, every column of the CSV is published. To publish only some of them, add a list to the config, such as `select: { artworks: ["id", "title", "artist", "department"] }`.
+By default, every column in the CSV is published in the index files, and anyone can download them. To publish only specific columns, list them in `select` (for example, `select: { artworks: ["id", "title", "artist", "department"] }`).
 
-`npx sdb build` creates these files. `npm run dev` and `npm run build` also run it.
+`npx sdb build` creates the following outputs (`npm run dev` and `npm run build` run it automatically):
 
-- `public/sdb/`: the search files. Together they are called the index. You publish them with the page.
-- `src/sdb.generated.ts`: the code that your page uses to call the searches. Commit it to Git.
-- `.sdb/`: a copy of the source data for the build. Keep it out of Git, and do not publish it.
+- `public/sdb/`: generated index files deployed with your site.
+- `src/sdb.generated.ts`: typed search client definitions imported by your app. Commit this file to Git.
+- `.sdb/`: local build cache containing a copy of the source data. Keep it out of Git and never deploy it.
 
 ## 4. Publish
 
@@ -102,43 +98,21 @@ Watch for columns that must stay private. By default, every column of the CSV is
 npm run build
 ```
 
-The page and the index are now in `dist/`. Upload this folder to static hosting such as GitHub Pages or Cloudflare.
+The built page and index files are written to `dist/`. Deploy `dist/` to any static host, such as GitHub Pages or Cloudflare. If you host under a subpath (such as `https://<user>.github.io/<repository>/`), see [Hosting under a subpath](guides/deploy.md#hosting-under-a-subpath).
 
-If the address of your site has a path, as in `https://<user>.github.io/<repository>/`, change two things:
+To update the data later, edit the CSV, run `npm run build`, and redeploy `dist/`.
 
-- In `src/search.ts`, write `createClient(search, { from: import.meta.env.BASE_URL })`. Vite replaces `import.meta.env.BASE_URL` with the path of the site.
-- In `package.json`, change `vite build` to `vite build --base=/<repository>/`.
+To add SDB to an existing app, or build a search API with React, Cloudflare Workers, Node.js, AWS Lambda, or Cloud Run, see [App integration](guides/apps.md).
 
-To update the data, edit the CSV, run `npm run build` again, and upload `dist/` again.
+## Related documentation
 
-## 5. Add SDB to your app
+- [Engine comparison](guides/engines.md): choose the right search function and engine
+- [String matching, filters, and SQL](guides/tables.md): configure prefix, substring, filter, and SQL queries
+- [Autocomplete](guides/tables.md#autocomplete): show suggestions as the user types
+- [Testing search results](guides/check.md): fail builds when search results regress
+- [Scheduled updates with GitHub Actions](guides/schedule.md): automate periodic data rebuilds
+- [Troubleshooting](guides/troubleshooting.md): fix build or runtime errors
 
-To add the same search to an app you already have, do this in the folder of the app.
+---
 
-1. Run `npm install static-db-builder`. Check that `package.json` has `"type": "module"`.
-2. Put your data and `sdb.config.ts` there, and run `npx sdb build`.
-3. In `package.json`, put `sdb build &&` before the build command of the app.
-4. Add `public/sdb/` and `.sdb/` to `.gitignore`.
-
-Then call the search from the code of the app.
-
-```ts
-import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated.ts"
-
-const db = await createClient(search)
-const artworks = await db.artworks.search("lamp")
-```
-
-For React, and for a search API on Cloudflare Workers and other places, see [App integration](guides/apps.md).
-
-The [demo](live-demo.md) searches 160,000 artworks in the same way, and shows how much each search reads.
-
-## Next steps
-
-- Use your own data: choose the kinds of search in [String matching, filters, and SQL](guides/tables.md).
-- Stop the build when the results are not what you expect: [Testing search results](guides/check.md).
-- Compare the speed of different settings: [Benchmarks](guides/benchmark.md).
-- Update the data every week: [Scheduled updates with GitHub Actions](guides/schedule.md).
-- Add suggestions while typing: [Autocomplete](guides/tables.md#autocomplete).
-- Fix an error: [Troubleshooting](guides/troubleshooting.md).
+Sample dataset source: The Museum of Modern Art (MoMA) [collection data](https://github.com/MuseumofModernArt/collection), published under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ([DOI](https://doi.org/10.5281/zenodo.25529495)).

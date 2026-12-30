@@ -2,11 +2,11 @@
 
 [English](README.md) | 日本語
 
-SDB は、CSV などのデータを、Web サイトやアプリから検索できるようにするライブラリです。データベースのサーバーは使いません。
+SDB は、CSV や Parquet などのデータから検索インデックスと型付きの TypeScript 検索関数を生成するライブラリです。生成したインデックスを静的サイトやオブジェクトストレージに配置すると、ブラウザや Cloudflare Workers・Node.js から直接検索できます。データベースサーバーは不要です。
 
-データから検索用のファイルを作り、サイトと一緒に置きます。アプリは検索のたびに、必要なファイルだけを読みます。[青空文庫の作品を検索するデモ](https://sdb.staticdatabase.org/ja/live-demo/)で試せます。
+[青空文庫の作品を検索するデモ](https://sdb.staticdatabase.org/ja/live-demo/)で動作を試せます。
 
-サンプルのデータを検索できるページから始めるときは、次のコマンドを実行します。
+サンプルデータ入りのプロジェクトから始めるには、次を実行します。
 
 ```sh
 npx static-db-builder init my-search
@@ -15,7 +15,7 @@ npm install
 npm run dev
 ```
 
-今のプロジェクトに追加するときは、インストールします。
+既存のプロジェクトに追加するには、パッケージをインストールします。
 
 ```sh
 npm install static-db-builder
@@ -25,7 +25,7 @@ Node.js 22.18 以降が必要です。
 
 ## 使い方
 
-設定ファイル `sdb.config.ts` に、データの場所と、作りたい検索を書きます。
+`sdb.config.ts` にデータソースと検索インデックスを定義します。
 
 ```ts
 // sdb.config.ts
@@ -33,24 +33,24 @@ import { csv } from "static-db-builder/source/csv"
 import { contains, exact, prefix } from "static-db-builder/engine/parquet"
 
 export default {
-  source: csv("./items.csv"),
+  source: csv("./artworks.csv"),
   indexes: {
-    items: {
+    artworks: {
       byId: exact("id"),
       suggest: prefix("title"),
-      search: contains("title", { filterBy: "category" }),
+      search: contains("title", { filterBy: "department" }),
     },
   },
 }
 ```
 
-`npx sdb build` を実行すると、次のものができます。
+`npx sdb build` を実行すると次のファイルが生成されます。
 
-- `public/sdb/`: 検索用のファイル（インデックス）です。サイトと一緒に公開します。Git には入れません。
-- `src/sdb.generated.ts`: アプリから検索を呼び出すためのコードです。Git に入れます。
-- `.sdb/`: ビルドのときに使う、元データのコピーです。Git に入れず、公開もしません。
+- `public/sdb/`: 生成されたインデックスファイル。サイトと一緒に公開します（Git には含めません）。
+- `src/sdb.generated.ts`: アプリから検索を呼び出すための型付き定義。Git にコミットします。
+- `.sdb/`: ビルド用の元データキャッシュ。Git には含めず、公開もしないでください。
 
-アプリでは、設定に書いた名前で検索を呼び出します。
+設定で定義したインデックス名を使い、アプリからクエリを実行します。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -58,29 +58,29 @@ import { search, type Rows } from "./sdb.generated.ts"
 
 const db = await createClient(search)
 
-await db.items.byId("001")
-await db.items.suggest("防水")
-await db.items.search("スピーカー", { where: { category: "音響" } })
-type Item = Rows["items"] // 1 行の型
+await db.artworks.byId(1962)
+await db.artworks.suggest("Lamp")
+await db.artworks.search("lamp", { where: { department: "Architecture & Design" } })
+type Artwork = Rows["artworks"]
 ```
 
-データに含まれるすべての列が公開されます。公開する列を選ぶ方法は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)にあります。同じページで、空のフォルダから検索ページを作って公開する手順も説明しています。
+デフォルトでは元データの全列がインデックスに含まれます。`select` で公開する列を限定する方法や、空のディレクトリから検索ページを作って公開する手順は、[はじめに](https://sdb.staticdatabase.org/ja/getting-started/)を参照してください。
 
 ## AI エージェントで使う
 
-Claude Code、Codex、Cursor などのエージェントに SDB の使い方を教えるスキルがあります。プロジェクトのフォルダで次のコマンドを実行します。
+Claude Code、Codex、Cursor などの AI エージェント向けに、SDB のスキルをインストールできます。プロジェクトルートで次を実行してください。
 
 ```sh
 npx skills add udus122/static-db-builder
 ```
 
-英語のドキュメントは、npm のパッケージの `node_modules/static-db-builder/docs/` にも入っています。
+英語のドキュメントは npm パッケージ内の `node_modules/static-db-builder/docs/` にも同梱されています。
 
 ## ドキュメント
 
-- [概要](docs/ja/index.md)と、検索ページを作るチュートリアルの[はじめに](docs/ja/getting-started.md)
-- ガイド: [エンジンの比較](docs/ja/guides/engines.md)、[文字列検索、条件検索、SQL](docs/ja/guides/tables.md)、[あいまい検索](docs/ja/guides/similar.md)、[ベクトル検索](docs/ja/guides/vector.md)、[SQLite での SQL 検索](docs/ja/guides/sqlite.md)、[地理空間検索](docs/ja/guides/places.md)、[全文検索](docs/ja/guides/articles.md)、[グラフ探索](docs/ja/guides/graph.md)、[アプリへの組み込み](docs/ja/guides/apps.md)、[検索結果のテスト](docs/ja/guides/check.md)、[ベンチマーク](docs/ja/guides/benchmark.md)、[設定の最適化](docs/ja/guides/optimize.md)、[デプロイとロールバック](docs/ja/guides/deploy.md)、[GitHub Actions での定期更新](docs/ja/guides/schedule.md)、[トラブルシューティング](docs/ja/guides/troubleshooting.md)
-- リファレンス: [設定](docs/ja/reference/config.md)、[検索関数](docs/ja/reference/search.md)、[クライアント API](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[プラグイン開発](docs/ja/reference/plugins.md)、[ビルドと検査の API](docs/ja/reference/scripts.md)、[エントリーポイント](docs/ja/reference/entries.md)、[内部構造と低レベル API](docs/ja/reference/internals.md)、[互換性](docs/ja/reference/compatibility.md)
+- [概要](docs/ja/index.md)、[デモ](docs/ja/live-demo.md)、[はじめに](docs/ja/getting-started.md)
+- ガイド: [エンジンの比較](docs/ja/guides/engines.md)、[文字列検索、条件検索、SQL](docs/ja/guides/tables.md)、[全文検索](docs/ja/guides/articles.md)、[地理空間検索](docs/ja/guides/places.md)、[あいまい検索](docs/ja/guides/similar.md)、[ベクトル検索](docs/ja/guides/vector.md)、[SQLite での SQL 検索](docs/ja/guides/sqlite.md)、[グラフ探索](docs/ja/guides/graph.md)、[アプリへの組み込み](docs/ja/guides/apps.md)、[検索結果のテスト](docs/ja/guides/check.md)、[デプロイとロールバック](docs/ja/guides/deploy.md)、[GitHub Actions での定期更新](docs/ja/guides/schedule.md)、[ベンチマーク](docs/ja/guides/benchmark.md)、[設定の最適化](docs/ja/guides/optimize.md)、[トラブルシューティング](docs/ja/guides/troubleshooting.md)
+- リファレンス: [設定](docs/ja/reference/config.md)、[検索関数](docs/ja/reference/search.md)、[クライアント API](docs/ja/reference/client.md)、[CLI](docs/ja/reference/cli.md)、[デプロイ先](docs/ja/reference/hosts.md)、[互換性](docs/ja/reference/compatibility.md)、[プラグイン開発](docs/ja/reference/plugins.md)、[ビルドと検査の API](docs/ja/reference/scripts.md)、[エントリーポイント](docs/ja/reference/entries.md)、[内部構造と低レベル API](docs/ja/reference/internals.md)
 - [設計](docs/ja/design.md)
 
 [3 つのサービスの例](examples/README.ja.md)もあります。

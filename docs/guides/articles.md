@@ -1,16 +1,16 @@
 ---
-description: Search articles and announcements with the most relevant results first, including Japanese spelling variants.
+description: Full-text search over articles and announcements ranked by relevance, including Japanese spelling variants.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 # Full-text search
 
-This guide shows how to search long text, such as blog posts and announcements, and show the most relevant results first. It uses `pagefind()`, which runs the full-text search library [Pagefind](https://pagefind.app/).
+This guide shows how to index and search long-form text—such as blog posts and announcements—ranked by relevance. It uses `pagefind()`, powered by [Pagefind](https://pagefind.app/).
 
 ## Build the index
 
-Install Pagefind, and write `pagefind()` in the config.
+Install Pagefind and add a `pagefind()` index to `sdb.config.ts`:
 
 ```sh
 npm install -D pagefind@1.6.0
@@ -21,47 +21,51 @@ npm install -D pagefind@1.6.0
 import { exact } from "static-db-builder/engine/parquet"
 import { pagefind } from "static-db-builder/engine/pagefind"
 
-indexes: { articles: {
-  byId: exact("id"),
-  search: pagefind({
-    fields: ["title", "body"],  // columns to search
-    filterBy: ["kind"],         // columns to filter with where
-    select: ["id", "title"],    // columns to return
-    language: "en",
-  }),
-} }
+indexes: {
+  articles: {
+    byId: exact("id"),
+    search: pagefind({
+      fields: ["title", "body"], // columns to index for full-text search
+      filterBy: ["kind"],        // columns available in where filters
+      select: ["id", "title"],   // columns returned in search hits
+      language: "en",
+    }),
+  },
+}
 ```
 
-To keep a column private, remove it from the source data, or leave it out of the top-level [`select`](../reference/config.md) of the config. If you only leave it out of `select` in `pagefind()`, it is still in the files of other searches such as `byId`.
+Published indexes are publicly downloadable. To keep a column private, remove it from the source data or omit it from the top-level [`select`](../reference/config.md) allowlist in `sdb.config.ts`. Leaving a column out of `pagefind()`'s `select` only omits it from full-text hits—it still appears in other indexes such as `byId`.
 
-| Setting | Description |
+| Option | Description |
 |---|---|
-| `fields` | Columns to search. They must be text columns without empty (NULL) values |
-| `select` | Columns to include in the results |
-| `filterBy` | Columns to filter with `where` when you search |
-| `language` | Language of the text. For Japanese, use `"ja"` or [`japanese()`](#match-japanese-spelling-variants) |
-| `ranking` | Adjusts the order of the results. Optional. Takes `termFrequency`, `termSimilarity`, `pageLength`, and `termSaturation`, as in `{ pageLength: 0.5 }`. The [Pagefind docs](https://pagefind.app/docs/ranking/) explain them |
+| `fields` | Text columns to index. Must not contain `null` values |
+| `select` | Columns included in each hit's `row` |
+| `filterBy` | Columns you can filter on with `where` at query time |
+| `language` | Content language. For Japanese, use `"ja"` or [`japanese()`](#match-japanese-spelling-variants) |
+| `ranking` | Optional relevance tuning: `termFrequency`, `termSimilarity`, `pageLength`, and `termSaturation` (for example, `{ pageLength: 0.5 }`). See the [Pagefind ranking docs](https://pagefind.app/docs/ranking/) |
 
-## Search from your app
+## Query from your app
 
 ```ts
 const db = await createClient(search)
 const detach = db.articles.search.attach(document.querySelector('input[type="search"]')!)
-// After the user types
+// Run after user input
 const hits = await db.articles.search("map", { limit: 10, where: { kind: "article" } })
 const [article] = await db.articles.byId(hits[0].row.id)
-// Call detach() when you remove the page
+// Clean up listeners when the component unmounts
 ```
 
-`hits` holds the results, the most relevant first. `hit.row` has the columns in `select`. With `where`, you get up to `limit` results among the rows that match the filter.
+`hits` is ordered from most to least relevant, with `hit.row` containing the columns listed in `select`. When `where` is passed, `limit` applies after filtering.
 
-Pass the search box to `attach()`. Preparation starts when the user selects the box, so the first search is faster. Call `detach()` when you remove the page. If you know the words in advance, `db.articles.search.preload(q)` reads their data early. Both are optional.
+Both warming helpers are optional:
+- Pass your search input to `attach()` to initialize Pagefind as soon as the user focuses the input, reducing first-query latency. Call the returned `detach()` function when the component unmounts or when leaving the page.
+- If you already know likely query terms, call `db.articles.search.preload(q)` ahead of time.
 
-The browser runs the Pagefind program that is stored with the index, so put the index on a server you control. If the index is on another domain than the page, or if you write `files` yourself, also pass [`baseURL`](../reference/client.md#options).
+Because the browser executes the Pagefind runtime script bundled alongside the index, host the index on an origin you control. When hosting on a different domain from the page—or when supplying a custom `files` loader—pass [`baseURL`](../reference/client.md#options) to `createClient()`.
 
 ## Match Japanese spelling variants
 
-To find words that are spelled differently, such as `取り扱い` and `取扱い`, use `japanese()` instead of `"ja"`.
+To match Japanese spelling variants such as `取り扱い` and `取扱い`, use `japanese()` instead of `"ja"`:
 
 ```sh
 npm install -D kuromojin
@@ -74,43 +78,37 @@ search: pagefind({
   fields: ["title", "body"],
   select: ["id", "title"],
   language: japanese({
-    aliases: { "Queria": ["クエリア"] },  // optional
+    aliases: { "Queria": ["クエリア"] }, // optional
   }),
 })
 ```
 
-| In the article | Found by |
+| Text in article | Matched by query |
 |---|---|
 | `ＡＰＩ` | `API`, `api` |
 | `取り扱い` | `取扱い`, `とりあつかい` |
 | `サーバー` | `さーばー` |
-| `Queria` (in `aliases`) | `クエリア`, `くえりあ` |
+| `Queria` (via `aliases`) | `クエリア`, `くえりあ` |
 
-In `aliases`, write a word that appears in the articles and the other names that should find it.
+`aliases` maps a term appearing in your articles to alternative queries that should match it:
 
-- It works in one direction, from the word in the article to its other names. In this example, a search for `Queria` does not find an article that only says `クエリア`.
-- It does not apply to part of a word. An alias of `京都` does not apply to `東京都`.
-- Differences such as `子供` and `子ども`, or `読んだ` and `読む`, are not handled automatically. Add the words you need to `aliases`.
+- Mapping is one-way: in the example above, searching for `Queria` does not match an article that only contains `クエリア`.
+- Aliases match whole terms, not substrings (an alias for `京都` does not affect `東京都`).
+- Variants such as `子供`/`子ども` or inflections like `読んだ`/`読む` are not expanded automatically—add them to `aliases` as needed.
 
-Words are also found by the reading of their kanji, so `こうかい` finds both `公開` and `後悔`. To turn this off, write `japanese({ readings: false })`.
+Kanji readings are also indexed, so `こうかい` matches both `公開` and `後悔`. Disable reading expansion with `japanese({ readings: false })`.
 
-The index is larger than with `"ja"`. SDB finds the variants during the build, so your app does not include a dictionary.
+Variant expansion happens at build time, so your app ships without a Japanese dictionary, though the built index is larger than with `"ja"`. When switching between `"ja"` and `japanese()`, deploy the index and app together because their query normalization differs.
 
-When you switch between `"ja"` and `japanese()`, publish the index and the app together. They convert the search text in different ways.
+## Test and benchmark results
 
-## Check the results
+Define expected hits in `check` in `sdb.config.ts` to verify full-text queries automatically on every build—no browser required. See [Testing search results](check.md).
 
-If you write the results you expect in `check` in the config, every build checks them. No browser is needed. See [Testing search results](check.md).
+To evaluate changes to indexed columns or `ranking` parameters, use [`sdb benchmark`](benchmark.md).
 
-To see what changes when you search other columns or change the ranking, use [`sdb benchmark`](benchmark.md).
+## Notes
 
-## Notes on updates
-
-- When an update of SDB changes the conversion rules for Japanese, `sdb build` stops, because the results may change. To accept the change, run `npx sdb build --update`.
-- After you change the version of Pagefind or `language`, SDB cannot [compare with the previous index](check.md#compare-with-an-index-that-you-choose), and the build reports an error. An update of SDB can also cause this. Set `check.compare.reference` to `false` for that one build.
-- SDB is tested with Pagefind 1.6.0.
-
-## Details
-
-- On a page that uses an index in a language that puts spaces between words, such as English, do not set `<html lang>` to Japanese, Chinese, or Thai. Words joined by symbols, such as `foo-bar`, may not be found.
-- If you [declare columns in code](../reference/internals.md#declare-columns-in-code), use `pagefind(articles, { fields: [articles.title], … })` from `static-db-builder/engine/pagefind/client`. Pass the search box to `db.articles.attach(input)`.
+- **Japanese rule updates**: If an SDB release updates Japanese normalization rules, `sdb build` fails to alert you that results may change. Run `npx sdb build --update` to accept the new rules.
+- **Comparison after engine changes**: Changing the Pagefind version, `language`, or SDB version can make the new index incompatible with [comparing against the previous index](check.md#compare-with-an-index-that-you-choose). Temporarily set `check.compare.reference: false` for that build.
+- **Page `<html lang>`**: On pages querying a space-delimited language index (such as English), avoid setting `<html lang>` to Japanese, Chinese, or Thai, or hyphenated tokens like `foo-bar` may fail to match.
+- **Programmatic schema**: When [declaring columns in code](../reference/internals.md#declare-columns-in-code), use `pagefind(articles, { fields: [articles.title], … })` from `static-db-builder/engine/pagefind/client` and attach inputs with `db.articles.attach(input)`.

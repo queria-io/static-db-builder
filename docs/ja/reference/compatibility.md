@@ -1,38 +1,38 @@
 ---
-description: static-db-builder を更新しても変わらないものと、変わることがあるもの。
+description: static-db-builder のバージョンアップにおける互換性ポリシーと変更対象。
 sidebar:
-  order: 10
+  order: 6
 ---
 
 # 互換性
 
-SDB のバージョンが 0.x の間は、更新すると、書き直しやビルドのやり直しが必要になることがあります。変更点はリリースノートで確認してください。
+`static-db-builder` が `0.x` の間は、アップデートに伴いコードの修正やインデックスの再ビルドが必要になる場合があります。更新前にリリースノートを確認してください。
 
-1.0 からは、同じメジャーバージョンの中では、次の表の内容を変えません。変えるときは、2.0 のようにメジャーバージョンを上げます。
+`1.0` 以降、以下の表に記載した領域は同一メジャーバージョン内で互換性を維持します。これらに破壊的変更が入る場合はメジャーバージョン（`2.0` など）を上げます。
 
 ## 1.0 から変わらないもの
 
-| 対象 | 内容 |
+| 対象 | 説明 |
 |---|---|
-| 設定 | `sdb.config.ts` の項目と、`static-db-builder/config`、`source/*`、`engine/parquet`、`engine/pmtiles`、`host/*`、`preset/*` から import する関数とその設定は、そのまま使える |
-| クライアント | `static-db-builder/client` の関数、クライアントの検索、その引数、結果の形は変わらない。項目や設定が増えることはある |
-| エラー | [エラーコード](client.md#エラー)は変わらない。メッセージは変わることがある |
-| 生成ファイル | 同じメジャーバージョンの前のリリースで生成したファイルを、クライアントが読める。ビルドし直すと内容は変わることがある |
-| インデックス | 同じメジャーバージョンの前のリリースで作ったインデックスを、クライアントが読める。後のリリースで作ったインデックスには、新しいクライアントが必要なことがある。その場合、公開中のアプリは[前のインデックスを読み続ける](../guides/deploy.md#検索や列を変えたとき) |
-| コマンド | コマンドとオプションの名前、成功か失敗かを表す終了コードは変わらない。表示する文は変わることがある |
+| 設定 | `sdb.config.ts` の設定項目と、`static-db-builder/config`、`source/*`、`engine/parquet`、`engine/pmtiles`、`host/*`、`preset/*` から import する関数とオプションの互換性を維持 |
+| クライアント | `static-db-builder/client` の関数、クライアントの検索メソッド、引数、戻り値の構造を維持（任意項目やオプションが追加されることはある） |
+| エラー | [エラーコード](client.md#エラー)を維持（エラーメッセージ文面は変更される場合あり） |
+| 生成ファイル | 同一メジャーバージョンの古いリリースで生成した `sdb.generated.ts` を新しいクライアントで読み込み可能（再ビルド時に生成コードは変わり得る） |
+| インデックス | 同一メジャーバージョンの古いリリースでビルドしたインデックスを新しいクライアントで読み込み可能。新しいリリースでビルドしたインデックスが新クライアントを要する場合、公開中アプリは[前のインデックスを読み続ける](../guides/deploy.md#検索や列を変えたとき) |
+| CLI | コマンド名、オプション名、成否を示す終了コードを維持（標準出力の文面は変更される場合あり） |
 
-## 1.0 からも変わることがあるもの
+## 1.0 以降も変更される可能性があるもの
 
-- 試験中のエンジンの `sstable`、`vector`、`sqlite`、`zarr` と、Pagefind のエンジン
-- プラグインやスクリプトを書くための `static-db-builder/plugin`、`static-db-builder/build`、`static-db-builder/check`、`static-db-builder/audit`
-- `static-db-builder/engine/parquet/internals` と、[内部構造と低レベル API](internals.md) の宣言
-- `static-db-builder/source/fdl`。使っている `@queria-io/fdl` が 0.x のため
-- import できても、このサイトで説明していない名前
-- インデックスのファイルの分け方と、読み取りの回数と量
+- 試験中のエンジン（`sstable`、`vector`、`sqlite`、`zarr`）および Pagefind エンジン
+- プラグイン・スクリプト向けエントリーポイント（`static-db-builder/plugin`、`static-db-builder/build`、`static-db-builder/check`、`static-db-builder/audit`）
+- `static-db-builder/engine/parquet/internals` および[内部構造と低レベル API](internals.md) の API
+- `static-db-builder/source/fdl`（依存する `@queria-io/fdl` が `0.x` のため）
+- import 可能であってもこのサイトに記載されていないエクスポート
+- インデックスのファイル分割方式、読み取り回数、読み取りデータ量
 
 ## ほかのソフトウェアで決まるもの
 
-- `order`、`views()`、`csv()` の型は DuckDB の SQL で書きます。DuckDB の更新で、式の結果が変わることがあります。
-- `sql()` で使える SQL は、[Squirreling](https://github.com/hyparam/squirreling) が対応している範囲です。
-- タイムゾーンの無い日時は UTC として読みます。
-- ビルドには Node.js 22.18 以降が必要です。Node.js の公式のサポートが終わったバージョンは、マイナーリリースで使えなくすることがあります。
+- `order`、`views()`、`csv()` の型指定は DuckDB SQL によるため、DuckDB の更新で式の評価結果が変わることがあります。
+- `sql()` で使える構文は [Squirreling](https://github.com/hyparam/squirreling) の対応範囲に依存します。
+- タイムゾーン情報のない日時は UTC として解釈されます。
+- ビルドには Node.js 22.18 以降が必要です。公式サポートが終了した Node.js バージョンはマイナーリリースでサポートを終了することがあります。

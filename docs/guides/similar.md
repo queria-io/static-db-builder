@@ -1,20 +1,33 @@
 ---
-description: Find names that are written slightly differently, the most similar first.
+description: Typo-tolerant and fuzzy matching over short strings using character n-grams and IDF scoring.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 # Fuzzy search
 
-This guide shows how to find a name even when the user writes it slightly differently, such as "waterprof speakr" for "waterproof speaker". It uses `inverted()`.
+This guide shows how to match names even with typos or slight spelling differences—such as `"waterprof speakr"` matching `"waterproof speaker"`—using `inverted()`.
 
-`inverted()` splits text into short terms and records them. A search looks for the rows that share terms with the input. The more terms a row shares, the more similar it is.
+By default, `inverted()` normalizes text (`normalize: ["nfkc", "lowercase"]`), splits it into 2-character bigrams (`tokenize: "bigram"`, or `"trigram"` for 3-character n-grams), and builds a term dictionary recording each token's document frequency (`df`). Unlike `contains()` (which requires every n-gram in the query to match) or `pagefind()` (designed for full-text articles), `inverted()` lets your app select which tokens to query and score candidates however you like.
 
-Write `similar: inverted("title")` in `indexes.items` in the config, and search like this:
+Add an `inverted()` index to `sdb.config.ts`:
 
 ```ts
-// With similar: inverted("title") in indexes.items of sdb.config.ts
+// sdb.config.ts
+import { inverted } from "static-db-builder/engine/parquet"
+
+indexes: {
+  items: {
+    similar: inverted("title"),
+  },
+}
+```
+
+Then query in two steps—first look up matching tokens with `terms()`, pick the rarest ones, and fetch matching rows with `matches()`:
+
+```ts
 const terms = (await db.items.similar.terms("waterprof speakr"))
+  .filter((term) => term.df <= 500)
   .sort((a, b) => a.df - b.df)
   .slice(0, 8)
 const hits = await db.items.similar.matches(terms)
@@ -23,33 +36,38 @@ const ranked = hits
   .sort((a, b) => b.score - a.score)
 ```
 
-This code works in the following order.
+How this pipeline works:
 
-1. `terms()` splits the input into terms, and returns the ones that are in the data.
-2. The code picks up to eight terms, starting with those in the fewest rows.
-3. `matches()` returns the rows that contain any of the terms.
-4. The code adds up the weights (`idf`) of the shared terms, and sorts by the total. Rare terms weigh more.
+1. `terms()` normalizes and tokenizes the input, returning only n-grams present in the index along with their `df` and `idf`.
+2. Filtering by `df` and taking the rarest 8 tokens (`.slice(0, 8)`) avoids fetching overly common n-grams that would pull in thousands of rows, while keeping enough discriminating tokens for accurate ranking.
+3. `matches()` fetches all rows containing any of the selected tokens.
+4. Summing each matched token's `idf` weight ranks rows that share rarer tokens higher.
 
-Your app decides which terms to use and how to sort.
+Because token selection and scoring live in your application code, you can customize ranking (for example, adding edit distance or boosting prefix matches).
 
 ## Return values
 
-| Function | What it returns |
+| Method | Return value |
 |---|---|
-| `terms(text)` | An array of terms. `df` is the number of rows that contain the term. `idf` is its weight, `ln(number of all rows / df)` |
-| `matches(terms)` | An array of `{ row, terms }`. `terms` holds the terms you passed that are in the row. Rows with the same values in every column are returned once |
+| `terms(text)` | Array of token objects. `df` is the number of rows containing the token; `idf` is its weight, `ln(total rows / df)` |
+| `matches(terms)` | Array of `{ row, terms }`, where `terms` lists the subset of passed tokens found in that row. Identical duplicate rows are deduplicated |
 
-- If you pass a term that is in many rows, `matches()` reads all of those rows. Look at `df` to choose the terms.
-- With `filterBy` in the config, you can filter with `matches(terms, { where: { category: "audio" } })`.
+- Passing a high-`df` token to `matches()` reads all rows containing that token. Always inspect `df` (or cap the token count) to keep reads bounded.
+- When `filterBy` is configured on the index, filter candidate rows with `matches(terms, { where: { category: "audio" } })`.
 
-## Tune the speed
+## Performance tuning
 
-Describe how you search in `access`. It does not change the results.
+You can hint your query pattern in the `access` option of `inverted()` without changing query results:
 
-| Setting | Description |
-|---|---|
-| `termsPerQuery` | Number of terms in one search. Default: 8 |
-| `readAhead` | With `true`, `terms(text)` also starts to read the rows, so `matches()` waits less. It works when there are at most `termsPerQuery` terms. If you call `terms()` without `matches()`, the rows are read for nothing. Default: `false` |
-| `unfilteredDf` | Largest `df` of the terms that you search without `where`. A term with a larger `df` that is too big for one read is split into files by the value of `filterBy`. Default: 1. Only available with `filterBy` |
+```ts
+similar: inverted("title", {
+  filterBy: "category",
+  access: { termsPerQuery: 8, readAhead: true, unfilteredDf: 100 },
+})
+```
 
-When you use `readAhead` together with `filterBy`, pass the filter too, as in `terms(text, { where })`. The files split by the value of `filterBy` are then also read early.
+- `termsPerQuery` (default `8`): expected number of tokens passed to `matches()`.
+- `readAhead` (default `false`): when `true`, `terms(text)` prefetches posting rows in parallel if at most `termsPerQuery` tokens match, reducing `matches()` latency. When combined with `filterBy`, pass `where` to `terms(text, { where })` as well.
+- `unfilteredDf` (default `1`, requires `filterBy`): maximum `df` queried without `where`; higher-`df` tokens are sharded by `filterBy` value to reduce read volume.
+
+See [Search functions](../reference/search.md) for all `inverted()` options, including `tokenize`, `normalize`, and `layout`.

@@ -1,23 +1,25 @@
 ---
-description: Search a large table with SQL conditions, and read only part of the data.
+description: Run arbitrary SQL queries against a large static table by reading only the required SQLite pages via HTTP Range requests.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 # SQL search with SQLite
 
-With `sqlite()`, users can combine conditions freely on a large table, and each search reads only part of the data. For a small table, use [`query()` or `sql()`](tables.md#search-with-any-condition), which need less setup.
+Use `sqlite()` to run arbitrary SQL queries on tables too large to download in full. SDB compiles your table into a single SQLite database file, and the client fetches only the pages needed for each query over HTTP Range requests. For small tables, prefer [`query()` or `sql()`](tables.md#search-with-any-condition), which require less setup.
 
-`sqlite()` is experimental and may change in any release.
+`sqlite()` is experimental and may change in any release. It requires hosting that supports HTTP Range requests.
 
 ## Search with SQL
 
-This example searches 160,000 artworks by department and year. Install SQLite, and download the data.
+This walkthrough indexes 160,000 artworks from the MoMA collection so you can query by department, artist, and year. Install `@journeyapps/wa-sqlite` alongside SDB and download the CSV:
 
 ```sh
 npm install static-db-builder @journeyapps/wa-sqlite
-curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
+curl -fL -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
 ```
+
+Configure `sqlite()` in `sdb.config.ts`, declaring SQLite indexes for your frequent `WHERE` and `ORDER BY` columns:
 
 ```ts
 // sdb.config.ts
@@ -41,10 +43,11 @@ export default {
 }
 ```
 
-- In `indexes`, write the columns of the conditions you use often. Here they are the department and year, and the artist.
-- `range: true` means that the place you publish to can serve part of a file. GitHub Pages can. On Cloudflare Workers, [put the index in R2](deploy.md#use-cloud-storage) and not in the static assets.
+- `indexes` creates B-tree indexes inside the SQLite file. Put your most frequent filter index first—SDB orders table rows by that index to keep matching pages adjacent.
+- `range: true` enables HTTP Range-based engines on `local()` (for hosts such as GitHub Pages). When deploying on Cloudflare Workers, store the database in [R2](deploy.md#use-cloud-storage) instead of static assets.
+- `maxFile: 100_000_000` raises `local()`'s default 25 MiB per-file limit so the single SQLite file can be written.
 
-Pass values from users in place of `?`.
+Always bind user-supplied parameters using `?` placeholders rather than interpolating them into SQL:
 
 ```ts
 // sql.ts
@@ -68,7 +71,7 @@ const rows = await db.artworks.sql(
 console.log(rows)
 ```
 
-`files` reads a whole file, and `range` reads part of a file. You need neither when you read from the URL of a site.
+Build the database and run the query:
 
 ```sh
 npx sdb build
@@ -77,72 +80,55 @@ node sql.ts
 
 ```text
 [
-  {
-    title: 'Portrait of Meijer de Haan',
-    artist: 'Paul Gauguin',
-    year: 1889
-  },
+  { title: 'Portrait of Meijer de Haan', artist: 'Paul Gauguin', year: 1889 },
   { title: 'Dinnertime', artist: 'Édouard Vuillard', year: 1889 },
-  {
-    title: 'Portrait of Joseph Roulin',
-    artist: 'Vincent van Gogh',
-    year: 1889
-  }
+  { title: 'Portrait of Joseph Roulin', artist: 'Vincent van Gogh', year: 1889 }
 ]
 ```
 
-## Reduce how much a search reads
+### Browser usage
 
-Suppose you want to count the works of an artist in each department. The index has only the artist column, so SQLite reads the row of each work to find its department. For an artist with many works, this is a lot to read.
+In a browser app loading from a static URL, omit the custom `files` and `range` loaders—`createClient(search, { from: "https://..." })` (or `createClient(search)` on the same origin) sends HTTP Range requests automatically.
 
-If the index also has the department column, the search should read less. Compare it with the current settings, using [`sdb benchmark`](benchmark.md).
+You normally do not need to call `useWasm()` in the browser. If your bundler cannot locate `wa-sqlite-async.wasm` automatically, fetch the `.wasm` asset and register its bytes before the first query:
 
 ```ts
-// benchmarks/artist.bench.ts
-import { readFile } from "node:fs/promises"
-import { defineBenchmark } from "static-db-builder/config"
-import { sqlite } from "static-db-builder/engine/sqlite"
 import { useWasm } from "static-db-builder/engine/sqlite/client"
-import type { Database, Rows } from "../src/sdb.generated.ts"
 
-useWasm(await readFile("node_modules/@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"))
+useWasm(await (await fetch("/wa-sqlite-async.wasm")).arrayBuffer())
+```
 
-const count = "select department, count(*) as n from artworks where artist = ? group by department"
+## Cutting read volume with covering indexes
 
-export default defineBenchmark<Rows>({
-  search: async (db: Database, artist: string) =>
-    (await db.artworks.sql(count, [artist])).map((row) => `${row.department}: ${row.n}`),
-  cases: [
-    { query: "Pablo Picasso", expected: ["Painting & Sculpture: 72"] },
-    { query: "Isamu Noguchi" },
-  ],
-  candidates: {
-    "with-department": {
-      artworks: { sql: sqlite({ indexes: [["department", "year"], ["artist", "department"]] }) },
-    },
+Because each query reads SQLite pages over the network (and stops if it exceeds the default `maxReadBytes` limit of 4 MiB), designing the right SQLite indexes has a dramatic effect on bandwidth and latency.
+
+Consider counting artworks per department for a given artist:
+
+```sql
+select department, count(*) as n
+from artworks
+where artist = ?
+group by department
+```
+
+With `indexes: [["department", "year"], ["artist"]]`, SQLite finds matching rows via the `artist` index, then jumps to the table heap for every artwork to read `department`. For prolific artists, that scatters reads across dozens of pages.
+
+Adding `department` to the index turns it into a **covering index**—SQLite satisfies the entire query from the index B-tree without touching table rows at all:
+
+```diff
+  indexes: {
+-   artworks: { sql: sqlite({ indexes: [["department", "year"], ["artist"]] }) },
++   artworks: { sql: sqlite({ indexes: [["department", "year"], ["artist", "department"]] }) },
   },
-  pick: { require: { regressions: 0 }, minimize: "bytes" },
-})
 ```
 
-```sh
-npx sdb benchmark artist
-```
+Measured across two artist queries (*Pablo Picasso* and *Isamu Noguchi*) with [`sdb benchmark`](benchmark.md):
 
-```text
-                   Correct  ...  First search  ...  Reads
-current                1/1             1.6 MiB         96
-with-department *      1/1           120.0 KiB        5.5
+| Index configuration | First query read volume (avg.) | Reads (avg.) |
+|---|---|---|
+| `["artist"]` | 1.6 MiB | 96 |
+| `["artist", "department"]` (covering) | 120.0 KiB | 5.5 |
 
-* with-department has the lowest bytes where failed <= current and regressions <= 0. To use it, edit sdb.config.ts:
+After updating `indexes` in `sdb.config.ts`, run `npx sdb build`—your query code does not need to change.
 
-indexes.artworks.sql
-- sqlite({ indexes: [["department", "year"], ["artist"]] })
-+ sqlite({ indexes: [["department", "year"], ["artist", "department"]] })
-```
-
-Some columns are left out here. The first search now reads 120 KB instead of 1.6 MB, in 5.5 reads instead of 96.
-
-Replace the code in `sdb.config.ts` with the `+` line, and run `npx sdb build`. You do not need to change `sql.ts`.
-
-[Query a table with SQL](../reference/search.md#query-a-table-with-sql) covers the setup for Cloudflare Workers and the limits.
+To compare index candidates systematically against your own queries, see [Benchmarking](benchmark.md). For Cloudflare Workers setup, type rules, and `maxReadBytes` options, see [Query a table with SQL](../reference/search.md#query-a-table-with-sql).

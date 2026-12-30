@@ -1,23 +1,25 @@
 ---
-description: 大きいテーブルを、データの一部だけを読んで SQL の条件で検索する方法。
+description: HTTP Range リクエストで必要なページだけを読み込み、大規模テーブルに SQL クエリを実行する方法。
 sidebar:
-  order: 6
+  order: 7
 ---
 
 # SQLite での SQL 検索
 
-`sqlite()` を使うと、大きいテーブルでも、条件を自由に組み合わせて検索できます。検索のたびに読むのは、データの一部だけです。小さいテーブルには、準備の少ない [`query()` や `sql()`](tables.md#自由な条件で検索する) を使ってください。
+`sqlite()` を使うと、テーブル全体をダウンロードできない大規模データに対しても自由な条件の SQL クエリを実行できます。SDB がテーブルを単一の SQLite データベースファイルに変換し、クライアントは HTTP Range リクエストでクエリに必要なページだけを読み込みます。小規模テーブルには、セットアップが簡単な [`query()` または `sql()`](tables.md#自由な条件で検索する) を使ってください。
 
-`sqlite()` は試験中で、リリースのたびに変わることがあります。
+`sqlite()` は試験中の機能であり、今後のリリースで変更される可能性があります。また、HTTP Range リクエストに対応した配信先が必要です。
 
 ## SQL で検索する
 
-16 万件の美術作品を、部門と制作年で検索する例です。SQLite をインストールし、データをダウンロードします。
+MoMA コレクションの 16 万件の美術作品を、部門・作者・制作年で検索する例です。`@journeyapps/wa-sqlite` をインストールし、CSV をダウンロードします。
 
 ```sh
 npm install static-db-builder @journeyapps/wa-sqlite
-curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
+curl -fL -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
 ```
+
+`sdb.config.ts` で `sqlite()` を定義し、`WHERE` や `ORDER BY` で頻繁に使う列に SQLite のインデックスを指定します。
 
 ```ts
 // sdb.config.ts
@@ -41,10 +43,11 @@ export default {
 }
 ```
 
-- `indexes` には、よく使う条件の列を書きます。ここでは、部門と制作年、作者で検索できるようにしています。
-- `range: true` は、公開する場所がファイルの一部だけを返せることを表します。GitHub Pages は返せます。Cloudflare Workers では、静的アセットではなく [R2 に置いてください](deploy.md#クラウドのストレージに置く)。
+- `indexes` は SQLite ファイル内に B-tree インデックスを作成します。最もよく使う検索条件のインデックスを先頭に書くと、SDB がその順序で行を格納するため関連ページが近接し、読み取りデータ量をさらに減らせます。
+- `range: true` は、`local()` の配信先（GitHub Pages など）が HTTP Range リクエストに対応していることを示します。Cloudflare Workers で運用する場合は静的アセットではなく [R2 に配置](deploy.md#クラウドストレージに置く)してください。
+- `maxFile: 100_000_000` は、SQLite ファイル 1 つが収まるように `local()` の既定ファイルサイズ上限（25 MiB）を引き上げています。
 
-利用者が入力した値は、`?` に渡します。
+ユーザー入力の値は SQL に直接埋め込まず、必ず `?` プレースホルダの引数として渡してください。
 
 ```ts
 // sql.ts
@@ -68,7 +71,7 @@ const rows = await db.artworks.sql(
 console.log(rows)
 ```
 
-`files` はファイル全体を、`range` はファイルの一部を読む関数です。サイトの URL から読むときは、どちらも必要ありません。
+データベースをビルドしてクエリを実行します。
 
 ```sh
 npx sdb build
@@ -77,72 +80,55 @@ node sql.ts
 
 ```text
 [
-  {
-    title: 'Portrait of Meijer de Haan',
-    artist: 'Paul Gauguin',
-    year: 1889
-  },
+  { title: 'Portrait of Meijer de Haan', artist: 'Paul Gauguin', year: 1889 },
   { title: 'Dinnertime', artist: 'Édouard Vuillard', year: 1889 },
-  {
-    title: 'Portrait of Joseph Roulin',
-    artist: 'Vincent van Gogh',
-    year: 1889
-  }
+  { title: 'Portrait of Joseph Roulin', artist: 'Vincent van Gogh', year: 1889 }
 ]
 ```
 
-## 読む量を減らす
+### ブラウザでの利用
 
-作者の名前から、部門ごとの作品の数を調べるとします。今のインデックスには作者の列しかないので、SQLite は、部門を知るために作品の行を 1 つずつ読みます。作品の多い作者では、読む量が増えます。
+ブラウザから公開 URL 上のファイルを読み込む場合は、`files` や `range` ローダーを自前で渡す必要はありません。`createClient(search, { from: "https://..." })`（同一オリジンなら `from` 省略可）を使うだけで HTTP Range リクエストが自動送信されます。
 
-インデックスに部門の列も入れると、読む量が減るはずです。[`sdb benchmark`](benchmark.md) で、今の設定と比較します。
+また、通常ブラウザでは `useWasm()` の呼び出しも不要です。バンドラの構成上 `wa-sqlite-async.wasm` が自動解決されない場合のみ、初回クエリ前に `.wasm` ファイルを取得してバイト列を渡してください。
 
 ```ts
-// benchmarks/artist.bench.ts
-import { readFile } from "node:fs/promises"
-import { defineBenchmark } from "static-db-builder/config"
-import { sqlite } from "static-db-builder/engine/sqlite"
 import { useWasm } from "static-db-builder/engine/sqlite/client"
-import type { Database, Rows } from "../src/sdb.generated.ts"
 
-useWasm(await readFile("node_modules/@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm"))
+useWasm(await (await fetch("/wa-sqlite-async.wasm")).arrayBuffer())
+```
 
-const count = "select department, count(*) as n from artworks where artist = ? group by department"
+## カバリングインデックスで読み取りデータ量を減らす
 
-export default defineBenchmark<Rows>({
-  search: async (db: Database, artist: string) =>
-    (await db.artworks.sql(count, [artist])).map((row) => `${row.department}: ${row.n}`),
-  cases: [
-    { query: "Pablo Picasso", expected: ["Painting & Sculpture: 72"] },
-    { query: "Isamu Noguchi" },
-  ],
-  candidates: {
-    "with-department": {
-      artworks: { sql: sqlite({ indexes: [["department", "year"], ["artist", "department"]] }) },
-    },
+`sqlite()` はネットワーク越しにページ単位で読み込みを行い、既定の読み込み上限（`maxReadBytes`: 4 MiB）を超えるとエラーで停止します。そのため、SQLite インデックスの設計が通信量とレスポンス速度に直結します。
+
+たとえば、特定の作者について部門ごとの作品数を集計するクエリを考えます。
+
+```sql
+select department, count(*) as n
+from artworks
+where artist = ?
+group by department
+```
+
+`indexes: [["department", "year"], ["artist"]]` のままでは、`artist` インデックスで該当行を見つけたあと、`department` を取得するためにテーブル本体の行を 1 件ずつ参照する必要があります。作品数の多い作者ほど複数ページにまたがる読み込みが発生します。
+
+ここでインデックスに `department` を加えると**カバリングインデックス**になり、テーブル本体を読まずにインデックスの B-tree だけでクエリを完結できます。
+
+```diff
+  indexes: {
+-   artworks: { sql: sqlite({ indexes: [["department", "year"], ["artist"]] }) },
++   artworks: { sql: sqlite({ indexes: [["department", "year"], ["artist", "department"]] }) },
   },
-  pick: { require: { regressions: 0 }, minimize: "bytes" },
-})
 ```
 
-```sh
-npx sdb benchmark artist
-```
+2 名の作者（Pablo Picasso、Isamu Noguchi）に対するクエリを [`sdb benchmark`](benchmark.md) で計測した平均値の比較は次のとおりです。
 
-```text
-                   Correct  ...  First search  ...  Reads
-current                1/1             1.6 MiB         96
-with-department *      1/1           120.0 KiB        5.5
+| インデックス設定 | 初回クエリの読み取りデータ量（平均） | 読み取り回数（平均） |
+|---|---|---|
+| `["artist"]` | 1.6 MiB | 96 |
+| `["artist", "department"]`（カバリング） | 120.0 KiB | 5.5 |
 
-* with-department has the lowest bytes where failed <= current and regressions <= 0. To use it, edit sdb.config.ts:
+`sdb.config.ts` の `indexes` を変更して `npx sdb build` を実行し直すだけで反映され、アプリ側のクエリコードは変更不要です。
 
-indexes.artworks.sql
-- sqlite({ indexes: [["department", "year"], ["artist"]] })
-+ sqlite({ indexes: [["department", "year"], ["artist", "department"]] })
-```
-
-列の一部は省いています。最初の検索で読む量は 1.6 MB から 120 KB に、読む回数は 96 回から 5.5 回に減りました。
-
-`sdb.config.ts` を `+` の行に書き換え、`npx sdb build` を実行します。`sql.ts` は、変える必要がありません。
-
-Cloudflare Workers での準備と制限は、[SQL でテーブルを検索する](../reference/search.md#sql-でテーブルを検索する)にあります。
+独自のクエリでインデックス候補を比較する方法は[ベンチマーク](benchmark.md)を、Cloudflare Workers での設定や型の制約、`maxReadBytes` オプションについては[SQL でテーブルを検索する](../reference/search.md#sql-でテーブルを検索する)を参照してください。

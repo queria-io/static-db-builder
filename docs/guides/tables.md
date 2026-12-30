@@ -1,34 +1,34 @@
 ---
-description: Find rows of a table by ID, by the start or part of a name, or by conditions such as a price range.
+description: Query table rows by ID, prefix, substring, filter conditions, or SQL.
 sidebar:
   label: String matching, filters, SQL
-  order: 1
+  order: 2
 ---
 
 # String matching, filters, and SQL
 
-This guide shows how to find rows in a table, such as a list of products, addresses, or companies.
+This guide covers querying tabular data—such as products, addresses, or companies—using the Parquet engine.
 
-## Choose the kind of search
+## Choose a search function
 
-| To do this | Write this |
+| Use case | Search function |
 |---|---|
-| Get one row by ID or code | `exact("id")` |
+| Look up rows by ID or code | `exact("id")` |
 | Suggest names while the user types | `prefix("title")` |
-| Search by part of a name | `contains("title")` |
-| Combine conditions such as a price range, or sort | [`query()`](#search-with-any-condition) |
-| Count, total, or join tables | [`sql()`](#aggregate-and-join-with-sql) |
+| Match substrings (at least 2 characters) | `contains("title")` |
+| Combine arbitrary filters (such as a price range) or sort dynamically | [`query()`](#search-with-any-condition) |
+| Aggregate counts/totals or join tables | [`sql()`](#aggregate-and-join-with-sql) |
 
-Other pages explain these searches:
+Other guides cover specialized workloads:
 
-- Names that are written slightly differently: [Fuzzy search](similar.md)
-- Latitude and longitude: [Geospatial search](places.md)
-- Long text such as articles: [Full-text search](articles.md)
-- Vectors such as embeddings: [Vector search](vector.md)
-- Any condition on a large table: [SQL search with SQLite](sqlite.md)
-- Everything else: [Engine comparison](engines.md)
+- Typo-tolerant or fuzzy matching: [Fuzzy search](similar.md)
+- Coordinates and polygons: [Geospatial search](places.md)
+- Long-form articles and announcements: [Full-text search](articles.md)
+- Embeddings and numeric vectors: [Vector search](vector.md)
+- Arbitrary SQL queries on large tables: [SQL search with SQLite](sqlite.md)
+- Full comparison of engines: [Engine comparison](engines.md)
 
-Write the searches for each table in `indexes` in `sdb.config.ts`. A table can have any number of them.
+Configure indexes for each table under `indexes` in `sdb.config.ts`. A single table can define as many indexes as needed. Wrapping the exported object with `defineConfig()` is optional, though helpful for type checking.
 
 ```ts
 // sdb.config.ts
@@ -53,16 +53,16 @@ await db.items.suggest("Water")
 await db.items.search("speaker", { where: { category: "audio" } })
 ```
 
-`prefix` and `contains` treat upper and lower case as the same, and full-width and half-width characters too. `exact` finds only the same value as in the data.
+`prefix()` and `contains()` are case-insensitive and normalize full-width and half-width characters. `contains()` requires at least 2 characters in the query string. `exact()` matches stored values verbatim.
 
-Each search adds files, so remove the ones you do not use. [Search functions](../reference/search.md) lists the settings of each search.
+Each index generates additional output files, so remove any indexes your app does not use. See [Search functions](../reference/search.md) for all index options.
 
 ## Autocomplete
 
-To suggest titles while the user types, search with `prefix()` each time the text changes. In HTML, `<datalist>` shows the suggestions.
+To show title suggestions as the user types, query a `prefix()` index on each `input` event and render options into an HTML `<datalist>`. Assuming `./db.ts` exports the client returned by `createClient(search)`:
 
 ```html
-<input type="search" list="titles" aria-label="Title" />
+<input type="search" list="titles" aria-label="Product title" />
 <datalist id="titles"></datalist>
 ```
 
@@ -75,32 +75,30 @@ const titles = document.querySelector("#titles")
 input?.addEventListener("input", async () => {
   const text = input.value
   const items = text ? await db.items.suggest(text) : []
-  // Drop the result when the text has changed during the search
+  // Ignore stale responses if the input changed while the query was in flight
   if (input.value !== text) return
   const options = [...new Set(items.map(({ title }) => title))].slice(0, 8).map((title) => new Option(title))
   titles?.replaceChildren(...options)
 })
 ```
 
-`db.ts` exports the client that `createClient(search)` returns.
-
 ## Filter
 
-Write the column to filter by in `filterBy`. It must be one text column. When you search, give its value in `where`. With several values, you get the rows that match any of them.
+Pass a text column name to `filterBy` to enable filtering via `where` at query time. Passing an array of values matches rows matching any of them:
 
 ```ts
 await db.items.search("speaker", { where: { category: "audio" } })
 await db.items.search("speaker", { where: { category: ["audio", "accessories"] } })
 ```
 
-If you use `limit` without `where`, all the results can be from one category. This happens because, for common text, the search returns the rows of one category after another. To get a mix, search without `limit`, sort the rows, and take the first ones.
+Note that passing `limit` without `where` on a `filterBy` index can return results skewed toward a single category, because high-frequency terms are stored grouped by the filter column. To get an unbiased top-N list across all categories, omit `limit`, sort the rows in your app, and slice:
 
 ```ts
 const rows = await db.items.search("speaker")
 const first = rows.sort((a, b) => a.price - b.price).slice(0, 20)
 ```
 
-To show a list of the categories, make a table of them with [`views()`](#make-tables-with-sql), and read all its rows with `all()`.
+To populate a filter dropdown with all distinct categories, derive a small table with [`views()`](#make-tables-with-sql) and expose it via `all()`:
 
 ```ts
 source: views(csv({ items: "./items.csv" }), {
@@ -114,7 +112,7 @@ indexes: {
 
 ## Search with any condition
 
-Use `query()` when the price range or the order changes with each search.
+Use `query()` when filter ranges or sort orders vary dynamically per request:
 
 ```ts
 // sdb.config.ts
@@ -132,43 +130,43 @@ await db.items.query({
 })
 ```
 
-The first call of `query()` reads the whole table. Later calls use the same data. This suits small tables. On a large table, `exact` and `contains` read less.
+The first `query()` call downloads the entire table and caches it for subsequent queries. This works well for small tables; for larger tables, `exact()` and `contains()` read far less data (or see [`sqlite()`](sqlite.md) for arbitrary SQL on large tables).
 
-You can write these conditions in `where`.
+Supported `where` operators:
 
-| Condition | How to write it |
+| Condition | Example |
 |---|---|
 | Equal | `category: "audio"` |
 | Not equal | `category: { not: "audio" }` |
-| One of several values | `category: { in: ["audio", "accessories"] }` |
-| At least, less than | `price: { gte: 100, lt: 500 }` (also `gt` for more than, and `lte` for at most) |
-| Contains text | `title: { contains: "water" }` |
-| Starts with text | `title: { startsWith: "water" }` |
-| Empty | `note: null` |
-| Not empty | `note: { not: null }` |
-| Any of several conditions | `OR: [{ category: "audio" }, { price: { lt: 500 } }]` |
+| Match any value in a list | `category: { in: ["audio", "accessories"] }` |
+| Range comparison | `price: { gte: 100, lt: 500 }` (also `gt` and `lte`) |
+| Substring match | `title: { contains: "water" }` |
+| Prefix match | `title: { startsWith: "water" }` |
+| `null` value | `note: null` |
+| Non-`null` value | `note: { not: null }` |
+| Logical OR | `OR: [{ category: "audio" }, { price: { lt: 500 } }]` |
 
-With several conditions, you get the rows that match all of them.
+Multiple keys in `where` are combined with logical AND.
 
-To show the second page and later, give the number of rows to skip in `offset`. With 20 rows on a page, the third page is `{ limit: 20, offset: 40 }`.
+For pagination, pass `offset` alongside `limit`. With 20 rows per page, page 3 is `{ limit: 20, offset: 40 }`.
 
-[Conditions of `query()`](../reference/search.md#conditions-of-query) explains how to sort by several columns, search columns that hold lists, and handle empty values.
+See [Conditions of `query()`](../reference/search.md#conditions-of-query) for multi-column sorting, list columns, and `null` handling.
 
-### Input from users
+### Handling untrusted input and private columns
 
-Convert values from a form or a URL with `String(value)` or `Number(value)` before you pass them. Otherwise, a user can send an object such as `{ not: null }` and change the condition.
+When constructing `where` filters from parsed JSON request bodies or nested query-string parsers, coerce scalar values with `String(value)` or `Number(value)`. Passing raw parsed objects directly allows callers to inject filter operator objects such as `{ not: null }` and alter the query logic.
 
-`where` and `select` do not hide data. The files you publish also hold the rows and columns that a search leaves out. Remove private columns with [`select`](../reference/config.md) in the config.
+Published static index files are publicly downloadable, so query-time `where` and `select` options do not hide private data. To exclude sensitive columns from the published files, configure the top-level [`select`](../reference/config.md) allowlist in `sdb.config.ts` to include only public columns.
 
 ## Aggregate and join with SQL
 
-Use `sql()` to count the rows of each category, or to join tables. Also install [Squirreling](https://github.com/hyparam/squirreling), the package that runs the SQL.
+Use `sql()` to compute aggregates (such as counts per category) or join multiple tables. Install [Squirreling](https://github.com/hyparam/squirreling) with an exact version pin:
 
 ```sh
 npm install --save-exact squirreling@0.17.17
 ```
 
-Write `sql()` in `queries`. The tables that you use in the SQL need `query()` or `all()`.
+Register `sql()` under `queries` in `sdb.config.ts`. Every table referenced by your SQL must also have a `query()` or `all()` index:
 
 ```ts
 // sdb.config.ts
@@ -185,15 +183,15 @@ const rows = await db.sql<{ category: string; n: number }>`
 `
 ```
 
-- Embed variables as `${max}`. For several values, write `category in (${["audio", "accessories"]})`. You cannot embed column or table names.
-- The first query reads the whole of each table it uses.
-- Your app grows by about 56 KB after compression. If you only filter and sort, use `query()`.
+- Interpolate values with `${max}` (or arrays like `category in (${["audio", "accessories"]})`). Column and table names cannot be interpolated.
+- The first query downloads the full contents of every table it references.
+- Using `sql()` adds Squirreling to your client bundle. If you only need filtering and sorting, use `query()`.
 
-[Behavior of `sql()`](../reference/search.md#behavior-of-sql) covers the syntax you can use and the types of the values.
+See [Behavior of `sql()`](../reference/search.md#behavior-of-sql) for supported SQL syntax and return types.
 
 ## Use several tables
 
-Name a table for each file, and write the searches for each table.
+Map each source file to a table name and define indexes per table:
 
 ```ts
 source: csv({ items: "./items.csv", shops: "./shops.csv" }),
@@ -203,19 +201,19 @@ indexes: {
 }
 ```
 
-- To read every CSV and Parquet file in a folder, use `folder("./data")` from `static-db-builder/source/folder`. `items.csv` becomes the table `items`.
-- To use tables published with [FDL](https://fdl.queria.io), use `fdl(url)` from `static-db-builder/source/fdl`. See [Configuration](../reference/config.md#read-fdl-tables).
+- To load every CSV and Parquet file in a directory automatically, use `folder("./data")` from `static-db-builder/source/folder` (`items.csv` becomes table `items`).
+- To read tables published with [FDL](https://fdl.queria.io), use `fdl(url)` from `static-db-builder/source/fdl`. See [Configuration](../reference/config.md#read-fdl-tables).
 
 ## Make tables with SQL
 
-You can change the shape of the data before the build. Write DuckDB SQL in `views()`. Use it to:
+Transform source data at build time using DuckDB SQL via `views()`. Common uses include:
 
-- Search by two columns together.
-- Join two tables in advance.
-- Use only some of the rows.
-- Turn columns that SDB does not support, such as structs, into text.
+- Building a composite key from multiple columns
+- Pre-joining tables before indexing
+- Filtering out unneeded rows
+- Converting unsupported column types (such as structs) into text
 
-This example lets you look up a price by product and area.
+This example pre-joins `prices` and `items` so the app can look up a price by product ID and region:
 
 ```ts
 // sdb.config.ts
@@ -237,15 +235,14 @@ export default {
 await db.item_prices.byKey("001/east")
 ```
 
-- Each table is one `SELECT`.
-- In the SQL, the columns of a CSV are text. Convert the ones you use as numbers, as in `price::integer`.
-- A table with the same name as a table of the source replaces it.
-
-The SQL runs only during the build.
+- Define each derived table as a single `SELECT` statement.
+- CSV columns are read as text in SQL; cast numeric columns explicitly (for example, `price::integer`).
+- Naming a view the same as an input table replaces that table.
+- View SQL executes only during the build, never in the client.
 
 ## Search every file in a folder
 
-You can make every CSV and Parquet file in a `data` folder searchable without writing searches for each table. Add `dataFolder()` to `plugins`. This example puts the index in Amazon S3.
+To expose every CSV and Parquet file in a `data` folder without configuring indexes per table, add the `dataFolder()` preset to `plugins`. The example below deploys the built indexes to Amazon S3:
 
 ```ts
 // sdb.config.ts
@@ -259,10 +256,10 @@ export default defineConfig({
 })
 ```
 
-After `npx sdb deploy`, you can search `data/items.csv` with `db.items.query({ where: { category: "audio" } })`. [Deployment and rollback](deploy.md) explains how to prepare the bucket.
+After running `npx sdb deploy`, you can query `data/items.csv` with `db.items.query({ where: { category: "audio" } })`. See [Deployment and rollback](deploy.md) for bucket setup.
 
-- Every table gets `query()`. It reads the whole table, so the build stops when a file is larger than 10 MiB.
-- For a large file, write other searches in `indexes`. In this example, `items` has only `byId`, and the other tables have `query()`.
+- Every table receives a `query()` index by default. Because `query()` downloads the full table, the build fails if any file exceeds 10 MiB.
+- Override large tables by defining specific indexes under `indexes`. Here, `items` gets only `byId`, while all other files keep `query()`:
 
 ```ts
 export default defineConfig({
@@ -271,8 +268,8 @@ export default defineConfig({
 })
 ```
 
-- Every row and column is published. If some columns must stay private, list the public ones in `select`.
-- To use another folder, write `dataFolder("./tables")`.
-- If you write `source` yourself, the `data` folder is not read. Write `indexes` too.
+- Omitting `select` publishes every row and column. If a table contains private columns, list only the public columns in the top-level `select` allowlist.
+- To scan a different directory, pass its path: `dataFolder("./tables")`.
+- If you configure `source` explicitly, `dataFolder()` does not read the `data` folder; define `indexes` explicitly as well.
 
-To write a plugin like this one, see [Plugin development](../reference/plugins.md#config-plugins).
+To build your own config preset, see [Plugin development](../reference/plugins.md#config-plugins).

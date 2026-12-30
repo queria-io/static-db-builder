@@ -1,16 +1,16 @@
 ---
-description: Build an index from a script, count and compare reads, and check the files of an index.
+description: Programmatic APIs to build indexes from scripts, measure and compare reads, and audit output files.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 # Build and check API
 
-Use these functions when you build as part of another script, or write your own checks. They run on Node.js. Usually, use `sdb build`, [`check`](../guides/check.md), and [`sdb benchmark`](../guides/benchmark.md) instead.
+Use these Node.js APIs to invoke builds from custom scripts or write custom verification checks. For standard workflows, use `sdb build`, [`check`](../guides/check.md), and [`sdb benchmark`](../guides/benchmark.md).
 
 ## Build from a script
 
-`buildProject()` does the same as `sdb build`.
+`buildProject()` runs the same build pipeline as `sdb build`.
 
 ```ts
 // build.ts
@@ -21,29 +21,29 @@ const { count, bytes, output } = await buildProject(config)
 console.log(`${count} files, ${bytes} bytes, ${output}`)
 ```
 
-- Relative paths in the config start from the folder where you run the script.
-- `buildProject(config, { update: true })` is the same as `sdb build --update`.
-- It throws when the build or `check` fails. The previous index stays.
-- It does not upload anything. Run `sdb deploy` for that.
-- For a config that declares columns in code, use [`build()`](internals.md#sdb-build-and-build) instead.
+- Relative paths in `config` resolve from the current working directory.
+- `buildProject(config, { update: true })` matches `sdb build --update`.
+- Throws if the build or `check` fails, leaving the previous index intact.
+- Does not upload files; use `sdb deploy` for publishing.
+- For configs using [manual schema declarations](internals.md#declare-columns-in-code), use [`build()`](internals.md#sdb-build-and-build) instead.
 
-The main fields of the result:
+Key fields in the return value:
 
 | Field | Description |
 |---|---|
-| `count`, `bytes` | Number of files and their total size, including the manifest |
+| `count`, `bytes` | Total file count and byte size, including the manifest |
 | `output` | Path of the generated TypeScript file |
-| `limits` | Limits on the number and size of files |
-| `fileBudget` | How many files were used, and for what. See [Check the file budget](internals.md#check-the-file-budget) |
-| `engines` | Information about the files of each engine |
-| `passes` | Values measured during the build, such as `files`, `maxFile` (size of the largest file), and `seconds` |
+| `limits` | Effective file-count and file-size limits |
+| `fileBudget` | Breakdown of file usage against the host budget. See [Check the file budget](internals.md#check-the-file-budget) |
+| `engines` | Per-engine file metadata |
+| `passes` | Measurements recorded during the build (`files`, `maxFile`, `seconds`, etc.) |
 
 ## Count and compare reads
 
-You can run the same searches on two indexes, and check that the new one does not read more. Use the functions of `static-db-builder/check`.
+`static-db-builder/check` measures query round trips and read counts across two indexes and verifies that changes do not regress read efficiency:
 
-- `waves()` runs a search, and counts its reads and round trips.
-- `check()` compares the results of the two indexes, and throws when the new one is worse.
+- `waves()` executes a query and counts its reads and round trips (`stages`).
+- `check()` compares samples from two indexes and throws if results differ or reads regress.
 
 ```ts
 import { readFile } from "node:fs/promises"
@@ -72,34 +72,49 @@ const after = [await measure("./public", 1), await measure("./public", 2)]
 check(before, after)
 ```
 
-- Always read files through `fetchFile`. Other reads are not counted.
-- Reads that start together count as one round trip. This number (`stages`) does not depend on the speed of the disk or the network.
-- In this example, the numbers include the read of the manifest.
-- `waves()` does not count bytes, so the example adds them up in `onRead`.
+- Route all file reads through `fetchFile`; reads outside it are not counted.
+- Reads started concurrently count as a single round trip (`stages`), making the metric independent of disk or network latency.
+- In this example, manifest reads are included in the counts.
+- `waves()` does not track byte sizes, so accumulate them via `onRead`.
 
-You can also count the reads of your own code, without `createClient`. Pass a function that takes a path and returns rows as the second argument of `waves()`. The function in the first argument receives it as `read` and `uncached`. `read` reads the same path only once, and `uncached` reads it every time. There are two optional arguments: the third is a function that reads part of a file, and the fourth is an array that receives the number of reads in each round trip.
+For custom readers (without `createClient`), `waves()` accepts a row loader, an optional range reader, and an optional array to record per-stage read counts:
 
-A `Sample` is the result of one search.
+```ts
+function waves<T>(
+  run: (
+    read: <V>(path: string) => Promise<V[]>,      // deduplicates reads by path
+    uncached: <V>(path: string) => Promise<V[]>,  // reads every time
+    fetchFile: <V>(task: () => Promise<V>) => Promise<V>,
+  ) => Promise<T>,
+  load: <V>(path: string, stage: number) => Promise<V[]>,
+  range?: (path: string, offset: number, length: number) => Promise<ArrayBuffer>,
+  trace?: number[],
+): Promise<{ answer: T; stages: number; reads: number }>
+```
+
+### `Sample` and comparison helpers
+
+Each `Sample` captures one query run:
 
 | Field | Description |
 |---|---|
-| `answer` | The result as text. It cannot be empty |
-| `stages`, `reads`, `bytes` | Round trips, number of reads, and bytes read |
-| `weight` | How many times more often this search is used than the others, for `check()` and `checkReads()`. Default: 1 |
-| `byStage` | Number of reads in each round trip. Only `checkPrefix()` needs it |
+| `answer` | Non-empty string representation of the query result |
+| `stages`, `reads`, `bytes` | Round trips, read count, and bytes transferred |
+| `weight` | Optional relative query frequency weight used by `check()` and `checkReads()`. Default: `1` |
+| `byStage` | Per-stage read counts (advanced; used only by `checkPrefix()`) |
 
-These functions compare the results. Pass the results of the previous index and of the new one, in the same order. They throw when any search result is different, or when these conditions are not met.
+Pass paired `before` and `after` sample arrays in the same order. Each helper throws if any `answer` differs or if its threshold fails:
 
 | Function | Conditions |
 |---|---|
-| `check(before, after, growth)` | No search takes more round trips. The totals of reads and bytes, multiplied by `weight`, grow by at most `growth`. Default of `growth`: `0.05` (5%) |
-| `checkReads(before, after, sentinels, growth)` | The conditions of `check()` are met for all searches together, and for each search whose number is in `sentinels`. No search has more than twice the reads |
-| `checkExact(before, after)` | The total and the 95th percentile of bytes, reads, and round trips do not grow |
-| `checkPrefix(before, after)` | The total and the 95th percentile of bytes and round trips do not grow. A search may have more reads only if they run in parallel and it reads fewer bytes |
+| `check(before, after, growth)` | No query adds round trips; weighted totals of `reads` and `bytes` grow by at most `growth` (default: `0.05`, i.e., 5%) |
+| `checkReads(before, after, sentinels, growth)` | *Advanced / engine testing.* Enforces `check()` globally and individually for sample indices listed in `sentinels`, and caps per-query read count at 2× |
+| `checkExact(before, after)` | *Advanced / engine testing.* Total and 95th percentile of `bytes`, `reads`, and `stages` must not grow |
+| `checkPrefix(before, after)` | *Advanced / engine testing.* Total and 95th percentile of `bytes` and `stages` must not grow; extra `reads` are allowed only when issued in parallel while reducing `bytes` |
 
 ## Check the files of an index
 
-With the functions of `static-db-builder/audit`, you can check the number, size, and contents of the files in an index folder.
+`static-db-builder/audit` verifies file counts, sizes, and deterministic output in an index directory.
 
 ```ts
 import { readFileSync } from "node:fs"
@@ -108,21 +123,21 @@ import { compare, enforce, scan } from "static-db-builder/audit"
 const folder = "./public/sdb"
 const found = scan(folder, "manifest.json", () => null)
 
-// Throws when two builds of the same data differ
+// Throws if two builds of the same data differ
 compare(found.inventory, scan("./second/sdb", "manifest.json", () => null).inventory)
 
-// Throws when the index is over the limits
+// Throws if the index exceeds limits
 const { files, bytes, maxFile } = found.finish(readFileSync(folder + "/manifest.json", "utf8"))
 enforce({ files, maxFile }, { maxFiles: 20_000, maxFile: 25 * 1024 ** 2 })
 ```
 
 | Function | Description |
 |---|---|
-| `scan(folder, manifest, inspect, expected)` | Reads every file in the folder except the manifest. `inventory` of the result is a `Map` of paths and SHA-256 values. Pass the contents of the manifest to `finish(text)` to get `files`, `bytes`, `maxFile`, `maxSkew`, and `parts` |
-| `enforce({ files, maxFile }, limits)` | Throws when the number of files or the largest file is over `limits`, whose type is `Limits` |
-| `compare(a, b)` | Throws when two inventories do not have the same files with the same content |
+| `scan(folder, manifest, inspect, expected)` | Hashes every file in `folder` except `manifest` into `inventory` (`Map<string, string>` of SHA-256 digests). Calling `finish(text)` with the manifest contents returns `{ files, bytes, maxFile, maxSkew, parts }` |
+| `enforce({ files, maxFile }, limits)` | Throws if file count or max file size exceeds `limits` (type `Limits`) |
+| `compare(a, b)` | Throws if two inventories differ in file paths or contents |
 
-- `inspect(name, data)` is a function that checks one file at a time. Throw for a file with a problem. If you return the name of a group, `parts` shows the size and number of files in each group. Return `null` to leave a file out of `parts`. It still counts in `files`, `bytes`, and `maxFile`.
-- `maxSkew` says how many times larger than the average the largest file of a group is. With several groups, it is the highest value.
-- After you call `finish()`, `inventory` also has the manifest. Call `compare()` before `finish()` on both, or after `finish()` on both.
-- In `expected`, write the size in bytes for each path. `scan()` throws when a file is missing or has another size. These files are not passed to `inspect`. Optional.
+- `inspect(name, data)` validates each file and returns either a group name (aggregated in `parts`) or `null` (omitted from `parts`, still counted in `files`, `bytes`, and `maxFile`).
+- `maxSkew` (*advanced / engine testing*) reports the highest ratio of largest-file size to group average across all groups.
+- Calling `finish()` adds the manifest to `inventory`; call `compare()` consistently either before or after `finish()` on both scans.
+- Optional `expected` maps file paths to expected byte sizes; `scan()` verifies them directly without passing those files to `inspect`.

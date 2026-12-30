@@ -1,105 +1,105 @@
 ---
-description: A list to choose the right function for what you want to search, with measurements on a large table.
+description: Compare SDB search functions and storage engines, with benchmark measurements on a large table.
 sidebar:
-  order: 11
+  order: 1
 ---
 
 # Engine comparison
 
-SDB has several file formats for different kinds of search. A file format and the way to read it are together called an engine. When you import a search function in `sdb.config.ts`, SDB uses the engine of that function.
+SDB provides multiple storage engines tailored to different search workloads. An engine pairs a file format with the client code that reads it. When you import a search function in `sdb.config.ts`, SDB automatically selects its engine.
 
-If you are not sure, use `static-db-builder/engine/parquet`. It supports many kinds of search and works wherever you put the index.
+If you are not sure where to start, use `static-db-builder/engine/parquet`. It covers most table search patterns and works on any static host.
 
-## Choose by what you search for
+## Choose by use case
 
-These work wherever you put the index:
+### Engines without HTTP Range requirements
 
-| What you search for | Function | Engine |
+| Use case | Search function | Engine |
 |---|---|---|
-| An ID or a code | [`exact()`](tables.md) | `parquet` |
-| The start or part of a name | [`prefix()`, `contains()`](tables.md) | `parquet` |
-| A name written slightly differently | [`inverted()`](similar.md) | `parquet` |
-| Any condition, such as a price range (small tables) | [`query()`, `sql()`](tables.md#search-with-any-condition) | `parquet` |
-| The area that contains a point | [`covers()`](places.md) | `parquet` |
-| Places near a point | [`exact()` with cells](places.md#find-the-nearest-places) | `parquet` |
-| Things linked to each other | [`exact()` and `many()`](graph.md) | `parquet` or `sstable` |
-| Words in articles | [`pagefind()`](articles.md) | `pagefind` |
-| A range of data on a grid | [`grid()`](../reference/search.md#read-a-range-of-an-array) | `zarr` (experimental) |
+| Look up by ID or code | [`exact()`](tables.md) | `parquet` |
+| Prefix autocomplete or substring matching | [`prefix()`, `contains()`](tables.md) | `parquet` |
+| Fuzzy / typo-tolerant name matching | [`inverted()`](similar.md) | `parquet` |
+| Arbitrary filters, sorting, or joins (small tables) | [`query()`, `sql()`](tables.md#search-with-any-condition) | `parquet` |
+| Point-in-polygon area lookup | [`covers()`](places.md) | `parquet` |
+| Nearest places around a point | [`exact()` with grid cells](places.md#find-the-nearest-places) | `parquet` |
+| Multi-hop graph traversal | [`exact()` and `many()`](graph.md) | `parquet` or `sstable` |
+| Full-text search over articles | [`pagefind()`](articles.md) | `pagefind` |
+| Slice a range from a grid array | [`grid()`](../reference/search.md#read-a-range-of-an-array) | `zarr` (experimental) |
 
-These need a place that can serve part of a file:
+### Engines requiring HTTP Range requests
 
-| What you search for | Function | Engine |
+| Use case | Search function | Engine |
 |---|---|---|
-| An ID or a code (large tables that you update often) | [`exact()`](../reference/search.md#look-up-keys-in-one-sorted-file) | `sstable` (experimental) |
-| Any condition (large tables) | [`sqlite()`](../reference/search.md#query-a-table-with-sql) | `sqlite` (experimental) |
-| Things with a similar meaning or similar numbers | [`nearest()`](../reference/search.md#find-the-nearest-vectors) | `vector` (experimental) |
-| Map tiles | [`pmtiles()`](../reference/search.md#read-tiles-from-pmtiles-archives) | `pmtiles` |
+| Look up by ID or code (large, frequently updated tables) | [`exact()`](../reference/search.md#look-up-keys-in-one-sorted-file) | `sstable` (experimental) |
+| Arbitrary SQL queries (large tables) | [`sqlite()`](../reference/search.md#query-a-table-with-sql) | `sqlite` (experimental) |
+| Semantic or numeric vector similarity | [`nearest()`](../reference/search.md#find-the-nearest-vectors) | `vector` (experimental) |
+| Map or road-network tiles | [`pmtiles()`](../reference/search.md#read-tiles-from-pmtiles-archives) | `pmtiles` |
 
-The searches in the second table work on Amazon S3, Google Cloud Storage, and Cloudflare R2. On your own server, they work in a folder with `versioned: true` in `local()`.
+Engines in the second table require hosting that supports HTTP Range requests. They work out of the box on Amazon S3, Google Cloud Storage, and Cloudflare R2, as well as on your own server using `local()` with `versioned: true`.
 
-They also work on static hosting that can serve part of a file, such as GitHub Pages. Write `host: { ...local(), range: true }`. The build stops if the place you chose does not support them.
+They also work on static hosts that support HTTP Range requests, such as GitHub Pages, by configuring `host: { ...local(), range: true }`. If you target a host that does not support Range requests, the build fails with an error.
 
-Experimental engines may change in any release, including the file format and how you use them.
+Experimental engines may change their file format or API in any release.
 
-One table can have searches from different engines. Their files are switched together, so all searches use the same data.
+A single table can combine indexes from multiple engines. SDB publishes and switches all index files atomically, so every query always reads the same version of the data.
 
-## Two ways to search by ID
+## Exact lookup: Parquet vs. sstable
 
-Both the Parquet and the sstable engine have `exact()`. They return the same rows, but build the files differently.
+Both `engine/parquet` and `engine/sstable` provide `exact()`. They return the exact same rows, but organize files differently:
 
-- Parquet splits the rows into many small files, and reads one of them.
-- sstable puts the rows in one file, and reads part of it.
+- **Parquet** splits rows across many small files and fetches one file per lookup. It works on any static host and has a fast cold-start first query.
+- **sstable** packs all rows into a single sorted file and fetches only the needed byte range via HTTP Range requests. It requires far fewer writes on each update, though the first query reads more metadata.
 
-Many storage services charge for each file you write. If you update a large table often, sstable costs less because it writes fewer files. [Design](../design.md) has the measurements.
+Because cloud object storage charges per write operation, `sstable` is significantly cheaper when you rebuild and upload a large table frequently (for example, 11 writes vs. 32,771 writes on a 5.8M-row table). See [Engine boundaries](../design.md#engine-boundaries) for the architectural trade-offs.
 
-## Three ways to search with any condition
+## Arbitrary queries: `query()`, `sql()`, and `sqlite()`
 
 | | `query()` | `sql()` | `sqlite()` |
 |---|---|---|---|
-| How you write conditions | An object | SQL | SQL |
-| What the first search reads | The whole table | The whole of each table it uses | Only the parts it needs |
-| Joining tables | No | Yes | No |
-| Package to add | None | `squirreling` | `@journeyapps/wa-sqlite` |
+| Query syntax | Filter object | SQL | SQL |
+| Data read on first query | Entire table | Entire referenced tables | Only needed pages |
+| Table joins | No | Yes | No |
+| Extra dependency | None | `squirreling` | `@journeyapps/wa-sqlite` |
 
-Use `query()` for a small table. When the table is too large to download, use `sqlite()`, and add SQLite indexes for the conditions you use often.
+Use `query()` for small tables. When a table is too large to download in full, use `sqlite()` and define SQLite indexes for your common filter and sort columns.
 
-### Measurements on a large table
+### Large-table benchmark
 
-We put a table of 5.82 million companies with 8 columns in a SQLite file, and searched it from Node.js. The file was on the same machine and had two SQLite indexes.
+We built a SQLite index for a table of 5.82 million companies (8 columns, 2 SQLite indexes) and ran queries from Node.js against a local file:
 
-| Query | Reads | Amount read |
+| Query | Reads | Bytes read |
 |---|---|---|
-| One company by its number | 4 | 64 KiB |
-| First 20 companies of one city and one type | 9 | 144 KiB |
-| Count of the companies of one city and one type (about 78,000) | 15 | 1.4 MiB |
-| 20 newest companies of one city (no index fits the order) | Stops at the limit of 4 MiB | |
+| Look up one company by corporate number | 4 | 64 KiB |
+| First 20 companies in one city and category | 9 | 144 KiB |
+| Count companies in one city and category (~78,000 rows) | 15 | 1.4 MiB |
+| 20 newest companies in one city (no index matching sort order) | Stopped at default `maxReadBytes` limit (4 MiB) | — |
 
-SQLite suits getting a few rows, and Parquet suits totals over the whole table. If you mostly calculate totals, do not use SDB. Read Parquet or Iceberg tables directly with a tool such as DuckDB.
+SQLite excels at selective lookups returning a small set of rows, while Parquet is better suited for full-table scans and aggregations. If your workload is primarily analytical aggregation over large tables, read Parquet or Iceberg tables directly with a query engine such as DuckDB instead of SDB.
 
 ## Static database patterns
 
-[staticdatabase.org](https://staticdatabase.org/patterns/) explains static databases in eight patterns. These are the SDB functions for each.
+[staticdatabase.org](https://staticdatabase.org/patterns/) organizes static databases into eight patterns. Here is how SDB maps to each pattern and its current limitations:
 
-| Pattern | Functions | What they cannot do |
+| Pattern | Functions | Limitations |
 |---|---|---|
-| Table | `exact()`, `prefix()`, `contains()`, `query()`, `sql()` | `query()` and `sql()` do not suit large tables |
-| Database file | `sqlite()` (experimental) | Join tables, or calculate totals over a large table |
-| Key-value | `exact()` | |
-| Full-text search | `pagefind()` for articles, `contains()` and `inverted()` for short text | Combine words and vectors in one search |
-| Vector | `nearest()` (experimental) | Read only part of the data. The app downloads and compares all vectors |
-| Spatial | `covers()` for areas, `pmtiles()` for tiles | Find what overlaps a range you choose |
-| Array | `grid()` (experimental) | Build from anything but a table. Use one row for each point |
-| Graph | `exact()` and `many()` | Follow links for hundreds of steps. For routes on roads, use [Routes](https://github.com/queria-io/routes) |
+| Table | `exact()`, `prefix()`, `contains()`, `query()`, `sql()` | `query()` and `sql()` download the full table and do not suit large tables |
+| Database file | `sqlite()` (experimental) | Single-table queries only (no joins); not for full-table aggregations |
+| Key-value | `exact()` | — |
+| Full-text search | `pagefind()` for articles; `contains()` and `inverted()` for short strings | No hybrid keyword + vector search yet |
+| Vector | `nearest()` (experimental) | Full scan: the client downloads and compares all vectors on the first query |
+| Spatial | `covers()` for polygons; `pmtiles()` for tiles | No bounding-box intersection search |
+| Array | `grid()` (experimental) | Built from tabular input (one row per grid cell) |
+| Graph | `exact()` and `many()` | Not suited to deep paths (hundreds of hops); for road routing, use [Routes](https://github.com/queria-io/routes) |
 
-## Configs of real APIs
+## Production examples
 
-The source code of these APIs is public, so you can use each `sdb.config.ts` as an example.
+The following public APIs use SDB in production. You can inspect each `sdb.config.ts` as a reference:
 
-| API | What it searches | Engine | Where the index is |
+| API | Search workload | Engine | Host |
 |---|---|---|---|
-| [Company Resolver](https://github.com/queria-io/company-resolver/blob/main/worker/sdb.config.ts) | Companies by name, similar name, and corporate number | `parquet` | Workers static assets or R2 |
+| [Company Resolver](https://github.com/queria-io/company-resolver/blob/main/worker/sdb.config.ts) | Companies by name, fuzzy name, and corporate number | `parquet` | Workers static assets or R2 |
 | [Geocoder](https://github.com/queria-io/geocoder/blob/main/worker/sdb.config.ts) | Parcels, towns, and house numbers by area code | `sstable` | R2 |
-| [Places](https://github.com/queria-io/places/blob/main/worker/sdb.config.ts) | Place names while the user types, and places near a point | `parquet` | R2 |
-| [Routes](https://github.com/queria-io/routes/blob/main/worker/sdb.config.ts) | Tiles of a road network | `pmtiles` | R2 |
+| [Places](https://github.com/queria-io/places/blob/main/worker/sdb.config.ts) | Autocomplete place names and nearby places | `parquet` | R2 |
+| [Routes](https://github.com/queria-io/routes/blob/main/worker/sdb.config.ts) | Road-network tiles | `pmtiles` | R2 |
 | [Analytics](https://github.com/queria-io/analytics/blob/main/sdb.config.ts) | Population and facilities by grid cell | `sstable` and `parquet` | R2 |
 | [Deflator](https://github.com/queria-io/deflator/blob/main/worker/sdb.config.ts) | Price indexes by series and area | `parquet` | Workers static assets |

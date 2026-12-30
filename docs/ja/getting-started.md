@@ -1,18 +1,16 @@
 ---
-description: 美術館の作品を検索できるページを、空のフォルダから作って公開するまでの手順。
+description: 空のディレクトリから美術館の作品検索ページを作成し、静的サイトとして公開するまでの手順。
 sidebar:
-  order: 2
+  order: 3
 ---
 
 # はじめに
 
-美術館の作品を題名で検索できるページを作り、公開できる状態にします。データベースや API のサーバーは使いません。
+このチュートリアルでは、ニューヨーク近代美術館（MoMA）の所蔵作品 6 件を使って検索ページを作成します。Node.js 22.18 以降を用意してください。
 
 ![完成したページ。検索欄に LAMP と入力し、該当する 3 つの作品と作者が表示されている](../getting-started.png)
 
-始める前に、Node.js 22.18 以降をインストールしてください。
-
-## 1. プロジェクトを作る
+## 1. プロジェクトの作成
 
 ```sh
 npx static-db-builder init art-search
@@ -21,20 +19,18 @@ npm install
 npm run dev
 ```
 
-表示されたアドレス（通常は `http://localhost:5173`）をブラウザで開き、`LAMP` と入力します。3 つの作品が表示されます。部門で Painting & Sculpture を選ぶと、1 つになります。
+ターミナルに表示された URL（通常は `http://localhost:5173`）をブラウザで開き、`LAMP` と入力すると 3 件の作品が表示されます。部門メニューで **Painting & Sculpture** を選ぶと 1 件に絞り込まれます。
 
-## 2. 設定を見る
+## 2. 検索インデックスの設定
 
-プロジェクトには、次のファイルがあります。
+生成されたプロジェクトには次のファイルが含まれます。
 
-| ファイル | 内容 |
+| ファイル | 役割 |
 |---|---|
-| `artworks.csv` | 検索するデータ。6 件の作品 |
-| `sdb.config.ts` | データの場所と、作りたい検索 |
-| `src/search.ts` | 検索を呼び出すコード |
-| `index.html`、`src/main.ts` | 検索欄、部門のメニュー、結果を表示するページ |
-
-6 件の作品は、ニューヨーク近代美術館（MoMA）が [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.ja) で公開している[所蔵作品のデータ](https://github.com/MuseumofModernArt/collection)（[DOI](https://doi.org/10.5281/zenodo.25529495)）から抜き出したものです。
+| `artworks.csv` | サンプルデータ（作品 6 件） |
+| `sdb.config.ts` | データソースと検索インデックスの設定 |
+| `src/search.ts` | クライアントの初期化とクエリ呼び出し |
+| `index.html`、`src/main.ts` | 検索欄・部門メニュー・結果一覧の UI |
 
 ```ts
 // sdb.config.ts
@@ -52,14 +48,14 @@ export default {
 }
 ```
 
-`indexes` に、作りたい検索を並べます。この設定では、テーブル `artworks` に 2 つの検索を作ります。テーブルの名前は、CSV のファイル名と同じです。
+`indexes` にはテーブルごとに検索方法を定義します。この例では、CSV ファイル名に由来する `artworks` テーブルに 2 つのインデックスを定義しています。
 
-- `byId` は、`id` が一致する作品を返します。
-- `search` は、題名に検索語を含む作品を返します。`filterBy` に書いた `department`（部門）で絞り込むこともできます。大文字と小文字、全角と半角は区別しません。
+- `byId`: `id` の完全一致検索
+- `search`: `title` の部分一致検索（大文字・小文字および全角・半角を区別しない）。`filterBy: "department"` を指定しているため、部門による絞り込みも可能
 
-`byId` と `search` は検索の名前で、自由に決められます。
+`byId` と `search` は生成されるクライアントのメソッド名になり、自由に付けられます。
 
-`src/search.ts` は、設定に書いた名前 `search` で検索を呼び出します。`contains` は 2 文字以上で検索するので、1 文字のときは検索しません。
+`src/search.ts` ではクライアントを作成し、`db.artworks.search` を呼び出します。`contains` は 2 文字以上の入力が必要なため、1 文字以下のときはクエリを実行せず空配列を返します。
 
 ```ts
 // src/search.ts
@@ -72,29 +68,29 @@ export const find = async (text: string, department: string) =>
   text.length < 2 ? [] : db.artworks.search(text, { limit: 20, ...(department && { where: { department } }) })
 ```
 
-## 3. データを変える
+## 3. データの更新
 
-`artworks.csv` に 1 行追加します。
+`artworks.csv` の末尾に 1 行追加します。
 
 ```csv
 1,Paper Lamp,Your Name,Architecture & Design
 ```
 
-ページは表示したまま、別のターミナルで `art-search` を開き、検索用のファイルを作り直します。その後、ページを読み込み直して `lamp` を検索します。追加した行が表示されます。
+開発サーバーを起動したまま、別のターミナルで `art-search` ディレクトリに移動してインデックスを再ビルドします。ページを再読み込みして `lamp` を検索すると、追加した作品が表示されます。
 
 ```sh
 npx sdb build
 ```
 
-自分の CSV を使うときは、CSV をプロジェクトに置き、`sdb.config.ts` の `source`、テーブルの名前、列の名前を書き換えます。それに合わせて、`src/search.ts` と `src/main.ts` の名前と、`index.html` のメニューの選択肢も変えます。
+自分の CSV を使う場合は、プロジェクト内に CSV を配置して `sdb.config.ts` の `source`・テーブル名・列名を書き換え、あわせて `src/search.ts`・`src/main.ts`・`index.html` の参照名も調整してください。
 
-公開してはいけない列に注意してください。何も書かなければ、CSV のすべての列が公開されます。公開する列だけを選ぶには、設定に `select: { artworks: ["id", "title", "artist", "department"] }` のように書きます。
+`select` を省略すると CSV の全列がインデックスに含まれ、公開後は誰でもダウンロードできます。公開する列を限定したい場合は、`select: { artworks: ["id", "title", "artist", "department"] }` のように許可する列だけを指定してください。
 
-`npx sdb build` を実行すると、次のファイルができます。`npm run dev` と `npm run build` も、中で同じコマンドを実行します。
+`npx sdb build` を実行すると次のファイルが生成されます（`npm run dev` や `npm run build` でも自動で実行されます）。
 
-- `public/sdb/`: 検索用のファイルです。まとめて「インデックス」と呼びます。ページと一緒に公開します。
-- `src/sdb.generated.ts`: ページのプログラムから検索を呼び出すためのコードです。Git に入れます。
-- `.sdb/`: ビルドのときに使う、元データのコピーです。Git に入れず、公開もしません。
+- `public/sdb/`: 生成されたインデックスファイル。サイトと一緒に公開します。
+- `src/sdb.generated.ts`: アプリから検索を呼び出すための型付き定義。Git にコミットします。
+- `.sdb/`: ビルド用の元データキャッシュ。Git には含めず、公開もしないでください。
 
 ## 4. 公開する
 
@@ -102,43 +98,21 @@ npx sdb build
 npm run build
 ```
 
-`dist/` フォルダに、ページとインデックスができます。このフォルダを、GitHub Pages や Cloudflare などの静的サイトのホスティングに置くと公開できます。
+ページとインデックスが `dist/` に出力されます。このディレクトリを GitHub Pages や Cloudflare などの静的ホスティングにデプロイしてください。サブパス配下（`https://<ユーザー名>.github.io/<リポジトリ名>/` など）で公開する設定は、[サブパス配下での公開](guides/deploy.md#サブパス配下での公開)を参照してください。
 
-`https://<ユーザー名>.github.io/<リポジトリ名>/` のように、アドレスの途中から始まるサイトでは、次の 2 か所を変えます。
+データを更新するときは、CSV を編集して `npm run build` を再実行し、`dist/` を再デプロイします。
 
-- `src/search.ts` に `createClient(search, { from: import.meta.env.BASE_URL })` と書きます。`import.meta.env.BASE_URL` は、Vite がサイトの場所に置き換えます。
-- `package.json` の `vite build` を `vite build --base=/<リポジトリ名>/` に変えます。
+既存のアプリへの組み込みや、React・Cloudflare Workers・Node.js・AWS Lambda・Cloud Run での利用方法は、[アプリへの組み込み](guides/apps.md)を参照してください。
 
-データを更新するときは、CSV を書き換えて `npm run build` をもう一度実行し、`dist/` を置き直します。
+## 関連ドキュメント
 
-## 5. 自分のアプリに組み込む
+- [エンジンの比較](guides/engines.md): 用途に合う検索関数とエンジンを選ぶ
+- [文字列検索、条件検索、SQL](guides/tables.md): 前方一致・部分一致・条件検索・SQL を使う
+- [オートコンプリート](guides/tables.md#オートコンプリート): 入力途中に候補を表示する
+- [検索結果のテスト](guides/check.md): 検索結果の回帰でビルドを失敗させる
+- [GitHub Actions での定期更新](guides/schedule.md): データの定期ビルドとデプロイを自動化する
+- [トラブルシューティング](guides/troubleshooting.md): ビルド時・実行時のエラーを解決する
 
-すでにあるアプリに同じ検索を追加するときは、アプリのフォルダで次の作業をします。
+---
 
-1. `npm install static-db-builder` を実行します。`package.json` に `"type": "module"` があることも確認します。
-2. データと `sdb.config.ts` を置き、`npx sdb build` を実行します。
-3. `package.json` で、アプリのビルドのコマンドの前に `sdb build &&` を追加します。
-4. `.gitignore` に `public/sdb/` と `.sdb/` を追加します。
-
-その後、アプリのコードから検索を呼び出します。
-
-```ts
-import { createClient } from "static-db-builder/client"
-import { search } from "./sdb.generated.ts"
-
-const db = await createClient(search)
-const artworks = await db.artworks.search("lamp")
-```
-
-React から使う方法と、Cloudflare Workers などで検索の API を作る方法は、[アプリへの組み込み](guides/apps.md)にあります。
-
-[デモ](live-demo.md)は、同じ方法で約 1 万 8,000 件の作品を検索し、1 回の検索で読む量も表示します。
-
-## 次にすること
-
-- 自分のデータで作る: [文字列検索、条件検索、SQL](guides/tables.md)で検索の種類を選びます。
-- 検索結果が期待と違うときにビルドを止める: [検索結果のテスト](guides/check.md)
-- 設定ごとの処理速度を比較する: [ベンチマーク](guides/benchmark.md)
-- 毎週、自動でデータを更新する: [GitHub Actions での定期更新](guides/schedule.md)
-- 入力の途中で候補を出す: [オートコンプリート](guides/tables.md#オートコンプリート)
-- エラーが出た: [トラブルシューティング](guides/troubleshooting.md)
+サンプルデータの出典: ニューヨーク近代美術館（MoMA）[所蔵作品データ](https://github.com/MuseumofModernArt/collection)（[CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.ja)、[DOI](https://doi.org/10.5281/zenodo.25529495)）

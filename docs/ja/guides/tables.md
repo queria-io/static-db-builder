@@ -1,33 +1,33 @@
 ---
-description: ID、名前の先頭、名前の一部、値段の範囲などで、テーブルの行を検索する方法。
+description: ID・前方一致・部分一致・条件フィルタ・SQL でテーブルの行を検索する方法。
 sidebar:
-  order: 1
+  order: 2
 ---
 
 # 文字列検索、条件検索、SQL
 
-商品、住所、会社の一覧のようなテーブルから、行を検索する方法を説明します。
+商品・住所・企業一覧のようなテーブルデータに対して、Parquet エンジンで検索インデックスを構築し、クエリを実行する方法を説明します。
 
-## 検索の種類を選ぶ
+## 検索関数を選ぶ
 
-| したいこと | 書き方 |
+| 用途 | 検索関数 |
 |---|---|
-| ID やコードで 1 件を取得する | `exact("id")` |
-| 入力の途中で候補を出す | `prefix("title")` |
-| 名前の一部で検索する | `contains("title")` |
-| 値段の範囲などの条件を組み合わせる、並べ替える | [`query()`](#自由な条件で検索する) |
-| 件数や合計を求める、複数のテーブルを結合する | [`sql()`](#sql-で集計や結合をする) |
+| ID やコードで完全一致検索する | `exact("id")` |
+| 入力途中で候補を提示する（オートコンプリート） | `prefix("title")` |
+| 文字列の一部で検索する（2 文字以上） | `contains("title")` |
+| 価格帯などの条件を組み合わせて絞り込み・並べ替えする | [`query()`](#自由な条件で検索する) |
+| 件数・合計の集計や複数テーブルの結合を行う | [`sql()`](#sql-で集計や結合をする) |
 
-次の検索は、別のページで説明します。
+その他の検索用途については各ガイドを参照してください。
 
-- 表記が少し違う名前: [あいまい検索](similar.md)
-- 緯度と経度: [地理空間検索](places.md)
-- 記事などの長い文章: [全文検索](articles.md)
+- 表記ゆれやタイポを含む検索: [あいまい検索](similar.md)
+- 緯度・経度やポリゴンを使った検索: [地理空間検索](places.md)
+- 記事などの長文テキスト: [全文検索](articles.md)
 - 埋め込みなどのベクトル: [ベクトル検索](vector.md)
-- 大きいテーブルを自由な条件で検索: [SQLite での SQL 検索](sqlite.md)
-- そのほか: [エンジンの比較](engines.md)
+- 大規模テーブルへの自由な SQL クエリ: [SQLite での SQL 検索](sqlite.md)
+- エンジン全体の違い: [エンジンの比較](engines.md)
 
-検索は、`sdb.config.ts` の `indexes` にテーブルごとに書きます。1 つのテーブルに、いくつでも書けます。
+各テーブルの検索インデックスは `sdb.config.ts` の `indexes` に定義します。1 つのテーブルに複数の検索インデックスを持たせられます。設定オブジェクトを `defineConfig()` で囲むのは任意ですが、型チェックに役立ちます。
 
 ```ts
 // sdb.config.ts
@@ -52,16 +52,16 @@ await db.items.suggest("防水")
 await db.items.search("スピーカー", { where: { category: "音響" } })
 ```
 
-`prefix` と `contains` は、大文字と小文字、全角と半角を区別しません。`exact` は、データとまったく同じ値だけを見つけます。
+`prefix()` と `contains()` は大文字・小文字および全角・半角を区別しません。`contains()` のクエリには 2 文字以上が必要です。`exact()` は元データと完全に一致する値だけを返します。
 
-検索を増やすと、その分だけファイルが増えます。使わない検索は消してください。それぞれの検索で使える設定は、[検索関数](../reference/search.md)にあります。
+検索インデックスを増やすほど生成されるファイル数も増えるため、不要なインデックスは削除してください。各検索関数のオプション一覧は[検索関数](../reference/search.md)を参照してください。
 
 ## オートコンプリート
 
-入力の途中で題名の候補を出すには、文字が変わるたびに `prefix()` で検索します。候補の表示には、HTML の `<datalist>` を使えます。
+入力中に商品名の候補を表示するには、文字が変わるたびに `prefix()` インデックスへクエリを送り、HTML の `<datalist>` に候補を反映します。以下は `createClient(search)` の返り値を export する `./db.ts` を使う例です。
 
 ```html
-<input type="search" list="titles" aria-label="題名" />
+<input type="search" list="titles" aria-label="商品名" />
 <datalist id="titles"></datalist>
 ```
 
@@ -74,32 +74,30 @@ const titles = document.querySelector("#titles")
 input?.addEventListener("input", async () => {
   const text = input.value
   const items = text ? await db.items.suggest(text) : []
-  // 検索している間に入力が変わったら、結果を捨てる
+  // クエリ実行中に入力が変わった場合は古い結果を破棄する
   if (input.value !== text) return
   const options = [...new Set(items.map(({ title }) => title))].slice(0, 8).map((title) => new Option(title))
   titles?.replaceChildren(...options)
 })
 ```
 
-`db.ts` は、`createClient(search)` が返すクライアントを export するファイルです。
-
 ## 絞り込む
 
-絞り込みに使う列を 1 つ `filterBy` に書くと、検索するときに `where` で値を指定できます。使えるのは文字列の列です。複数の値を渡すと、どれかに一致する行を返します。
+検索インデックスのオプション `filterBy` に文字列型の列を 1 つ指定すると、クエリ時に `where` で値を絞り込めます。配列を渡すと、いずれかに一致する行を返します。
 
 ```ts
 await db.items.search("スピーカー", { where: { category: "音響" } })
 await db.items.search("スピーカー", { where: { category: ["音響", "小物"] } })
 ```
 
-`where` を付けずに `limit` だけを付けると、結果が 1 つの分類に偏ることがあります。件数の多い検索語では、分類ごとにまとめて行を返すためです。偏らないようにするには、`limit` を付けずに検索し、並べ替えてから先頭を取り出します。
+`filterBy` を設定したインデックスでは、`where` を指定せず `limit` のみを渡すと結果が特定のカテゴリに偏ることがあります（出現頻度の高い語ではカテゴリごとにまとめてデータが格納されるため）。全カテゴリから偏りなく上位を取得するには、`limit` を付けずに取得してアプリ側で並べ替えてから先頭を切り出してください。
 
 ```ts
 const rows = await db.items.search("スピーカー")
 const first = rows.sort((a, b) => a.price - b.price).slice(0, 20)
 ```
 
-画面に分類の一覧を出すときは、分類だけのテーブルを [`views()`](#sql-でテーブルを作る) で作り、`all()` ですべての行を読みます。
+絞り込み用のカテゴリ一覧を UI に表示したい場合は、[`views()`](#sql-でテーブルを作る) で重複を除いたテーブルを作り、`all()` で全行を読み込みます。
 
 ```ts
 source: views(csv({ items: "./items.csv" }), {
@@ -113,7 +111,7 @@ indexes: {
 
 ## 自由な条件で検索する
 
-値段の範囲や並び順を、検索するたびに変えたいときは `query()` を使います。
+価格帯や並び順をクエリごとに動的に変えたい場合は `query()` を使います。
 
 ```ts
 // sdb.config.ts
@@ -131,43 +129,43 @@ await db.items.query({
 })
 ```
 
-`query()` は、最初の 1 回でテーブル全体を読みます。2 回目からは、読んだデータを使います。小さいテーブルに向いています。大きいテーブルでは、`exact` や `contains` を使うと読む量が少なくなります。
+`query()` は初回クエリでテーブル全体をダウンロードし、2 回目以降はそのデータを再利用します。小規模テーブルに適しており、大規模テーブルでは読み取りデータ量を抑えられる `exact()` や `contains()`（または [`sqlite()`](sqlite.md)）を選んでください。
 
-`where` には、次の条件を書けます。
+`where` で使える演算子は次のとおりです。
 
 | 条件 | 書き方 |
 |---|---|
-| 同じ値 | `category: "音響"` |
-| 違う値 | `category: { not: "音響" }` |
-| どれかの値 | `category: { in: ["音響", "小物"] }` |
-| 以上、未満など | `price: { gte: 100, lt: 500 }`（`gt` は「より大きい」、`lte` は「以下」） |
-| 文字列を含む | `title: { contains: "防水" }` |
-| 文字列で始まる | `title: { startsWith: "防水" }` |
-| 空欄 | `note: null` |
-| 空欄以外 | `note: { not: null }` |
-| どれかの条件に合う | `OR: [{ category: "音響" }, { price: { lt: 500 } }]` |
+| 等しい | `category: "音響"` |
+| 等しくない | `category: { not: "音響" }` |
+| リストのいずれかに一致 | `category: { in: ["音響", "小物"] }` |
+| 範囲比較 | `price: { gte: 100, lt: 500 }`（`gt` はより大きい、`lte` は以下） |
+| 部分一致 | `title: { contains: "防水" }` |
+| 前方一致 | `title: { startsWith: "防水" }` |
+| `null` | `note: null` |
+| `null` 以外 | `note: { not: null }` |
+| いずれかの条件に一致（OR） | `OR: [{ category: "音響" }, { price: { lt: 500 } }]` |
 
-条件を複数書くと、すべてに合う行を返します。
+複数の条件を並べると、すべてに一致する行（AND 条件）を返します。
 
-2 ページ目以降を表示するときは、`offset` で飛ばす件数を指定します。1 ページに 20 件なら、3 ページ目は `{ limit: 20, offset: 40 }` です。
+2 ページ目以降を取得するには、`offset` でスキップする件数を指定します。1 ページ 20 件の場合、3 ページ目は `{ limit: 20, offset: 40 }` です。
 
-複数の列での並べ替え、値のリストを持つ列、空欄の扱いは、[`query()` の条件](../reference/search.md#query-の条件)にあります。
+複数列でのソート、配列型の列、`null` の扱いについては[`query()` の条件](../reference/search.md#query-の条件)を参照してください。
 
-### 利用者の入力を渡すとき
+### ユーザー入力と非公開列の扱い
 
-フォームや URL から受け取った値は、`String(value)` や `Number(value)` で変換してから渡してください。変換しないと、利用者が `{ not: null }` のようなオブジェクトを送り、条件を書き換えることができます。
+API の JSON リクエストボディやネストされたクエリ文字列パーサーから受け取った値を `where` に渡す場合は、事前に `String(value)` や `Number(value)` でプリミティブ値へ変換してください。パースされたオブジェクトをそのまま渡すと、呼び出し元が `{ not: null }` のような演算子オブジェクトを送り込んで検索条件を書き換えられる恐れがあります。
 
-`where` や `select` は、データを隠すためには使えません。公開したファイルには、検索結果に出ない行や列も入っています。見せてはいけない列は、設定の [`select`](../reference/config.md) で除いてください。
+また、公開した静的インデックスファイルは誰でもダウンロードできるため、クエリ時の `where` や `select` でデータを秘匿することはできません。非公開の列を含めないようにするには、`sdb.config.ts` のトップレベル [`select`](../reference/config.md) に公開する列だけを列挙してください。
 
 ## SQL で集計や結合をする
 
-分類ごとの件数のような集計や、テーブルの結合には `sql()` を使います。SQL を実行するパッケージ [Squirreling](https://github.com/hyparam/squirreling) もインストールします。
+カテゴリごとの件数集計や複数テーブルの結合には `sql()` を使います。SQL 実行エンジンの [Squirreling](https://github.com/hyparam/squirreling) をバージョン固定でインストールしてください。
 
 ```sh
 npm install --save-exact squirreling@0.17.17
 ```
 
-`sql()` は `queries` に書きます。SQL で使うテーブルには、`query()` か `all()` を付けておきます。
+`sql()` は設定の `queries` に登録します。SQL から参照するテーブルには、あらかじめ `query()` または `all()` のインデックスを定義しておく必要があります。
 
 ```ts
 // sdb.config.ts
@@ -184,15 +182,15 @@ const rows = await db.sql<{ category: string; n: number }>`
 `
 ```
 
-- 変数は `${max}` のように埋め込みます。複数の値は `category in (${["音響", "小物"]})` と書きます。列名やテーブル名は埋め込めません。
-- SQL で使うテーブルは、最初の 1 回で全体を読みます。
-- アプリのコードは、圧縮後で約 56 KB 増えます。絞り込みと並べ替えだけなら、`query()` を使ってください。
+- 値は `${max}` のように埋め込みます。配列を渡す場合は `category in (${["音響", "小物"]})` と記述します。列名やテーブル名は埋め込めません。
+- 初回クエリで、参照する各テーブルの全体を読み込みます。
+- `sql()` を使うと Squirreling がアプリのバンドルに含まれます。絞り込みと並べ替えだけで足りる場合は `query()` を使ってください。
 
-使える構文と、値の型の注意は、[`sql()` の動作](../reference/search.md#sql-の動作)にあります。
+対応する SQL 構文や返り値の型については[`sql()` の動作](../reference/search.md#sql-の動作)を参照してください。
 
 ## 複数のテーブルを使う
 
-ファイルごとにテーブルの名前を付け、テーブルごとに検索を書きます。
+ファイルごとにテーブル名を割り当て、テーブル単位で検索インデックスを定義します。
 
 ```ts
 source: csv({ items: "./items.csv", shops: "./shops.csv" }),
@@ -202,19 +200,19 @@ indexes: {
 }
 ```
 
-- フォルダの CSV と Parquet をまとめて読むときは、`static-db-builder/source/folder` の `folder("./data")` を使います。`items.csv` は、テーブル `items` になります。
-- [FDL](https://fdl.queria.io) で公開したテーブルを使うときは、`static-db-builder/source/fdl` の `fdl(url)` を使います。書き方は[設定](../reference/config.md#fdl-のテーブルを読む)にあります。
+- フォルダ内の CSV と Parquet ファイルをまとめて読み込むには、`static-db-builder/source/folder` の `folder("./data")` を使います（`items.csv` は `items` テーブルになります）。
+- [FDL](https://fdl.queria.io) で公開されたテーブルを使うには、`static-db-builder/source/fdl` の `fdl(url)` を使います。詳しくは[設定](../reference/config.md#fdl-のテーブルを読む)を参照してください。
 
 ## SQL でテーブルを作る
 
-元のデータを、検索しやすい形に変えてからビルドできます。`views()` に、DuckDB の SQL を書きます。次のようなときに使います。
+`views()` に DuckDB の SQL を書くと、ビルド前に元データを検索しやすい形へ加工できます。主に次のような用途に使います。
 
-- 2 つの列の組み合わせで検索する。
-- 2 つのテーブルを先に結合しておく。
-- 一部の行だけを使う。
-- 構造体のように SDB が扱えない列を、文字列に変える。
+- 複数の列を組み合わせた複合キーを作成する
+- 複数のテーブルを事前に結合しておく
+- 不要な行を除外する
+- 構造体など SDB 未対応の列を文字列へ変換する
 
-次の例は、商品と地域の組み合わせで値段を検索できるようにします。
+次の例では、`prices` と `items` を事前に結合し、商品 ID と地域の組み合わせで価格を引けるようにします。
 
 ```ts
 // sdb.config.ts
@@ -236,15 +234,14 @@ export default {
 await db.item_prices.byKey("001/east")
 ```
 
-- 1 つのテーブルを、1 つの `SELECT` で作ります。
-- CSV の列は、SQL の中では文字列です。数値として使う列は、`price::integer` のように変換します。
-- 元のテーブルと同じ名前を付けると、元のテーブルの代わりに使われます。
-
-SQL を実行するのは、ビルドのときだけです。
+- 各ビューは 1 つの `SELECT` 文で定義します。
+- CSV の列は SQL 内では文字列として扱われるため、数値として使う列は `price::integer` のように明示的にキャストしてください。
+- 元のテーブルと同じ名前を付けると、そのテーブルを置き換えます。
+- ビューの SQL が実行されるのはビルド時のみで、アプリ実行時には動きません。
 
 ## フォルダに置いたファイルをすべて検索する
 
-テーブルごとに検索を書かずに、`data` フォルダに置いた CSV と Parquet をすべて検索できるようにする方法です。`dataFolder()` を `plugins` に入れます。次の例は、インデックスを Amazon S3 に置きます。
+テーブルごとに検索インデックスを定義せず、`data` フォルダ内の CSV と Parquet をまとめて検索可能にするには、`plugins` に `dataFolder()` プリセットを追加します。以下は Amazon S3 にデプロイする例です。
 
 ```ts
 // sdb.config.ts
@@ -258,10 +255,10 @@ export default defineConfig({
 })
 ```
 
-`npx sdb deploy` を実行すると、`data/items.csv` を `db.items.query({ where: { category: "音響" } })` のように検索できます。バケットの準備は、[デプロイとロールバック](deploy.md)にあります。
+`npx sdb deploy` のあと、`data/items.csv` に対して `db.items.query({ where: { category: "音響" } })` のようにクエリを実行できます。バケットの準備手順は[デプロイとロールバック](deploy.md)を参照してください。
 
-- すべてのテーブルに `query()` が付きます。`query()` はテーブル全体を読むので、10 MiB を超えるファイルがあるとビルドが止まります。
-- 大きいファイルには、`indexes` に別の検索を書きます。次の例では、`items` に `byId` だけが付き、ほかのテーブルには `query()` が付きます。
+- すべてのテーブルに自動で `query()` インデックスが付きます。`query()` はテーブル全体を読み込むため、10 MiB を超えるファイルがあるとビルドエラーになります。
+- 大規模なファイルには `indexes` で個別に検索インデックスを指定してください。次の例では `items` に `byId` のみを設定し、他のテーブルは `query()` のままにします。
 
 ```ts
 export default defineConfig({
@@ -270,8 +267,8 @@ export default defineConfig({
 })
 ```
 
-- すべての行と列が公開されます。公開しない列があるときは、`select` に公開する列を書いてください。
-- フォルダを変えるときは、`dataFolder("./tables")` のように書きます。
-- `source` を自分で書くと、`data` フォルダは読みません。その場合は `indexes` も書きます。
+- `select` を省略するとすべての行と列が公開されます。非公開にしたい列がある場合は、トップレベルの `select` に公開する列だけを列挙してください。
+- 対象のフォルダを変更するには `dataFolder("./tables")` のようにパスを渡します。
+- `source` を自分で指定した場合、`data` フォルダは読み込まれません。`indexes` も合わせて記述してください。
 
-同じようなプラグインを自分で作る方法は、[プラグイン開発](../reference/plugins.md#設定を決めるプラグイン)にあります。
+同様の設定プラグインを自作する方法は[プラグイン開発](../reference/plugins.md#設定を決めるプラグイン)を参照してください。

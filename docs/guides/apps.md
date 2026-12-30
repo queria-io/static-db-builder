@@ -1,18 +1,37 @@
 ---
-description: Call the searches from a React page, or from an API on Cloudflare Workers, Node.js, AWS Lambda, or Cloud Run.
+description: Call searches from a React page, a local Node.js script, or a search API on Cloudflare Workers, Node.js, AWS Lambda, or Cloud Run.
 sidebar:
-  order: 7
+  order: 9
 ---
 
 # App integration
 
-This guide shows how to search from a React page, and how to make a search API. The examples use the project from [Getting started](../getting-started.md).
+This guide shows how to call SDB searches from a React page, run queries locally in Node.js, or expose a search API. All examples build on the `artworks` project from [Getting started](../getting-started.md).
 
-A site that searches in the browser needs no API. Make one when a mobile app or another site also needs the search, or when you do not want people to download the data.
+A site that searches in the browser does not need an API server. Build an API when a mobile app or another site also needs the search, or when you want to keep the raw index files private.
+
+## Add SDB to an existing app
+
+To add SDB search to an existing project:
+
+1. Run `npm install static-db-builder` and confirm `package.json` includes `"type": "module"`.
+2. Add your data file and `sdb.config.ts`, then run `npx sdb build`.
+3. Prefix your app's build script in `package.json` with `sdb build &&`.
+4. Add `public/sdb/` and `.sdb/` to `.gitignore`.
+
+Then import the generated `search` module and query it from your app:
+
+```ts
+import { createClient } from "static-db-builder/client"
+import { search } from "./sdb.generated.ts"
+
+const db = await createClient(search)
+const artworks = await db.artworks.search("lamp")
+```
 
 ## React
 
-Create the client once, in a file of its own. The client keeps some of the data it reads, so use the same one in every component.
+Create the client once in a dedicated module. Because the client caches data it reads, share the same instance across every component.
 
 ```ts
 // src/db.ts
@@ -22,7 +41,7 @@ import { search } from "./sdb.generated.ts"
 export const db = await createClient(search)
 ```
 
-This component shows the first 20 results while the user types.
+This component displays the first 20 matching artworks as the user types:
 
 ```tsx
 // src/search.tsx
@@ -57,13 +76,13 @@ export const Search = () => {
 }
 ```
 
-`current` keeps the results of an earlier text from appearing when they arrive late.
+The `current` flag prevents results from an earlier query from overwriting newer results if they arrive out of order.
 
-If your framework renders pages on a server, run the search only in the browser. Load `src/db.ts` inside `useEffect`, with `import("./db.ts")`.
+If your framework server-renders pages, run searches only in the browser by loading `src/db.ts` inside `useEffect` with `import("./db.ts")`.
 
 ## Search API on Cloudflare Workers
 
-This Worker serves the page and the index, and returns search results at `/api/search`.
+This Worker serves both the site and the index via static assets, and returns search results from `/api/search`. It uses `cf`, the CLI for Cloudflare Workers, alongside the Cloudflare Vite plugin.
 
 ```sh
 npm install -D cf @cloudflare/vite-plugin@2
@@ -113,28 +132,28 @@ import { cloudflare } from "@cloudflare/vite-plugin"
 export default { plugins: [cloudflare()] }
 ```
 
-Add `.cloudflare/` to `.gitignore`. Then build the index and run the Worker on your machine.
+Add `.cloudflare/` to `.gitignore`, then build the index and start the local Worker:
 
 ```sh
 npx sdb build
 npx cf dev
 ```
 
-Open `/api/search?text=lamp` at the address it prints to see the results.
+Open `/api/search?text=lamp` at the printed URL to see the JSON response:
 
 ```text
 [{"id":1962,"title":"Anywhere Lamp","artist":"Greta Von Nessen","department":"Architecture & Design"}, …]
 ```
 
-To publish, run `npx sdb build` to build the index again, and then `npx cf deploy`.
+To publish, rebuild the index with `npx sdb build` and run `npx cf deploy`.
 
-- In this example, anyone can download the index. To keep it private, put it in an R2 bucket and [read it from the Worker](../reference/client.md#read-from-r2-in-cloudflare-workers).
-- Cloudflare limits the number and the size of the files you publish with a Worker. With `host: workersAssets()` in `sdb.config.ts`, the build stops when the index is over the limit. This is the limit of the paid plan. For the free plan, write `{ ...workersAssets(), maxFiles: 20_000 }`. See [Limits](../reference/hosts.md#limits).
-- This Worker also reads `manifest.json` for each request. To avoid that, see [Reuse a version between requests](../reference/client.md#reuse-a-version-between-requests).
+- In this setup, the index files are served publicly. To keep them private, store the index in an R2 bucket and [read it from the Worker](../reference/client.md#read-from-r2-in-cloudflare-workers).
+- Cloudflare limits the file count and size of static assets published with a Worker. Set `host: workersAssets()` in `sdb.config.ts` so `sdb build` fails early if the index exceeds those limits. See [Limits](../reference/hosts.md#limits) for plan-specific limits and overrides.
+- This Worker reads `manifest.json` on every request. To cache the manifest across requests, see [Reuse a version between requests](../reference/client.md#reuse-a-version-between-requests).
 
 ## Search API on Node.js
 
-This server searches an index in `/srv/sdb`. Write the same `host` in `sdb.config.ts`, and put the index there with `sdb deploy`.
+This HTTP server queries a versioned index stored in `/srv/sdb`. Configure the same `host` in `sdb.config.ts` and publish updates with `sdb deploy`.
 
 ```ts
 // server.ts
@@ -149,8 +168,14 @@ const memory = new Map()
 createServer(async (request, response) => {
   try {
     const { searchParams } = new URL(request.url ?? "/", "http://localhost")
+    const rawId = searchParams.get("id")?.trim()
+    const id = rawId ? Number(rawId) : NaN
+    if (!Number.isInteger(id)) {
+      response.writeHead(400).end("Invalid id")
+      return
+    }
     const db = await createClient(search, { from: host, memory })
-    response.end(JSON.stringify(await db.items.byId(searchParams.get("id") ?? "")))
+    response.end(JSON.stringify(await db.artworks.byId(id)))
   } catch (error) {
     console.error(error)
     response.writeHead(500).end()
@@ -158,9 +183,13 @@ createServer(async (request, response) => {
 }).listen(3000)
 ```
 
-When you update the data with `sdb deploy`, the server starts to read the new data within one minute. You do not need to restart it. The same applies when you [go back to an earlier version](deploy.md#upload-and-switch-separately). To change the time, set [`maxAge`](../reference/client.md#reuse-a-version-between-requests).
+When you publish new data with `sdb deploy`, the server picks up the new version within one minute without restarting. The same holds when you [roll back to an earlier version](deploy.md#rollback). Adjust the check interval with [`maxAge`](../reference/client.md#reuse-a-version-between-requests).
 
-If you restart the server for each update, you can use a plain folder without `versioned`. Pass `files`, a function that reads a file from the folder. The same code works in a script, for example to look at a result without opening the page.
+If you always restart the server after updating data, you can read a plain unversioned folder by passing a `files` reader as shown below.
+
+## Try a search locally in Node.js
+
+To test queries against a local index in `public/` without starting a browser or web server, pass a `files` function to `createClient`:
 
 ```ts
 // try.ts
@@ -184,7 +213,7 @@ console.log(await db.artworks.byId(79802))
 node try.ts
 ```
 
-With the first six artworks, it prints this.
+With the six sample artworks from Getting started, it prints:
 
 ```text
 [ 'Anywhere Lamp', 'Ceiling Lamp', 'Cat Lamp' ]
@@ -201,32 +230,35 @@ With the first six artworks, it prints this.
 
 ## Search API on AWS Lambda and Cloud Run
 
-Put the index in cloud storage with [`sdb deploy`](deploy.md), and search it from a function. The function reads the bucket with its own permissions, so the bucket can stay private and you do not store credentials.
+Publish the index to cloud storage with [`sdb deploy`](deploy.md) and query it from a serverless function or container. Because the runtime reads the bucket using its attached IAM role or service account, the bucket can stay private with no embedded credentials.
 
-The `sdb.config.ts` is the one in [Use cloud storage](deploy.md#use-cloud-storage). This file opens the index in the same bucket as the config. When you update the data, it starts to read the new data within one minute.
+Use the `sdb.config.ts` setup from [Use cloud storage](deploy.md#use-cloud-storage), then create a shared helper module pointing to the same bucket. Updates deployed to storage take effect within one minute.
 
 ```ts
 // db.ts
 import { createClient } from "static-db-builder/client"
 import { s3 } from "static-db-builder/host/s3"
-import { search } from "./sdb.generated.ts"
+import { search } from "./src/sdb.generated.ts"
 
 const host = s3({ region: "ap-northeast-1", bucket: "my-data" })
 const memory = new Map()
 export const open = () => createClient(search, { from: host, memory })
 ```
 
-For Google Cloud Storage, use `gcs()` instead of `s3()`.
+For Google Cloud Storage, swap `s3()` for `gcs()`.
 
-Then call the searches from the function. On AWS Lambda:
+Call `open()` from your handler. On AWS Lambda (with a Function URL):
 
 ```ts
-// AWS Lambda, with a function URL
+// handler.ts
 import { open } from "./db.ts"
 
 export async function handler(event: { queryStringParameters?: { id?: string } }) {
+  const rawId = event.queryStringParameters?.id?.trim()
+  const id = rawId ? Number(rawId) : NaN
+  if (!Number.isInteger(id)) return { statusCode: 400, body: "Invalid id" }
   const db = await open()
-  const rows = await db.items.byId(event.queryStringParameters?.id ?? "")
+  const rows = await db.artworks.byId(id)
   return { statusCode: 200, body: JSON.stringify(rows) }
 }
 ```
@@ -234,15 +266,21 @@ export async function handler(event: { queryStringParameters?: { id?: string } }
 On Cloud Run:
 
 ```ts
-// Cloud Run
+// server.ts
 import { createServer } from "node:http"
 import { open } from "./db.ts"
 
 createServer(async (request, response) => {
   try {
     const { searchParams } = new URL(request.url ?? "/", "http://localhost")
+    const rawId = searchParams.get("id")?.trim()
+    const id = rawId ? Number(rawId) : NaN
+    if (!Number.isInteger(id)) {
+      response.writeHead(400).end("Invalid id")
+      return
+    }
     const db = await open()
-    response.end(JSON.stringify(await db.items.byId(searchParams.get("id") ?? "")))
+    response.end(JSON.stringify(await db.artworks.byId(id)))
   } catch (error) {
     console.error(error)
     response.writeHead(500).end()
@@ -250,13 +288,13 @@ createServer(async (request, response) => {
 }).listen(Number(process.env.PORT ?? 8080))
 ```
 
-Finally, give the function permission to read the bucket.
+Grant the runtime read access to the bucket:
 
-| Function | Permission |
+| Service | Required permission |
 |---|---|
-| AWS Lambda | `s3:GetObject` on the files and `s3:ListBucket` on the bucket, for the execution role |
-| Cloud Run | Storage Object Viewer (`roles/storage.objectViewer`) on the bucket, for the service account |
+| AWS Lambda | `s3:GetObject` on bucket objects and `s3:ListBucket` on the bucket for the execution role |
+| Cloud Run | Storage Object Viewer (`roles/storage.objectViewer`) on the bucket for the service account |
 
-- Put the function and the bucket in the same region. When they are far apart, each search waits longer for its files.
-- Without `s3:ListBucket`, S3 also answers 403 for a file that does not exist. SDB then cannot tell a missing file from a missing permission.
-- If you put the code in one file with esbuild, leave out DuckDB, which only the build uses. Write `esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs`. If you use `pagefind()`, also add `--external:pagefind`.
+- **Region**: Deploy the function and the bucket in the same region to minimize read latency.
+- **S3 permissions**: Without `s3:ListBucket`, S3 returns 403 for missing files instead of 404, preventing SDB from distinguishing missing files from permission errors.
+- **Bundling with esbuild**: Mark build-only native packages as external (`--external:@duckdb/*`, plus `--external:pagefind` if you use `pagefind()`): `esbuild handler.ts --bundle --platform=node --format=esm --external:@duckdb/* --outfile=handler.mjs`.

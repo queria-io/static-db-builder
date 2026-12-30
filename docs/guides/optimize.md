@@ -1,20 +1,18 @@
 ---
-description: Describe how often your app searches and updates, and sdb optimize looks for faster or cheaper settings.
+description: Define your search queries and traffic weights so sdb optimize can find index settings with lower latency or lower storage cost.
 sidebar:
-  order: 13
+  order: 14
 ---
 
 # Optimizing settings
 
-`sdb optimize` looks for settings that are faster or cheaper and return the same results. It builds the index with several settings, measures them, and suggests the best one. It does not change the config file itself.
+`sdb optimize` compares estimated latency and storage cost across index configurations using your real queries and traffic weights. Any candidate that changes query results is discarded, and your config file is never modified automatically.
 
-For most sites, the settings that `sdb build` chooses are enough. Use `sdb optimize` when you have many searches or updates and want to reduce waiting time or cost. `sdb build` looks only at the data and where you put the index to decide how to split the files. `sdb optimize` also uses how often you search, how often you update, and the prices.
+While `sdb build` picks defaults from your dataset and host limits alone, use `sdb optimize` when tuning for specific query ratios, update frequencies, or storage pricing. To compare custom configurations or settings that may change search results, use [`sdb benchmark`](benchmark.md).
 
-To compare settings you write yourself, or settings that change the results, use [`sdb benchmark`](benchmark.md).
+## Define a workload
 
-## Write a workload
-
-In `workloads/<name>.workload.ts`, write how your app searches. In this example, for every four times the app opens a company page by ID, it suggests names once.
+Create `workloads/<name>.workload.ts` describing how your app queries the index. In this example, opening a company page by ID happens four times as often as autocomplete suggestions:
 
 ```ts
 // workloads/app.workload.ts
@@ -34,30 +32,38 @@ export default defineWorkload({
       run: async (db: Database, q) => (await db.companies.suggest(q)).map((row) => row.id),
     },
   },
-  usage: { searchesPerMonth: 500_000, updatesPerMonth: 30 },
-  prices: { read: 0.36e-6, write: 4.5e-6, storedByte: 0.015e-9 },
-  pick: { minimize: "cost", require: { wait: 110 } },
+  network: { latencyMs: 30 },
+  pick: { minimize: "wait", require: { wait: 110 } },
 })
 ```
 
-| Setting | Description |
-|---|---|
-| `operations` | What the app does. Write the searches in `run`, real queries in `queries`, and how often it happens compared with the others in `share`. `run` returns an array of values such as IDs. Default of `share`: 1 |
-| `usage` | The number of operations in a month (`searchesPerMonth`) and of updates (`updatesPerMonth`). `versionsKept` is the number of versions you keep. Default: 1 |
-| `prices` | The prices of the storage: one read (`read`), writing one file (`write`), and storing one byte for a month (`storedByte`), in any currency. In `free`, write what is free each month, as `reads`, `writes`, and `storedBytes` |
-| `pick` | The metric to make small (`minimize`) and the conditions to keep (`require`). By default, it makes the time (`response`) small |
-| `network` | The speed of the network: the time of one round trip (`latencyMs`) and the amount sent in one second (`bytesPerSecond`). Default: 50 and 20,000,000 |
+Each `run` function returns an array of values (such as row IDs) so SDB can verify that every candidate returns the exact same results as your current config.
 
-- In `queries`, write queries that users really enter. With other queries, the suggestion may not fit.
-- When one operation calls several searches, write them all in `run`.
-- Look up the prices of the service you use. SDB does not include them.
+| Option | Description |
+|---|---|
+| `operations` | App operations to model. Define the query logic in `run`, representative inputs in `queries`, and relative traffic weight in `share` (default: `1`) |
+| `pick` | Metric to optimize (`minimize`) and constraints to satisfy (`require`). Defaults to minimizing `response` |
+| `usage` | Monthly operation count (`searchesPerMonth`), update count (`updatesPerMonth`), and retained versions (`versionsKept`, default: `1`) |
+| `prices` | Storage pricing in any currency: per read (`read`), per file write (`write`), and per stored byte per month (`storedByte`), plus optional monthly allowances in `free` (`reads`, `writes`, `storedBytes`) |
+| `network` | Network model: round-trip latency (`latencyMs`, default: `50`) and throughput (`bytesPerSecond`, default: `20_000_000`) |
+
+To optimize for monthly storage cost instead of latency, add `usage` and `prices` (for example in USD per request or byte, using your provider's pricing table) and set `minimize: "cost"`:
+
+```ts
+  usage: { searchesPerMonth: 500_000, updatesPerMonth: 30 },
+  prices: { read: 0.36e-6, write: 4.5e-6, storedByte: 0.015e-9 },
+  pick: { minimize: "cost", require: { wait: 110 } },
+```
+
+- Use real production queries in `queries`; synthetic inputs can skew recommendations.
+- If a single user action calls multiple searches, include all of them in one `run` function.
 
 ## Run it
 
 ```sh
-npx sdb optimize          # everything in workloads/
-npx sdb optimize app      # one workload
-npx sdb optimize --save   # write the results to workloads/<name>.result.json
+npx sdb optimize          # run all files in workloads/
+npx sdb optimize app      # run one workload
+npx sdb optimize --save   # save results to workloads/<name>.result.json
 ```
 
 ```text
@@ -70,7 +76,7 @@ companies.byId-4096         75.0 ms   78.5 ms  292.3 KiB  361.1 KiB            2
 companies.suggest-paged *   67.4 ms   95.1 ms   26.5 KiB  100.3 KiB          2.2    3.4  4,149  38.7 MiB
 companies.byId-sstable     100.4 ms  106.2 ms  320.3 KiB  361.1 KiB          2.8   3.93  2,045  37.8 MiB
 
-* companies.suggest-paged has the lowest wait, with the same results for every query.
+* companies.suggest-paged has the lowest wait where wait <= 110, with the same results for every query.
   open: 74.6 ms -> 60.8 ms, 14.7 KiB, 2 round trips
   suggest: 77.3 ms -> 93.8 ms, 73.7 KiB, 3 round trips
 
@@ -81,62 +87,54 @@ indexes.companies.suggest
 + prefix("name", { layout: { fileList: "paged" } })
 ```
 
-This is a table of 300,000 rows with `exact("id")` and `prefix("name")`. The row with `*` is the suggested settings.
+*(The actual CLI output also shows `Response` and `Compute` columns to the left of `Wait`.)*
 
-With these settings, opening a page by ID gets faster and suggesting names gets slower. Opening by ID happens four times as often, so the overall wait goes from 75.1 ms to 67.4 ms.
+In this 300,000-row example (`exact("id")` and `prefix("name")`), paging the `prefix` file list prevents a cold client from downloading the entire prefix file list during initialization. That speeds up `open` (`byId`) while adding one round trip to `suggest`. Because `open` runs four times as often, overall weighted wait drops from 75.1 ms to 67.4 ms.
 
-To use the suggestion, replace the code with the `+` line and run `npx sdb build`. The waiting times that `sdb optimize` shows are estimates, so first check that it is also faster in your real environment.
+To apply the recommendation, update `sdb.config.ts` with the `+` line and run `npx sdb build`. Because the timings shown by `sdb optimize` are estimates, verify that performance improves in your real environment before deploying to production.
 
-A large table takes a long time, because SDB builds the whole index for each of the settings it tries.
+Large tables take longer to optimize because SDB rebuilds the index for each candidate.
 
-## What it tries
+## Candidate configurations
 
-SDB drops settings that return any different result, or that fail with an error.
+SDB discards any candidate that changes a query result or throws an error, and only recommends a change that improves the target metric by at least 2%. Candidates that exceed host limits are listed along with the reason they were skipped.
 
-| Name | What changes | Better | Worse |
+| Candidate | Change | Benefit | Trade-off |
 |---|---|---|---|
-| `<file>-<count>` | Split the files of `exact()` and similar searches into fewer | Fewer files | Each search reads more |
-| `<file>-<count>` | Split them into more | Each search reads less | More files |
-| `<file>-paged` | Split the list of files that `prefix()` uses | A new client reads less | `prefix()` takes one more round trip |
-| `<file>-whole` | Put a split list back in one file | `prefix()` takes one round trip less | A new client reads more |
-| `<table>_<search>-sstable` | Change `exact()` of `engine/parquet` to `engine/sstable` | An update writes fewer files | A new client takes one more round trip |
-| `<table>_<search>-parquet` | Change `exact()` of `engine/sstable` to `engine/parquet` | A new client takes one round trip less | An update writes more files |
-| `<table>_<search>-ahead` | Add `access.readAhead` to `inverted()` | Searches with short input take one round trip less | If only `terms()` is called, rows are read for nothing |
-| `combined` | Put together the best change of each search | | |
-
-- It suggests only settings that improve the metric by at least 2%.
-- `-sstable` is tried for searches without `order`, when the index is in a place that can serve part of a file.
-- Settings that exceed the limits of the place are shown with the reason they could not be built.
+| `<file>-<count>` | Decrease or increase partition count for `exact()` and similar indexes | Fewer files or fewer bytes read per query | Higher bytes read or more index files |
+| `<file>-paged` / `-whole` | Switch `prefix()` `fileList` between `"paged"` and `"whole"` | `"paged"` shrinks cold client startup; `"whole"` saves one round trip on `prefix()` | Opposite trade-off on startup size vs. `prefix()` round trips |
+| `<table>.<search>-sstable` / `-parquet` | Switch `exact()` without `order` between `engine/parquet` and `engine/sstable` (on hosts supporting range reads) | `sstable` writes fewer files on updates; `parquet` saves one round trip on cold clients | Opposite trade-off on write count vs. cold latency |
+| `<table>.<search>-ahead` | Enable `access.readAhead` on `inverted()` | One fewer round trip on short queries | Wasted row reads if callers only invoke `terms()` |
+| `combined` | Combine the best per-index changes | Combines independent wins | — |
 
 ## Metrics
 
-Smaller is better for every metric.
+Lower values are better for every metric.
 
 | Metric | Description |
 |---|---|
-| `response` | Estimated time of one operation: `wait` plus `compute` |
-| `wait` | Estimated time spent waiting for the network: round trips × `latencyMs` + amount read ÷ `bytesPerSecond` |
-| `compute` | Time the search code ran. Measured three times on the machine that runs `sdb optimize`, using the shortest |
+| `response` | Estimated total operation time (`wait` + `compute`) |
+| `wait` | Estimated network wait time: round trips × `latencyMs` + bytes read ÷ `bytesPerSecond` |
+| `compute` | Local query execution time measured on the machine running `sdb optimize` |
 | `maxWait` | `wait` of the slowest query |
-| `bytes` | Amount read in one operation |
-| `maxBytes` | Amount read by the query that reads the most |
-| `reads` | Number of reads in one operation |
-| `trips` | Number of network round trips in one operation |
-| `files`, `size` | Number of files in the index, and their total size |
-| `requests` | Number of reads in a month. Needs `usage.searchesPerMonth` |
-| `writes` | Number of files written in a month. Every update writes all files. Needs `usage.updatesPerMonth` |
-| `cost` | Estimated cost of a month: `requests`, `writes`, and the stored size, minus the free amounts, multiplied by the prices. Needs `prices` |
+| `bytes` | Weighted average bytes read per operation |
+| `maxBytes` | Largest bytes read by a single query |
+| `reads` | Weighted average reads per operation |
+| `trips` | Weighted average network round trips per operation |
+| `files`, `size` | Index file count and total size |
+| `requests` | Estimated monthly read requests (requires `usage.searchesPerMonth`) |
+| `writes` | Estimated monthly file writes, counting full index rewrites per update (requires `usage.updatesPerMonth`) |
+| `cost` | Estimated monthly storage cost from `requests`, `writes`, and stored size after `free` allowances (requires `prices`) |
 
-`response`, `wait`, `compute`, `bytes`, `reads`, and `trips` are the average of each operation, multiplied by its part of the total `share` and added up.
+Operation metrics (`response`, `wait`, `compute`, `bytes`, `reads`, `trips`) are weighted averages across `operations` according to each operation's `share`.
 
-Keep these points in mind when you read the numbers.
+Keep in mind when interpreting results:
 
-- They are for the first search of a new client, without reading `manifest.json`. An app that keeps using one client reads less from the second search on.
-- `wait` assumes that every read takes the same time. With some services, the first read of a file takes longer.
-- `compute` changes a little with each run. When `response` differs by only a few percent, run it again, or compare with `minimize: "wait"`.
-- `cost` does not include data transfer, minimum charges, or the cost of the app.
-- The real output also has the columns Response and Compute to the left of Wait.
+- Metrics model a cold client's first search (excluding `manifest.json`). Long-lived clients cache reads across subsequent queries.
+- `wait` assumes uniform read latency per file, whereas some storage services have higher cold-read latency.
+- `compute` varies slightly between runs; if `response` differs by only a few percent, re-run or compare with `minimize: "wait"`.
+- `cost` excludes egress/data transfer fees, minimum billing tiers, and app compute costs.
 
 ## Result files
 
-With `--save`, SDB writes the metrics of each of the settings and the one it picked to `workloads/<name>.result.json`. Commit it to see in Git how the suggestion changes as the data grows.
+Pass `--save` to write candidate metrics and the recommendation to `workloads/<name>.result.json`. Commit this file to track how recommendations evolve as your data grows.

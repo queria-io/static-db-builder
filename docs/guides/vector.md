@@ -1,20 +1,22 @@
 ---
-description: Find the rows whose numbers or embeddings are closest to the input.
+description: Find rows with the closest numeric vectors or embeddings using nearest().
 sidebar:
-  order: 5
+  order: 6
 ---
 
 # Vector search
 
-`nearest()` finds the rows whose vector (a list of numbers) is closest to the input. With embeddings of text or images in the column, it finds things with a similar meaning.
+`nearest()` finds the rows whose numeric vector is closest to a query vector. Store float embeddings of text or images to build semantic search—using the default `metric: "cosine"`, where `distance` is cosine distance (`1 - cosine similarity`)—or store numeric feature vectors with `metric: "euclidean"`.
 
-`nearest()` is experimental and may change in any release.
+`nearest()` is experimental and may change in any release. It requires a host that supports HTTP Range requests.
 
-This example finds paintings with a similar size and year. Download the data.
+## Quick self-contained demo
+
+To try `nearest()` without setting up an embedding model, this example builds a 3-dimensional feature vector from painting dimensions and creation year using the MoMA collection dataset:
 
 ```sh
 npm install static-db-builder
-curl -L -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
+curl -fL -o moma.csv https://media.githubusercontent.com/media/MuseumofModernArt/collection/6aa8da0a95e87ca67ed248577bf102a5c33afb40/Artworks.csv
 ```
 
 ```ts
@@ -43,10 +45,13 @@ export default {
 }
 ```
 
-- `features` is the vector. It holds the height, the width, and the year. `ln` is the logarithm. It makes the difference between 10 cm and 20 cm count the same as between 1 m and 2 m.
-- `range: true` means that the place you publish to can serve part of a file. GitHub Pages can. On Cloudflare Workers, [put the index in R2](deploy.md#use-cloud-storage) and not in the static assets.
+- `features` stores log-scaled dimensions (`ln(height)`, `ln(width)`) alongside the scaled year so relative size differences carry equal weight across small and large canvases.
+- `range: true` declares that the target host supports HTTP Range requests (such as GitHub Pages, S3, GCS, or R2). On Cloudflare Workers, host the index in [R2](deploy.md#use-cloud-storage) rather than static assets.
+- `maxFile: 100_000_000` raises the per-file size limit above the 25 MiB default of `local()` so the vector file fits.
 
-Find the paintings closest to "The Starry Night" by van Gogh.
+## Query the vector index
+
+The script below looks up van Gogh's *The Starry Night* by ID and queries the 3 nearest paintings. Each hit has the shape `{ row, distance }`:
 
 ```ts
 // similar.ts
@@ -61,11 +66,12 @@ const db = await createClient(search, {
 })
 
 const [painting] = await db.paintings.byId(79802) // The Starry Night
+// Convert the typed list returned from Parquet into plain JS numbers
 const hits = await db.paintings.similar(painting.features.map(Number), { limit: 3 })
-console.log(hits.map(({ row }) => `${row.title}, ${row.artist}, ${row.year}`))
+console.log(hits.map(({ row, distance }) => `${row.title}, ${row.artist}, ${row.year} (${distance.toFixed(3)})`))
 ```
 
-`files` reads a whole file, and `range` reads part of a file. You need neither when you read from the URL of a site.
+Build the index and run the script:
 
 ```sh
 npx sdb build
@@ -74,14 +80,17 @@ node similar.ts
 
 ```text
 [
-  'The Starry Night, Vincent van Gogh, 1889',
-  'The Olive Trees, Vincent van Gogh, 1889',
-  'Dinnertime, Édouard Vuillard, 1889'
+  'The Starry Night, Vincent van Gogh, 1889 (0.000)',
+  'The Olive Trees, Vincent van Gogh, 1889 (0.014)',
+  'Dinnertime, Édouard Vuillard, 1889 (0.072)'
 ]
 ```
 
-The painting itself comes first.
+The query painting itself comes first at distance `0`.
 
-To search by meaning, make the embedding of the input in your app, with the same model that made the column.
+## Usage in the browser and semantic search
 
-[Find the nearest vectors](../reference/search.md#find-the-nearest-vectors) covers the settings, the limits, and how much a search reads.
+- **Browser clients**: When reading from a hosted URL, pass `createClient(search, { from: "https://..." })` (or omit `from` for the same origin). The client issues HTTP Range requests automatically—no custom `files` or `range` callbacks are needed.
+- **Semantic search with embeddings**: Store fixed-length `float[]` embeddings in your source table and omit `metric` (or set `metric: "cosine"`). At query time, embed the user's input using the same model that generated the indexed vectors and pass the resulting array to `nearest()`.
+
+Note that the first vector query downloads all vectors to score them in memory. See [Find the nearest vectors](../reference/search.md#find-the-nearest-vectors) for limits, validation rules, and read volume details.

@@ -1,20 +1,33 @@
 ---
-description: 表記が少し違う名前を、似ている順に検索する方法。
+description: 文字 n-gram と IDF スコアリングを使って、表記ゆれやタイポのある短い文字列を検索する方法。
 sidebar:
-  order: 4
+  order: 5
 ---
 
 # あいまい検索
 
-「防水スピーカ」と入力しても「防水スピーカー」が見つかるようにする方法を説明します。`inverted()` を使います。
+「防水スピーカ」のように表記が少し違ったりタイポが含まれていたりしても、「防水スピーカー」をヒットさせる方法を説明します。検索関数 `inverted()` を使います。
 
-`inverted()` は、文字列を短い語に分けて記録します。検索では、入力した文字列と共通の語を持つ行を探します。共通の語が多い行ほど、入力に似ています。
+`inverted()` はデフォルトで文字列を正規化し（`normalize: ["nfkc", "lowercase"]`）、2 文字ずつの bigram（`tokenize: "bigram"`、3 文字 n-gram にする場合は `"trigram"`）に分割して、各トークンの出現行数（`df`）を含む辞書を構築します。入力の全トークン一致を要求する `contains()` や長文記事向けの `pagefind()` と異なり、`inverted()` ではクエリに使うトークンの選別とスコアリングをアプリ側で自由に実装できます。
 
-設定の `indexes.items` に `similar: inverted("title")` と書き、アプリで次のように検索します。
+まず `sdb.config.ts` に `inverted()` の検索インデックスを定義します。
 
 ```ts
-// sdb.config.ts の indexes.items に similar: inverted("title") と書いた場合
+// sdb.config.ts
+import { inverted } from "static-db-builder/engine/parquet"
+
+indexes: {
+  items: {
+    similar: inverted("title"),
+  },
+}
+```
+
+アプリからは `terms()` でトークン情報を取得し、出現行数の少ないトークンを選んで `matches()` で候補行を取得します。
+
+```ts
 const terms = (await db.items.similar.terms("防水スピーカ"))
+  .filter((term) => term.df <= 500)
   .sort((a, b) => a.df - b.df)
   .slice(0, 8)
 const hits = await db.items.similar.matches(terms)
@@ -23,33 +36,38 @@ const ranked = hits
   .sort((a, b) => b.score - a.score)
 ```
 
-このコードは、次の順に動きます。
+処理の流れは次のとおりです。
 
-1. `terms()` が、入力を語に分け、データにある語だけを返します。
-2. 含む行が少ない語から順に、8 個までを選びます。
-3. `matches()` が、選んだ語のどれかを含む行を返します。
-4. 共通の語の重み（`idf`）を合計し、大きい順に並べます。珍しい語ほど重みが大きくなります。
+1. `terms()` が入力を正規化・トークン化し、インデックスに存在する n-gram とそれぞれの `df`・`idf` を返します。
+2. `df` の上限で絞り込み、出現行数が少ない順に最大 8 個（`.slice(0, 8)`）を選ぶことで、大量の行にヒットする頻出トークンの読み取りを避けつつ、十分な識別力を保ちます。
+3. `matches()` が、選んだトークンのいずれかを含む候補行を取得します。
+4. 一致したトークンの重み（`idf`）を合計して降順に並べると、希少なトークンを多く共有する行ほど上位になります。
 
-どの語を使い、どう並べるかは、アプリのコードで変えられます。
+トークンの選別やスコアリングはアプリ側のコードで記述するため、編集距離での再ランク付けや前方一致の加点なども自由に組み込めます。
 
-## 返る値
+## 返り値
 
-| 関数 | 返すもの |
+| メソッド | 返り値 |
 |---|---|
-| `terms(text)` | 語の配列。`df` は、その語を含む行の数。`idf` は語の重みで、`ln(全体の行の数 / df)` |
-| `matches(terms)` | `{ row, terms }` の配列。`terms` は、渡した語のうち、その行に含まれるもの。すべての列の値が同じ行は 1 つにまとめる |
+| `terms(text)` | トークンオブジェクトの配列。`df` はそのトークンを含む行数、`idf` は重み `ln(全行数 / df)` |
+| `matches(terms)` | `{ row, terms }` の配列。`terms` には渡したトークンのうちその行に含まれていたものが入る。全列が同じ重複行は 1 つにまとめられる |
 
-- 多くの行に含まれる語を `matches()` に渡すと、その行をすべて読みます。`df` を見て、使う語を選んでください。
-- 設定に `filterBy` を書くと、`matches(terms, { where: { category: "音響" } })` のように絞り込めます。
+- `df` が大きいトークンをそのまま `matches()` に渡すと大量の行を読み込むことになります。`df` の上限やトークン数の上限を設けて読み取りデータ量を制御してください。
+- インデックスに `filterBy` を指定している場合は、`matches(terms, { where: { category: "音響" } })` のように絞り込めます。
 
-## 速さを調整する
+## 読み取り速度のチューニング
 
-`access` に、検索のしかたを書きます。検索結果は変わりません。
+`inverted()` の `access` オプションにアプリ側のクエリ傾向を指定すると、検索結果を変えずに読み取り回数や読み取りデータ量を最適化できます。
 
-| 設定 | 内容 |
-|---|---|
-| `termsPerQuery` | 1 回の検索で使う語の数。既定は 8 |
-| `readAhead` | `true` にすると、`terms(text)` を呼んだときに行も読み始めるので、`matches()` の待ち時間が減る。語の数が `termsPerQuery` 以下のときに働く。`terms()` だけを呼んで `matches()` を呼ばないと、読んだ行が無駄になる。既定は `false` |
-| `unfilteredDf` | `where` を付けずに検索する語の、`df` の上限。これより `df` が大きく、1 回で読めない語は、`filterBy` の値ごとにファイルを分ける。既定は 1。`filterBy` があるときだけ使える |
+```ts
+similar: inverted("title", {
+  filterBy: "category",
+  access: { termsPerQuery: 8, readAhead: true, unfilteredDf: 100 },
+})
+```
 
-`readAhead` と `filterBy` を一緒に使うときは、`terms(text, { where })` のように絞り込みも渡してください。`filterBy` の値ごとに分けたファイルも、先に読み始めます。
+- `termsPerQuery`（既定値 `8`）: 1 回のクエリで `matches()` に渡すトークン数の目安。
+- `readAhead`（既定値 `false`）: `true` にすると、一致したトークン数が `termsPerQuery` 以下の場合に `terms(text)` が候補行も並列で先読みし、`matches()` の待ち時間を短縮します。`filterBy` と併用する場合は `terms(text, { where })` のように絞り込み条件も渡してください。
+- `unfilteredDf`（既定値 `1`、`filterBy` 指定時のみ）: `where` なしで検索するトークンの `df` 上限。これを超える頻出トークンは `filterBy` の値ごとにファイル分割され、絞り込み時の読み取りデータ量を削減します。
+
+`tokenize`・`normalize`・`layout` を含む全オプションは[検索関数](../reference/search.md)を参照してください。

@@ -1,26 +1,26 @@
 ---
-description: Use GitHub Actions to download the data, build the index, and publish it every week or every day.
+description: Automate downloading data, building the index, and publishing updates on a schedule with GitHub Actions.
 sidebar:
   label: Scheduled updates
-  order: 10
+  order: 12
 ---
 
 # Scheduled updates with GitHub Actions
 
-When the source data changes every day or every month, you can run the download, the build, and the publishing automatically. This guide uses GitHub Actions. The same commands work in other CI services.
+When your source data changes daily or weekly, you can automate downloading, building, and publishing the index. This guide uses GitHub Actions, though the same commands work in any CI service.
 
 ## Before you start
 
-- Write at least one expected search result in [`check`](check.md) in `sdb.config.ts`. When wrong data arrives, the job stops before it is published. The build also stops when the type of a column changes. The published data stays as it is.
+- Configure at least one assertion in [`check`](check.md) inside `sdb.config.ts`. If malformed data arrives or a column type changes unexpectedly, the workflow fails before publishing and the live index remains intact.
 - Commit `sdb.config.ts`, `src/sdb.generated.ts`, and `package-lock.json`.
 
 ## Publish with your site
 
-This example updates the page from [Getting started](../getting-started.md) every Monday and publishes it on GitHub Pages.
+This workflow rebuilds the site from [Getting started](../getting-started.md) every Monday and publishes it to GitHub Pages.
 
-1. Save the following as `.github/workflows/publish.yml`.
-2. In the repository settings, open Pages and set the source to GitHub Actions.
-3. Write `from: import.meta.env.BASE_URL` in `src/search.ts`, because the address of the site is `https://<user>.github.io/<repository>/`.
+1. Save the workflow below as `.github/workflows/publish.yml`.
+2. In your repository settings, open **Pages** and set the source to **GitHub Actions**.
+3. Pass `from: import.meta.env.BASE_URL` in `src/search.ts` so the client resolves paths under `https://<user>.github.io/<repository>/`.
 
 ```yaml
 name: Publish
@@ -62,12 +62,12 @@ jobs:
         uses: actions/deploy-pages@v5
 ```
 
-- `workflow_dispatch` adds a button on the Actions page that runs the job.
-- Always pass `--fail` to `curl`. Without it, an error page from the server is saved as the data.
+- `workflow_dispatch` lets you trigger a run manually from the Actions tab.
+- Always pass `--fail` to `curl` so HTTP error responses fail the step instead of being saved as your data file.
 
 ## Update only the index
 
-When the index is in [cloud storage](deploy.md#use-cloud-storage), you can update the data without deploying the app. This example updates Amazon S3 every day. Save it as `.github/workflows/update-index.yml`.
+When the index is hosted in [cloud storage](deploy.md#use-cloud-storage), you can refresh the data without redeploying your app. Save the following workflow as `.github/workflows/update-index.yml` to update an Amazon S3 bucket daily:
 
 ```yaml
 name: Update the index
@@ -102,27 +102,22 @@ jobs:
       - run: npx sdb versions prune --keep 3
 ```
 
-- Set `AWS_ROLE` to the ARN of an IAM role that [allows your repository to use it](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). For other services, store the credentials as [secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets), and pass them to the [environment variables](../reference/hosts.md#cloud-storage) with `env`.
-- `concurrency` keeps two runs from overlapping.
-- When you change searches or columns, run `sdb build` on your machine, commit `sdb.generated.ts`, and deploy the app too. See [When you change searches or columns](deploy.md#when-you-change-searches-or-columns).
+- `npx sdb versions prune --keep 3` cleans up old versions after each deploy, keeping the three newest versions plus the live version.
+- Set `AWS_ROLE` to the ARN of an IAM role configured for [GitHub Actions OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). For other providers, store credentials as [repository secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) and pass them via `env` using the [cloud storage environment variables](../reference/hosts.md#cloud-storage).
+- `concurrency` prevents overlapping runs from colliding.
+- When you modify search settings or columns, run `sdb build` locally, commit `sdb.generated.ts`, and redeploy your app as well. See [When you change searches or columns](deploy.md#when-you-change-searches-or-columns).
 
 ## When a run fails
 
-GitHub sends you an email. Read the log of the step that stopped, and search for the error in [Troubleshooting](troubleshooting.md).
+GitHub notifies you by email when a workflow fails. Check the failing step's log and search for the error message in [Troubleshooting](troubleshooting.md).
 
 | Cause | What to do |
 |---|---|
-| The data is wrong | Wait for the source to be fixed, or add a step that corrects the data before the build |
-| The type of a column changed, and the new type is right | Run `npx sdb build --update` on your machine, check the app, and commit `sdb.generated.ts` |
-| SDB did not switch after a [comparison with the version in use](check.md#compare-with-the-version-in-use) | Check the changed results with `sdb versions compare <id>`. If they are right, run `sdb versions deploy <id>` |
+| Malformed source data | Wait for the upstream source to be fixed, or add a preprocessing step before `sdb build` |
+| Intended column type change | Run `npx sdb build --update` locally, type-check the app, and commit `sdb.generated.ts` |
+| Blocked switch during [live version comparison](check.md#compare-with-the-version-in-use) | Find the uploaded version `<id>` with `sdb versions list`, inspect differences with `sdb versions compare <id>`, and run `sdb versions deploy <id>` if the changes look right |
 
-If you published wrong data, what to do depends on where the index is.
+If bad data was already published:
 
-- In cloud storage: [go back to an earlier version](deploy.md#upload-and-switch-separately).
-- Published with the site: correct the data, and publish again.
-
-## Notes on run times
-
-- The times in `cron` are in UTC.
-- Runs start late when GitHub is busy. The start of an hour is often busy, so choose another minute.
-- GitHub stops the schedules of a public repository after 60 days without activity. You can turn them on again on the Actions page.
+- **Cloud storage**: [Roll back to an earlier version](deploy.md#rollback).
+- **Published with your site**: Fix the source data and re-run the publish workflow.
