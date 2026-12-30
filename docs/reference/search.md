@@ -393,12 +393,13 @@ const { shape, data } = await db.meshes.population([south, north + 1], [west, ea
 | Setting | Description | Default |
 |---|---|---|
 | `axes` | Coordinate columns for each axis | Required |
-| `chunks` | Chunk size (cells per file) along each axis | `256` per axis |
+| `chunks` | Chunk size (cells per file) along each axis | Chosen by the build |
 | `maxCells` | Max cells readable in one query; exceeding it throws before reading | `4_194_304` (16 MiB) |
 
 - Missing and out-of-bounds cells return `NaN`. Values are stored as 32-bit floats.
 - The build fails on duplicate coordinates, negative coordinates, or `null` values/coordinates.
-- Increase `chunks` if file count exceeds the host limit (empty chunks are omitted).
+- Without `chunks`, the build compresses samples of the table and picks a size of about 41 KB per file, so that neither a single cell nor a wide slice takes much longer than it has to. If the host allows too few files, chunks grow until they fit. Set `chunks` when most queries have the same shape, such as `[365, 16, 16]` for a year of values at one place. See [the measurements](https://github.com/udus122/static-db-builder/blob/main/benchmarks/zarr/README.md).
+- If you set `chunks` and the file count exceeds the host limit, increase them (empty chunks are omitted).
 - Data is stored in [Zarr](https://zarr.dev/) v3 format under `zarr/<table>/<search>/` and can be read by standard Zarr libraries.
 
 ## Read tiles from PMTiles archives
