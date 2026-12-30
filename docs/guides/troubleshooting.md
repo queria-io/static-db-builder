@@ -1,7 +1,7 @@
 ---
 description: Diagnose and fix SDB build errors, runtime client errors, missing search results, and slow queries.
 sidebar:
-  order: 15
+  order: 16
 ---
 
 # Troubleshooting
@@ -169,7 +169,19 @@ Check these items in order:
 3. Are columns you regularly filter with `where` declared in `filterBy`?
 4. Are you calling `query()` on a large table? `query()` scans the entire table; use `exact`, `prefix`, or `contains` when you know which column to search.
 
-Pass `onRead` to `createClient` to log every file read and its byte size, or run [`sdb optimize`](optimize.md) to evaluate faster configurations.
+Pass `onRead` to `createClient` to log each read, its size, and its time:
+
+```ts
+const db = await createClient(search, {
+  from: "https://data.example.com/",
+  onRead: (path, bytes, { start, end, offset }) =>
+    console.log(path, offset ?? "", bytes, start.toFixed(), end.toFixed()),
+})
+```
+
+Compare `start` and `end` to see which reads overlapped. If one read started after another ended, it may have waited for the earlier result. Timing alone cannot confirm that dependency. The files read first are the manifest and the index files, and the rows come last.
+
+Run [`sdb optimize`](optimize.md) to evaluate faster configurations.
 
 ## Ask for help
 

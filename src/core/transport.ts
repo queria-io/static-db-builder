@@ -25,11 +25,32 @@ export type Manifest = {
   engines: Record<string, { format: number; metadata: unknown }>;
 };
 export const manifestFormat = 6;
+/** Where and when a read happened. Times are from performance.now(), in milliseconds. */
+export type ReadDetail = {
+  start: number;
+  end: number;
+  /** The first byte, for a read of a part of a file. */
+  offset?: number;
+};
+/** Runs a read and reports it. A missing file is not reported. */
+export async function reported<T extends ArrayBuffer | null>(
+  onRead: Transport["onRead"],
+  path: string,
+  read: () => Promise<T>,
+  offset?: number,
+): Promise<T> {
+  if (!onRead) return read();
+  const start = performance.now();
+  const data = await read();
+  const end = performance.now();
+  if (data) onRead(path, data.byteLength, { start, end, ...(offset === undefined ? {} : { offset }) });
+  return data;
+}
 export type Transport = {
   manifest?: Manifest;
   files: (path: string) => Promise<ArrayBuffer | null>;
   baseURL?: string;
-  onRead?: (path: string, bytes: number) => void;
+  onRead?: (path: string, bytes: number, detail: ReadDetail) => void;
   range?: (path: string, offset: number, length: number) => Promise<ArrayBuffer>;
   /**
    * For servers that create a client for each request. Keeps the version in use, and what a search
@@ -73,12 +94,12 @@ export async function loadManifest(
     const { sourceVersion, revision } = await readPointer(pin.current, files, onRead);
     const pinned = { ...destination, pin: { version: sourceVersion } };
     const root = revisionRoot(revision);
-    const manifest = await loadManifest(pinned, (path) => files(root + path));
+    const manifest = await loadManifest(pinned, (path) => files(root + path), onRead);
     assertManifest(pinned, manifest, revision);
     return manifest;
   }
   const path = prefix({ ...destination, pin }) + "/" + destination.manifest;
-  const data = await files(path);
+  const data = await reported(onRead, path, () => files(path));
   if (!data) throw new SdbError("SDB_MISSING_FILE", "missing index version");
   return parseFile(path, () => JSON.parse(new TextDecoder().decode(data)));
 }
@@ -166,10 +187,9 @@ async function readPointer(
   onRead?: Transport["onRead"],
 ): Promise<Selected> {
   const key = currentKey(contract);
-  const data = await files(key);
+  const data = await reported(onRead, key, () => files(key));
   if (!data)
     throw new SdbError("SDB_MISSING_FILE", `missing ${key}. Run sdb deploy with the settings that this app was built with`);
-  onRead?.(key, data.byteLength);
   return parseFile(key, () => decodePointer(data));
 }
 

@@ -1,7 +1,7 @@
 ---
 description: Call searches from a React page, a local Node.js script, or a search API on Cloudflare Workers, Node.js, AWS Lambda, or Cloud Run.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 # App integration
@@ -150,6 +150,7 @@ To publish, rebuild the index with `npx sdb build` and run `npx cf deploy`.
 - In this setup, the index files are served publicly. To keep them private, store the index in an R2 bucket and [read it from the Worker](../reference/client.md#read-from-r2-in-cloudflare-workers).
 - Cloudflare limits the file count and size of static assets published with a Worker. Set `host: workersAssets()` in `sdb.config.ts` so `sdb build` fails early if the index exceeds those limits. See [Limits](../reference/hosts.md#limits) for plan-specific limits and overrides.
 - This Worker reads `manifest.json` on every request. To cache the manifest across requests, see [Reuse a version between requests](../reference/client.md#reuse-a-version-between-requests).
+- Enabling [`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) lets SDB use the runtime's native Zstandard decoder instead of the JavaScript fallback, reducing CPU time for compressed index files.
 
 ## Search API on Node.js
 

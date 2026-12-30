@@ -188,6 +188,70 @@ test("clients that share memory read the index once per version", async (t) => {
   await assert.rejects(wrong.items.byId(1), { code: "SDB_READ_FAILED", message: /data\.sst/ });
 });
 
+test("a large index is split into pages, and a search reads only the pages it needs", async (t) => {
+  // Long keys make the index large. Every 100th key has rows in several pages.
+  const { build, connect, outDir } = await setup(
+    t,
+    `select k || repeat(md5(k::varchar), 60) as id, k::bigint * 4611686018427 as big, n::int as n
+     from (select i // 2 as k, i as n from range(4000) r(i)
+       union all select k * 100, 10000 + k * 1000 + j from range(20) a(k), range(200) b(j))`,
+  );
+  await build({ byId: exact("id"), idParquet: parquetExact("id"), byBig: exact("big") });
+  const paths = await readdir(outDir, { recursive: true });
+  const root = JSON.parse(
+    zstdDecompressSync(await readFile(join(outDir, paths.find((path) => path.endsWith(join("byId", "index.zst")))))),
+  );
+  assert.ok(root.keys.length > 20 && root.blocks.length === root.keys.length + 1);
+  const { db } = await connect();
+  const all = (await db.items.byBig.many(Array.from({ length: 2000 }, (_, i) => BigInt(i) * 4611686018427n)))
+    .map(({ id, n }) => [id, n]);
+  assert.equal(all.length, 8000);
+  const expected = Map.groupBy(all, ([id]) => id);
+  const numbers = (rows) => rows.map(({ n }) => n).sort((a, b) => a - b);
+  const reads = [];
+  const { search, io } = await connect(reads);
+  const memory = new Map();
+  for (const [id, rows] of expected) {
+    const db = await createClient(search, { ...io, memory });
+    assert.deepEqual(numbers(await db.items.byId(id)), rows.map(([, n]) => n).sort((a, b) => a - b));
+  }
+  const some = [...expected.keys()].filter((_, i) => i % 7 === 0);
+  const wanted = [...some, "", "zzz", some[3] + "x"];
+  assert.deepEqual(numbers(await db.items.byId.many(wanted)), numbers(await db.items.idParquet.many(wanted)));
+
+  // The first search reads the index, a page and a block. Clients that share memory share pages.
+  const one = [...expected].find(([, rows]) => rows.length === 2)[0];
+  const shared = new Map();
+  for (const count of [3, 1]) {
+    const db = await createClient(search, { ...io, memory: shared });
+    reads.length = 0;
+    await db.items.byId(one);
+    assert.equal(reads.filter(([path]) => path.includes("byId")).length, count);
+  }
+
+  // A page that failed is read again.
+  let fail = true;
+  const range = (path, ...rest) => (fail ? Promise.reject(Error("down")) : io.range(path, ...rest));
+  const flaky = await createClient(search, { ...io, range });
+  await assert.rejects(Promise.all([flaky.items.byId(one), flaky.items.byId(one)]), /down/);
+  fail = false;
+  assert.equal((await flaky.items.byId(one)).length, 2);
+});
+
+test("many scattered keys read blocks close to each other in one range", async (t) => {
+  const { build, connect } = await setup(
+    t,
+    `select i::int as id, md5(i::varchar) || md5((i * 7)::varchar) || md5((i * 11)::varchar) as noise
+     from range(20000) r(i)`,
+  );
+  await build({ byId: exact("id") });
+  const reads = [];
+  const { db } = await connect(reads);
+  const keys = [4000, 4300, 4600, 4900, 15000];
+  assert.deepEqual((await db.items.byId.many(keys)).map(({ id }) => id), keys);
+  assert.equal(reads.filter(([path]) => path.endsWith("data.sst")).length, 2);
+});
+
 test("many keys read neighboring blocks in one range", async (t) => {
   const { build, connect } = await setup(
     t,
@@ -270,8 +334,8 @@ test("a BLOB column comes back as the same bytes from both engines", async (t) =
   }
 });
 
-test("key ranges cover a table of large rows once, and small tables get none", async () => {
-  const { keyRanges } = await import("../dist/plugins/engine/sstable/build.js");
+test("a large table is sorted in ranges of keys, and a small one at once", async () => {
+  const { splitKeys } = await import("../dist/plugins/engine/sstable/build.js");
   const instance = await DuckDBInstance.create(":memory:");
   const db = await instance.connect();
   try {
@@ -285,24 +349,45 @@ test("key ranges cover a table of large rows once, and small tables get none", a
       codes: { kind: "list", element: { kind: "bigint", nullable: false }, nullable: false },
       n: { kind: "bigint", nullable: false },
     };
-    assert.equal(await keyRanges(db, "rows", logical, "name"), undefined);
-    const small = { largeRow: 500, largeTable: 100_000, rangeBytes: 20_000 };
-    const ranges = await keyRanges(db, "rows", logical, "name", small);
-    assert.ok(ranges.length > 5);
-    const all = (await db.runAndReadAll("select n from rows order by name, n")).getRows().flat();
-    const parts = [];
-    for (const range of ranges) {
-      const found = await db.runAndReadAll("select n from rows where name between $1 and $2 order by name, n", range);
-      parts.push(...found.getRows().flat());
-    }
-    assert.deepEqual(parts, all);
-    // Rows are large but the table is small, or the table is large but the rows are small.
-    assert.equal(await keyRanges(db, "rows", logical, "name", { ...small, largeTable: 1e9 }), undefined);
-    assert.equal(await keyRanges(db, "rows", logical, "name", { ...small, largeRow: 5000 }), undefined);
+    assert.deepEqual(await splitKeys(db, "rows", logical, "name"), []);
+    const large = { largeRow: 500, largeTable: 100_000, rangeBytes: 20_000 };
+    const small = { largeRow: 5000, longTable: 100_000, longRangeBytes: 20_000 };
+    for (const sizes of [large, small])
+      for (const key of ["name", "n"]) {
+        const starts = await splitKeys(db, "rows", logical, key, sizes);
+        assert.ok(starts.length > 5);
+        // Each start is after the one before.
+        for (const [i, start] of starts.entries()) if (i) assert.ok(starts[i - 1] < start);
+      }
+    // The rows are large but the table is small, or the rows are small and the table is not large enough.
+    assert.deepEqual(await splitKeys(db, "rows", logical, "name", { ...large, largeTable: 1e9 }), []);
+    assert.deepEqual(await splitKeys(db, "rows", logical, "name", { ...small, longTable: 1e9 }), []);
   } finally {
     db.closeSync();
     instance.closeSync();
   }
+});
+
+test("sorting in ranges of keys writes the same files", async (t) => {
+  const { sortSizes } = await import("../dist/plugins/engine/sstable/build.js");
+  const before = { ...sortSizes };
+  t.after(() => Object.assign(sortSizes, before));
+  const files = async (sizes) => {
+    Object.assign(sortSizes, before, sizes);
+    const { build, outDir } = await setup(
+      t,
+      `select (i % 7000)::int as id, case when i % 3 = 0 then 'many' else '𠮷' || (i % 900) end as name,
+         (9007199254740993 - i)::bigint as big, md5(i::varchar) as body
+       from range(20000) r(i) order by hash(i)`,
+    );
+    await build({ byId: exact("id"), byName: exact("name"), byBig: exact("big") });
+    const paths = (await readdir(outDir, { recursive: true })).filter((path) => /[.](sst|zst)$/.test(path)).sort();
+    return Promise.all(paths.map(async (path) => (await readFile(join(outDir, path))).toString("base64")));
+  };
+  const whole = await files({});
+  assert.equal(whole.length, 6);
+  assert.deepEqual(await files({ longTable: 1000, longRangeBytes: 100_000 }), whole);
+  assert.deepEqual(await files({ largeRow: 10, largeTable: 1000, rangeBytes: 100_000 }), whole);
 });
 
 test("a source that reorders its columns keeps the generated file, so deployed apps follow the new index", async (t) => {
@@ -430,7 +515,7 @@ test("compresses at the chosen level when a block is split to fit maxReadBytes",
     t,
     "select i::int as id, md5(i::varchar) || md5((i % 500)::varchar) as code from range(8000) t(i)",
   );
-  const maxReadBytes = 16 * 1024;
+  const maxReadBytes = 4 * 1024;
   await build({ normal: exact("id"), dense: exact("id", { zstdLevel: 19 }) }, undefined, { maxReadBytes });
   const paths = await readdir(outDir, { recursive: true });
   const read = async (name) => {
@@ -439,8 +524,8 @@ test("compresses at the chosen level when a block is split to fit maxReadBytes",
   };
   const [normal, dense] = [await read("normal"), await read("dense")];
   const sum = (lengths) => lengths.reduce((a, b) => a + b, 0);
-  // Rows take more than 500 KB as JSON, so blocks of 128 KB would be 5 at most.
-  assert.ok(dense.length > 8 && dense.every((length) => length <= maxReadBytes));
+  // Rows take more than 500 KB as JSON, so blocks of 16 KB would be about 40.
+  assert.ok(dense.length > 60 && dense.every((length) => length <= maxReadBytes));
   assert.ok(sum(dense) < sum(normal));
 });
 
@@ -470,7 +555,7 @@ test("searches of one client share the blocks they read", async (t) => {
   assert.equal(reads.filter(([path]) => path.endsWith("data.sst")).length, 2);
 
   // Old blocks are dropped, so the memory stays limited.
-  const keys = Array.from({ length: 60 }, (_, i) => "k" + String(i * 1000).padStart(5, "0"));
+  const keys = Array.from({ length: 300 }, (_, i) => "k" + String(i * 200).padStart(5, "0"));
   for (const key of keys) assert.equal((await byId(key))[0].id, key);
   reads.length = 0;
   await byId(keys[1]);

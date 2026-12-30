@@ -1,56 +1,56 @@
 ---
 name: static-db-builder
-description: Add search to a site, an app, or an API without a database server, using SDB (static-db-builder). Use it to search a CSV, Parquet, or DuckDB table by ID, by part of a name, by location, or by words in articles, to write or change sdb.config.ts, and to fix errors from the sdb command.
+description: Add search to a site, an app, or an API without a database server using SDB (static-db-builder). Use it to index CSV, Parquet, DuckDB, or FDL tables by ID, prefix, substring, location, or full-text, write or edit sdb.config.ts, and troubleshoot sdb errors.
 license: MIT
 ---
 
 # SDB (static-db-builder)
 
-SDB reads a table and builds search files. The app reads those files over HTTP and calls typed functions. No server runs for the search.
+SDB builds static search indexes and a typed TypeScript client from tabular datasets. Your app fetches only the index files each query needs over HTTP—no database server required.
 
-## Read the docs of the installed version first
+## Read the installed version's docs first
 
-The settings change between versions, so do not write them from memory. The docs are in the package:
+Options change between releases, so do not write configs from memory. Read the docs bundled with the package:
 
-- `node_modules/static-db-builder/docs/`, with the same paths as below
-- If that folder is missing, https://sdb.staticdatabase.org/llms.txt lists every page. Add `.md` to the URL of a page to get Markdown. The site describes the latest version
+- `node_modules/static-db-builder/docs/` (same relative paths as below)
+- If that folder is unavailable, fetch https://sdb.staticdatabase.org/llms.txt for the page list (append `.md` to any page URL for Markdown; the site tracks the latest version).
 
 | Task | Page |
 |---|---|
 | Build a first search page | `docs/getting-started.md` |
-| Choose a search function | `docs/guides/engines.md`, `docs/reference/search.md` |
-| Point to the data, set column types | `docs/reference/config.md` |
-| Call the searches from React, Workers, Node.js, Lambda, or Cloud Run | `docs/guides/apps.md` |
-| Put the index in S3, Google Cloud Storage, or R2 | `docs/guides/deploy.md`, `docs/reference/hosts.md` |
-| Rebuild on a schedule | `docs/guides/schedule.md` |
-| Fix an error, a missing result, or a slow search | `docs/guides/troubleshooting.md` |
+| Choose a search function and engine | `docs/guides/engines.md`, `docs/reference/search.md` |
+| Load multiple tables, SQL views, or `dataFolder()` | `docs/guides/sources.md`, `docs/reference/config.md` |
+| Integrate with React, Workers, Node.js, Lambda, or Cloud Run | `docs/guides/apps.md` |
+| Deploy to S3, Google Cloud Storage, or R2 | `docs/guides/deploy.md`, `docs/reference/hosts.md` |
+| Schedule rebuilds with GitHub Actions | `docs/guides/schedule.md` |
+| Fix build errors, runtime errors, or slow queries | `docs/guides/troubleshooting.md` |
 
-## Check that SDB fits
+## Check whether SDB fits
 
-Tell the user and suggest a database server or an API instead when:
+Tell the user and recommend a database server or backend API instead when:
 
-- Users of the app add or change rows, or a change must appear within seconds.
-- Users may see different rows. Anyone who can download the index can read every row and column in it.
+- Users need to write or update rows, or changes must appear within seconds.
+- Different users must see different rows—published index files are publicly downloadable.
 
-The index has every column by default. Before a build, look for columns that must not be public, such as costs, emails, or internal notes, and list only the public ones in the config, as in `select: { products: ["id", "name"] }`.
+Every column is published by default. Before building, check for private columns (such as costs, emails, or internal notes) and restrict output using the top-level `select` allowlist (for example, `select: { products: ["id", "name"] }`).
 
-## Steps
+## Workflow
 
-1. Look at the data: the columns, the types, the number of rows, and a few values. IDs with leading zeros must stay text.
-2. Ask what the users type, and choose one function for each kind of input. Start with `static-db-builder/engine/parquet`: `exact` for an ID, `prefix` for autocomplete, `contains` for part of a name, `covers` for the area that contains a point. For the places nearest to a point, copy the example in `docs/guides/places.md`. Use `pagefind` for words in long text.
-3. Write `sdb.config.ts`, and run `npx sdb build`. The project needs `"type": "module"` in `package.json`, and a browser app needs a bundler such as Vite. For a new project, run `npx static-db-builder init <folder>` and change the data and the config. `docs/getting-started.md` explains the files.
-4. Import `search` from the generated `sdb.generated.ts` in the app, and pass it to `createClient` from `static-db-builder/client`. Create the client once and reuse it.
-5. Add `check.expect` with one or two searches whose results the user knows, and build again. A later build then stops before it replaces a good index with a wrong one.
-6. Add the output folder and `.sdb/` to `.gitignore`. Commit `sdb.generated.ts`. Never deploy `.sdb/`, because it has a copy of every column.
-7. To try a search without a browser, pass `files` to `createClient`, as in `try.ts` of `docs/guides/apps.md`. `createClient(search)` alone works only in a browser. Then run the app, search for a value that is in the data, and confirm the result.
+1. Inspect the dataset: columns, types, row count, and sample values. Keep IDs with leading zeros as text.
+2. Choose one search function per query pattern. Start with `static-db-builder/engine/parquet`: `exact` for IDs, `prefix` for autocomplete, `contains` for substrings, `covers` for point-in-polygon lookups. For nearest-neighbor places, follow `docs/guides/places.md`. Use `pagefind` for full-text articles.
+3. Write `sdb.config.ts` and run `npx sdb build`. The project needs `"type": "module"` in `package.json`, and browser apps need a bundler such as Vite. For a new project, run `npx static-db-builder init <folder>` and customize the sample (see `docs/getting-started.md`).
+4. Import `search` from `sdb.generated.ts` and pass it to `createClient` from `static-db-builder/client`. Create the client once in browser apps and reuse it.
+5. Add `check.expect` with one or two known queries and rebuild so future builds fail before replacing a good index with bad results.
+6. Add the index output folder and `.sdb/` to `.gitignore`, and commit `sdb.generated.ts`. Never deploy `.sdb/`, which contains a full copy of the source data.
+7. To test queries in Node.js without a browser, pass `files` to `createClient` as shown in `try.ts` in `docs/guides/apps.md` (`createClient(search)` alone requires a browser). Run the app and confirm real queries return expected rows.
 
 ## Rules
 
-- Do not edit `sdb.generated.ts`. Change the config and build again.
-- When the build says that the source no longer matches the generated code, read what changed. Use `--update` only when the change is intended.
-- `contains` needs at least 2 characters of input. Handle shorter input in the app.
-- Import only `static-db-builder/client` and the generated file in the app. The modules for the config load DuckDB.
-- With `filterBy`, a search with `limit` but without `where` can return rows of only one category. To show a mix, leave out `limit`, sort, and take the first rows.
-- To update the data of a running server without a restart, use a host with versions, `from`, and `memory`, as in "Search API on Node.js" of `docs/guides/apps.md`.
-- Leave `layout` and `limits` at their defaults. To make a search faster, measure with `npx sdb optimize` or `npx sdb benchmark` first.
-- `sdb deploy`, `sdb versions deploy`, and `sdb versions prune` change what users see or delete old versions. Ask the user before you run them, and take credentials only from the environment.
+- Do not edit `sdb.generated.ts`; change `sdb.config.ts` and rebuild.
+- When `sdb build` reports a schema mismatch against `sdb.generated.ts`, inspect the diff and use `--update` only if the change is intentional.
+- `contains()` requires at least 2 characters; guard shorter input in application code.
+- Import only `static-db-builder/client` and `sdb.generated.ts` in client code—config modules load DuckDB.
+- With `filterBy`, passing `limit` without `where` can return rows from only one category; omit `limit`, sort client-side, and slice when you need mixed categories.
+- To pick up data updates in a long-running server without restarting, use a versioned host, `from`, and a shared `memory` `Map` (see "Search API on Node.js" in `docs/guides/apps.md`).
+- Keep `layout` and `limits` at defaults; measure with `npx sdb optimize` or `npx sdb benchmark` before tuning.
+- `sdb deploy`, `sdb versions deploy`, and `sdb versions prune` modify production or delete old versions. Ask the user before running them, and read credentials only from environment variables.

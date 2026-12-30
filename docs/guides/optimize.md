@@ -1,7 +1,7 @@
 ---
 description: Define your search queries and traffic weights so sdb optimize can find index settings with lower latency or lower storage cost.
 sidebar:
-  order: 14
+  order: 15
 ---
 
 # Optimizing settings

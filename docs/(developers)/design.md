@@ -1,12 +1,12 @@
 ---
 description: Architecture, terminology, design priorities, and responsibilities of core and plugins in SDB.
 sidebar:
-  order: 9
+  order: 1
 ---
 
 # SDB design
 
-This document is for contributors adding or changing features in SDB. To use SDB in an application, see [Getting started](getting-started.md).
+This document is for contributors adding or changing features in SDB. To use SDB in an application, see [Getting started](../getting-started.md).
 
 ## Purpose
 
@@ -20,7 +20,7 @@ SDB generates both the index files and the typed client definition from `sdb.con
 
 SDB reads tables from a `source`, builds index files with one or more `engine` plugins, and publishes them to a `host`. The client reads only the files each query needs from that `host`.
 
-![How source, indexes, and host in the config relate to the files created by the build, the host, and the app](structure.png)
+![How source, indexes, and host in the config relate to the files created by the build, the host, and the app](../structure.png)
 
 The following example combines two engines (`parquet` and `pagefind`):
 
@@ -44,7 +44,7 @@ export default {
 
 This configuration produces the following files:
 
-![How source, indexes, and host in the config relate to the local files, the files on R2, and the app](config-and-files.png)
+![How source, indexes, and host in the config relate to the local files, the files on R2, and the app](../config-and-files.png)
 
 | Term | Meaning | Where it appears |
 |---|---|---|
@@ -90,7 +90,7 @@ Correctness is non-negotiable. Reducing build or upload cost never justifies a d
 
 ## Scope and boundaries
 
-SDB builds and serves static search indexes for read-heavy applications. See [Engine comparison](guides/engines.md) for the full catalog of supported search functions and how they map to the eight static database patterns.
+SDB builds and serves static search indexes for read-heavy applications. See [Engine comparison](../guides/engines.md) for the full catalog of supported search functions and how they map to the eight static database patterns.
 
 Architectural boundaries:
 
@@ -159,7 +159,7 @@ app → src/sdb.generated.ts → manifest.json → required index files
 
 - Each engine corresponds to a distinct index format and query runtime (`engine/parquet` for SDB-native Parquet indexes, `engine/pagefind` for Pagefind, etc.). Libraries that only decode files without search logic (such as `hyparquet`) remain dependencies inside an engine rather than separate engines.
 - SDB-implemented tabular indexes live in `engine/parquet` so they share DuckDB build pipelines and Parquet client readers.
-- For exact key lookups on large, frequently updated tables in object storage (such as R2), `engine/sstable` (experimental) writes sorted, compressed blocks into a single file instead of thousands of small Parquet partitions—dramatically reducing write operations per update at the cost of a slightly heavier cold start and requiring HTTP Range support. See [Engine comparison](guides/engines.md#exact-lookup-parquet-vs-sstable) for trade-offs.
+- For exact key lookups on large, frequently updated tables in object storage (such as R2), `engine/sstable` (experimental) writes sorted, compressed blocks into a single file instead of thousands of small Parquet partitions—dramatically reducing write operations per update at the cost of a slightly heavier cold start and requiring HTTP Range support. See [Engine comparison](../guides/engines.md#exact-lookup-parquet-vs-sstable) for trade-offs.
 
 ### Text search and language processing
 

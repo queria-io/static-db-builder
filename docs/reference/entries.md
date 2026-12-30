@@ -34,7 +34,7 @@ Import these in `sdb.config.ts`, `benchmarks/`, and `workloads/`. Do not import 
 | `static-db-builder/host/gcs` | `gcs`. See [Hosts](hosts.md) |
 | `static-db-builder/host/r2` | `r2`. See [Hosts](hosts.md) |
 | `static-db-builder/host/object-storage` | `objectStorage`. See [Hosts](hosts.md) |
-| `static-db-builder/preset/data-folder` | `dataFolder`. See [Search every file in a folder](../guides/tables.md#search-every-file-in-a-folder) |
+| `static-db-builder/preset/data-folder` | `dataFolder`. See [Search every file in a folder](../guides/sources.md#search-every-file-in-a-folder) |
 
 ## For the app
 

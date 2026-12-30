@@ -1,7 +1,7 @@
 ---
 description: React のページ、ローカルの Node.js スクリプト、または Cloudflare Workers・Node.js・AWS Lambda・Cloud Run の検索 API から検索を呼び出す方法。
 sidebar:
-  order: 9
+  order: 10
 ---
 
 # アプリへの組み込み
@@ -150,6 +150,7 @@ npx cf dev
 - この構成ではインデックスファイルが公開されます。非公開にしたい場合は R2 バケットに配置し、[Worker から読み込んでください](../reference/client.md#cloudflare-workers-で-r2-から読む)。
 - Cloudflare には Worker と一緒に公開できるファイル数とサイズの上限があります。`sdb.config.ts` に `host: workersAssets()` を設定しておくと、上限を超える場合にビルドエラーになります。プランごとの上限や上書き方法は[上限](../reference/hosts.md#上限)を参照してください。
 - この Worker はリクエストごとに `manifest.json` を読み込みます。リクエスト間でキャッシュする方法は[リクエストの間でバージョンを再利用する](../reference/client.md#リクエストの間でバージョンを再利用する)を参照してください。
+- [`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) を有効にすると、圧縮されたインデックスファイルの展開に JavaScript 版ではなくランタイムのネイティブ Zstandard デコーダーが使われ、CPU 時間を削減できます。
 
 ## Node.js の検索 API
 

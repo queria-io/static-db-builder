@@ -386,8 +386,18 @@ test("onRead hears of the file that names the version in use, with and without m
       : new TextEncoder().encode(JSON.stringify(manifest)).buffer;
   for (const memory of [undefined, new Map()]) {
     const heard = [];
-    await open(search, { files, memory, onRead: (path) => heard.push(path) });
-    assert.equal(heard.filter((path) => path.startsWith("current")).length, 1);
+    const times = [];
+    const onRead = (path, bytes, { start, end }) => {
+      assert.ok(bytes > 0);
+      heard.push(path);
+      times.push(start, end);
+    };
+    await open(search, { files, memory, onRead });
+    // The manifest waits for the file that names its version.
+    assert.equal(heard.length, 2);
+    assert.match(heard[0], /^current/);
+    assert.ok(heard[1].endsWith(destination.manifest));
+    assert.deepEqual(times, [...times].sort((a, b) => a - b));
   }
 });
 

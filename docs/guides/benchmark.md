@@ -1,7 +1,7 @@
 ---
 description: Compare candidate search configurations on the same data and queries to measure result accuracy and data read.
 sidebar:
-  order: 13
+  order: 14
 ---
 
 # Benchmarks

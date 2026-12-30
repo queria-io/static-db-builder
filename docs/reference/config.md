@@ -19,7 +19,7 @@ These are the top-level settings in `export default` of `sdb.config.ts`. `source
 | `manifest` | File name of the index manifest read first by the client | `"manifest.json"` |
 | `limits` | Build and read limits (`maxReadBytes`, `buildMemoryBytes`). See [Limits](#limits) | `64 KiB` / `2 GiB` |
 | `check` | Verification checks to run before replacing the previous index. See [Testing search results](../guides/check.md). `false` disables checks | None |
-| `plugins` | Config plugins that populate settings automatically, such as [`dataFolder()`](../guides/tables.md#search-every-file-in-a-folder). See [Config plugins](plugins.md#config-plugins) | None |
+| `plugins` | Config plugins that populate settings automatically, such as [`dataFolder()`](../guides/sources.md#search-every-file-in-a-folder). See [Config plugins](plugins.md#config-plugins) | None |
 
 ### Limits
 
@@ -36,7 +36,7 @@ These are the top-level settings in `export default` of `sdb.config.ts`. `source
 | `parquet("./items.parquet")` | `static-db-builder/source/parquet` | Reads Parquet files |
 | `folder("./data")` | `static-db-builder/source/folder` | Reads CSV and Parquet files directly inside a folder. File names become table names (use ASCII letters, digits, and `_` only) |
 | `fdl(url)` | `static-db-builder/source/fdl` | Reads tables from an FDL dataset. See [Read FDL tables](#read-fdl-tables) |
-| `views(source, { … })` | `static-db-builder/source/views` | Creates tables with SQL from another source. See [Make tables with SQL](../guides/tables.md#make-tables-with-sql) |
+| `views(source, { … })` | `static-db-builder/source/views` | Creates tables with SQL from another source. See [Make tables with SQL](../guides/sources.md#make-tables-with-sql) |
 
 Pass options in the second argument:
 
@@ -120,7 +120,7 @@ Previous types are stored in the `// sdb:` comment inside `sdb.generated.ts`. Fo
 
 ### Columns that contain null on some days
 
-Columns that intermittently contain `null` can break scheduled builds. Filter out `null` rows or replace them with a default using [`views()`](../guides/tables.md#make-tables-with-sql) (for example, `coalesce(price, '0')::integer as price`). This example excludes rows where `price` is `null`:
+Columns that intermittently contain `null` can break scheduled builds. Filter out `null` rows or replace them with a default using [`views()`](../guides/sources.md#make-tables-with-sql) (for example, `coalesce(price, '0')::integer as price`). This example excludes rows where `price` is `null`:
 
 ```ts
 source: views(csv("./items.csv"), {
