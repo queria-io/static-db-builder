@@ -1,0 +1,80 @@
+name: Research Issue 131 Phase 2 Benchmarks
+on:
+  push:
+    branches:
+      - research/issue-131-partitioning
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [h1-optd, h2-jp, h3-tate, stress]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts && npm run build
+      - run: node --test research/posting-partitioning/verify.test.mjs
+      - name: Run Phase 2 experiment target
+        id: run
+        run: |
+          mkdir -p out
+          set -o pipefail
+          node research/posting-partitioning/experiments/run-phase2.mjs "${{ matrix.target }}" "out/${{ matrix.target }}.json" 2>&1 | tee "out/${{ matrix.target }}.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase2-${{ matrix.target }}
+          path: out/
+
+  collect:
+    needs: benchmark
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Merge results and commit to research branch
+        run: |
+          mkdir -p research/posting-partitioning/results
+          for f in artifacts/phase2-*/*.json; do
+            [ -f "$f" ] && cp "$f" research/posting-partitioning/results/
+          done
+          rm -f research/posting-partitioning/results/ci-debug.log
+          if [ -f research/posting-partitioning/results/h1-optd.json ] && \
+             [ -f research/posting-partitioning/results/h2-jp.json ] && \
+             [ -f research/posting-partitioning/results/h3-tate.json ] && \
+             [ -f research/posting-partitioning/results/stress.json ]; then
+            node research/posting-partitioning/experiments/merge-results.mjs research/posting-partitioning/results
+          else
+            for l in artifacts/phase2-*/*.log; do
+              [ -f "$l" ] && { echo "=== $l ==="; tail -n 120 "$l"; } >> research/posting-partitioning/results/ci-debug.log
+            done
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/posting-partitioning/results/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(research): record phase 2 benchmark results [skip ci]"
+            git push origin HEAD:${{ github.ref_name }}
+          fi
