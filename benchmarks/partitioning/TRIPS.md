@@ -10,7 +10,7 @@ One cost explains why saving bytes can make a search slower, and the rule that f
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Korean Wikipedia | 0.23 / 0.19 | 0.23 / 0.19 | 0.92 / 0.86 | 0.93 / 0.90 | 0.68 / 0.65 | 709 → 5,692 | 1.76 |
 | Russian Wikipedia | 0.64 / 0.57 | 0.71 / 0.62 | 0.94 / 0.92 | 0.94 / 0.92 | 0.79 / 0.79 | 4,527 → 2,508 | 0.87 |
-| French streets | **1.01** / 0.91 | 0.73 / 0.76 | 0.97 / 0.97 | 0.97 / 0.97 | 0.77 / 0.76 | 500 → 352 | 0.89 |
+| French streets, 4,430 rows | **1.015** / 0.91 | 0.73 / 0.76 | 0.97 / 0.97 | 0.97 / 0.97 | 0.77 / 0.76 | 500 → 352 | 0.89 |
 | Met, 14 columns, filter | 0.70 / 0.65 | 0.52 / 0.54 | 0.70 / 0.68 | 0.76 / 0.73 | 0.44 / 0.51 | 17,651 → 2,520 | 0.45 |
 | National Gallery of Art, 10 columns | 0.83 / 0.78 | 0.67 / 0.70 | 0.82 / 0.77 | 0.84 / 0.79 | 0.71 / 0.65 | 6,635 → 2,029 | 0.68 |
 
@@ -32,7 +32,7 @@ Three results that pointed in different directions are the same sum:
 
 The third is a dictionary that outgrows what shorter lists save. [#136](https://github.com/udus122/static-db-builder/pull/136) moved GeoNames lists of over 82 rows out of shared files: postings shrank by 243 KB over 300 queries and the dictionary grew by 426 KB. Rounds stay the same, so J rises by the difference. With the rule the number of dictionary files follows its encoded size, new columns included, so the growth makes more files and not larger ones.
 
-One thing follows at once. Everything a search reads is 10 to 90 KB, less than one D. **A change that saves bytes and adds a turn loses on time**, however good the ratio of bytes looks.
+One thing follows at once. The mean search in this table reads 19 to 85 KB, less than one D. **A change that saves bytes and adds a turn loses on time**, however good the ratio of bytes looks.
 
 ## The rule
 
@@ -55,7 +55,7 @@ On four development sets we moved one part at a time:
 | Half or twice H in each dictionary file | 0.87 to 1.25 | 0.99 to 1.01 |
 | 0.5, 2 or 4 times H/r as the length above which a list gets files of its own | 0.91 to 1.17 | 1.00 to 1.01 |
 | No limit on dictionary files, HTTP/1.1 | 1.00 to 1.13 | 1.00 to 1.15 |
-| D of 250 instead of 100 KB | Same blocks on three of four sets | |
+| D of 250 instead of 100 KB | Same blocks on three of four other sets | |
 
 So how many files the dictionary and the shared lists get, and which lists leave, matters for bytes and hardly for time. A better choice of the lists that leave, the question of [#134](https://github.com/udus122/static-db-builder/issues/134), has little left to win once the files have the right size. Dictionary files of half the size read up to 13% fewer bytes. We did not adopt that, because it came from these sets.
 
