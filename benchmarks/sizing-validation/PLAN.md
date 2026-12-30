@@ -28,3 +28,7 @@ Use the merged prototype unchanged, and compare auto vs excess 1.
   build after ten minutes. Report failures without replacing data.
 - Separately characterize known edge cases of budget allocation, rounding
   and invalid fits. These are diagnostic examples, outside the gates.
+
+Pre-run sampling correction: use indices 12i + (i mod 2), i = 0..24.
+The generator adds a Tate filter only at odd indices. A fixed even
+stride from zero would exclude every filtered query.
