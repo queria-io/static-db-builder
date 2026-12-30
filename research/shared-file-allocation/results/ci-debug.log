@@ -1,217 +1,81 @@
-=== /tmp/r134-prior/results-nga-objects/tmp/nga-objects.log ===
+=== /tmp/r134-curr/results-nga-objects/tmp/nga-objects.log ===
 [134] Preparing dataset nga-objects...
 [134] nga-objects: rows=20000, bigrams=2039, typing=155, lookup=155, filtered=30
 [134] [nga-objects] B2 building & evaluating auto-baseline...
-file:///home/runner/work/static-db-builder/static-db-builder/dist/plugins/source/files/local.js:55
-    return Error(`${path} cannot be read as CSV. The first line must have the column names. Every line must have the same number of columns and the same line ending, and every quote (") a closing one.`, { cause: error });
-           ^
-
-Error: /tmp/sdb134-nga-objects-VSAvom/nga-objects.prepared.csv cannot be read as CSV. The first line must have the column names. Every line must have the same number of columns and the same line ending, and every quote (") a closing one.
-    at unreadable (file:///home/runner/work/static-db-builder/static-db-builder/dist/plugins/source/files/local.js:55:12)
-    at Object.snapshot (file:///home/runner/work/static-db-builder/static-db-builder/dist/plugins/source/files/local.js:117:39)
-    at async withSource (file:///home/runner/work/static-db-builder/static-db-builder/dist/core/run.js:26:27)
-    at async buildProject (file:///home/runner/work/static-db-builder/static-db-builder/dist/core/project.js:265:32)
-    at async buildAndEvalLocal (file:///home/runner/work/static-db-builder/static-db-builder/research/shared-file-allocation/experiments/run-study.mjs:122:3)
-    at async main (file:///home/runner/work/static-db-builder/static-db-builder/research/shared-file-allocation/experiments/run-study.mjs:445:19)
-    at async file:///home/runner/work/static-db-builder/static-db-builder/research/shared-file-allocation/experiments/run-study.mjs:519:1 {
-  [cause]: [Error: Invalid Input Error: The CSV Parser state machine reached an invalid state.
-  This can happen when is not possible to parse your CSV File with the given options, or the CSV File is not RFC 4180 compliant 
-  Possible fixes:
-  * Disable the parser's strict mode (strict_mode=false) to allow reading rows that do not comply with the CSV standard.
-  
-    file = /tmp/sdb134-nga-objects-VSAvom/B2_auto-baseline/cache/.copy-vntwKB/input.csv
-    delimiter = , (Set By User)
-    quote = " (Set By User)
-    escape = " (Set By User)
-    new_line = \n (Auto-Detected)
-    header = true (Set By User)
-    skip_rows = 0 (Set By User)
-    comment = (empty) (Set By User)
-    strict_mode = true (Set By User)
-    date_format =  (Auto-Detected)
-    timestamp_format =  (Auto-Detected)
-    null_padding = 0
-    sample_size = 20480
-    ignore_errors = false
-    all_varchar = 1
-  
-  ]
-}
-
-Node.js v24.24.0
-=== /tmp/r134-prior/results-jp-addresses/tmp/jp-addresses.log ===
-[134] Preparing dataset jp-addresses...
-[134] jp-addresses: rows=20000, bigrams=25137, typing=155, lookup=155, filtered=30
-[134] [jp-addresses] B2 building & evaluating auto-baseline...
 items.id  integer()
 items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B2 building & evaluating fixed-thresh-32...
+items.classification  text()
+items.attribution  text()
+items.displaydate  nullable(text())
+items.medium  nullable(text())
+items.dimensions  nullable(text())
+items.creditline  nullable(text())
+items.departmentabbr  text()
+items.subclassification  nullable(text())
+[134] [nga-objects] B2 building & evaluating fixed-thresh-32...
 items.id  integer()
 items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B2 building & evaluating df-budget...
+items.classification  text()
+items.attribution  text()
+items.displaydate  nullable(text())
+items.medium  nullable(text())
+items.dimensions  nullable(text())
+items.creditline  nullable(text())
+items.departmentabbr  text()
+items.subclassification  nullable(text())
+[134] [nga-objects] B2 building & evaluating df-budget...
 items.id  integer()
 items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B2 building & evaluating bucket-aware-budget...
+items.classification  text()
+items.attribution  text()
+items.displaydate  nullable(text())
+items.medium  nullable(text())
+items.dimensions  nullable(text())
+items.creditline  nullable(text())
+items.departmentabbr  text()
+items.subclassification  nullable(text())
+[134] [nga-objects] B2 building & evaluating bucket-aware-budget...
 items.id  integer()
 items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B2 building & evaluating sizing-excess1...
+items.classification  text()
+items.attribution  text()
+items.displaydate  nullable(text())
+items.medium  nullable(text())
+items.dimensions  nullable(text())
+items.creditline  nullable(text())
+items.departmentabbr  text()
+items.subclassification  nullable(text())
+[134] [nga-objects] B2 building & evaluating sizing-excess1...
 items.id  integer()
 items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B2 building & evaluating shared-only-unified...
+items.classification  text()
+items.attribution  text()
+items.displaydate  nullable(text())
+items.medium  nullable(text())
+items.dimensions  nullable(text())
+items.creditline  nullable(text())
+items.departmentabbr  text()
+items.subclassification  nullable(text())
+[134] [nga-objects] B2 building & evaluating shared-only-unified...
 items.id  integer()
 items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B2 building & evaluating unified-joint...
+items.classification  text()
+items.attribution  text()
+items.displaydate  nullable(text())
+items.medium  nullable(text())
+items.dimensions  nullable(text())
+items.creditline  nullable(text())
+items.departmentabbr  text()
+items.subclassification  nullable(text())
+[134] [nga-objects] B2 building & evaluating unified-joint...
 items.id  integer()
 items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] Running controlled localhost HTTP/1.1 & HTTP/2 benchmarks...
-[134] [jp-addresses] B1 (maxFiles=2000) building & evaluating auto-baseline...
-items.id  integer()
-items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B1 (maxFiles=2000) building & evaluating bucket-aware-budget...
-items.id  integer()
-items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B1 (maxFiles=2000) building & evaluating sizing-excess1...
-items.id  integer()
-items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B1 (maxFiles=2000) building & evaluating shared-only-unified...
-items.id  integer()
-items.title  text()
-items.pref  text()
-items.city  text()
-[134] [jp-addresses] B1 (maxFiles=2000) building & evaluating unified-joint...
-items.id  integer()
-items.title  text()
-items.pref  text()
-items.city  text()
-[134] Wrote research/shared-file-allocation/results/jp-addresses.json
-=== /tmp/r134-prior/results-kengdic/tmp/kengdic.log ===
-[134] Preparing dataset kengdic...
-[134] kengdic: rows=20000, bigrams=25940, typing=155, lookup=155, filtered=0
-[134] [kengdic] B2 building & evaluating auto-baseline...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-[134] [kengdic] B2 building & evaluating fixed-thresh-32...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-[134] [kengdic] B2 building & evaluating df-budget...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-[134] [kengdic] B2 building & evaluating bucket-aware-budget...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-[134] [kengdic] B2 building & evaluating sizing-excess1...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-[134] [kengdic] B2 building & evaluating shared-only-unified...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-[134] [kengdic] B2 building & evaluating unified-joint...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-[134] [kengdic] Running controlled localhost HTTP/1.1 & HTTP/2 benchmarks...
-[134] [kengdic] B1 (maxFiles=2000) building & evaluating auto-baseline...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-warning: larger files for items.find.chunksauto_nfkc_lowercase.rare to stay within 2000 files, so each search reads more
-[134] [kengdic] B1 (maxFiles=2000) building & evaluating bucket-aware-budget...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-warning: larger files for items.find.chunksauto_nfkc_lowercase.rare to stay within 2000 files, so each search reads more
-[134] [kengdic] B1 (maxFiles=2000) building & evaluating sizing-excess1...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-warning: larger files for items.find.chunksauto_nfkc_lowercase.rare to stay within 2000 files, so each search reads more
-[134] [kengdic] B1 (maxFiles=2000) building & evaluating shared-only-unified...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-warning: larger files for items.find.chunksauto_nfkc_lowercase.rare to stay within 2000 files, so each search reads more
-[134] [kengdic] B1 (maxFiles=2000) building & evaluating unified-joint...
-items.id  integer()
-items.title  text()
-items.hanja  nullable(text())
-items.gloss  nullable(text())
-warning: larger files for items.find.chunksauto_nfkc_lowercase.rare to stay within 2000 files, so each search reads more
-[134] Wrote research/shared-file-allocation/results/kengdic.json
-=== /tmp/r134-prior/results-english-words/tmp/english-words.log ===
-[134] Preparing dataset english-words...
-[134] english-words: rows=20000, bigrams=560, typing=155, lookup=155, filtered=0
-[134] [english-words] B2 building & evaluating auto-baseline...
-items.id  integer()
-items.title  text()
-[134] [english-words] B2 building & evaluating fixed-thresh-32...
-items.id  integer()
-items.title  text()
-[134] [english-words] B2 building & evaluating df-budget...
-items.id  integer()
-items.title  text()
-[134] [english-words] B2 building & evaluating bucket-aware-budget...
-items.id  integer()
-items.title  text()
-[134] [english-words] B2 building & evaluating sizing-excess1...
-items.id  integer()
-items.title  text()
-[134] [english-words] B2 building & evaluating shared-only-unified...
-items.id  integer()
-items.title  text()
-[134] [english-words] B2 building & evaluating unified-joint...
-items.id  integer()
-items.title  text()
-[134] [english-words] Running controlled localhost HTTP/1.1 & HTTP/2 benchmarks...
-[134] [english-words] B1 (maxFiles=2000) building & evaluating auto-baseline...
-items.id  integer()
-items.title  text()
-[134] [english-words] B1 (maxFiles=2000) building & evaluating bucket-aware-budget...
-items.id  integer()
-items.title  text()
-[134] [english-words] B1 (maxFiles=2000) building & evaluating sizing-excess1...
-items.id  integer()
-items.title  text()
-[134] [english-words] B1 (maxFiles=2000) building & evaluating shared-only-unified...
-items.id  integer()
-items.title  text()
-[134] [english-words] B1 (maxFiles=2000) building & evaluating unified-joint...
-items.id  integer()
-items.title  text()
-[134] Wrote research/shared-file-allocation/results/english-words.json
+items.classification  text()
+items.attribution  text()
+items.displaydate  nullable(text())
+items.medium  nullable(text())
+items.dimensions  nullable(text())
+items.creditline  nullable(text())
+items.departmentabbr  text()
+items.subclassification  nullable(text())
+[134] [nga-objects] Running controlled localhost HTTP/1.1 & HTTP/2 benchmarks...
