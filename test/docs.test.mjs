@@ -12,7 +12,7 @@ const internal = {
   "./engine/sstable": ["enginePlugin"],
   "./engine/pagefind/client": ["pagefindSearches"],
   "./engine/pmtiles/client": ["Archive", "Layout", "Metadata", "firstRead", "fileOf"],
-  "./engine/sstable/client": ["BlockIndex"],
+  "./engine/sstable/client": ["BlockIndex", "RootIndex"],
   "./engine/sqlite/client": ["Layout", "Stored"],
   "./engine/vector/client": ["BlockIndex", "Layout", "Nearest", "nearestRows"],
   "./engine/zarr/client": ["Grid", "Layout"],
