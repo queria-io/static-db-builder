@@ -4,7 +4,11 @@ import { join } from "node:path";
 
 const dir = process.argv[2];
 const runs = readdirSync(dir).map(f => JSON.parse(readFileSync(join(dir, f))));
-assert.equal(runs.length, 11);
+if (runs.some(run => run.setting === "minimax")) {
+  const expected = ["64", "auto", "minimax", "variable"];
+  if (runs.some(run => run.setting === "windows")) expected.push("combined", "dedicated", "windows");
+  assert.deepEqual(runs.map(r => String(r.setting)).sort(), expected.sort());
+} else assert.equal(runs.length, 11);
 const signature = run => [run.dataset, run.sha256, run.results.map(q => [q.limit, q.term, q.df, q.matches])];
 for (const run of runs) assert.deepEqual(signature(run), signature(runs[0]));
 const feasible = r => r.files <= 5000 && r.indexBytes <= 64 * 1024 ** 2;

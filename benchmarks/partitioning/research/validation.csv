@@ -1,0 +1,5 @@
+dataset,selected,firstAuto,firstSelected,maxBytesRatio,maxReadsRatio,maxRoundsRatio,worstBytesTermLimitPage,withinGuard,terms,gets
+postal,dedicated,27663.8333,21436.9167,1.0270,1.0000,1.0000,府京都/20/1,true,海道 都府 市中 井県 市以 木市 新潟県 府京都 青森県 中央区 都市右 川県輪,588
+airports,dedicated,14191.1667,13751.0000,1.0056,1.0000,1.0000,by/20/1,true,ai ip on pi sc by irp lip irs lle han olo,1440
+control,dedicated,13476.9167,10668.0000,1.0208,1.0000,1.0000,ter/20/1,true,en on ti ra sr dl eve ter ion ead cha add,828
+prose,auto,13937.7917,13937.7917,1.0000,1.0000,1.0000,in/20/1,true,in at as ss pt iu her tha wit com lad lle,816

@@ -11,8 +11,10 @@ const dataset = process.argv[3];
 const smoke = dataset === "smoke";
 const replication = dataset && dataset !== "smoke";
 const external = dataset === "postal" || dataset === "airports";
-if (replication) assert.ok(external || dataset === "control");
-const verify = experiment(setting);
+if (replication) assert.ok(external || dataset === "control" || dataset === "prose");
+const proposal = ["minimax", "windows", "dedicated", "combined"].includes(setting)
+  ? await import("./research/builder.mjs") : undefined;
+const verify = proposal ? proposal.install(setting) : experiment(setting);
 const { buildProject } = await import("static-db-builder/build");
 const { createClient } = await import("static-db-builder/client");
 const { contains } = await import("static-db-builder/engine/parquet");
@@ -31,8 +33,11 @@ function sample(lines, size) {
     for (const word of words) df.set(word, (df.get(word) ?? 0) + 1);
   }
   const ranked = [...df.keys()].sort((a, b) => df.get(b) - df.get(a) || (a < b ? -1 : 1));
-  assert.ok(ranked.length >= 300);
-  return [1, 3, 10, 30, 100, 300].map(rank => ranked[rank - 1]);
+  const last = process.argv[5] === "explore" && size === 2 ? Math.min(450, ranked.length) : 450;
+  const ranks = process.argv[5] === "validate" ? [4, 8, 20, 60, 180, 350] :
+    dataset === "prose" ? [2, 5, 15, 45, 150, last] : [1, 3, 10, 30, 100, 300];
+  assert.ok(ranked.length >= ranks.at(-1));
+  return ranks.map(rank => ranked[rank - 1]);
 }
 
 function query(lines, term) {
@@ -69,7 +74,8 @@ async function measure(root, search, size, { term, expected, candidates }, limit
     cursor = page.nextCursor;
     const stop = cursor ? candidates.indexOf(expected[ids.length]) + 1 : df;
     assert.ok(stop > 0);
-    pages.push({ bytes, reads, rounds, ms, fraction: chunks(size, stop, df) / chunks(size, df, df) });
+    pages.push({ bytes, reads, rounds, ms, fraction: proposal ? proposal.prefix(df, stop, size) / Math.ceil(df / size) :
+      chunks(size, stop, df) / chunks(size, df, df) });
   } while (cursor);
   assert.deepEqual(ids, expected, term);
   assert.ok(posting > 0);
@@ -78,6 +84,8 @@ async function measure(root, search, size, { term, expected, candidates }, limit
 
 const tools = replication ? await import("./replicate.mjs") : undefined;
 const titles = external ? await tools.sampleTitles(dataset, process.argv[4]) :
+  dataset === "prose" ? (await readFile(process.argv[4], "utf8")).split("\n")
+    .map(s => s.trim()).filter(s => /[a-z]{2}/i.test(s)).slice(0, 4096) :
   smoke ? (await import("../synthetic.mjs")).default()[0].titles :
   (await readFile("node_modules/typescript/lib/lib.dom.d.ts", "utf8")).split("\n")
     .map(s => s.trim()).filter(s => /^[ -~]+$/.test(s) && /[a-z]{2}/i.test(s)).slice(0, 4096);
@@ -94,7 +102,7 @@ try {
   await writeFile(file, data);
   const folder = join(root, "public/sdb");
   const output = join(root, "sdb.generated.ts");
-  const postingRows = ["token", "variable"].includes(setting) ? 32 : setting;
+  const postingRows = proposal ? "auto" : ["token", "variable"].includes(setting) ? 32 : setting;
   const start = performance.now();
   await buildProject({
     source: csv({ items: file }, { snapshotDir: join(root, "cache") }),
@@ -110,7 +118,7 @@ try {
   for (const f of files) indexBytes += (await stat(join(f.parentPath, f.name))).size;
   const manifest = await readFile(join(folder, "manifest.json"));
   const [chosen] = Object.values(JSON.parse(manifest).engines.parquet.metadata.postingRows ?? {});
-  if (setting === "auto") assert.ok(chosen > 0);
+  if (postingRows === "auto") assert.ok(chosen > 0);
   const { search } = await import(pathToFileURL(output).href);
   verify();
   const results = [];
@@ -118,7 +126,7 @@ try {
     results.push(await measure(root, search, chosen ?? setting, q, limit));
   const server = replication ? await tools.replicate(root, files, results, queries,
     (q, limit, read) => measure(root, search, chosen ?? setting, q, limit, read)) : undefined;
-  console.log(JSON.stringify({ dataset, server, setting, chosen, sha256: createHash("sha256").update(data).digest("hex"),
+  console.log(JSON.stringify({ dataset, server, setting, chosen, fit: proposal?.fit, sha256: createHash("sha256").update(data).digest("hex"),
     buildMs, files: files.length, indexBytes, manifestBytes: manifest.length,
     rssKiB: process.resourceUsage().maxRSS, results }));
 } finally {

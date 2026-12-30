@@ -1,6 +1,7 @@
 # Choosing a posting size for paginated substring search
 
-See the [HTTP replication on addresses and airports](http/README.md)
+See the [research review, new algorithms and placement controls](research/README.md),
+the [HTTP replication on addresses and airports](http/README.md)
 and the [public HTTPS check](wan.md) for additional measurements.
 
 Keep the current `postingRows: "auto"` rule when the workload is unknown.
