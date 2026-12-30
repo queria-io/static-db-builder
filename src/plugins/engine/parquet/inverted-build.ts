@@ -115,6 +115,7 @@ export async function prepareTerms(
     // Sample across the table to avoid a clustered prefix. A dedicated batch
     // repeats one key, so use one representative bigram and include the footer.
     const path = (sizing.temp + "/posting-sample.parquet").replaceAll("'", "''");
+    let fallback = 64;
     const fitted = await fit(async (rows) => {
       const sample = await db.runAndReadAll(`copy (
         select '0:ab' as g, (row_number() over (order by seq) - 1)::integer as sdb_rank, payload.*
@@ -122,10 +123,18 @@ export async function prepareTerms(
         order by sdb_rank
       ) to '${path}' (format parquet, parquet_version v2, compression zstd, return_stats)`);
       const stats = sample.getRowObjects()[0];
-      return { bytes: Number(stats.file_size_bytes), rows: Number(stats.count) };
+      const bytes = Number(stats.file_size_bytes);
+      const count = Number(stats.count);
+      // With at most 64 rows the two probes coincide. Keep the earlier
+      // single-sample safety margin when the full batch risks exceeding the limit.
+      if (rows === 64 && bytes > sizing.targetBytes / 2) {
+        const target = Math.max(1, (sizing.targetBytes * count) / (10 * bytes));
+        fallback = 2 ** Math.floor(Math.log2(target));
+      }
+      return { bytes, rows: count };
     });
     // Leave half of the read limit for rows that are larger than the sample.
-    batch = fitted ? batchRows(fitted, sizing.targetBytes / 2) : 64;
+    batch = fitted ? batchRows(fitted, sizing.targetBytes / 2) : fallback;
     const budget = sizing.files;
     while (batch < 2 ** 30) {
       const demand = await db.runAndReadAll(`select sum(1 + (df - 1) // ${batch})

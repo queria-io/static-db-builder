@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,7 +67,7 @@ test("a plan stays within its files, also when long lists alone exceed them", ()
   assert.deepEqual(shareLists([[1000, 1]], fitted, 256, 2, least), { files: 1, own: 256, ideal: 5, total: 2 });
 });
 
-async function build(t, titles, { postingRows = "auto", maxFiles = 5000, wide = 0 } = {}) {
+async function build(t, titles, { postingRows = "auto", maxFiles = 5000, maxFile, wide = 0, payload } = {}) {
   const root = await mkdtemp(join(tmpdir(), "sdb-balance-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "node_modules"));
@@ -74,12 +75,12 @@ async function build(t, titles, { postingRows = "auto", maxFiles = 5000, wide = 
   const file = join(root, "items.csv");
   const more = Array.from({ length: wide }, (_, i) => "extra" + i);
   await writeFile(file, [["id", "title", ...more].join(","), ...titles.map((title, i) =>
-    [i + 1, title, ...more.map((name) => name + "-" + ((i * 7919) % 10007))].join(","))].join("\n") + "\n");
+    [i + 1, title, ...more.map((name) => payload ? payload(i) : name + "-" + ((i * 7919) % 10007))].join(","))].join("\n") + "\n");
   const output = join(root, "sdb.generated.ts");
   const folder = join(root, "public/sdb");
   await buildProject({
     source: csv({ items: file }, { snapshotDir: join(root, "cache") }),
-    host: { ...local(folder), maxFiles },
+    host: { ...local(folder), maxFiles, ...(maxFile && { maxFile }) },
     output,
     indexes: { items: { find: contains("title", { postingRows, order: ["id"] }) } },
   });
@@ -177,4 +178,14 @@ test("a fixed number of shared files leaves the other files within the limit", (
   const fixed = shareLists(lists, fitted, 256, 1000, least, 4);
   assert.deepEqual([fixed.files, fixed.own], [4, free.own]);
   assert.ok(shareLists(lists, fitted, 256, 14, least, 4).own > free.own);
+});
+
+test("auto respects the host file limit when both probes cover the same wide rows", async (t) => {
+  const payload = (i) => Array.from({ length: 16 }, (_, j) =>
+    createHash("sha256").update(i + "-" + j).digest("hex")).join("");
+  for (const n of [32, 64, 65]) {
+    const titles = Array(n).fill("ab");
+    const { pages } = await build(t, titles, { wide: 1, payload, maxFile: 16384 });
+    assert.deepEqual((await pages("ab")).ids, scan(titles, "ab"));
+  }
 });
