@@ -36,9 +36,10 @@ test("the block sum equals a reader on empty, short, sparse and clustered lists"
     for (const k of [1, 3, 20])
       for (const cuts of [[0], uniform(n, 1), uniform(n, 32), growing(n, 8)]) {
         const t = stopAt(matches, k, n);
-        const bytes = n ? bytesAt(cuts, n, size, t) : 0;
+        const bytes = bytesAt(cuts, n, size, t);
         assert.equal(bytes, read(cuts, n, size, matches, k), name);
-        if (n) close(expected(cuts, n, size, survival([[t, 1]], n)), bytes);
+        close(expected(cuts, n, size, survival([[t, 1]], n)), bytes);
+        if (!n) assert.equal(traverse(cuts, n, size, [t])[0].requests, 0);
       }
 });
 
@@ -80,13 +81,13 @@ test("equal frequency and selectivity can need opposite cuts", () => {
   const n = 1000, k = 20, header = 700, row = 20, size = linear(header, row);
   const plan = (matches) => optimal(n, size, survival([[stopAt(matches, k, n), 1]], n)).cuts;
   const front = range(21), end = range(21).map((i) => n - 21 + i);
-  // Both lists have 1000 candidates, 21 matches and one page.
+  // Both lists have 1000 candidates, 21 matches and two pages.
   assert.equal(plan(front)[1], 21);
   assert.deepEqual(plan(end), [0]);
   assert.ok(bytesAt([0], n, size, stopAt(front, k, n)) > 18 * bytesAt([0, 21], n, size, 20));
 });
 
-test("break-even blocks stay within 1 + H/(H+r) of a reader that knows the answer", () => {
+test("with integral H/r, break-even blocks stay within 1 + H/(H+r) of a reader that knows the answer", () => {
   for (const [header, row] of [[700, 20], [1000, 100], [64, 8], [5000, 1]])
     for (const n of [1, 2, 50, 1000, 20000]) {
       const rows = breakEven(header, row);
@@ -100,7 +101,33 @@ test("break-even blocks stay within 1 + H/(H+r) of a reader that knows the answe
     }
 });
 
-test("no partition of a long list does better", () => {
+test("rounding can exceed the continuous bound but stays below two", () => {
+  for (const [header, row] of [[7, 3], [1, 4], [3, 2], [1032.286, 27.991]]) {
+    const b = breakEven(header, row);
+    const bound = Math.max((header + row * b) / (header + row), 1 + header / (row * b));
+    assert.ok(bound < 2);
+    for (const n of [1, 2, 30, 1000]) {
+      const cuts = uniform(n, b);
+      assert.ok(worstRatio(cuts, n, header, row) <= bound + 1e-9);
+      assert.ok(bytesAt(cuts, n, linear(header, row), n) <= bound * (header + row * n) + 1e-9);
+    }
+  }
+  const ratio = worstRatio(uniform(30, breakEven(7, 3)), 30, 7, 3);
+  close(ratio, 160 / 91);
+  assert.ok(ratio > 1 + 7 / 10);
+});
+
+test("all prefix lengths give the lower bound even when a fixed page limit would not", () => {
+  // For K=20 the earliest possible zero-based stop is 20.
+  const n = 1000, size = linear(700, 20);
+  const cuts = [0, ...uniform(n - 56, 37).map(a => a + 56)];
+  const bound = 1 + 700 / 720;
+  assert.ok(worstRatio(cuts, n, 700, 20) > bound);
+  for (let t = 20; t <= n; t++)
+    assert.ok(bytesAt(cuts, n, size, t) < bound * size(0, Math.min(n, t + 1)));
+});
+
+test("no partition beats the all-prefix bound uniformly in list length", () => {
   const header = 700, row = 20, bound = 1 + header / (header + row);
   // fewestFiles takes the longest block the ratio allows, so if it fails every partition fails.
   assert.equal(fewestFiles(20000, header, row, bound - 0.01), null);

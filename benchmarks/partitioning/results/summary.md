@@ -1,4 +1,4 @@
-Printed by summary.mjs. Bytes are relative to `auto`. Times are for 60 ms and 20 Mbps.
+Printed by summary.mjs. Rule tables compare simulations. Byte ratios use the budget-adjusted `auto` (256 on Gutenberg, versus 128 in the client). See [measurement scope](../DECISION.md#how-far-to-trust-this). Times are for 60 ms and 20 Mbps.
 
 ### gutenberg
 

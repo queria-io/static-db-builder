@@ -31,7 +31,7 @@ export const rules = {
   ...Object.fromEntries(fixedSizes.map((rows) => ["fixed " + rows, () => ({ n }) => uniform(n, rows)])),
   // One size for the index, from the file header and the size of a row.
   "break-even": ({ header, row, scale }) => ({ n }) => uniform(n, breakEven(header, row) * scale),
-  // The same first block, then blocks that double. 
+  // The same first block, then blocks that double.
   growing: ({ header, row, scale }) => ({ n }) =>
     growing(n, breakEven(header, row) * scale, { cap: Math.max(breakEven(header, row) * scale, largestBlock / row) }),
   // Blocks that double from the size "auto" ends with, after its own search for a size that fits.

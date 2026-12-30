@@ -10,7 +10,7 @@ const sum = (values) => values.reduce((a, b) => a + b, 0);
 /** Position of the match that ends a page of k, or n when the list has to be read to its end. */
 export const stopAt = (matches, k, n) => matches[k] ?? n;
 
-export const blocks = (cuts, n) => cuts.map((start, i) => [start, cuts[i + 1] ?? n]);
+export const blocks = (cuts, n) => n === 0 ? [] : cuts.map((start, i) => [start, cuts[i + 1] ?? n]);
 
 export const linear = (header, row) => (a, b) => header + row * (b - a);
 
@@ -94,7 +94,7 @@ export function fewestFiles(n, header, row, ratio) {
   }
 }
 
-/** Block length that minimizes worstRatio on lists of any length, which is then 1 + H/(H + r). */
+/** Round the continuous choice. The exact 1 + H/(H+r) guarantee requires an integral H/r. */
 export const breakEven = (header, row) => Math.max(1, Math.round(1 + header / row));
 
 /**

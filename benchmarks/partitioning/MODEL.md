@@ -4,10 +4,10 @@ How should a static host split the candidate lists of a substring search into fi
 
 In short:
 
-- With a fixed cost H for each file and a cost r for each row, blocks of about H/r rows never read more than twice the bytes of a reader that knows in advance where to stop. No partition does better on long lists. This needs no knowledge of the workload.
-- Reading at most 2.5 times the ideal instead needs a number of files that grows with the logarithm of the list, if blocks grow along the list.
-- One block length is optimal only if the chance to stop is the same at every position. Frequency and average selectivity do not tell whether that holds.
-- Bytes and latency pull apart. On a warm connection a round trip costs as much as 60 to 250 KB, so latency alone asks for far larger blocks than bytes do.
+- With a fixed cost H for each file and a cost r for each row, blocks of about H/r rows never read more than twice the bytes of a reader that knows in advance where to stop. When H/r is integral this attains the sharp all-prefix bound below. This needs no knowledge of the workload.
+- A looser bound can permit logarithmically many files, as in the example below.
+- A constant stopping hazard can justify repeating one block length. Frequency and average selectivity do not tell whether that holds.
+- Bytes and latency pull apart. On a warm connection a round trip costs as much as 94 to 250 KB in our scenarios, so latency alone asks for far larger blocks than bytes do.
 
 ## Setting
 
@@ -29,7 +29,7 @@ Both minimize space. Each block counts once, whether it is read or not, and list
 
 What carries over:
 
-- The shortest path view. Give block [a, b) the weight Pr(T ≥ a) · size(a, b). The dynamic program is the same. The weight still does not shrink as a block is extended at either end, because Pr(T ≥ a) falls with a. This is the property the pruning relies on, so the 1 + ε algorithm should apply. We did not implement it and use the O(n²) program.
+- The shortest path view. Give block [a, b) the weight Pr(T ≥ a) · size(a, b). The dynamic program is the same. If size is monotone under inclusion, the weight does not shrink as a block is extended at either end, because Pr(T ≥ a) falls with a. This suggests pruning. We have not established the approximation guarantee for these weights or monotonicity for actual Parquet sizes. We use the O(n²) program.
 - The Θ(n) algorithm does not. It needs two encoders with point-wise costs, and here there is one encoder and a cost that depends on the position.
 
 Related ideas elsewhere: skipping within lists balances block overhead against wasted decoding ([Moffat and Zobel](https://typeset.io/pdf/self-indexing-inverted-files-for-fast-text-retrieval-3vnhhwdjid.pdf)). Object storage work adds the round trip, which favors few and large requests ([Airphant](https://arxiv.org/abs/2112.13323v1), [Durner et al.](https://vldb.org/pvldb/vol16/p2769-durner.pdf)). In external memory the block size is given by the device. Here it is the decision, and a request plays the part of a seek. We cite these three for context and rely on none of their results.
@@ -51,24 +51,57 @@ Take n = 1,000, K = 20 and 21 matches, with H = 700 bytes and r = 20 bytes.
 - All matches at the front: T = 20. The best plan cuts after row 21 and reads 1,120 bytes. The uncut list reads 20,700.
 - All matches at the end: T = 999. The best plan has no cut.
 
-Both lists have the same frequency, the same selectivity and the same number of pages. The gap between the plans grows with n without limit. A rule needs either the distribution of T or a guarantee that holds for every T. Tested.
+Both lists have the same frequency, the same selectivity and the same number of pages. The cost of the uncut plan relative to the front-loaded optimum grows without limit as n increases. A rule needs either the distribution of T or a guarantee that holds for every T. Tested.
 
 ## Bounds without a workload
 
-Compare with an ideal reader that knows T and has one file of exactly T + 1 rows. It pays H + r(T + 1), and no partition can pay less. Bounds that hold for every T hold for every mix of queries, tokens, page sizes and stopping probabilities.
+Assume H,r > 0, independent files, serial reads and no speculation.
+For a nonempty list let t = min(n, T + 1) be the required prefix length.
+The ideal data cost is H + rt. An empty list needs no posting file.
+We bound all t from 1 to n. This includes every paginated stop, but
+also t = 1, which is impossible for K ≥ 1 and n > 1. An upper bound
+still applies to the smaller set. A lower bound need not.
 
-**Upper bound.** Blocks of b rows cost at most 1 + max(μ, 1/μ) times the ideal, where μ = rb/H.
-Proof: for T < n, at most T/b + 1 blocks are read, which cost at most (T/b + 1)(H + rb) = H(1 + μ) + rT(1 + 1/μ). For T = n they cost at most H(n/b + 1) + rn.
+### Uniform upper bound
 
-**Best block length.** With b = H/r + 1 the factor is 1 + H/(H + r), just below 2.
-Proof: the ratio is largest at the first position of a block, where m blocks are read and T = (m - 1)b. It is m(H + rb) / (H + r + r(m - 1)b) = m(2H + r) / (m(H + r)).
+For integer block length b, the ratio is at most
 
-**Lower bound.** On lists that are long enough, every partition reaches a factor of at least 1 + H/(H + r) for some T.
-Proof: to stay within a factor ρ at T = aᵢ, the next cut must satisfy r·aᵢ₊₁ ≤ ρ(H + r(aᵢ + 1)) - iH. Taking the largest cut each time is best, since the right side grows with aᵢ. For ρ below the bound, the solution of this recurrence that is linear in i starts above 0. Ours starts at 0, so it falls behind that line by a factor ρ in each step and stops growing. The cuts cannot cover a long list.
+    max((H + rb)/(H + r), 1 + H/(rb)).
 
-So a single block length for an index is minimax optimal in bytes, and it depends on the file format alone. Tested by enumeration on small lists and with the recurrence on long ones. Randomized cuts are not covered.
+At the start of block m the reader pays at most m(H + rb), while the
+ideal pays H + r + (m - 1)rb. The ratio of these linear functions of m
+is monotone or constant. Its supremum over m ≥ 1 is the larger of its
+value at 1 and its limit at infinity. The last block can only be shorter.
+This also implies the weaker bound 1 + max(μ, 1/μ) for μ = rb/H.
 
-**Fewer files.** The same recurrence gives the fewest files for a larger factor, and above the bound the cuts grow geometrically. For n = 100,000, H = 700 and r = 20:
+Choose b = round(1 + H/r). Since H/r < b < H/r + 2, both terms are
+strictly below 2. When H/r is integral the terms coincide at 1 + H/(H+r).
+Rounding can lose that sharper bound. For H = 7, r = 3, n = 30 and T = 27,
+b = 3 costs 160 bytes versus 91 ideal, a ratio above 1.7. Tested.
+
+### All-prefix lower bound
+
+For every fixed 1 < ρ < 1 + H/(H+r), sufficiently long lists admit
+no deterministic partition meeting ρ for all prefixes. Write h = H/r
+and let x_i be the end of file i, with x_0 = 0. At the first row of
+each file the constraint is
+
+    x_i ≤ ρ(h + x_(i-1) + 1) - ih.
+
+Taking equality without integer rounding gives an upper bound by
+induction. Its solution is A i + B(1 - ρ^i) where A = h/(ρ-1) and
+B = ρ(A-h-1)/(ρ-1) > 0. This sequence has a finite maximum, so it
+cannot cover arbitrarily long lists. For integral h the uniform choice
+therefore attains the best worst-case ratio across all lengths and
+prefixes. We do not claim sharpness for nonintegral h or randomized cuts.
+
+For a fixed page limit the lower bound can fail. With K = 20, h = 35,
+a first block of 56 and later blocks of 37 have first-block ratio at
+most 91/56. At the start of block m ≥ 2 the ratio is at most
+(72m + 19)/(37m + 18), below 72/37 and hence below 71/36.
+The test checks all eligible stops for n = 1,000.
+
+**Fewer files.** The same recurrence gives the fewest files for a larger factor, using integer floors. Once the recurrence escapes the linear regime, the endpoints grow geometrically. For n = 100,000, H = 700 and r = 20:
 
 | Partition | Files | Worst factor |
 |---|---:|---:|
@@ -79,7 +112,7 @@ So a single block length for an index is minimax optimal in bytes, and it depend
 
 This matters because the number of files is limited. A uniform rule that has to double its size until the files fit moves μ away from 1, and its worst factor grows with it.
 
-**Same rounds, fewer bytes.** `contains()` reads 1, 2, 4, ... blocks at a time. Uniform blocks of b rows and blocks of b, 2b, 4b, ... rows then fetch the same rows in every round of a first page. The growing blocks do it with one file in each round, so they need fewer headers. This holds without a filter, up to the size at which blocks stop growing.
+**Same rounds, fewer bytes.** `contains()` reads 1, 2, 4, ... blocks at a time. The simulator instead doubles the row target for variable blocks. With this policy, blocks of b, 2b, 4b, ... rows match the cumulative rows of uniform blocks per first-page round while both schedules double. The growing blocks do it with one file in each round, so they need fewer headers. This comparison assumes no filter and ends when either cap binds. Keeping the stock block-count policy on growing files would fetch 7b rather than 3b rows by round two on a sufficiently long list.
 
 ## When one length is optimal for a known workload
 
@@ -107,7 +140,7 @@ The hazard is not constant in practice. No search stops within the first K rows.
 
 Doubling reads fetch at most 2m - 1 blocks where m are needed, until 32 are read at once. Blocks of H/r rows then stay within 4 times the ideal instead of 2. Tests show instances where the additive optimum is not optimal for this reader.
 
-**Latency.** If every block took its own round, a round trip would act as RTT × bandwidth extra bytes in H, and the bounds above would hold for time with this larger H. That is 250 KB for 20 ms and 100 Mbps, 150 KB for 60 ms and 20 Mbps, and 94 KB for 150 ms and 5 Mbps. With rows of 25 bytes, the break-even block has thousands of rows. Most lists are shorter, so on latency alone they should not be cut. Doubling reads soften this to a logarithmic number of rounds. No partition minimizes bytes and latency together, and the exchange rate between them is a choice. New connections start slowly and make large first files less attractive than this formula says.
+**Latency.** If every block took its own round, a round trip would act as RTT × bandwidth extra bytes in H, and the bounds above would hold for time with this larger H. That is 250 KB for 20 ms and 100 Mbps, 150 KB for 60 ms and 20 Mbps, and 94 KB for 150 ms and 5 Mbps. With rows of 25 bytes, the break-even block has thousands of rows. Most lists are shorter, so on latency alone they should not be cut. Rounds grow logarithmically until the cap of 32 files, then linearly in remaining files. No partition minimizes bytes and latency together, and the exchange rate between them is a choice. New connections start slowly and make large first files less attractive than this formula says.
 
 ## Exact optimum and the file budget
 
@@ -117,7 +150,7 @@ A limit on the total number of files couples the lists. The exact answer is a kn
 
 ## Limits
 
-- H and r come from a sample. Real sizes are concave rather than linear, because long blocks compress better. If the size lies between H + r₁L and H + r₂L, the bounds grow by at most r₂/r₁.
+- H and r come from a sample. Real sizes can depart from linearity as compression changes. If the size lies between H + r₁L and H + r₂L, the bounds grow by at most r₂/r₁.
 - The bounds cover posting files. The manifest, the dictionary and shared files of short lists come on top. When they dominate, cuts hardly matter.
 - Optimal means least worst-case bytes against the ideal reader. It says nothing about latency, and a rule that knows the workload can be better on it.
 - Browser caches, HTTP headers, compression in transit and competing requests are outside the model.
