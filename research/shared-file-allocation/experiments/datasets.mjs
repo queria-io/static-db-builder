@@ -92,9 +92,9 @@ export function bigramsOf(s) {
 }
 
 function csvEscape(v) {
-  const s = String(v ?? "").replace(/\r?\n/g, " ");
-  if (s.includes(",") || s.includes('"')) return `"${s.replaceAll('"', '""')}"`;
-  return s;
+  if (typeof v === "number") return String(v);
+  const s = String(v ?? "").replace(/[\r\n\u0000]+/g, " ");
+  return `"${s.replaceAll('"', '""')}"`;
 }
 
 /** RFC-4180 streaming CSV parser handling quoted fields and embedded newlines. */
