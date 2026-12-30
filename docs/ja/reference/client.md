@@ -33,7 +33,7 @@ await db.items.byId("001")
 | `files(path)` | ファイル全体（例: `sdb/manifest.json`）を `ArrayBuffer` として読む関数。ファイルが存在しない場合は `null` を返し、通信失敗時は例外をスローする |
 | `range(path, offset, length)` | ファイルの指定バイト範囲を読む関数。`sqlite()`、`sstable`、`nearest()`、`pmtiles()` などの検索関数で必要 |
 | `baseURL` | ブラウザで `pagefind()` を使う場合のインデックスディレクトリ URL。`from` が同一オリジンなら省略可。ブラウザがこの URL の Pagefind コードを実行するため、ユーザー入力から組み立てないこと |
-| `onRead(path, bytes)` | 読み取りごとに呼ばれるコールバック。ファイルパスと読み取りデータ量（バイト数）を受け取る |
+| `onRead(path, bytes, { start, end, offset })` | 読み取りごとに呼ばれるコールバック。ファイルパス、読み取りデータ量（バイト数）、開始と終了の時刻（ミリ秒）を受け取る。`offset` は部分読み取りの先頭の位置。[検索が遅い、読み取りデータ量が多い](../guides/troubleshooting.md#検索が遅い読み取りデータ量が多い)を参照 |
 | `memory` | バージョン情報や読み取り結果をリクエスト間で保持する `Map`。[リクエストの間でバージョンを再利用する](#リクエストの間でバージョンを再利用する)を参照 |
 | `maxAge` | `memory` 利用時に新バージョンを確認する間隔（ミリ秒）。既定値: `60_000`（1 分） |
 | `cache` | 読み込んだファイルを 1 日保持する[キャッシュ](#cloudflare-workers-のキャッシュに保存する)（Cloudflare Workers の `caches.default` など） |

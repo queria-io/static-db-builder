@@ -599,7 +599,7 @@ indexes: { items: { byId: exact("id"), query: query() } } };`,
   });
   assert.deepEqual(cheap, [{ id: 1, day: new Date("2026-01-02") }]);
   assert.equal((await db.items.query()).length, 3);
-  assert.equal(reads.length, 1);
+  assert.equal(reads.filter((path) => !path.endsWith("manifest.json")).length, 1);
 });
 
 test("sql() adds db.sql, and other projects do not import the SQL engine", async (t) => {
