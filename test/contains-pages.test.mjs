@@ -360,6 +360,9 @@ test("contains pages resume in order after filtering and checking the entire tit
   );
 
   for (const extra of [
+    { postingRows: "invalid" },
+    { postingRows: "auto", select: ["id"] },
+    { postingRows: "auto", document: "id" },
     { postingRows: 0 },
     { postingRows: 1.5 },
     { document: "id" },
@@ -379,17 +382,17 @@ test("automatic batches respond to read and file budgets without changing the cl
   await writeFile(file, "id,title\n" + ids.map((id) => id + ",ab").join("\n") + "\n");
   const output = join(root, "sdb.generated.ts");
   const folder = join(root, "public/sdb");
-  async function build(maxReadBytes, maxFiles) {
+  async function build(maxReadBytes, maxFiles, options = { postingRows: "auto" }) {
     await buildProject({
       source: csv({ items: file }, { snapshotDir: join(root, "cache") }),
       host: { ...local(folder), maxFiles },
       limits: { maxReadBytes },
       output,
-      indexes: { items: { search: contains("title", { order: ["id"] }) } },
+      indexes: { items: { search: contains("title", { ...options, order: ["id"] }) } },
     });
     const manifest = JSON.parse(await readFile(join(folder, "manifest.json"), "utf8"));
-    const [size] = Object.values(manifest.engines.parquet.metadata.postingRows);
-    const { search } = await import(pathToFileURL(output).href);
+    const [size] = Object.values(manifest.engines.parquet.metadata.postingRows ?? {});
+    const { search } = await import(pathToFileURL(output).href + "?mode=" + (options.postingRows ?? "omitted"));
     const db = await createClient(search, {
       async files(path) {
         return new Uint8Array(await readFile(join(root, "public", path))).buffer;
@@ -398,6 +401,7 @@ test("automatic batches respond to read and file budgets without changing the cl
     assert.deepEqual((await db.items.search("ab")).map((row) => row.id), ids);
     return size;
   }
+  assert.equal(await build(2048, 1000, {}), undefined);
   const small = await build(2048, 1000);
   assert.ok(small > 0);
   assert.ok((await build(65536, 1000)) > small);

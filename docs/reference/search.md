@@ -62,9 +62,9 @@ await db.items.search("speaker", { limit: 20 })
 - `rows` contains up to `limit` matches. SDB looks for one more match to determine `hasMore`.
 - `nextCursor` is an opaque object held in memory. Pass it to the same search function with the same text and filter. It cannot be serialized. On the last page, `hasMore` is `false` and `nextCursor` is `undefined`.
 
-When you omit `select` and `document`, the build estimates the batch size from a compressed sample and the read budget. It can increase the size if frequent tokens would need too many files. To override the estimate, set `postingRows` to a positive integer and rebuild. A smaller value can reduce first-page reads but increases the number of files. [Run `sdb optimize`](../guides/optimize.md) to compare sizes on your workload.
+Omitting `postingRows` keeps candidate lists intact. With `postingRows: "auto"`, the build estimates the batch size from a compressed sample and the read budget. It can increase the size if frequent tokens would need too many files. To override the estimate, set `postingRows` to a positive integer and rebuild. A smaller value can reduce first-page reads but increases the number of files. [Run `sdb optimize`](../guides/optimize.md) to compare sizes on your workload.
 
-With `filterBy` and no `order`, SDB keeps frequent terms partitioned by filter value by default. Specify an order to enable automatic batching, or set `postingRows` directly.
+Batches can mix different `filterBy` values. Omit `postingRows` to keep frequent terms partitioned by filter value.
 
 SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. You cannot combine `postingRows` with `select` or `document`.
 

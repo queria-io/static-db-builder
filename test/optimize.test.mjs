@@ -348,10 +348,10 @@ test("an alternative changes the search that owns the file, whatever the searche
   });
 });
 
-test("optimize measures batch sizes for an unconfigured substring search", async (t) => {
+test("optimize measures batch sizes for an automatic substring search", async (t) => {
   const { config } = await setup(t, 1024);
   const report = await runWorkload(
-    config({ items: { find: contains("id", { order: ["id"] }) } }),
+    config({ items: { find: contains("id", { postingRows: "auto", order: ["id"] }) } }),
     {
       operations: {
         page: {
@@ -385,4 +385,11 @@ test("batch alternatives preserve options and skip unsupported searches", () => 
     const { postingRows, filterBy, order } = searches.items.paged;
     return [postingRows, filterBy, order];
   }), [[8, "area", ["id"]], [34, "area", ["id"]]]);
+});
+
+test("unbatched substring searches start with the default trials", () => {
+  const offered = parquetPlugin.alternatives({
+    searches: { items: { find: contains("name", { order: ["id"] }) } },
+  });
+  assert.deepEqual(offered.map(c => c.searches.items.find.postingRows), [128, 512]);
 });

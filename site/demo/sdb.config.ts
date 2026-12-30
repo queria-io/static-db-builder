@@ -49,6 +49,7 @@ export default {
     work_pages: { browse: exact("page_key", { order: ["id"] }) },
     artworks: {
       search: contains("title", {
+        postingRows: "auto",
         order: ["id"],
         filterBy: "department",
         normalize: ["nfkc", "lowercase"],
@@ -56,6 +57,7 @@ export default {
     },
     works: {
       search: contains("title", {
+        postingRows: "auto",
         order: ["id"],
         filterBy: "category",
         normalize: ["nfkc", "lowercase"],

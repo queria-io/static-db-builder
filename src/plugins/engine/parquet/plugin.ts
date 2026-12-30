@@ -47,8 +47,8 @@ type TermSettings<C = string> = Order & Spelling & Written<TermLayout> & {
   tokenize?: Tokenize;
 };
 export type ContainsSettings<C = string> = TermSettings<C> & {
-  /** Split the rows for each term into independently addressable chunks. */
-  postingRows?: number;
+  /** Rows per term batch. Omit to keep lists intact or use "auto" to estimate at build time. */
+  postingRows?: number | "auto";
   /**
    * Columns to return, without the searched one. The index then holds no copy of the text, so it
    * is much smaller.
@@ -200,11 +200,7 @@ function ordered<I extends { tables(name: string): Record<string, Access> }>(
 }
 
 function batchSize(setting: TermSearch) {
-  if (setting.type !== "contains" || setting.select || setting.document) return undefined;
-  // With no global order, keep frequent terms partitioned by filter value.
-  // Otherwise interleaved values can force a filtered query to read every batch.
-  if (setting.filterBy && !setting.order?.length) return setting.postingRows;
-  return setting.postingRows ?? ("auto" as const);
+  return setting.type === "contains" ? setting.postingRows : undefined;
 }
 
 /** Layouts of one search, by the name of its files. */
@@ -403,7 +399,9 @@ function alternatives({ searches, built }: AlternativesInput): Alternative[] {
       if (setting.plugin !== enginePlugin) continue;
       if (setting.type === "contains" && !setting.document && !setting.select) {
         // Compare the sizes on either side of the actual build.
-        const n = setting.postingRows ?? automatic[filesOf(table + "." + id, setting).postings];
+        const n = typeof setting.postingRows === "number"
+          ? setting.postingRows
+          : automatic[filesOf(table + "." + id, setting).postings];
         const sizes = n === undefined ? [128, 512] : [Math.floor(n / 2), n * 2];
         for (const postingRows of sizes) {
           if (!Number.isSafeInteger(postingRows) || postingRows < 1) continue;
@@ -464,8 +462,8 @@ async function validate({ tables, queries }: PluginSettings) {
         if (setting.type === "prefix") continue;
         if (setting.tokenize !== undefined) termSize(setting.tokenize);
         if (setting.type === "contains" && setting.postingRows !== undefined) {
-          if (!Number.isSafeInteger(setting.postingRows) || setting.postingRows < 1)
-            throw Error("postingRows must be a positive integer");
+          if (setting.postingRows !== "auto" && (!Number.isSafeInteger(setting.postingRows) || setting.postingRows < 1))
+            throw Error("postingRows must be a positive integer or auto");
           if (setting.document || setting.select)
             throw Error("postingRows cannot be used with document or select");
         }

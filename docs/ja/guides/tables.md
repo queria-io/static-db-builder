@@ -111,10 +111,10 @@ indexes: {
 
 ## 部分一致の結果をページごとに表示する
 
-候補を ID 順に並べて `npx sdb build` を実行すると、SDB が候補を何件ずつに分けるかを決めます。手動で 128 件ずつに設定するには、次の例に `postingRows: 128` を追加して再ビルドします。
+候補は既定では分割しません。次の例では `postingRows: "auto"` を指定して、ビルド時に分割件数を決めます。128 件ずつにする場合は `postingRows: 128` に変更し、`npx sdb build` を実行します。
 
 ```ts
-search: contains("title", { order: ["id"], filterBy: "category" })
+search: contains("title", { postingRows: "auto", order: ["id"], filterBy: "category" })
 ```
 
 1 ページの表示件数は検索時に指定します。最初に `page.rows` を表示し、`page.hasMore` が `true` のときだけ「次へ」ボタンを表示します。
