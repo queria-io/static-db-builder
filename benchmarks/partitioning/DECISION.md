@@ -52,7 +52,7 @@ Full means all pages. Bytes include the manifest, dictionary and filter director
 
 | Situation | What to do |
 |---|---|
-| Short lists, many distinct pairs, such as Japanese titles | Look at the size of shared files and of the dictionary first. Cuts come last |
+| Short lists, many distinct pairs, such as Japanese titles | Look at the size of shared files and of the dictionary first. Cuts come last. [SIZING.md](SIZING.md) has a rule for them |
 | Frequent terms and a tight file limit | Doubling blocks deserve a proposal of their own. They used 36% fewer posting files on Gutenberg without a regression |
 | Bytes matter more than round trips | Set `postingRows` near H/r + 1, about 40 to 85 rows here |
 | Queries are known and stable | `sdb optimize` already measures them. Built-in learning is not worth it |

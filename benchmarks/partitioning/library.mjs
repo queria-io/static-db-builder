@@ -45,12 +45,18 @@ async function build({ root, file, categorized }, setting) {
   return { buildMs: Math.round(performance.now() - start), peakMB: Math.round(process.resourceUsage().maxRSS / 1024) };
 }
 
-/** Builds in a process of its own, so that its peak memory belongs to one setting. */
-export async function buildLibrary({ root, file, categorized }, setting) {
+/**
+ * Builds in a process of its own, so that its peak memory belongs to one setting. With `excess`, the
+ * process sizes shared files by sizing.mjs.
+ */
+export async function buildLibrary({ root, file, categorized }, setting, excess) {
+  if (excess) await mkdir(root = join(root, "excess-" + excess));
   const dir = join(root, String(setting));
   const folder = join(dir, "public/sdb");
   const { stdout } = await promisify(execFile)(process.execPath,
-    [import.meta.filename, JSON.stringify({ root, file, categorized }), JSON.stringify(setting)]);
+    [...(excess ? ["--import", resolve(import.meta.dirname, "sizing.mjs")] : []),
+      import.meta.filename, JSON.stringify({ root, file, categorized }), JSON.stringify(setting)],
+    { env: { ...process.env, SIZING: excess ?? "" } });
   const measured = JSON.parse(stdout.trim().split("\n").at(-1));
   const files = (await readdir(folder, { recursive: true, withFileTypes: true }))
     .filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
@@ -63,13 +69,22 @@ export async function buildLibrary({ root, file, categorized }, setting) {
   };
 }
 
-/** Follows the pages of one query with a fresh client. Checks every id and its order. */
+/**
+ * Follows the pages of one query with a fresh client. Checks every id and its order. `waits` has the
+ * sizes of the files that were read together, for each round.
+ */
 export async function readLibrary({ dir, search, ordered }, query, k, fetchFile = (path) => readFile(join(dir, "public", path))) {
+  const waits = [];
+  let active = 0;
   const total = { manifest: 0, dictionary: 0, filters: 0, postings: 0, requests: 0 };
   const start = performance.now();
   const db = await createClient(search, {
     async files(path) {
+      if (!active++) waits.push([]);
+      const round = waits.at(-1);
       const data = await fetchFile(path);
+      active--;
+      round.push(data.length);
       total[part(path)] += data.length;
       if (part(path) === "postings") total.requests++;
       return Uint8Array.from(data).buffer;
@@ -84,7 +99,7 @@ export async function readLibrary({ dir, search, ordered }, query, k, fetchFile 
       limit: k, cursor, ...(query.category && { where: { category: query.category } }),
     });
     ids.push(...page.rows.map((row) => row.id));
-    pages.push({ ...total, ms: performance.now() - ready, startMs: ready - start });
+    pages.push({ ...total, waits: waits.map((round) => [...round]), ms: performance.now() - ready, startMs: ready - start });
     cursor = page.nextCursor;
   } while (cursor);
   // Without batches, a table with a filter can return the rows of frequent terms by filter value.

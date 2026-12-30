@@ -33,3 +33,16 @@ node summary.mjs jawiki.json
 ```
 
 The Gutenberg and GeoNames files change daily, so later runs have other rows. The reports carry the SHA-256 of theirs. Wikipedia deletes old dumps.
+
+[SIZING.md](partitioning/SIZING.md) is a second study, on the files that several terms share and on the dictionary. Its data goes in the same folder. A set takes up to a minute.
+
+```sh
+curl -fsSL https://geolonia.github.io/japanese-addresses/latest.csv -o data/japanese-addresses.csv
+curl -fsSL https://raw.githubusercontent.com/tategallery/collection/master/artwork_data.csv -o data/tate.csv
+curl -fsSL https://hugovk.github.io/top-pypi-packages/top-pypi-packages.min.json -o data/pypi.json
+for w in zhwiki dewiki; do
+  curl -fsSL https://dumps.wikimedia.org/$w/latest/$w-latest-all-titles-in-ns0.gz | gunzip > data/$w-titles.tsv
+done
+node sizes.mjs holdout addresses addresses.json
+node sizes-summary.mjs addresses.json
+```

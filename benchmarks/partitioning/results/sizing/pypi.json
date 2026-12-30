@@ -1,0 +1,285 @@
+{
+ "name": "pypi",
+ "rows": 15000,
+ "sha256": "c61e36e597776001b8c4b4be079bc331f8a2cf203fd7bc61b3429d3f708cf423",
+ "node": "v22.24.0",
+ "categorized": false,
+ "terms": 1029,
+ "networks": {
+  "fast": {
+   "rtt": 20,
+   "mbps": 100
+  },
+  "mobile": {
+   "rtt": 60,
+   "mbps": 20
+  },
+  "slow": {
+   "rtt": 150,
+   "mbps": 5
+  }
+ },
+ "settings": {
+  "auto": {
+   "files": 545,
+   "indexBytes": 2105885,
+   "buildMs": 1105,
+   "peakMB": 245,
+   "chosen": 512,
+   "shared": {
+    "terms": 1,
+    "rare": 256
+   },
+   "mixes": {
+    "typing": {
+     "bytes": {
+      "first": 3131820,
+      "0.25": 3136922,
+      "full": 3756839
+     },
+     "parts": {
+      "manifest": 530400,
+      "dictionary": 1068300,
+      "filters": 0,
+      "postings": 1533120
+     },
+     "requests": 899,
+     "rounds": 897,
+     "perQuery": {
+      "p5": 1,
+      "p50": 1,
+      "p95": 1,
+      "max": 1,
+      "over10": 0,
+      "maxAnyPage": 1
+     },
+     "latency": {
+      "fast": {
+       "p50": 60.914,
+       "p95": 61.3
+      },
+      "mobile": {
+       "p50": 184.571,
+       "p95": 186.501
+      },
+      "slow": {
+       "p50": 468.285,
+       "p95": 476.005
+      }
+     }
+    },
+    "lookup": {
+     "bytes": {
+      "first": 2835600,
+      "0.25": 2837124,
+      "full": 3081998
+     },
+     "parts": {
+      "manifest": 530400,
+      "dictionary": 1068300,
+      "filters": 0,
+      "postings": 1236900
+     },
+     "requests": 857,
+     "rounds": 857,
+     "perQuery": {
+      "p5": 1,
+      "p50": 1,
+      "p95": 1,
+      "max": 1,
+      "over10": 0,
+      "maxAnyPage": 1
+     },
+     "latency": {
+      "fast": {
+       "p50": 60.857,
+       "p95": 61.377
+      },
+      "mobile": {
+       "p50": 184.286,
+       "p95": 186.885
+      },
+      "slow": {
+       "p50": 467.142,
+       "p95": 477.539
+      }
+     }
+    }
+   }
+  },
+  "excess 1": {
+   "files": 658,
+   "indexBytes": 2169395,
+   "buildMs": 1178,
+   "peakMB": 246,
+   "chosen": 512,
+   "shared": {
+    "terms": 4,
+    "rare": 128
+   },
+   "mixes": {
+    "typing": {
+     "bytes": {
+      "first": 2499941,
+      "0.25": 2505043,
+      "full": 3124960
+     },
+     "parts": {
+      "manifest": 500100,
+      "dictionary": 882488,
+      "filters": 0,
+      "postings": 1117353
+     },
+     "requests": 1204,
+     "rounds": 897,
+     "perQuery": {
+      "p5": 0.522,
+      "p50": 0.792,
+      "p95": 1.32,
+      "max": 1.43,
+      "over10": 30,
+      "maxAnyPage": 1.43
+     },
+     "latency": {
+      "fast": {
+       "p50": 60.741,
+       "p95": 61.018
+      },
+      "mobile": {
+       "p50": 183.705,
+       "p95": 185.088
+      },
+      "slow": {
+       "p50": 464.819,
+       "p95": 470.354
+      }
+     }
+    },
+    "lookup": {
+     "bytes": {
+      "first": 2596165,
+      "0.25": 2597689,
+      "full": 2842563
+     },
+     "parts": {
+      "manifest": 500100,
+      "dictionary": 1273150,
+      "filters": 0,
+      "postings": 822915
+     },
+     "requests": 1431,
+     "rounds": 857,
+     "perQuery": {
+      "p5": 0.557,
+      "p50": 0.935,
+      "p95": 1.406,
+      "max": 1.451,
+      "over10": 97,
+      "maxAnyPage": 1.451
+     },
+     "latency": {
+      "fast": {
+       "p50": 60.776,
+       "p95": 61.155
+      },
+      "mobile": {
+       "p50": 183.882,
+       "p95": 185.776
+      },
+      "slow": {
+       "p50": 465.53,
+       "p95": 473.102
+      }
+     }
+    }
+   }
+  },
+  "excess 2": {
+   "files": 582,
+   "indexBytes": 2113283,
+   "buildMs": 1162,
+   "peakMB": 235,
+   "chosen": 512,
+   "shared": {
+    "terms": 2,
+    "rare": 128
+   },
+   "mixes": {
+    "typing": {
+     "bytes": {
+      "first": 2623447,
+      "0.25": 2628549,
+      "full": 3248466
+     },
+     "parts": {
+      "manifest": 500100,
+      "dictionary": 933367,
+      "filters": 0,
+      "postings": 1189980
+     },
+     "requests": 1044,
+     "rounds": 897,
+     "perQuery": {
+      "p5": 0.579,
+      "p50": 0.852,
+      "p95": 1.12,
+      "max": 1.453,
+      "over10": 30,
+      "maxAnyPage": 1.453
+     },
+     "latency": {
+      "fast": {
+       "p50": 60.783,
+       "p95": 60.99
+      },
+      "mobile": {
+       "p50": 183.917,
+       "p95": 184.95
+      },
+      "slow": {
+       "p50": 465.667,
+       "p95": 469.802
+      }
+     }
+    },
+    "lookup": {
+     "bytes": {
+      "first": 2533497,
+      "0.25": 2535021,
+      "full": 2779895
+     },
+     "parts": {
+      "manifest": 500100,
+      "dictionary": 1120332,
+      "filters": 0,
+      "postings": 913065
+     },
+     "requests": 1091,
+     "rounds": 857,
+     "perQuery": {
+      "p5": 0.606,
+      "p50": 0.961,
+      "p95": 1.159,
+      "max": 1.371,
+      "over10": 85,
+      "maxAnyPage": 1.371
+     },
+     "latency": {
+      "fast": {
+       "p50": 60.784,
+       "p95": 61.024
+      },
+      "mobile": {
+       "p50": 183.921,
+       "p95": 185.122
+      },
+      "slow": {
+       "p50": 465.683,
+       "p95": 470.486
+      }
+     }
+    }
+   }
+  }
+ }
+}
