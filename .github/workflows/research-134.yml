@@ -1,31 +1,34 @@
 name: Research Issue 134 Shared File Allocation Benchmarks
 
 on:
-  push:
-    branches:
-      - research/issue-134-shared-allocation
-    paths:
-      - research/shared-file-allocation/**
-      - .github/workflows/research-134.yml
   workflow_dispatch:
+    inputs:
+      datasets:
+        description: "JSON array of datasets to run (or [] to skip bench)"
+        required: false
+        default: '["nga-objects"]'
+      fetch_run_id:
+        description: "Optional prior run_id to pull already-completed artifacts from"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   bench:
+    if: ${{ inputs.datasets != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        dataset:
-          - jp-addresses
-          - kengdic
-          - english-words
-          - nga-objects
+        dataset: ${{ fromJson(inputs.datasets || '["nga-objects"]') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: research/issue-134-shared-allocation
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -60,14 +63,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - name: Download prior run artifacts
+        if: ${{ inputs.fetch_run_id != '' }}
+        uses: actions/download-artifact@v4
         with:
-          path: /tmp/r134
+          run-id: ${{ inputs.fetch_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: /tmp/r134-prior
+      - name: Download current run artifacts
+        if: ${{ inputs.datasets != '[]' }}
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/r134-curr
       - name: Merge and push results
         run: |
           mkdir -p research/shared-file-allocation/results
-          for f in /tmp/r134/results-*/*.json; do
-            [ -f "$f" ] && cp "$f" research/shared-file-allocation/results/
+          for root in /tmp/r134-prior /tmp/r134-curr; do
+            if [ -d "$root" ]; then
+              find "$root" -name '*.json' -exec cp {} research/shared-file-allocation/results/ \;
+            fi
           done
           FILES=$(ls research/shared-file-allocation/results/*.json 2>/dev/null | grep -v summary.json | paste -sd, - || true)
           if [ -n "$FILES" ]; then
@@ -77,15 +91,19 @@ jobs:
           fi
           COUNT=$(ls research/shared-file-allocation/results/*.json 2>/dev/null | grep -v summary.json | wc -l)
           if [ "$COUNT" -lt 4 ]; then
-            tail -n 120 /tmp/r134/results-*/*.log > research/shared-file-allocation/results/ci-debug.log || true
-            git add research/shared-file-allocation/results/ci-debug.log
+            : > research/shared-file-allocation/results/ci-debug.log
+            for root in /tmp/r134-prior /tmp/r134-curr; do
+              if [ -d "$root" ]; then
+                find "$root" -name '*.log' -exec sh -c 'echo "=== $1 ==="; tail -n 80 "$1"' _ {} \; >> research/shared-file-allocation/results/ci-debug.log
+              fi
+            done
           else
             rm -f research/shared-file-allocation/results/ci-debug.log
           fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add research/shared-file-allocation/results/summary.json
+          git add -A research/shared-file-allocation/results/
           if ! git diff --cached --quiet; then
-            git commit -m "chore(research): record issue #134 experiment summary [skip ci]"
+            git commit -m "chore(research): record issue #134 experiment results [skip ci]"
             git push origin HEAD:research/issue-134-shared-allocation
           fi
