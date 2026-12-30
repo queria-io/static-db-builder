@@ -63,7 +63,7 @@ export const datasets = {
     zhwiki: () => titles("zhwiki"),
     dewiki: () => titles("dewiki"),
     // Titles of artworks with their medium as a filter.
-    tate: () => select(`select title, medium from read_csv(?, all_varchar=true) where title is not null
+    tate: () => select(`select title, medium from read_csv(?, all_varchar=true) where title is not null and medium is not null
       qualify row_number() over (order by md5(id), id) <= ${sample} order by id::bigint`, data("tate.csv")),
     // Short names without spaces, by downloads.
     pypi: () => select(`select project, null from (select unnest(rows, recursive := true) from read_json(?))

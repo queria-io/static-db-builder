@@ -1,4 +1,4 @@
-// node benchmarks/partitioning/sizes.mjs <development|second|final|holdout> <dataset> <new report>
+// node benchmarks/partitioning/sizes.mjs <group> <dataset> <new report>
 // Compares "auto" with shared files sized by the break-even rule. All reads are real.
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
