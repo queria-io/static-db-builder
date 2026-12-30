@@ -84,7 +84,7 @@ A search reads the dictionary entries of all its pairs of characters. With a sma
 
 On a new connection this can cross the limit of the first round trip. On the development sets the p50 of `lookup` rose by 1.29 on OurAirports and 1.21 on MoMA for the mobile network. On the holdout sets it did not rise.
 
-**HTTP/1.1 is worse.** Browsers open about six connections to a host, so more files wait for a second turn. [connections.mjs](connections.mjs) puts the reads in a formula with 80 ms and 10 Mbps, added after the evaluation. For `lookup` on German Wikipedia the mean first page rises from 308 to 354 ms with six files at once, and falls from 308 to 303 ms without that limit. On OurAirports it rises from 310 to 346 ms. On the addresses and Chinese Wikipedia it falls in both cases. An implementation should be judged on both protocols.
+**HTTP/1.1 is worse.** Browsers open about six connections to a host, so more files wait for a second turn. [connections.mjs](connections.mjs) puts the reads in a formula with 80 ms and 10 Mbps, added after the evaluation. For `lookup` on German Wikipedia the mean first page rises from 308 to 354 ms with six files at once, and falls from 308 to 303 ms without that limit. On OurAirports it rises from 310 to 346 ms. On the addresses and Chinese Wikipedia it falls in both cases. An implementation should be judged on both protocols. [TRIPS.md](TRIPS.md) follows this up.
 
 Two repairs in the writer failed. Taking the smallest worst ratio over 1 to 16 keys chose the same files. Counting everything below 14.6 KB as equal kept the dictionary in one file, and the first page of GeoNames grew by 20%. The better place is the reader: it does not need every pair to find a rare one. That is untested.
 
