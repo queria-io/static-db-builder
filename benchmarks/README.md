@@ -17,3 +17,6 @@ A workload module exports a default function returning an array of `{ name, titl
 Each query starts with a fresh client and follows 20-row pages to exhaustion. First and full bytes sum the file payloads read from client creation through the first and last page respectively, including the manifest. Full includes first. These are local reads, excluding HTTP framing, browser caching and application assets. Results include read counts and local elapsed times. Each query runs once. Totals sum bytes across queries, so larger reads carry more weight.
 
 The runner compares omission, `"auto"` and seven fixed sizes from 32 to 2048. For each byte metric, `vsBest` divides the automatic total by the smallest fixed-size total, and `vsOmitted` uses the unbatched total. Values below one indicate savings. The best size can differ between metrics. Inspect file counts, output bytes and build time before choosing a setting. Timings include one build per setting in a fixed order and are sensitive to warm-up and machine load.
+
+For the held-out comparison of fixed, per-token and variable partitions,
+see [the partitioning study](partitioning/README.md).
