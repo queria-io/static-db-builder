@@ -4,7 +4,6 @@ import { copyRow } from "../../../core/copy.js";
 import type { Column, LogicalSchema, Row } from "../../../core/logical.js";
 import { termIndex, type TermOptions, type TermWhere } from "./inverted.js";
 import type { Read, open } from "./planner/reader.js";
-import { termsOf } from "./terms.js";
 
 /** Rows whose column contains the text. */
 export function contains<
@@ -21,7 +20,7 @@ export function contains<
       throw Error("postingRows must be a positive integer");
     if (options.document) throw Error("postingRows cannot be used with document");
   }
-  // Every term is looked up, but only the rarest one is read.
+  // Of the terms that are looked up, only the rarest one is read.
   const {
     size,
     spell,
@@ -77,7 +76,7 @@ export function contains<
           if (!limit || values?.size === 0) return { rows: [], nextCursor: undefined };
           const found = await candidates(text);
           signal?.throwIfAborted();
-          if (found.length < termsOf(wanted, size).length)
+          if (!found.length)
             return { rows: [], nextCursor: undefined };
           const [rarest] = found.sort((a, b) => a.df - b.df || (a.text < b.text ? -1 : 1));
           const chunks = batchRows ? Math.ceil(rarest.df / batchRows) : 1;

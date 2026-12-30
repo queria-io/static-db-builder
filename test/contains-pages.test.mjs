@@ -378,7 +378,7 @@ test("contains pages resume in order after filtering and checking the entire tit
 test("automatic batches respond to read and file budgets without changing the client", async (t) => {
   const root = await projectRoot(t);
   const file = join(root, "items.csv");
-  const ids = Array.from({ length: 512 }, (_, i) => i + 1);
+  const ids = Array.from({ length: 4096 }, (_, i) => i + 1);
   await writeFile(file, "id,title\n" + ids.map((id) => id + ",ab").join("\n") + "\n");
   const output = join(root, "sdb.generated.ts");
   const folder = join(root, "public/sdb");

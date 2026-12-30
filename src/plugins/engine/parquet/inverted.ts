@@ -21,6 +21,9 @@ import type { Access } from "./access.js";
 import type { Read, open } from "./planner/reader.js";
 import { termSize, termsOf, type Tokenize } from "./terms.js";
 
+/** Browsers open about six HTTP/1.1 connections to a host. A seventh file waits for a round trip. */
+const filesAtOnce = 6;
+
 /**
  * Files of a term index, by what they hold. Separate names stop a client from reading terms
  * spelled or cut the other way.
@@ -146,8 +149,10 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
     features: filterBy ? { filtered: filteredReader } : {},
     tables(name: string): Record<string, Access> {
       const { dictionary, postings } = names(name);
+      const balanced = options.postingRows === "auto" ? { balanced: true as const } : {};
       return {
         [dictionary]: {
+          ...balanced,
           by: "key",
           key: "g",
           distinct: true,
@@ -160,6 +165,7 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
         ...(options.postingRows &&
           filterBy && {
             [postings + ".filters"]: {
+              ...balanced,
               by: "key" as const,
               key: "g",
               distinct: true,
@@ -170,6 +176,7 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
             },
           }),
         [postings]: {
+          ...balanced,
           by: "key",
           key: "g",
           // Rows repeat per term, so size this table from its own rows.
@@ -244,11 +251,29 @@ export function termIndex<S extends LogicalSchema, F extends keyof S & string>(
           return entries.map(({ g, df, idf }) => ({ text: g, df: Number(df), idf }));
         },
         batchRows: options.postingRows === "auto" ? db.postingRows(postings) : options.postingRows,
+        /**
+         * Terms that every match contains, or none if one of them is not in the index. The caller
+         * checks the text of each row, so any of the terms is enough.
+         */
         async candidates(input: string) {
           checkKey(key, "text", input);
-          const tokens = termsOf(spell(input), size);
+          const all = termsOf(spell(input), size);
+          const tokens =
+            options.postingRows === "auto" ? db.within(dictionary, all, filesAtOnce) : all;
           type Entry = { g: string; df: number | bigint; first_file?: number | null };
           const entries = await db.getMany<Entry>(read, dictionary, tokens);
+          if (entries.length < tokens.length) return [];
+          // A list within one batch is one file, so no other list saves a round trip. Otherwise the
+          // files left out may have a term that is rarer than all of these.
+          if (tokens.length < all.length) {
+            const batch = db.postingRows(postings);
+            if (entries.every(({ df }) => Number(df) > batch)) {
+              const rest = all.filter((term) => !tokens.includes(term));
+              const more = await db.getMany<Entry>(read, dictionary, rest);
+              if (more.length < new Set(rest).size) return [];
+              entries.push(...more);
+            }
+          }
           return entries.map(({ g, df, first_file }) => ({
             text: g,
             df: Number(df),

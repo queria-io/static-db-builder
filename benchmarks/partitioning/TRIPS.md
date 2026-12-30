@@ -72,3 +72,22 @@ So how many files the dictionary and the shared lists get, and which lists leave
 - New connections, which start slowly, are not in this formula. The formula of SIZING.md has them and was not applied here.
 - Queries come from titles, not from users. Sets have at most 40,000 rows, those with many columns 15,000.
 - [sizing.mjs](sizing.mjs) and [capped.mjs](capped.mjs) change the compiled writer and client in memory. The files are real. A change to the library needs its own tests, above all for file limits: the search for a size in `sizing.mjs` ends at one shared file even if the lists with files of their own still exceed the budget.
+
+## After the study: a second read of the dictionary
+
+The rule was checked again before it went into the library, and the limit of six files alone did not hold up. For "comtesse the" on the National Gallery of Art, the only pair with a short list (14 rows) was in a file that was left out. The search read 99 instead of 15 KB. On a million titles of the German Wikipedia with a budget of 2,000 files, the limit made `lookup` 19% slower than `auto` with HTTP/1.1.
+
+The library therefore reads the other dictionary files when every pair in the first six has more rows than a block. A list within one block is a single file, so no other pair could save a round trip. A longer one can cost several.
+
+The conditions were fixed before the builds were read: no more bytes or mean time than `auto`, p95 at most 5% higher, and no search over 1.5 times slower by the formula. All four sets of the [allocation study](../../research/shared-file-allocation/README.md) met them. Korean dictionary and English words had not been used for this rule before. Times are measured with a local server at 80 ms and 10 Mbps. Ratios to the earlier `auto` are for `typing` / `lookup`:
+
+| Set, 20,000 rows | First page bytes | Mean, HTTP/1.1 | p95, HTTP/1.1 | Mean, HTTP/2 | Slowest search, formula | Files |
+|---|---:|---:|---:|---:|---:|---:|
+| Japanese addresses | 0.33 / 0.21 | 0.95 / 0.85 | 0.95 / 0.75 | 0.95 / 0.88 | 1.00 / 0.95 | 1,169 → 3,473 |
+| Korean dictionary | 0.66 / 0.30 | 0.93 / 0.80 | 0.78 / 0.78 | 0.92 / 0.82 | 1.03 / 0.94 | 2,922 → 3,182 |
+| English words | 0.91 / 0.89 | 0.98 / 0.96 | 0.79 / 0.77 | 0.98 / 0.96 | 1.01 / 1.01 | 409 → 365 |
+| National Gallery of Art | 0.75 / 0.68 | 0.79 / 0.75 | 0.76 / 0.68 | 0.81 / 0.78 | 1.03 / 1.35 | 8,477 → 2,351 |
+
+With a budget of 2,000 files, bytes were 0.28 to 0.91 times and the mean time by the formula 0.82 to 0.99 times those of `auto`.
+
+On the million German titles the mean time by the formula was 0.90 / 0.94 times that of `auto` with 20,000 files and 0.99 / 0.97 times with 2,000, from 25 queries of each kind. The second read has a price: on sets of up to 40,000 rows the mean time rose by up to 5% against the limit alone, and stayed below that of `auto`.

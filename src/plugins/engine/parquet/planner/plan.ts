@@ -20,6 +20,8 @@ export type Tables = Record<
     /** See list in Access. */
     list?: string;
     postings?: { dictionary: string; rows: number | "auto" };
+    /** See balanced in Access. */
+    balanced?: true;
     secondary?: boolean;
     unfiltered?: { table: string; column: string; max: number };
     blankValues?: true;
@@ -57,6 +59,7 @@ export function layoutOf(
             batchSize: _batch,
             list: _list,
             postings: _postings,
+            balanced: _balanced,
             secondary: _secondary,
             unfiltered: _unfiltered,
             ...t
@@ -118,6 +121,7 @@ export function physical(a: Access): Tables[string] {
     ...(batchSize ? { batchSize } : {}),
     ...(a.postings ? { postings: a.postings } : {}),
     ...(a.list ? { list: a.list } : {}),
+    ...(a.balanced ? { balanced: a.balanced } : {}),
     ...(filterBy ? { filterBy, unfiltered, ...(blankValues ? { blankValues } : {}) } : {}),
   };
   const order = a.stable ? [...a.order, "row_number() over ()"] : a.order;

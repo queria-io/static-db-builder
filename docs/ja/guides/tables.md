@@ -111,7 +111,7 @@ indexes: {
 
 ## 部分一致の結果をページごとに表示する
 
-候補は既定では分割しません。次の例では `postingRows: "auto"` を指定して、ビルド時に分割件数を決めます。128 件ずつにする場合は `postingRows: 128` に変更し、`npx sdb build` を実行します。
+候補は既定では分割しません。次の例では `postingRows: "auto"` を指定して、分割件数とほかの索引ファイルの大きさをビルド時に決めます。128 件ずつにする場合は `postingRows: 128` に変更し、`npx sdb build` を実行します。
 
 ```ts
 search: contains("title", { postingRows: "auto", order: ["id"], filterBy: "category" })

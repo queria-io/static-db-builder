@@ -10,6 +10,7 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import { existsSync, readdirSync, statSync, mkdirSync, renameSync, rmdirSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { fit, shareLists, sharedFiles } from "./balance.js";
 import { lookupPlan, batchPlan, filterPlan } from "./optimizer.js";
 import { limitsOf } from "../../../../core/limits.js";
 import { rangeIndex } from "./range-build.js";
@@ -502,6 +503,46 @@ export function defaultPlanner({
       await rm(sample, { force: true });
       return { rows, bytes };
     }
+    /** Files of a balanced table, and for postings the longest list that shares them. */
+    async function balanced(
+      name: string,
+      t: Tables[string],
+      rows: number,
+      planned: number,
+      slots: number,
+      override?: number,
+    ): Promise<{ files: number; own?: number; ideal: number; total: number }> {
+      const probe = temp + "/balance.parquet";
+      const fitted = (from: string, key: string) =>
+        fit(async (limit) => {
+          const stats = await db.runAndReadAll(
+            `copy (select * from ${from} order by hash(${key}), ${key}, ${t.order.length ? t.order.join(",") : "1"} limit ${limit}) to '${quote(probe)}' (format parquet, compression ${codec(name)}, return_stats)`,
+          );
+          const [{ file_size_bytes, count }] = stats.getRowObjects();
+          await rm(probe, { force: true });
+          return { bytes: Number(file_size_bytes), rows: Number(count) };
+        });
+      const whole = { files: planned, ideal: planned, total: planned };
+      if (t.kind !== "hash") throw Error("expected hash table " + name);
+      if (!t.postings) {
+        const sizes = await fitted("sdb_input", id(t.key));
+        if (!sizes) return whole;
+        const ideal = Math.max(planned, sharedFiles(rows, sizes));
+        const files = Math.min(ideal, 2 ** Math.floor(Math.log2(slots)));
+        return { files, ideal, total: files };
+      }
+      const batch = t.postings.rows === "auto" ? postingRows[name] : t.postings.rows;
+      const dictionary = relation(t.postings.dictionary);
+      const counts = await db.runAndReadAll(`select df, count(*) from ${dictionary} group by 1 order by 1`);
+      const lists = counts.getRows().map(([df, count]) => [Number(df), Number(count)] as const);
+      const short = `(select i.* from sdb_input i join ${dictionary} d on i.${id(t.key)} = '0:' || d.g where d.df <= ${batch})`;
+      const sizes = await fitted(short, id(t.key));
+      if (!sizes) return whole;
+      const least = (bytes: number) => batchPlan(bytes, slots, limits, 1).buckets;
+      const plan = shareLists(lists, sizes, batch, slots, least);
+      if (override === undefined) return plan;
+      return { ...shareLists(lists, sizes, batch, slots, least, override), files: plan.files };
+    }
     const knownBytes = (t: Tables[string]) =>
       t.kind === "sorted" || t.batchSize || t.secondary ? undefined : sourceBytes;
     const wanted = (t: Tables[string], bytes: number) =>
@@ -605,22 +646,29 @@ export function defaultPlanner({
             sortedPlan = { stripe, slots, ideal, rows: totalRows };
             secondaryCount--;
           } else {
+            const balance = t.balanced
+              ? await balanced(name, t, totalRows, planned.buckets, slots, override)
+              : undefined;
             const { buckets: defaultBuckets, partial } =
-              t.secondary && planned.partial
+              balance ? { buckets: balance.files, partial: false }
+              : t.secondary && planned.partial
                 ? { buckets: 2 ** Math.floor(Math.log2(slots)), partial: false }
                 : planned;
             const buckets = override ?? defaultBuckets;
             if (override !== undefined) overridden(defaultBuckets, buckets);
-            if (defaultBuckets < requested && buckets < requested)
-              constrained[name] = { requested, planned: buckets };
+            if (balance ? balance.total < balance.ideal : defaultBuckets < requested && buckets < requested)
+              constrained[name] = balance
+                ? { requested: balance.ideal, planned: balance.total }
+                : { requested, planned: buckets };
             if (t.postings && buckets < slots) {
               // Give each batch of a frequent term its own file, including its short tail.
               // The dictionary already counts candidates, so avoid scanning postings again.
               const { dictionary } = t.postings;
               const rows = t.postings.rows === "auto" ? postingRows[name] : t.postings.rows;
               if (!rows) throw Error("missing batch size for " + name);
+              const longest = balance?.own ?? rows;
               const terms = await db.runAndReadAll(
-                `select g, df from ${relation(dictionary)} where df > ${rows} order by df desc, g limit ${slots - buckets}`,
+                `select g, df from ${relation(dictionary)} where df > ${longest} order by df desc, g limit ${slots - buckets}`,
               );
               for (const [term, df] of terms.getRows()) {
                 const chunks = Math.ceil(Number(df) / rows);
@@ -632,7 +680,7 @@ export function defaultPlanner({
               // files start at one or higher and are consecutive for each term.
               if (overrides.size)
                 await db.run(`update ${relation(dictionary)}
-                  set first_file = nullif(sdb_lookup('0:' || g, 1), 0) where df > ${rows}`);
+                  set first_file = nullif(sdb_lookup('0:' || g, 1), 0) where df > ${longest}`);
             } else if (t.batchSize === 1 && bytes && buckets < slots) {
               // Estimate skew from actual posting counts (not document frequency).
               const items = t.list ? `sum(len(${id(t.list)}))` : "count(*)";

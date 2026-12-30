@@ -62,11 +62,17 @@ await db.items.search("speaker", { limit: 20 })
 - `rows` contains up to `limit` matches. SDB looks for one more match to determine `hasMore`.
 - `nextCursor` is an opaque object held in memory. Pass it to the same search function with the same text and filter. It cannot be serialized. On the last page, `hasMore` is `false` and `nextCursor` is `undefined`.
 
-Omitting `postingRows` keeps candidate lists intact. With `postingRows: "auto"`, the build estimates the batch size from a compressed sample and the read budget. It can increase the size if frequent tokens would need too many files. To override the estimate, set `postingRows` to a positive integer and rebuild. A smaller value can reduce first-page reads but increases the number of files. [Run `sdb optimize`](../guides/optimize.md) to compare sizes on your workload.
+Omitting `postingRows` keeps candidate lists intact. With `postingRows: "auto"`, the build chooses the sizes from compressed samples of the table:
+
+- A batch of a long list is large enough to be worth a round trip, usually 256 to 1,024 rows. Rows with many columns get smaller batches.
+- Files that several short lists share, and the files of the term dictionary, hold about as many bytes of rows as a file needs without any rows.
+- If the files exceed the limit of the host, each holds more rows until they fit.
+
+Text with many distinct characters, such as Japanese, Chinese or Korean, can need several times more files than without `"auto"`. Each search reads less in return. To set the batch size yourself, set `postingRows` to a positive integer and rebuild. This applies to long lists only, and shared files keep their default size. A smaller value can reduce first-page reads but increases the number of files. [Run `sdb optimize`](../guides/optimize.md) to compare sizes on your workload.
 
 Batches can mix different `filterBy` values. Omit `postingRows` to keep frequent terms partitioned by filter value.
 
-SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. You cannot combine `postingRows` with `select` or `document`.
+SDB writes these batches in Parquet V2. When a token spans multiple batches, each batch gets its own file if the file budget allows. Short lists share files. The client reads the first file number from the term dictionary along with the candidate count when you search. With `"auto"`, a search for a long text first reads at most six dictionary files, because browsers open about six HTTP/1.1 connections to a host. It reads the others only if every term found so far has more rows than one batch, because a rarer term can then save several reads. SDB checks the full text of every candidate, so the results stay the same. You cannot combine `postingRows` with `select` or `document`.
 
 Without a limit, SDB reads up to 32 batches in parallel. For a page or a search with a limit, it uses buffered rows first, then reads one batch. If it still needs matches, it doubles the number of parallel reads up to 32. This can fetch extra rows. The cursor keeps them for the next page.
 
