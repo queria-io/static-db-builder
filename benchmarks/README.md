@@ -18,6 +18,11 @@ Each query starts with a fresh client and follows 20-row pages to exhaustion. Fi
 
 The runner compares omission, `"auto"` and seven fixed sizes from 32 to 2048. For each byte metric, `vsBest` divides the automatic total by the smallest fixed-size total, and `vsOmitted` uses the unbatched total. Values below one indicate savings. The best size can differ between metrics. Inspect file counts, output bytes and build time before choosing a setting. Timings include one build per setting in a fixed order and are sensitive to warm-up and machine load.
 
+## Shared files and dictionary sizing
+
+The [fixed-budget study](shared-files/README.md) compares keys competing for a limited number of dedicated files.
+The [HTTP and scale study](sizing-validation/README.md) tests the shared-file proposal below on both protocols and up to one million rows.
+
 ## Partitioning study
 
 [partitioning/](partitioning) compares ways to cut candidate lists into files: a [cost model](partitioning/MODEL.md), the [plan](partitioning/PLAN.md) that was fixed before the final data was read, and the [decision](partitioning/DECISION.md). To repeat it, build the library, put the data in `benchmarks/partitioning/data` and run each set. A set takes 3 to 10 minutes.

@@ -45,6 +45,8 @@ export async function plan({ db, name, table, slots, planned, relation, batch, s
     return planShared(lists, await calibrate((rows) => sample(from, rows)), batch, slots, start);
   }
   if (!/[.](terms|filters)$/.test(name)) return { files: planned };
+  // Diagnostic ablation for #134. Leave the dictionary at the stock size.
+  if (name.endsWith(".terms") && process.env.SDB_STOCK_TERMS === "1") return { files: planned };
   const [[rows]] = await read("select count(*) from sdb_input");
   if (rows <= 256) return { files: 1 };
   const files = filesFor(Number(rows), await calibrate((n) => sample("sdb_input", n)), start);

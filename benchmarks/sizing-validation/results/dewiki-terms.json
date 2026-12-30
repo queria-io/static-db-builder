@@ -1,0 +1,86 @@
+{
+  "name": "dewiki",
+  "sha256": "2622f31b3b712a879da9c65ef99fdafbc200fd02e533457fad311e3969738410",
+  "queries": "bf7990850c9e945a42e59e2226f74803e1280d580e34984ee4da08e551378be8",
+  "auto": {
+    "files": 3440,
+    "indexBytes": 12271769,
+    "buildMs": 2114,
+    "peakMB": 539,
+    "chosen": 256,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 2,
+      "items.find.chunksauto_nfkc_lowercase.rare": 1024
+    },
+    "typing": {
+      "bytes": 6434568,
+      "dictionary": 3701005,
+      "gets": 1284,
+      "over10": 0,
+      "dictionaryLargerOnLoss": 0,
+      "worst": 1
+    },
+    "lookup": {
+      "bytes": 7590737,
+      "dictionary": 4450695,
+      "gets": 1493,
+      "over10": 0,
+      "dictionaryLargerOnLoss": 0,
+      "worst": 1
+    }
+  },
+  "candidate": {
+    "files": 3513,
+    "indexBytes": 12320799,
+    "buildMs": 2094,
+    "peakMB": 556,
+    "chosen": 256,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 32,
+      "items.find.chunksauto_nfkc_lowercase.rare": 512
+    },
+    "typing": {
+      "bytes": 3781296,
+      "dictionary": 1124809,
+      "gets": 1843,
+      "over10": 1,
+      "dictionaryLargerOnLoss": 1,
+      "worst": 1.133468605568707
+    },
+    "lookup": {
+      "bytes": 5290398,
+      "dictionary": 2286827,
+      "gets": 3008,
+      "over10": 6,
+      "dictionaryLargerOnLoss": 6,
+      "worst": 1.1868398515558094
+    }
+  },
+  "stockTerms": {
+    "files": 3483,
+    "indexBytes": 12301992,
+    "buildMs": 2100,
+    "peakMB": 562,
+    "chosen": 256,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 2,
+      "items.find.chunksauto_nfkc_lowercase.rare": 512
+    },
+    "typing": {
+      "bytes": 6409276,
+      "dictionary": 3753689,
+      "gets": 1284,
+      "over10": 0,
+      "dictionaryLargerOnLoss": 0,
+      "worst": 1.0592394720301697
+    },
+    "lookup": {
+      "bytes": 7517114,
+      "dictionary": 4514443,
+      "gets": 1493,
+      "over10": 0,
+      "dictionaryLargerOnLoss": 0,
+      "worst": 1.0344090506230124
+    }
+  }
+}

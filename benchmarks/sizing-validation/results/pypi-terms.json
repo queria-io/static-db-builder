@@ -1,0 +1,86 @@
+{
+  "name": "pypi",
+  "sha256": "c61e36e597776001b8c4b4be079bc331f8a2cf203fd7bc61b3429d3f708cf423",
+  "queries": "0958d64734a585d45b506c27fc3b46eaecd16a8a542a73856eabb63b20108d66",
+  "auto": {
+    "files": 545,
+    "indexBytes": 2105885,
+    "buildMs": 471,
+    "peakMB": 244,
+    "chosen": 512,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 1,
+      "items.find.chunksauto_nfkc_lowercase.rare": 256
+    },
+    "typing": {
+      "bytes": 3131820,
+      "dictionary": 1068300,
+      "gets": 899,
+      "over10": 0,
+      "dictionaryLargerOnLoss": 0,
+      "worst": 1
+    },
+    "lookup": {
+      "bytes": 2835600,
+      "dictionary": 1068300,
+      "gets": 857,
+      "over10": 0,
+      "dictionaryLargerOnLoss": 0,
+      "worst": 1
+    }
+  },
+  "candidate": {
+    "files": 658,
+    "indexBytes": 2169395,
+    "buildMs": 520,
+    "peakMB": 244,
+    "chosen": 512,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 4,
+      "items.find.chunksauto_nfkc_lowercase.rare": 128
+    },
+    "typing": {
+      "bytes": 2499941,
+      "dictionary": 882488,
+      "gets": 1204,
+      "over10": 30,
+      "dictionaryLargerOnLoss": 30,
+      "worst": 1.4297484822202948
+    },
+    "lookup": {
+      "bytes": 2596165,
+      "dictionary": 1273150,
+      "gets": 1431,
+      "over10": 97,
+      "dictionaryLargerOnLoss": 97,
+      "worst": 1.4513248426291905
+    }
+  },
+  "stockTerms": {
+    "files": 655,
+    "indexBytes": 2167210,
+    "buildMs": 536,
+    "peakMB": 247,
+    "chosen": 512,
+    "buckets": {
+      "items.find.chunksauto_nfkc_lowercase.terms": 1,
+      "items.find.chunksauto_nfkc_lowercase.rare": 128
+    },
+    "typing": {
+      "bytes": 2709753,
+      "dictionary": 1092300,
+      "gets": 899,
+      "over10": 3,
+      "dictionaryLargerOnLoss": 3,
+      "worst": 1.1266506602641055
+    },
+    "lookup": {
+      "bytes": 2415315,
+      "dictionary": 1092300,
+      "gets": 857,
+      "over10": 5,
+      "dictionaryLargerOnLoss": 5,
+      "worst": 1.1314595227638706
+    }
+  }
+}

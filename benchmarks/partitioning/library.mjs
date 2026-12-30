@@ -28,13 +28,13 @@ export async function workspace(rows) {
   return { root, file, data, categorized, close: () => rm(root, { recursive: true, force: true }) };
 }
 
-async function build({ root, file, categorized }, setting) {
+async function build({ root, file, categorized, maxFiles }, setting) {
   const dir = join(root, String(setting));
   await mkdir(dir);
   const start = performance.now();
   await buildProject({
     source: csv({ items: file }, { snapshotDir: join(dir, "cache") }),
-    host: local(join(dir, "public/sdb")),
+    host: { ...local(join(dir, "public/sdb")), ...(maxFiles && { maxFiles }) },
     output: join(dir, "sdb.generated.ts"),
     indexes: { items: { find: contains("title", {
       ...(setting === "omitted" ? {} : { postingRows: setting }),
@@ -49,14 +49,14 @@ async function build({ root, file, categorized }, setting) {
  * Builds in a process of its own, so that its peak memory belongs to one setting. With `excess`, the
  * process sizes shared files by sizing.mjs.
  */
-export async function buildLibrary({ root, file, categorized }, setting, excess) {
+export async function buildLibrary({ root, file, categorized }, setting, excess, { maxFiles, timeout } = {}) {
   if (excess) await mkdir(root = join(root, "excess-" + excess));
   const dir = join(root, String(setting));
   const folder = join(dir, "public/sdb");
   const { stdout } = await promisify(execFile)(process.execPath,
     [...(excess ? ["--import", resolve(import.meta.dirname, "sizing.mjs")] : []),
-      import.meta.filename, JSON.stringify({ root, file, categorized }), JSON.stringify(setting)],
-    { env: { ...process.env, SIZING: excess ?? "" } });
+      import.meta.filename, JSON.stringify({ root, file, categorized, maxFiles }), JSON.stringify(setting)],
+    { timeout, env: { ...process.env, SIZING: excess ?? "" } });
   const measured = JSON.parse(stdout.trim().split("\n").at(-1));
   const files = (await readdir(folder, { recursive: true, withFileTypes: true }))
     .filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
