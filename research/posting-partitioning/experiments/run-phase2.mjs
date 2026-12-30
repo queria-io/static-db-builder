@@ -739,7 +739,7 @@ async function evaluateDataset(dataset, db, { runHttp = true } = {}) {
   const root = await mkdtemp(join(tmpdir(), `sdb-res131-${dataset.id}-`));
   try {
     await mkdir(join(root, "node_modules"));
-    await symlink(resolve(import.meta.dirname, "../../../.."), join(root, "node_modules/static-db-builder"), "junction");
+    await symlink(resolve(import.meta.dirname, "../../.."), join(root, "node_modules/static-db-builder"), "junction");
 
     // 1. Two-point (F, c) probe and empirical Parquet size curve.
     const probe = await measureTwoPointAndCurve(db, dataset.csvPath, join(root, "probe"));
