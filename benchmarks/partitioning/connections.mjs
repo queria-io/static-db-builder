@@ -31,7 +31,7 @@ for (const excess of [undefined, 1]) {
       if (!seen.has(key)) seen.set(key, (await readLibrary(built, query, 20))[0].waits);
       waits.push(seen.get(key));
     }
-    const [six, any] = [6, Infinity].map((atOnce) => waits.map((rounds) => time(rounds, atOnce)));
+    const [six, any] = [6, 1000].map((atOnce) => waits.map((rounds) => time(rounds, atOnce)));
     const text = (times) => [sum(times) / 300, quantile(times, 0.5), quantile(times, 0.95)].map(Math.round).join(" / ");
     console.log(name, excess ? "excess 1" : "auto", mix, "mean / p50 / p95 ms: six at once", text(six), "any number", text(any));
   }
