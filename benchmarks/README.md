@@ -1,5 +1,7 @@
 # Substring pagination benchmarks
 
+See the [integrated sizing and adaptive lookup study](joint/README.md) for the #134 decision.
+
 Run with Node.js 24 from the repository root. Use a new output path for each run.
 
 ```sh
