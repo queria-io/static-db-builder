@@ -1,0 +1,91 @@
+=== artifacts/phase2-h1-optd/h1-optd.log ===
+
+=== Evaluating dataset: h1-optd (15000 rows, sha256=88a3cb18c71a) ===
+  Queries: unseen=49, stratified=50, filtered=20, train=80, vocab=1651
+  Two-point probe: F_hat=971.1 B, c_hat=12.25 B/row, F/c=79.3, autoFcBase=64
+items.id  integer()
+items.title  text()
+items.category  text()
+Error: Cannot find package '/tmp/sdb-res131-h1-optd-xdbAIl/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-h1-optd-xdbAIl/sdb_B2_unbatched/sdb.generated.ts
+    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
+    at packageResolve (node:internal/modules/esm/resolve:796:12)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+=== artifacts/phase2-h2-jp/h2-jp.log ===
+
+=== Evaluating dataset: h2-jp (15000 rows, sha256=dbb01397232a) ===
+  Queries: unseen=46, stratified=44, filtered=20, train=68, vocab=18114
+  Two-point probe: F_hat=1429.3 B, c_hat=17.8 B/row, F/c=80.3, autoFcBase=64
+items.id  integer()
+items.title  text()
+items.category  text()
+Error: Cannot find package '/tmp/sdb-res131-h2-jp-FUl1Qs/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-h2-jp-FUl1Qs/sdb_B2_unbatched/sdb.generated.ts
+    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
+    at packageResolve (node:internal/modules/esm/resolve:796:12)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+=== artifacts/phase2-h3-tate/h3-tate.log ===
+
+=== Evaluating dataset: h3-tate (15000 rows, sha256=09a6d8b8a49b) ===
+  Queries: unseen=49, stratified=50, filtered=20, train=80, vocab=1518
+  Two-point probe: F_hat=4454 B, c_hat=70.34 B/row, F/c=63.3, autoFcBase=64
+items.id  integer()
+items.title  text()
+items.category  text()
+items.artist  text()
+items.medium  nullable(text())
+items.creditLine  nullable(text())
+items.dateText  text()
+items.dimensions  nullable(text())
+items.accession_number  text()
+items.url  text()
+Error: Cannot find package '/tmp/sdb-res131-h3-tate-PqFZwk/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-h3-tate-PqFZwk/sdb_B2_unbatched/sdb.generated.ts
+    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
+    at packageResolve (node:internal/modules/esm/resolve:796:12)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+=== artifacts/phase2-stress/stress.log ===
+
+=== Evaluating dataset: stress-front (4096 rows, sha256=34f84a60317e) ===
+  Queries: unseen=8, stratified=6, filtered=2, train=8, vocab=135
+  Two-point probe: F_hat=1029.9 B, c_hat=5.6 B/row, F/c=184, autoFcBase=256
+items.id  integer()
+items.title  text()
+items.category  text()
+Error: Cannot find package '/tmp/sdb-res131-stress-front-H5WgMj/node_modules/static-db-builder/index.js' imported from /tmp/sdb-res131-stress-front-H5WgMj/sdb_B2_unbatched/sdb.generated.ts
+    at legacyMainResolve (node:internal/modules/esm/resolve:202:26)
+    at packageResolve (node:internal/modules/esm/resolve:796:12)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
