@@ -1,5 +1,5 @@
 import { SdbError, checkOptions, invalid, parseFile } from "../../../core/errors.js";
-import { decompress } from "fzstd";
+import { decompress } from "../../../core/zstd.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import { decode } from "../../../core/json-row.js";
 import {

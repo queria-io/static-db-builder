@@ -1,5 +1,5 @@
 import { SdbError, checkKey, invalid, parseFile, withoutOptions, type KeyKind } from "../../../core/errors.js";
-import { decompress } from "fzstd";
+import { decompress } from "../../../core/zstd.js";
 import { separate, type SeparateFiles, type SeparateOutput } from "../../../core/engine.js";
 import {
   columnName,
@@ -12,6 +12,7 @@ import {
 } from "../../../core/logical.js";
 import { decode } from "../../../core/json-row.js";
 import { writeTable } from "#sdb-sstable-build";
+import { RecentBlocks, type Rows } from "./blocks.js";
 
 const engine = separate("sstable");
 
@@ -54,14 +55,17 @@ function comparator(kind: KeyKind): (stored: string | number, key: Key) => numbe
 
 const keyKinds: readonly string[] = ["text", "integer", "bigint"] satisfies KeyKind[];
 
-const parse = (data: Uint8Array): unknown =>
-  JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decompress(data)));
+const textOf = (data: Uint8Array) =>
+  new TextDecoder("utf-8", { fatal: true }).decode(decompress(data));
+const parse = (data: Uint8Array): unknown => JSON.parse(textOf(data));
 
 function open(
   logical: LogicalSchema,
   name: string,
   id: string,
   { files, range, remember }: SeparateFiles,
+  recent: RecentBlocks,
+  file: string,
 ) {
   if (!range)
     throw invalid("The sstable engine reads parts of a file. Pass range to createClient");
@@ -126,13 +130,21 @@ function open(
     const { keys: firsts, offsets } = await index();
     const parts = await Promise.all(
       runsOf(firsts, keys).map(async ({ start, end }) => {
-        const from = offsets[start];
-        const data = new Uint8Array(await range!(id + "/data.sst", from, offsets[end] - from));
-        if (data.length !== offsets[end] - from) throw new SdbError("SDB_READ_FAILED", "Short sstable range " + id);
+        const read = async (start: number, end: number) => {
+          const from = offsets[start];
+          const data = new Uint8Array(await range!(id + "/data.sst", from, offsets[end] - from));
+          if (data.length !== offsets[end] - from)
+            throw new SdbError("SDB_READ_FAILED", "Short sstable range " + id);
+          // A copy, so that a block that is kept does not keep the whole range.
+          return (block: number) => data.slice(offsets[block] - from, offsets[block + 1] - from);
+        };
+        const parseRows = (data: Uint8Array) =>
+          parseFile(id + "/data.sst", () => {
+            const text = textOf(data);
+            return { rows: JSON.parse(text) as Rows, size: text.length };
+          });
         const rows: Record<string, unknown>[] = [];
-        for (let block = start; block < end; block++) {
-          const bytes = data.subarray(offsets[block] - from, offsets[block + 1] - from);
-          const values = await parseFile(id + "/data.sst", () => parse(bytes) as unknown[][]);
+        for await (const values of recent.rows(file, start, end, read, parseRows)) {
           for (const row of values)
             if (stored.has(row[position]))
               rows.push(
@@ -176,9 +188,17 @@ export function sstable<
     logical,
     contract: keys,
     write: (context: SeparateOutput) => writeTable(context, logical, keys, levels),
-    bind: (context: SeparateFiles) =>
-      Object.fromEntries(
-        Object.entries(keys).map(([id, name]) => [id, open(logical, name, id, context)]),
-      ) as { [K in keyof C]: Search<S, C[K]> },
+    bind: (context: SeparateFiles) => {
+      // One limit for all the tables of a client.
+      const { name: table, shared } = context;
+      const recent = (shared.get("blocks") as RecentBlocks | undefined) ?? new RecentBlocks();
+      shared.set("blocks", recent);
+      return Object.fromEntries(
+        Object.entries(keys).map(([id, name]) => [
+          id,
+          open(logical, name, id, context, recent, table + "/" + id),
+        ]),
+      ) as { [K in keyof C]: Search<S, C[K]> };
+    },
   };
 }

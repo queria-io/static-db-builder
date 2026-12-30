@@ -138,15 +138,20 @@ test("loads the index once, then reads one range within the limit for each key",
   const written = await readdir(outDir, { recursive: true });
   assert.equal(written.filter((path) => path.endsWith(".sst")).length, 1);
   const reads = [];
+  const ranges = [];
   const { db } = await connect(reads);
   reads.length = 0;
   await Promise.all([db.items.byId("k1"), db.items.byId("k19999")]);
   assert.equal(reads.filter(([path]) => path.endsWith("index.zst")).length, 1);
-  reads.length = 0;
-  for (let i = 0; i < 20000; i += 997)
+  for (let i = 0; i < 20000; i += 997) {
+    // A new client has no blocks yet.
+    const { db } = await connect(reads);
+    reads.length = 0;
     assert.deepEqual((await db.items.byId("k" + i)).map((row) => row.id), ["k" + i]);
-  assert.equal(reads.length, 21);
-  assert.ok(reads.every(([, , length]) => length > 0 && length <= 64 * 1024));
+    assert.equal(reads.filter(([path]) => path.endsWith("data.sst")).length, 1);
+    ranges.push(...reads.filter(([path]) => path.endsWith("data.sst")));
+  }
+  assert.ok(ranges.every(([, , length]) => length > 0 && length <= 64 * 1024));
 });
 
 test("clients that share memory read the index once per version", async (t) => {
@@ -191,16 +196,14 @@ test("many keys read neighboring blocks in one range", async (t) => {
   );
   await build({ byId: exact("id") });
   const reads = [];
-  const { db } = await connect(reads);
-  await db.items.byId(0);
-  reads.length = 0;
   const near = Array.from({ length: 5000 }, (_, i) => 8000 + i);
-  assert.equal((await db.items.byId.many(near)).length, 5000);
-  assert.equal(reads.length, 1);
-  reads.length = 0;
   const far = [...near, 0, 19999, 1, 0];
-  assert.equal((await db.items.byId.many(far)).length, 5003);
-  assert.equal(reads.length, 3);
+  for (const [keys, rows, ranges] of [[near, 5000, 1], [far, 5003, 3]]) {
+    const { db } = await connect(reads);
+    reads.length = 0;
+    assert.equal((await db.items.byId.many(keys)).length, rows);
+    assert.equal(reads.filter(([path]) => path.endsWith("data.sst")).length, ranges);
+  }
 });
 
 test("a failed index read is tried again", async (t) => {
@@ -439,4 +442,57 @@ test("compresses at the chosen level when a block is split to fit maxReadBytes",
   // Rows take more than 500 KB as JSON, so blocks of 128 KB would be 5 at most.
   assert.ok(dense.length > 8 && dense.every((length) => length <= maxReadBytes));
   assert.ok(sum(dense) < sum(normal));
+});
+
+test("searches of one client share the blocks they read", async (t) => {
+  const { build, connect } = await setup(
+    t,
+    `select 'k' || lpad(i::varchar, 5, '0') as id, [i::int, i::int + 1] as list, md5(i::varchar) || md5((i * 7)::varchar) as noise
+     from range(60000) r(i)`,
+  );
+  await build({ byId: exact("id") });
+  const reads = [];
+  const { db, search, io } = await connect(reads);
+  const { byId } = db.items;
+  await byId("k00000");
+  reads.length = 0;
+  const [[a], [b], [c]] = await Promise.all([byId("k30000"), byId("k30000"), byId.many(["k30000"])]);
+  const [d] = await byId("k30000");
+  assert.equal(reads.length, 1);
+  // Callers may change the rows they get.
+  a.list.push(0);
+  a.id = "changed";
+  for (const row of [b, c, d]) assert.deepEqual([row.id, row.list], ["k30000", [30000, 30001]]);
+
+  // Another client reads for itself, because clients of other requests must not wait for each other.
+  const other = await createClient(search, io);
+  await other.items.byId("k30000");
+  assert.equal(reads.filter(([path]) => path.endsWith("data.sst")).length, 2);
+
+  // Old blocks are dropped, so the memory stays limited.
+  const keys = Array.from({ length: 60 }, (_, i) => "k" + String(i * 1000).padStart(5, "0"));
+  for (const key of keys) assert.equal((await byId(key))[0].id, key);
+  reads.length = 0;
+  await byId(keys[1]);
+  assert.equal(reads.length, 1);
+  await byId(keys.at(-1));
+  assert.equal(reads.length, 1);
+  // One search over the limit returns every row.
+  const all = Array.from({ length: 60000 }, (_, i) => "k" + String(i).padStart(5, "0"));
+  assert.deepEqual((await byId.many(all)).map((row) => row.id), all);
+});
+
+test("a failed read is not kept", async (t) => {
+  const { build, connect } = await setup(t, "select i::int as id from range(100) r(i)");
+  await build({ byId: exact("id") });
+  const { search, io } = await connect();
+  let fail = true;
+  const db = await createClient(search, {
+    ...io,
+    range: (...args) => (fail ? Promise.reject(new Error("offline")) : io.range(...args)),
+  });
+  const failed = await Promise.allSettled([db.items.byId(1), db.items.byId(2)]);
+  assert.deepEqual(failed.map(({ status }) => status), ["rejected", "rejected"]);
+  fail = false;
+  assert.deepEqual(await db.items.byId(1), [{ id: 1 }]);
 });

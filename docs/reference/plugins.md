@@ -247,7 +247,7 @@ A `SeparateIndex` has:
 | `logical` | The column types of the table. In the code for the app, get them with `logicalOf(table)` from `static-db-builder/plugin` |
 | `contract` | Settings that change the contents of the files, as values that JSON can hold. If the settings of the app are different, it shows an error without reading the files. Optional |
 | `write({ db, rows, out, limits })` | Reads the rows of the table `rows` with the DuckDB connection `db`, and writes at least one file to the folder `out`. File names can have ASCII letters, digits, `_`, `.`, and `-`. If it returns an object, it goes into the manifest |
-| `bind({ files, range, baseURL, remember, layout })` | Returns an object with the names and functions of the searches. `layout` is what `write()` returned. To keep a value after reading it once, use `remember(key, load)`. `load` is called once for each client, or once for each version if the app passes [`memory`](client.md#reuse-a-version-between-requests) |
+| `bind({ files, range, baseURL, remember, layout, name, shared })` | Returns an object with the names and functions of the searches. `layout` is what `write()` returned. To keep a value after reading it once, use `remember(key, load)`. `load` is called once for each client, or once for each version if the app passes [`memory`](client.md#reuse-a-version-between-requests). `name` is the name of the table. `shared` is a `Map` that the tables of the engine share for as long as the client |
 | `verify(published, next)` | Before a [comparison with an index you choose](../guides/check.md#compare-with-an-index-that-you-choose), receives what `write()` returned for the two indexes. Throw if they cannot be compared. Optional |
 
 ### Engine and EngineBuilder

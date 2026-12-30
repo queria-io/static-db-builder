@@ -174,6 +174,8 @@ const rows = await db.items.byId("a1")
 - The column you search must be text or integers, without empty values.
 - When several rows have the same value, their order is not fixed.
 - The first search reads more than later ones. On a server, keep using `db`, or pass [`memory`](client.md#reuse-a-version-between-requests) to `createClient`.
+- Searches of one `db` that need the same part of the file at about the same time read it once.
+- On Cloudflare Workers, turn on [`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) to decompress with the Zstandard decoder of the runtime, which uses less CPU time. Without it, and in browsers, SDB uses a decoder written in JavaScript.
 - `exact("id", { zstdLevel: 9 })` sets the Zstandard compression level, from 1 to 19. The default is 3.
 - For tables with large rows, set [`limits.maxReadBytes`](config.md) to at least the size of the largest row.
 - When you pass `files` to `createClient`, also pass `range`.

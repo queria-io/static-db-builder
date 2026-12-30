@@ -103,13 +103,11 @@ test("an exact search on the links of a node walks a graph", async (t) => {
   assert.equal(await distance(db, "a", "x"), null);
 });
 
-test("each step of a walk reads the data file once", async (t) => {
+test("the steps of a walk read a block once", async (t) => {
   const { build, connect } = await setup(t, links);
   await build({ from: exact("source") });
   const reads = [];
   const db = await connect(reads);
-  await db.links.from("a");
-  const before = reads.length;
   await within(db, "a", 3);
-  assert.equal(reads.length - before, 3);
+  assert.equal(reads.filter((read) => String(read).includes("data.sst")).length, 1);
 });

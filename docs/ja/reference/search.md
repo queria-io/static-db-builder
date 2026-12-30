@@ -174,6 +174,8 @@ const rows = await db.items.byId("a1")
 - 検索する列は、空欄のない文字列か整数の列にします。
 - 同じ値の行が複数あるとき、返す順番は決まっていません。
 - 最初の検索は、2 回目からの検索より多く読みます。サーバーでは、`db` を使い続けるか、`createClient` に [`memory`](client.md#リクエストの間でバージョンを再利用する) を渡してください。
+- 同じ `db` の検索が、ほぼ同時にファイルの同じ部分を必要とするときは、1 回だけ読みます。
+- Cloudflare Workers では、[`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) を有効にすると、実行環境の Zstandard で展開し、CPU 時間が減ります。有効にしないときとブラウザでは、JavaScript で書かれた処理で展開します。
 - `exact("id", { zstdLevel: 9 })` のように、圧縮レベル（Zstandard）を 1〜19 で指定できます。既定は 3 です。
 - 1 行が大きいテーブルでは、[`limits.maxReadBytes`](config.md) を、いちばん大きい行のサイズ以上にしてください。
 - `createClient` に `files` を渡すときは、`range` も渡します。

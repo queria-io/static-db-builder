@@ -1,5 +1,5 @@
 import { checkFile, parseFile } from "../../../../core/errors.js";
-import { decompress } from "fzstd";
+import { decompress } from "../../../../core/zstd.js";
 import { parquetMetadata, parquetReadObjects } from "hyparquet";
 import { tableOfFile, type Destination } from "../../../../core/host.js";
 import { directoryPath } from "./directory.js";
