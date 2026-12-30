@@ -145,4 +145,4 @@ indexes.artworks.sql
 
 `sdb.config.ts` を `+` の行に書き換え、`npx sdb build` を実行します。`sql.ts` は、変える必要がありません。
 
-Cloudflare Workers での準備、制限、処理速度は、[SQL でテーブルを検索する](../reference/search.md#sql-でテーブルを検索する)にあります。
+Cloudflare Workers での準備と制限は、[SQL でテーブルを検索する](../reference/search.md#sql-でテーブルを検索する)にあります。

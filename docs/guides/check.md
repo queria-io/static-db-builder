@@ -38,46 +38,9 @@ The build stops when the function throws an error or returns `false`. Always put
 
 - `db` works like the client in your app.
 - The first `sdb build` creates the type `Database`. Run `tsc` to find type errors.
-- What you write here is not included in the code of your app.
 - Only the search results are checked. SDB does not check that a browser can read the files.
 
 `sdb check` runs the same checks on the index you already have, without building it again.
-
-### Example for articles
-
-This example uses a CSV of articles with the text columns id, title, body, and kind.
-
-```ts
-import assert from "node:assert/strict";
-import { defineConfig } from "static-db-builder/config";
-import { csv } from "static-db-builder/source/csv";
-import { exact } from "static-db-builder/engine/parquet";
-import { pagefind } from "static-db-builder/engine/pagefind";
-import type { Database, Rows } from "./src/sdb.generated.ts";
-
-export default defineConfig<Rows>({
-  source: csv("./articles.csv"),
-  indexes: {
-    articles: {
-      byId: exact("id"),
-      search: pagefind({
-        fields: ["title", "body"],
-        select: ["id", "title"],
-        filterBy: ["kind"],
-        language: "en",
-      }),
-    },
-  },
-  check: {
-    async expect(db: Database) {
-      const hits = await db.articles.search("static database", { limit: 1 });
-      assert.deepEqual(hits.map(hit => hit.row.id), ["/blog/static-databases"]);
-      const [article] = await db.articles.byId(hits[0].row.id);
-      assert.equal(article.title, hits[0].row.title);
-    },
-  },
-});
-```
 
 ## Compare with the version in use
 
@@ -105,7 +68,7 @@ compared with 327de512-dd37 (in use), 120 queries
   round trips 372 -> 372
 ```
 
-In this example, the results of 6 of the 120 queries changed. `reads` is the number of reads, `bytes` is the amount read, and `round trips` is the number of times a search waited for the network. Times are not compared, because they depend on the environment.
+In this example, the results of 6 of the 120 queries changed. `reads` is the number of reads, `bytes` is the amount read, and `round trips` is the number of times a search waited for the network.
 
 Updated data changes some results, so a change alone does not stop the deploy. In the following cases, `sdb deploy` only uploads the new version. It does not switch to it, and ends with an error.
 
@@ -181,22 +144,3 @@ The URL you pass to `httpPublished()` must start with `https:` and end with `/`.
 - Return 206 for requests with a `Range` header
 
 If a file cannot be read, the build stops.
-
-## Use both
-
-You can write `expect` and `compare` in the same `check`. What `expect` reads is not counted in the comparison.
-
-```ts
-check: {
-  async expect(db: Database) {
-    assert.equal((await db.articles.byId("/maps")).length, 1)
-  },
-  compare: {
-    inputs: ["queries.jsonl"],
-    async answer(db: Database, q: unknown) {
-      assert.ok(typeof q === "string")
-      return db.articles.search(q, { limit: 3 })
-    },
-  },
-}
-```

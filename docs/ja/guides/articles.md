@@ -106,14 +106,11 @@ search: pagefind({
 
 ## 更新するときの注意
 
-- SDB の更新で日本語の変換規則が変わると、`sdb build` が止まります。検索結果が変わることがあるためです。問題がなければ、`npx sdb build --update` を実行します。規則のバージョンは、`sdb.generated.ts` に `"rules":{"japanese":1}` のように記録されています。
+- SDB の更新で日本語の変換規則が変わると、`sdb build` が止まります。検索結果が変わることがあるためです。問題がなければ、`npx sdb build --update` を実行します。
 - Pagefind のバージョンや `language` を変えると、[前のインデックスとの比較](check.md#指定したインデックスと比較する)ができなくなり、ビルドがエラーになります。SDB の更新でも起きることがあります。そのときのビルドだけ、`check.compare.reference` を `false` にします。
 - SDB は Pagefind 1.6.0 でテストしています。
 
 ## 細かい動作
 
-- 日本語、中国語、タイ語のインデックスでは、ページの `<html lang>` に関係なく、検索語を `language` の言語で語に分けます。
 - 英語のように語を空白で区切る言語のインデックスを使うページでは、`<html lang>` を日本語、中国語、タイ語にしないでください。`foo-bar` のように記号でつながった語が見つからないことがあります。
-- `japanese({ readings: false })` でも、カタカナの語はひらがなで見つかります。
-- `select` の列が大きいときは、行を複数のファイルに分け、表示する件数に必要なファイルだけを読みます。
 - 列を[コードで宣言する](../reference/internals.md#コードで列を宣言する)ときは、`static-db-builder/engine/pagefind/client` の `pagefind(articles, { fields: [articles.title], … })` を使います。検索欄は `db.articles.attach(input)` に渡します。

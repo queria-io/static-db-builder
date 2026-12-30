@@ -104,9 +104,7 @@ SDB drops settings that return any different result, or that fail with an error.
 | `<table>_<search>-ahead` | Add `access.readAhead` to `inverted()` | Searches with short input take one round trip less | If only `terms()` is called, rows are read for nothing |
 | `combined` | Put together the best change of each search | | |
 
-- SDB also tries more changes on top of the best settings, up to three rounds.
 - It suggests only settings that improve the metric by at least 2%.
-- The number of files it splits into stays between half and four times the number `sdb build` chose.
 - `-sstable` is tried for searches without `order`, when the index is in a place that can serve part of a file.
 - Settings that exceed the limits of the place are shown with the reason they could not be built.
 
@@ -141,4 +139,4 @@ Keep these points in mind when you read the numbers.
 
 ## Result files
 
-With `--save`, SDB writes the metrics of each of the settings and the one it picked to `workloads/<name>.result.json`. Commit it to see in Git how the suggestion changes as the data grows. The file has no dates, `response`, or `compute`, so the same data and settings give the same contents.
+With `--save`, SDB writes the metrics of each of the settings and the one it picked to `workloads/<name>.result.json`. Commit it to see in Git how the suggestion changes as the data grows.

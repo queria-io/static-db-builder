@@ -100,8 +100,6 @@ const rows = await db.items.search("speaker")
 const first = rows.sort((a, b) => a.price - b.price).slice(0, 20)
 ```
 
-This reads the same files as a search with `limit`.
-
 To show a list of the categories, make a table of them with [`views()`](#make-tables-with-sql), and read all its rows with `all()`.
 
 ```ts

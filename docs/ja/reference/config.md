@@ -78,7 +78,6 @@ export default defineConfig<Rows>({
 - 元データの列を変えたら、`npx sdb build --update` で型を作り直します。作り直す前に新しい列を書くと、エラーの中に `RunSdbBuild` と表示されます。
 - `sdb.generated.ts` がまだないときは、`import type` の行がエラーになります。そのまま `npx sdb build` を実行すると、エラーは消えます。
 - `order` に書いた列名は、エディタでは確認できません。ビルドのときに確認します。
-- `defineConfig` で囲まなくても、同じインデックスができます。
 
 ## 列の型
 

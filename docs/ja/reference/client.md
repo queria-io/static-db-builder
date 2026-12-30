@@ -73,11 +73,11 @@ const db = await createClient(search, { from: host })
 
 - ブラウザでは使わないでください。認証情報が、サイトを見る人に渡ってしまいます。[AWS Lambda と Cloud Run](../guides/apps.md#aws-lambda-と-cloud-run-の検索-api) など、サーバーの Node.js で使います。
 - 例の `host` は、リクエストを処理する関数の外で 1 回だけ作ります。取得した認証情報を、次のリクエストでも使えます。
-- 読み込みに失敗したときは、3 回まで試します。1 回につき 10 秒まで待ちます。それでも失敗すると、`SDB_READ_FAILED` のエラーになります。
+- 読み込みに失敗したときは、3 回まで試します。それでも失敗すると、`SDB_READ_FAILED` のエラーになります。
 
 ## Cloudflare Workers で R2 から読む
 
-Worker の設定で R2 のバケットに `BUCKET` という名前を付け、`from` に渡します。バケットを公開する必要はありません。読み込みに失敗したときは、もう 1 回だけ試します。
+Worker の設定で R2 のバケットに `BUCKET` という名前を付け、`from` に渡します。バケットを公開する必要はありません。
 
 ```ts
 import { createClient } from "static-db-builder/client"
@@ -138,7 +138,6 @@ const db = await createClient(search, { from: env.BUCKET, memory, cache: caches.
 
 - カスタムドメインで公開してください。`*.workers.dev` では、Cache API に何も保存されません。
 - `from` にバケットか、`s3()` などを渡したときに使えます。
-- 使用中のバージョンを示すファイルは保存しないので、バージョンの切り替えが遅れることはありません。
 - `ctx` の `waitUntil` を使うときは、`waitUntil: (work) => ctx.waitUntil(work)` と書きます。`ctx.waitUntil` をそのまま渡すと、エラーになります。
 
 ### バージョンを応答に含める

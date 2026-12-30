@@ -105,7 +105,6 @@ You can also keep the bucket private and read it from an API on [Cloudflare Work
 - To put several indexes in one bucket, set a folder in `host`, as in `prefix: "items/"`. Also add `items/` to the end of the URL in `from`.
 - Configure the CDN to follow the `Cache-Control` of the files. You do not need to purge the cache when you switch versions. The files in `current/` have `no-cache`, and the others can be cached for one year.
 - For an R2 bucket with a jurisdiction, write `jurisdiction: "eu"`.
-- A file can be at most 1 GiB.
 - Before the upload, SDB writes the index to `.sdb/build` on your machine. Add `.sdb/` to `.gitignore`.
 
 ## Use your own server
@@ -169,7 +168,6 @@ After you go back, the next `sdb deploy` publishes the data as it is at that tim
 - "Newest" is by upload time. If you went back to an earlier version, or uploaded several times without switching, check with `sdb versions list` that the version you used until now will stay.
 - Do not run it at the same time as `sdb deploy` or the other `sdb versions` commands.
 - If it stops halfway, run it again to delete the rest.
-- When a file in `current/` is damaged, it deletes nothing, because it cannot tell which version is in use. Apps cannot open the index either. Run `sdb deploy` or `sdb versions deploy <id>` to repair it.
 
 ## When you change searches or columns
 
@@ -182,8 +180,6 @@ When only the data changed, run `sdb deploy`, and the published app reads the ne
 
 Until you deploy the app, the published app keeps reading the previous index, so its searches keep working.
 
-SDB does this by giving a number to each combination of search settings and column types. An app reads only an index with its own number. The number is the last four characters of a version ID. `sdb build` writes it in `sdb.generated.ts`, and `sdb deploy` stops before the upload when the number is different.
-
-- An update of SDB can also change the number. SDB then tells you that the app needs a deploy.
-- After the number changes, `sdb deploy` no longer updates the data that apps with the previous number read. Deploy the app soon.
-- `sdb versions prune --keep 3` keeps three versions for each number.
+- Deploy the app soon. Until then, new data does not reach the published app.
+- After an update of SDB, the app may also need a deploy. SDB then tells you.
+- After such a change, `sdb versions prune --keep 3` keeps three versions from before it and three from after it. The version that the published app reads is not deleted.
