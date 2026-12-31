@@ -86,3 +86,7 @@ The English documentation is also bundled in the npm package under `node_modules
 - [Design](docs/(developers)/design.md)
 
 See also [examples based on three services](examples/README.md).
+
+## Reading FDL datasets
+
+Install `@queria-io/fdl@0.37` as a dev dependency and pass the dataset URL to [fdl()](docs/reference/config.md). DuckDB reads the Iceberg catalog of the selected version.
