@@ -55,10 +55,10 @@ Pass options in the second argument:
 
 ### Read FDL tables
 
-Install `@queria-io/fdl` (0.35 or later) and pass the URL of an [FDL](https://fdl.queria.io) dataset to `fdl()`.
+Install `@queria-io/fdl` 0.35 and pass the URL of an [FDL](https://fdl.queria.io) dataset to `fdl()`.
 
 ```sh
-npm install -D @queria-io/fdl
+npm install -D @queria-io/fdl@0.35
 ```
 
 ```ts
