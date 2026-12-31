@@ -581,3 +581,23 @@ test("a failed read is not kept", async (t) => {
   fail = false;
   assert.deepEqual(await db.items.byId(1), [{ id: 1 }]);
 });
+
+test("finds all rows of a single key per block and preserves order for shared blocks", async (t) => {
+  const { build, connect } = await setup(t, `
+    select i::int as id, case
+      when i < 2 then ''
+      when i < 6000 then 'a'
+      when i < 6002 then chr(57344)
+      else chr(65536) end as label,
+      (i - 3000)::bigint * 1000000000000 as big
+    from range(6010) r(i) order by hash(i)`);
+  await build({ text: exact("label"), number: exact("id"), big: exact("big") });
+  const { db: { items } } = await connect();
+  assert.equal((await items.text("a")).length, 5998);
+  assert.equal((await items.text("")).length, 2);
+  assert.deepEqual(await items.text("b"), []);
+  assert.equal((await items.text("\u{10000}")).length, 8);
+  assert.equal((await items.text("\ue000")).length, 2);
+  assert.deepEqual((await items.number.many([6009, 0, 1, 1, 9999])).map(r => r.id), [0, 1, 6009]);
+  assert.deepEqual((await items.big.many([0n, -3000000000000000n])).map(r => r.id), [0, 3000]);
+});
