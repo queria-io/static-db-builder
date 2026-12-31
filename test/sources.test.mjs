@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { workersAssets } from "static-db-builder/host/workers-assets";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
@@ -202,8 +203,8 @@ test("FDL stops at expired, withdrawn and unknown versions before attaching anyt
   t.after(() => server.close());
   const root = `http://127.0.0.1:${server.address().port}/items/`;
   const attempt = (options) => build({ ...config, source: fdl(root, options) });
-  await assert.rejects(attempt(), /version 2\.0\.0 is withdrawn: wrong rows/);
-  await assert.rejects(attempt({ version: "1.0.0" }), /version 1\.0\.0 expired/);
+  await assert.rejects(attempt(), /version withdrawn: wrong rows/);
+  await assert.rejects(attempt({ version: "1.0.0" }), /version expired/);
   await assert.rejects(attempt({ version: "^3" }), /no version \^3/);
   files["/items/datapackage.json"] = undefined;
   await assert.rejects(attempt(), /No FDL dataset at .*items.*: it has no datapackage\.json/);
@@ -289,3 +290,53 @@ test("CSV keeps every line, or stops with the file and the line", async (t) => {
   await assert.rejects(read("id,title\nx,a\n", { types: { id: "INTEGER" } }), /, line 2: [^]*"x" to 'INTEGER'/);
   await assert.rejects(read("id,title\n1,a\n", { types: { other: "INTEGER" } }), /other/);
 });
+
+const url = "https://example.org/shop/";
+const commit = "01a2ca06-4485-75cc-abb7-ba50cafa2322";
+const created = "2026-12-31T02:55:38Z";
+for (const old of [false, true]) {
+  test(old ? "legacy FDL commit" : "current FDL commit", async (t) => {
+    const path = old ? `commits/${commit}.json` : `datapackage-${commit}.json`;
+    const body = JSON.stringify({
+      $schema:
+        "https://fdl.queria.io/" +
+        (old ? "profiles/2/datapackage.json" : "schemas/v2/manifest.json"),
+      name: "shop",
+      "fdl:commit": commit,
+      created,
+      resources: [],
+    });
+    const entry = {
+      path,
+      "fdl:commit": commit,
+      "fdl:version": "1.0.0",
+      hash: "sha256:" + createHash("sha256").update(body).digest("hex"),
+    };
+    let descriptor = body;
+    t.mock.method(globalThis, "fetch", async (target) => {
+      if (target === url + "datapackage.json") return Response.json({ resources: [entry] });
+      assert.equal(target, url + path);
+      return new Response(descriptor);
+    });
+    const { fdl } = await import("static-db-builder/source/fdl");
+    const statements = [];
+    const db = {
+      async run(sql) { statements.push(sql); },
+      async runAndReadAll() { return { getRows: () => [] }; },
+    };
+    const read = () => fdl(url, { version: "1.0.0" }).snapshot({ db, table: "items", requested: [] });
+    const snapshot = await read();
+    assert.equal(snapshot.version, commit);
+    assert.equal(snapshot.createdAt, created);
+    assert.ok(statements[1].includes("ENDPOINT '" + url + "rest/" + commit + "'"));
+    statements.length = 0;
+    descriptor += " ";
+    await assert.rejects(read(), /SHA-256/);
+    entry["fdl:withdrawn"] = "removed";
+    await assert.rejects(read(), /withdrawn/);
+    delete entry["fdl:withdrawn"];
+    entry["fdl:expired"] = created;
+    await assert.rejects(read(), /expired/);
+    assert.deepEqual(statements, []);
+  });
+}
