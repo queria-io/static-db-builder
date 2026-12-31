@@ -55,10 +55,10 @@ sidebar:
 
 ### FDL のテーブルを読む
 
-あらかじめ `@queria-io/fdl`（0.35 以降）をインストールし、[FDL](https://fdl.queria.io) で公開したデータセットの URL を `fdl()` に渡します。
+あらかじめ `@queria-io/fdl` 0.35 をインストールし、[FDL](https://fdl.queria.io) で公開したデータセットの URL を `fdl()` に渡します。
 
 ```sh
-npm install -D @queria-io/fdl
+npm install -D @queria-io/fdl@0.35
 ```
 
 ```ts

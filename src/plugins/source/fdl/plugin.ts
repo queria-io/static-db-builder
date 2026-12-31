@@ -30,7 +30,7 @@ export function fdl(
   identifier(schema);
   // Named imports would stop with an error of Node that does not say which version to install.
   if (!("open" in reader))
-    throw Error("fdl() needs @queria-io/fdl 0.35 or later. Run: npm install -D @queria-io/fdl");
+    throw Error("fdl() needs @queria-io/fdl 0.35. Run: npm install -D @queria-io/fdl@0.35");
   return {
     async snapshot(context) {
       const root = url.endsWith("/") ? url : url + "/";
