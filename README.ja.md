@@ -89,4 +89,4 @@ npx skills add udus122/static-db-builder
 
 ## FDL の読み取り
 
-`@queria-io/fdl@0.37` を開発依存に追加し、[設定例](docs/ja/reference/config.md)の `fdl()` にデータセットの URL を渡します。DuckDB は指定したバージョンの Iceberg カタログを読み取ります。
+`@queria-io/fdl@0.42` を開発依存に追加し、[設定例](docs/ja/reference/config.md)の `fdl()` にデータセットの URL を渡します。DuckDB は指定したバージョンの Iceberg カタログを読み取ります。

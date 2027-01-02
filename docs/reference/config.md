@@ -55,10 +55,10 @@ Pass options in the second argument:
 
 ### Read FDL tables
 
-Install `@queria-io/fdl` 0.37 and pass the URL of an [FDL](https://fdl.queria.io) dataset to `fdl()`.
+Install `@queria-io/fdl` 0.42 and pass the URL of an [FDL](https://fdl.queria.io) dataset to `fdl()`.
 
 ```sh
-npm install -D @queria-io/fdl@0.37
+npm install -D @queria-io/fdl@0.42
 ```
 
 ```ts
@@ -67,7 +67,7 @@ source: fdl(url, { schema: "sales" }),
 
 - Reference the dataset's table names directly in `indexes`.
 - Set `version` to select a release. The default is the latest available release. DuckDB reads the same commit’s Iceberg REST catalog throughout the build.
-- The version list in `datapackage.json` can point to either `commits/<id>.json` or `datapackage-<id>.json`. Datasets with only `fdl.json` are unsupported.
+- The version list in `datapackage.json` can point to either `commits/<id>.json` or `datapackage-<id>.json`. The list is required, even when `version` is a commit ID. Datasets with only `fdl.json` are unsupported.
 
 ## Complete column names in the config
 

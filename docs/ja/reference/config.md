@@ -55,10 +55,10 @@ sidebar:
 
 ### FDL のテーブルを読む
 
-あらかじめ `@queria-io/fdl` 0.37 をインストールし、[FDL](https://fdl.queria.io) で公開したデータセットの URL を `fdl()` に渡します。
+あらかじめ `@queria-io/fdl` 0.42 をインストールし、[FDL](https://fdl.queria.io) で公開したデータセットの URL を `fdl()` に渡します。
 
 ```sh
-npm install -D @queria-io/fdl@0.37
+npm install -D @queria-io/fdl@0.42
 ```
 
 ```ts
@@ -67,7 +67,7 @@ source: fdl(url, { schema: "sales" }),
 
 - `indexes` にはデータセット内のテーブル名をそのまま指定します。
 - `version` でバージョンを指定できます。省略時は利用可能な最新のバージョンを選びます。ビルド中は同じコミットの Iceberg REST カタログを使います。
-- `datapackage.json` に記載された旧形式の `commits/<id>.json` と現行の `datapackage-<id>.json` に対応します。`fdl.json` しかないデータセットは読めません。
+- `datapackage.json` に記載された旧形式の `commits/<id>.json` と現行の `datapackage-<id>.json` に対応します。`version` にコミット ID を指定するときも、`datapackage.json` が必要です。`fdl.json` しかないデータセットは読めません。
 
 ## 設定ファイルで列名を補完する
 

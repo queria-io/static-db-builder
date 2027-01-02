@@ -73,7 +73,7 @@ export function fdl(
   identifier(schema);
   // Named imports would stop with an error of Node that does not say which version to install.
   if (!("resolve" in reader))
-    throw Error("fdl() needs @queria-io/fdl 0.37. Run: npm install -D @queria-io/fdl@0.37");
+    throw Error("fdl() needs @queria-io/fdl 0.42. Run: npm install -D @queria-io/fdl@0.42");
   return {
     async snapshot(context) {
       const found = await release(url, version);
