@@ -89,4 +89,4 @@ See also [examples based on three services](examples/README.md).
 
 ## Reading FDL datasets
 
-Install `@queria-io/fdl@0.37` as a dev dependency and pass the dataset URL to [fdl()](docs/reference/config.md). DuckDB reads the Iceberg catalog of the selected version.
+Install `@queria-io/fdl@0.42` as a dev dependency and pass the dataset URL to [fdl()](docs/reference/config.md). DuckDB reads the Iceberg catalog of the selected version.

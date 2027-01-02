@@ -189,6 +189,7 @@ test("FDL stops at expired, withdrawn and unknown versions before attaching anyt
     ...state,
   });
   const list = {
+    name: "items",
     resources: [
       listed(1, { path: `datapackage-${commit(1)}.json`, "fdl:expired": "2026-12-01T00:00:00Z" }),
       listed(2, { "fdl:withdrawn": "wrong rows" }),
@@ -203,7 +204,7 @@ test("FDL stops at expired, withdrawn and unknown versions before attaching anyt
   t.after(() => server.close());
   const root = `http://127.0.0.1:${server.address().port}/items/`;
   const attempt = (options) => build({ ...config, source: fdl(root, options) });
-  await assert.rejects(attempt(), /version withdrawn: wrong rows/);
+  await assert.rejects(attempt(), /version withdrawn: 2\.0\.0/);
   await assert.rejects(attempt({ version: "1.0.0" }), /version expired/);
   await assert.rejects(attempt({ version: "^3" }), /no version \^3/);
   files["/items/datapackage.json"] = undefined;
@@ -294,27 +295,46 @@ test("CSV keeps every line, or stops with the file and the line", async (t) => {
 const url = "https://example.org/shop/";
 const commit = "01a2ca06-4485-75cc-abb7-ba50cafa2322";
 const created = "2026-12-31T02:55:38Z";
-for (const old of [false, true]) {
-  test(old ? "legacy FDL commit" : "current FDL commit", async (t) => {
+// "mixed" is a release without fdl:version, listed after the releases of the previous format.
+for (const kind of ["current", "legacy", "mixed"]) {
+  test(`${kind} FDL commit`, async (t) => {
+    const old = kind === "legacy";
+    const id = "01900000-0000-7000-8000-000000000001";
     const path = old ? `commits/${commit}.json` : `datapackage-${commit}.json`;
     const body = JSON.stringify({
       $schema:
         "https://fdl.queria.io/" +
         (old ? "profiles/2/datapackage.json" : "schemas/v2/manifest.json"),
       name: "shop",
+      [old ? "fdl:id" : "id"]: id,
       "fdl:commit": commit,
       created,
       resources: [],
     });
+    const hash = "sha256:" + createHash("sha256").update(body).digest("hex");
+    const before = {
+      path: "commits/01900000-0000-7000-8000-000000000002.json",
+      "fdl:commit": "01900000-0000-7000-8000-000000000002",
+      "fdl:version": "1.0.0",
+      hash,
+    };
+    const version = kind === "mixed" ? "2.0.0" : "1.0.0";
     const entry = {
       path,
       "fdl:commit": commit,
-      "fdl:version": "1.0.0",
-      hash: "sha256:" + createHash("sha256").update(body).digest("hex"),
+      ...(kind === "mixed" ? { name: version } : { "fdl:version": version }),
+      hash,
+    };
+    const list = {
+      $schema: "https://fdl.queria.io/schemas/v2/catalog.json",
+      profile: "data-package-catalog",
+      name: "shop",
+      ...(old ? {} : { id }),
+      resources: kind === "mixed" ? [before, entry] : [entry],
     };
     let descriptor = body;
     t.mock.method(globalThis, "fetch", async (target) => {
-      if (target === url + "datapackage.json") return Response.json({ resources: [entry] });
+      if (target === url + "datapackage.json") return Response.json(list);
       assert.equal(target, url + path);
       return new Response(descriptor);
     });
@@ -324,7 +344,7 @@ for (const old of [false, true]) {
       async run(sql) { statements.push(sql); },
       async runAndReadAll() { return { getRows: () => [] }; },
     };
-    const read = () => fdl(url, { version: "1.0.0" }).snapshot({ db, table: "items", requested: [] });
+    const read = () => fdl(url, { version }).snapshot({ db, table: "items", requested: [] });
     const snapshot = await read();
     assert.equal(snapshot.version, commit);
     assert.equal(snapshot.createdAt, created);
@@ -332,9 +352,11 @@ for (const old of [false, true]) {
     statements.length = 0;
     descriptor += " ";
     await assert.rejects(read(), /SHA-256/);
-    entry["fdl:withdrawn"] = "removed";
-    await assert.rejects(read(), /withdrawn/);
-    delete entry["fdl:withdrawn"];
+    if (kind !== "mixed") {
+      entry["fdl:withdrawn"] = "removed";
+      await assert.rejects(read(), /withdrawn/);
+      delete entry["fdl:withdrawn"];
+    }
     entry["fdl:expired"] = created;
     await assert.rejects(read(), /expired/);
     assert.deepEqual(statements, []);
