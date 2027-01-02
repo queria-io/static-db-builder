@@ -60,7 +60,7 @@ function compareText(a: string, b: string) {
   return a.length - b.length;
 }
 
-function comparator(kind: KeyKind): (stored: string | number, key: Key) => number {
+function comparator(kind: KeyKind): (stored: Key, key: Key) => number {
   if (kind === "text") return (stored, key) => compareText(stored as string, key as string);
   if (kind === "integer") return (stored, key) => (stored as number) - (key as number);
   return (stored, key) => {
@@ -101,13 +101,14 @@ function open(
     return { ...directory(root, root.blocks?.at(-1) ?? 0), blocks: root.blocks };
   }
 
-  /** Number of entries whose first key is before the key, or also equal to it. */
-  function count(keys: BlockIndex["keys"], key: Key, equal: boolean) {
+  /** Count keys below the target, including equal keys for an upper bound. */
+  function count(keys: BlockIndex["keys"] | Rows, key: Key, equal: boolean) {
     let lo = 0;
     let hi = keys.length;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
-      const order = compare(keys[mid], key);
+      const entry = keys[mid];
+      const order = compare(Array.isArray(entry) ? entry[position] as Key : entry, key);
       if (order < 0 || (equal && order === 0)) lo = mid + 1;
       else hi = mid;
     }
@@ -161,10 +162,16 @@ function open(
   /** The blocks that can hold the keys, in file order. */
   async function blocksOf(keys: readonly Key[]) {
     const root = await remember(id, load);
-    const parts = new Map<number, Part>();
+    const parts = new Map<number, Part & { low: Key; high: Key }>();
     const add = (list: Directory, key: Key) => {
-      for (const n of entries(list, key))
-        parts.set(list.offsets[n], { from: list.offsets[n], to: list.offsets[n + 1] });
+      for (const n of entries(list, key)) {
+        const from = list.offsets[n];
+        const part = parts.get(from);
+        if (part) {
+          if (compare(key, part.low) < 0) part.low = key;
+          if (compare(key, part.high) > 0) part.high = key;
+        } else parts.set(from, { from, to: list.offsets[n + 1], low: key, high: key });
+      }
     };
     if (root.blocks) {
       const wanted = keys.map((key) => [key, entries(root, key)] as const);
@@ -192,14 +199,21 @@ function open(
     const parts = await Promise.all(
       grouped(await blocksOf(keys)).map(async (blocks) => {
         const rows: Record<string, unknown>[] = [];
+        let block = 0;
         for await (const values of recent.rows(file, blocks, read, parseRows)) {
-          for (const row of values)
-            if (stored.has(row[position]))
-              rows.push(
-                Object.fromEntries(
-                  columns.map(([column, type], i) => [column, decode(type, row[i])]),
-                ),
-              );
+          // Search only the requested interval, retaining duplicates across block boundaries.
+          const { low, high } = blocks[block++];
+          const start = count(values, low, false);
+          const end = count(values, high, true);
+          for (let i = start; i < end; i++) {
+            const row = values[i];
+            if (low !== high && !stored.has(row[position])) continue;
+            rows.push(
+              Object.fromEntries(
+                columns.map(([column, type], i) => [column, decode(type, row[i])]),
+              ),
+            );
+          }
         }
         return rows;
       }),
